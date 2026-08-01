@@ -1,0 +1,14 @@
+{
+  "_readme": "Cambia los números para reordenar. La carpeta 'Settings' siempre aparece última sin importar su número. Deja gaps entre números (10, 20, 30...) para insertar herramientas nuevas sin renumerar todo.",
+  "_always_last": "Settings",
+
+  "DescargarMusica":      10,
+  "MusicMetadataUpdater": 20,
+  "Reloj":                30,
+  "GeneradorEscenas":     40,
+  "GeneradorGDD":         50,
+  "CortarCancion":        60,
+  "Compresor":            70,
+  "Traductor":            80,
+  "SyncManager":          90
+}

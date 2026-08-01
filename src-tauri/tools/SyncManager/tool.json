@@ -1,0 +1,7 @@
+{
+  "name": "Sincronización",
+  "icon": "🔄",
+  "description": "Sincronizá carpetas entre esta PC y otros dispositivos (celular incluido) con Syncthing, manejado directo por Alejo Tools",
+  "input": "syncmanager",
+  "persistent": true
+}

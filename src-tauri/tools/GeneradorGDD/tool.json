@@ -1,0 +1,6 @@
+{
+  "name": "Generador de GDD",
+  "icon": "🗒️",
+  "description": "Genera un documento de diseño de juego",
+  "input": "gdd"
+}

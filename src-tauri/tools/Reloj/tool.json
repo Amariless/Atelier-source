@@ -1,0 +1,7 @@
+{
+  "name": "Reloj",
+  "icon": "⏱️",
+  "description": "Reloj Pomodoro, cronometro, temporizador y demas en una sola app",
+  "input": "pomodoro",
+  "persistent": true
+}

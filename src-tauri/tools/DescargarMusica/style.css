@@ -1,0 +1,964 @@
+/* Audio Downloader v3 — style.css */
+
+/* ── Pestañas (fusión con Explorador de Canciones, ver ui-shell.js) ──
+   Mismo patrón visual que .md-tabs/.md-tab/.md-panel de Music Metadata
+   Updater, para que las herramientas con pestañas se vean consistentes
+   entre sí. */
+.mh-root {
+    display: flex; flex-direction: column;
+    height: 100%; overflow: hidden;
+}
+.mh-tabs { display: flex; border-bottom: 2px solid var(--border); flex-shrink: 0; }
+.mh-tab {
+    flex: 1; padding: 10px 0; background: transparent; border: none;
+    border-bottom: 3px solid transparent; color: var(--text-muted);
+    font-family: var(--font); font-size: .8rem; font-weight: 700; letter-spacing: .04em;
+    text-transform: uppercase; cursor: pointer;
+    transition: color .15s, border-color .15s; margin-bottom: -2px;
+}
+.mh-tab:hover  { color: var(--text-primary); }
+.mh-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+/* NUEVO: el show/hide de cada panel se hace con .style.display directo
+   desde ui-shell.js, no con una clase -- ver el comentario ahí sobre por
+   qué (el render() de cada pestaña pisa su propio style.cssText en línea,
+   que le gana a cualquier clase CSS sin importar el orden). */
+.mh-panel { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+
+.yd-root {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow: hidden;
+}
+
+/* ── URL bar ─────────────────────────────────────────────── */
+.yd-urlbar {
+    padding: 10px 16px 8px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    background: var(--bg-sidebar);
+    position: relative;
+}
+.yd-urlbar-inner {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.yd-plat-icon {
+    font-size: .95rem;
+    color: var(--text-muted);
+    width: 18px;
+    text-align: center;
+    flex-shrink: 0;
+}
+.yd-url-input {
+    flex: 1;
+    min-width: 0;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text-primary);
+    font-family: var(--font);
+    font-size: .84rem;
+    padding: 0 10px;
+    height: 30px;
+    outline: none;
+    transition: border-color .15s;
+    user-select: text;
+}
+.yd-url-input:focus { border-color: #555; }
+.yd-url-input::placeholder { color: var(--text-muted); }
+
+.yd-icon-btn {
+    height: 30px; width: 30px; flex-shrink: 0;
+    background: var(--bg-surface); border: 1px solid var(--border);
+    border-radius: var(--radius); color: var(--text-muted);
+    font-size: .82rem; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: background .12s, color .12s; padding: 0;
+}
+.yd-icon-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+
+/* Custom quality dropdown */
+.yd-quality-wrap {
+    position: relative;
+    flex-shrink: 0;
+}
+.yd-quality-btn {
+    height: 30px; padding: 0 8px;
+    background: var(--bg-surface); border: 1px solid var(--border);
+    border-radius: var(--radius); color: var(--text-secondary);
+    font-family: var(--font); font-size: .78rem;
+    cursor: pointer; white-space: nowrap;
+    display: flex; align-items: center; gap: 5px;
+    transition: background .12s, border-color .12s;
+    user-select: none;
+}
+.yd-quality-btn:hover { background: var(--bg-hover); border-color: #555; }
+.yd-quality-btn .yd-q-arrow {
+    font-size: .6rem; color: var(--text-muted); margin-top: 1px;
+    transition: transform .15s;
+}
+.yd-quality-wrap.open .yd-q-arrow { transform: rotate(180deg); }
+.yd-quality-menu {
+    display: none;
+    position: absolute; top: calc(100% + 4px); right: 0;
+    background: var(--bg-surface); border: 1px solid var(--border);
+    border-radius: var(--radius); overflow: hidden;
+    z-index: 100; min-width: 100%;
+    box-shadow: 0 6px 18px rgba(0,0,0,.35);
+}
+.yd-quality-wrap.open .yd-quality-menu { display: block; }
+.yd-q-opt {
+    padding: 5px 12px;
+    font-family: var(--font); font-size: .78rem; color: var(--text-secondary);
+    cursor: pointer; white-space: nowrap;
+    transition: background .1s, color .1s;
+}
+.yd-q-opt:hover { background: var(--bg-hover); color: var(--text-primary); }
+.yd-q-opt.selected { color: var(--accent); font-weight: 600; }
+
+.yd-action-btn {
+    height: 30px; padding: 0 14px; flex-shrink: 0;
+    background: var(--bg-surface); border: 1px solid var(--border);
+    border-radius: var(--radius); color: var(--text-primary);
+    font-family: var(--font); font-size: .82rem; font-weight: 500;
+    cursor: pointer; white-space: nowrap;
+    transition: background .12s, border-color .12s, transform .08s;
+}
+.yd-action-btn:hover:not(:disabled) { background: var(--bg-hover); border-color: #555; }
+.yd-action-btn:active:not(:disabled) { transform: scale(.97); }
+.yd-action-btn:disabled { opacity: .3; cursor: not-allowed; transform: none; }
+.yd-action-btn--primary {
+    background: var(--accent); color: #0c0c0c;
+    border-color: var(--accent); font-weight: 600;
+}
+.yd-action-btn--primary:hover:not(:disabled) { background: #fff; border-color: #fff; }
+
+.yd-ctrl-btn {
+    height: 26px; padding: 0 10px; flex-shrink: 0;
+    background: transparent; border: 1px solid var(--border);
+    border-radius: var(--radius); color: var(--text-secondary);
+    font-family: var(--font); font-size: .72rem;
+    cursor: pointer; white-space: nowrap;
+    transition: background .12s, color .12s;
+}
+.yd-ctrl-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+
+.yd-ctrl-btn--close {
+    color: var(--text-muted);
+    font-weight: 700;
+}
+.yd-ctrl-btn--close:hover {
+    background: rgba(248,113,113,.12);
+    color: var(--error);
+    border-color: var(--error);
+}
+
+.yd-supported {
+    margin-top: 5px;
+    font-size: .64rem; color: var(--text-muted); letter-spacing: .04em;
+}
+
+/* ── Body ────────────────────────────────────────────────── */
+.yd-body {
+    flex: 1; display: flex; flex-direction: column;
+    overflow: hidden; min-height: 0;
+}
+
+/* ── Singles area ────────────────────────────────────────── */
+.yd-singles-area {
+    flex: 1; display: flex; flex-direction: column;
+    overflow: hidden; min-height: 0;
+}
+.yd-singles-list {
+    flex: 1; overflow-y: auto; padding: 10px 14px; display: flex;
+    flex-direction: column; min-height: 0;
+}
+.yd-singles-list .yd-track-card {
+    margin-bottom: 8px;
+}
+.yd-singles-list .yd-track-card:last-child {
+    margin-bottom: 0;
+}
+.yd-singles-list::-webkit-scrollbar { width: 3px; }
+.yd-singles-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+/* ── Track card ──────────────────────────────────────────── */
+.yd-track-card {
+    display: flex; align-items: center; gap: 14px;
+    background: var(--bg-surface); border: 1px solid var(--border);
+    border-radius: var(--radius-lg); padding: 12px 14px;
+    transition: border-color .3s; position: relative;
+    flex-shrink: 0;
+    animation: yd-card-in .28s cubic-bezier(.2,.8,.4,1) both;
+}
+@keyframes yd-card-in {
+    from { opacity: 0; transform: translateY(-16px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+/* Skeleton: sin animación de entrada */
+.yd-track-card.skeleton {
+    animation: none !important;
+    will-change: auto;
+}
+
+/* Tooltip de caracteres inválidos */
+.yd-invalid-tip {
+    position: absolute;
+    top: calc(100% + 6px); left: 50%;
+    transform: translateX(-50%);
+    background: #2a1a1a; border: 1px solid var(--error);
+    border-radius: var(--radius); color: var(--error);
+    font-family: var(--font); font-size: .72rem;
+    padding: 5px 10px; white-space: nowrap;
+    pointer-events: none; z-index: 10;
+    animation: yd-tip-in .15s ease both;
+    box-shadow: 0 4px 12px rgba(0,0,0,.4);
+}
+.yd-invalid-tip::before {
+    content: "";
+    position: absolute; bottom: 100%; left: 50%;
+    transform: translateX(-50%);
+    border: 5px solid transparent;
+    border-bottom-color: var(--error);
+}
+@keyframes yd-tip-in {
+    from { opacity: 0; transform: translateX(-50%) translateY(-4px); }
+    to   { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+
+/* Animación de salida al mover a Música */
+/* El wrapper colapsa la altura, la card vuela hacia la derecha */
+.yd-fly-wrapper {
+    overflow: hidden;
+    animation: yd-collapse .5s cubic-bezier(.4,0,1,1) .12s forwards;
+}
+@keyframes yd-collapse {
+    from { max-height: var(--card-h); margin-bottom: 8px; opacity: 1; }
+    to   { max-height: 0;            margin-bottom: 0;   opacity: 0; }
+}
+
+/* NUEVO: "mover a Música" ahora se siente como si se lanzara adentro de
+   la carpeta -- un pulso de brillo verde de confirmación al arrancar (el
+   mismo instante en que ya se guardó), un arco hacia arriba antes de
+   salir volando (en vez de una línea recta), y termina encogiéndose más
+   chico con algo de rebote en la rotación. */
+.yd-fly-wrapper:not(.yd-fly-left) {
+    animation: yd-collapse .62s cubic-bezier(.4,0,1,1) .2s forwards;
+}
+.yd-fly-wrapper .yd-track-card {
+    animation: yd-fly-out-move .58s cubic-bezier(.3,0,.35,1) forwards !important;
+    pointer-events: none;
+    transform-origin: left center;
+}
+@keyframes yd-fly-out-move {
+    0%   { transform: translate(0,0)        rotate(0deg)  scale(1);    opacity: 1; box-shadow: 0 0 0 0 rgba(74,222,128,0); }
+    10%  { transform: translate(-8px,-8px)  rotate(-3deg) scale(1.05); opacity: 1; box-shadow: 0 0 26px 6px rgba(74,222,128,.5); }
+    35%  { transform: translate(24px,-16px) rotate(4deg)  scale(1);    opacity: 1; box-shadow: 0 0 12px 2px rgba(74,222,128,.18); }
+    100% { transform: translate(150%,14px)  rotate(11deg) scale(.5);   opacity: 0; box-shadow: 0 0 0 0 rgba(74,222,128,0); }
+}
+
+/* Variante: vuela hacia la IZQUIERDA (botón eliminar) */
+.yd-fly-wrapper.yd-fly-left .yd-track-card {
+    animation: yd-fly-out-move-left .48s cubic-bezier(.22,0,.55,1) forwards !important;
+    pointer-events: none;
+    transform-origin: right center;
+}
+@keyframes yd-fly-out-move-left {
+    0%   { transform: translateX(0)     rotate(0deg)    scale(1);    opacity: 1; }
+    15%  { transform: translateX(20px)  rotate(.9deg)   scale(1.03); opacity: 1; }
+    22%  { transform: translateX(20px)  rotate(.9deg)   scale(1.03); opacity: 1; }
+    100% { transform: translateX(-125%) rotate(-1.8deg) scale(.9);   opacity: 0; }
+}
+
+/* Barra scanner: usa translateX (GPU) en vez de background-position para evitar flicker */
+.yd-track-card.skeleton::before {
+    content: "";
+    position: absolute; top: 0; left: 0;
+    width: 60%; height: 100%;
+    background: linear-gradient(
+        90deg,
+        transparent 0%,
+        rgba(255,255,255,.05) 40%,
+        rgba(255,255,255,.11) 50%,
+        rgba(255,255,255,.05) 60%,
+        transparent 100%
+    );
+    transform: translateX(-180%);
+    opacity: 0;
+    pointer-events: none;
+    z-index: 2;
+    border-radius: inherit;
+}
+.yd-track-card.skeleton.active::before {
+    opacity: 1;
+    animation: yd-scan 1.7s cubic-bezier(.4,0,.6,1) infinite;
+}
+@keyframes yd-scan {
+    0%   { transform: translateX(-180%); }
+    100% { transform: translateX(280%); }
+}
+
+/* Título oculto */
+.yd-track-card.skeleton .yd-title-edit {
+    background: transparent; border-color: transparent;
+    color: transparent; pointer-events: none;
+}
+
+/* Líneas placeholder */
+.skel-line {
+    display: inline-block; border-radius: 4px;
+    background: var(--bg-active);
+    vertical-align: middle;
+    height: .72rem;
+}
+/* Estado quieto: sin shimmer */
+.yd-track-card.skeleton .skel-line {
+    opacity: .5;
+}
+/* Estado activo: shimmer con delays escalonados */
+.yd-track-card.skeleton.active .skel-line {
+    opacity: 1;
+    animation: yd-skel 1.5s ease-in-out infinite;
+}
+.yd-track-card.skeleton.active .skel-line:nth-child(2) { animation-delay: .15s; }
+.yd-track-card.skeleton.active .skel-line:nth-child(3) { animation-delay: .3s; }
+.yd-track-card.skeleton.active .skel-line:nth-child(4) { animation-delay: .45s; }
+
+@keyframes yd-skel {
+    0%,100% { opacity: .4; }
+    50%      { opacity: 1; }
+}
+
+/* Status badge vacío */
+.yd-track-card.skeleton .yd-status-badge {
+    background: var(--bg-active); color: transparent;
+    width: 52px; opacity: .5;
+}
+.yd-track-card.skeleton.active .yd-status-badge {
+    opacity: 1;
+    animation: yd-skel 1.5s ease-in-out infinite .2s;
+}
+
+/* Olas: alturas escalonadas, quietas en reposo */
+.yd-track-card.skeleton .yd-wave span {
+    background: var(--bg-active);
+    height: 4px !important; opacity: .3 !important;
+    animation: none !important;
+}
+.yd-track-card.skeleton .yd-wave span:nth-child(1)  { height: 10px !important; }
+.yd-track-card.skeleton .yd-wave span:nth-child(2)  { height: 18px !important; }
+.yd-track-card.skeleton .yd-wave span:nth-child(3)  { height: 8px  !important; }
+.yd-track-card.skeleton .yd-wave span:nth-child(4)  { height: 22px !important; }
+.yd-track-card.skeleton .yd-wave span:nth-child(5)  { height: 12px !important; }
+.yd-track-card.skeleton .yd-wave span:nth-child(6)  { height: 26px !important; }
+.yd-track-card.skeleton .yd-wave span:nth-child(7)  { height: 14px !important; }
+.yd-track-card.skeleton .yd-wave span:nth-child(8)  { height: 20px !important; }
+.yd-track-card.skeleton .yd-wave span:nth-child(9)  { height: 6px  !important; }
+.yd-track-card.skeleton .yd-wave span:nth-child(10) { height: 16px !important; }
+.yd-track-card.skeleton .yd-wave span:nth-child(11) { height: 10px !important; }
+.yd-track-card.skeleton .yd-wave span:nth-child(12) { height: 24px !important; }
+/* Activo: animar cada barra con delay individual */
+.yd-track-card.skeleton.active .yd-wave span {
+    background: var(--accent) !important;
+    opacity: .6 !important;
+    animation: yd-wave-anim 1s ease-in-out infinite !important;
+}
+.yd-track-card.skeleton.active .yd-wave span:nth-child(1)  { animation-delay: 0s    !important; animation-duration: .9s  !important; }
+.yd-track-card.skeleton.active .yd-wave span:nth-child(2)  { animation-delay: .08s  !important; animation-duration: 1.1s !important; }
+.yd-track-card.skeleton.active .yd-wave span:nth-child(3)  { animation-delay: .16s  !important; animation-duration: .75s !important; }
+.yd-track-card.skeleton.active .yd-wave span:nth-child(4)  { animation-delay: .04s  !important; animation-duration: 1.0s !important; }
+.yd-track-card.skeleton.active .yd-wave span:nth-child(5)  { animation-delay: .12s  !important; animation-duration: .85s !important; }
+.yd-track-card.skeleton.active .yd-wave span:nth-child(6)  { animation-delay: .20s  !important; animation-duration: 1.2s !important; }
+.yd-track-card.skeleton.active .yd-wave span:nth-child(7)  { animation-delay: .06s  !important; animation-duration: .95s !important; }
+.yd-track-card.skeleton.active .yd-wave span:nth-child(8)  { animation-delay: .14s  !important; animation-duration: .8s  !important; }
+.yd-track-card.skeleton.active .yd-wave span:nth-child(9)  { animation-delay: .02s  !important; animation-duration: 1.05s!important; }
+.yd-track-card.skeleton.active .yd-wave span:nth-child(10) { animation-delay: .10s  !important; animation-duration: .7s  !important; }
+.yd-track-card.skeleton.active .yd-wave span:nth-child(11) { animation-delay: .18s  !important; animation-duration: .9s  !important; }
+.yd-track-card.skeleton.active .yd-wave span:nth-child(12) { animation-delay: .22s  !important; animation-duration: 1.15s!important; }
+
+/* Wave */
+.yd-wave {
+    display: flex; align-items: center; gap: 3px;
+    height: 32px; flex-shrink: 0;
+}
+.yd-wave span {
+    display: block; width: 3px; border-radius: 2px;
+    background: var(--accent); opacity: .18; height: 4px;
+    transition: height .15s;
+}
+.yd-wave.active span {
+    opacity: 1;
+    animation: yd-wave-anim 1s ease-in-out infinite;
+}
+.yd-wave.active span:nth-child(odd)  { animation-duration: .85s; }
+.yd-wave.active span:nth-child(even) { animation-duration: 1.1s; }
+.yd-wave.active span:nth-child(3n)   { animation-duration: .7s;  }
+.yd-wave.active span:nth-child(1) { animation-delay: 0s; }
+.yd-wave.active span:nth-child(2) { animation-delay: .07s; }
+.yd-wave.active span:nth-child(3) { animation-delay: .14s; }
+.yd-wave.active span:nth-child(4) { animation-delay: .04s; }
+.yd-wave.active span:nth-child(5) { animation-delay: .11s; }
+.yd-wave.active span:nth-child(6) { animation-delay: .18s; }
+.yd-wave.active span:nth-child(7) { animation-delay: .02s; }
+.yd-wave.active span:nth-child(8) { animation-delay: .09s; }
+.yd-wave.active span:nth-child(9) { animation-delay: .16s; }
+.yd-wave.active span:nth-child(10){ animation-delay: .06s; }
+.yd-wave.active span:nth-child(11){ animation-delay: .13s; }
+.yd-wave.active span:nth-child(12){ animation-delay: .20s; }
+@keyframes yd-wave-anim {
+    0%,100% { height: 4px; } 50% { height: 24px; }
+}
+
+/* Track info */
+.yd-track-info {
+    flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px;
+}
+.yd-title-row {
+    display: flex; align-items: center; gap: 8px;
+}
+.yd-title-edit {
+    flex: 1; min-width: 0;
+    background: transparent; border: 1px solid transparent;
+    border-radius: var(--radius); color: var(--text-primary);
+    font-family: var(--font); font-size: clamp(12px,1vw,15px);
+    font-weight: 500; padding: 3px 6px; outline: none;
+    transition: border-color .15s, background .15s;
+    user-select: text;
+}
+.yd-title-edit:hover:not(:disabled) { border-color: var(--border); background: var(--bg-hover); }
+.yd-title-edit:focus { border-color: #555; background: var(--bg-surface); }
+.yd-title-edit:disabled { cursor: default; }
+
+.yd-track-meta {
+    display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
+}
+.yd-badge {
+    font-size: .66rem; font-weight: 600;
+    background: var(--bg-hover); color: var(--text-secondary);
+    border: 1px solid var(--border); border-radius: 4px;
+    padding: 1px 7px; white-space: nowrap;
+}
+.yd-dur {
+    font-size: .7rem; color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+.yd-raw-title {
+    font-size: .66rem; color: var(--text-muted);
+    font-style: italic; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; max-width: 200px;
+}
+.yd-channel {
+    font-size: .66rem; color: var(--text-muted);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 160px;
+    background: var(--bg-hover); border-radius: 3px; padding: 1px 5px;
+    transition: color .12s, background .12s, border-color .12s;
+    border: 1px solid transparent;
+}
+.yd-channel--clickable {
+    cursor: pointer;
+}
+.yd-channel--clickable:hover {
+    color: var(--accent);
+    background: var(--bg-active);
+    border-color: var(--accent-dim);
+}
+
+/* Status badge */
+.yd-status-badge {
+    font-size: .64rem; font-weight: 600; flex-shrink: 0;
+    border-radius: 20px; padding: 1px 8px;
+    background: var(--bg-hover); color: var(--text-muted);
+    text-transform: uppercase; letter-spacing: .06em;
+    transition: background .3s, color .3s; white-space: nowrap;
+    position: relative; z-index: 1;
+}
+.yd-status-badge.loading      { background: var(--bg-active); color: var(--text-secondary);
+                                 animation: yd-skel 1.4s ease-in-out infinite; }
+.yd-status-badge.active       { background: var(--accent-dim); color: var(--accent); }
+.yd-status-badge.done         { background: rgba(74,222,128,.12); color: var(--success); }
+.yd-status-badge.error        { background: rgba(248,113,113,.12); color: var(--error); }
+
+/* NUEVO: barra de progreso real por card (% real que reporta yt-dlp) —
+   oculta hasta que arranca una descarga con datos de avance. */
+.yd-progress-track {
+    height: 3px; border-radius: 2px; overflow: hidden;
+    background: var(--bg-hover);
+    max-height: 0; opacity: 0;
+    transition: max-height .2s ease, opacity .2s ease;
+}
+.yd-progress-track.active { max-height: 3px; opacity: 1; }
+.yd-progress-fill {
+    height: 100%; width: 0%; border-radius: 2px;
+    background: var(--accent);
+    transition: width .3s ease;
+}
+/* NUEVO: mientras se reproduce una canción ya descargada, la misma barra
+   se usa para buscar posición (clic/arrastre) en vez de solo mostrar
+   avance de descarga. */
+.yd-progress-track--seek { cursor: pointer; max-height: 5px; }
+.yd-progress-track--seek .yd-progress-fill { transition: none; }
+
+/* Botonera inferior: redescargar + eliminar, una al lado de la otra,
+   ocupando en conjunto el mismo ancho que el botón "Música" de arriba */
+.yd-action-row {
+    display: flex;
+    gap: 5px;
+    align-self: stretch;
+}
+.yd-action-row .yd-redown-btn,
+.yd-action-row .yd-delete-btn {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+}
+
+/* Re-download button */
+.yd-redown-btn {
+    flex-shrink: 0;
+    height: 28px; padding: 0;
+    background: transparent; border: 1px solid var(--border);
+    border-radius: var(--radius); color: var(--text-muted);
+    font-size: .82rem; cursor: pointer;
+    display: none; align-items: center; justify-content: center;
+    transition: background .12s, color .12s;
+}
+.yd-redown-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+
+/* Delete button — mismo tamaño que redescargar, hover en rojo */
+.yd-delete-btn {
+    flex-shrink: 0;
+    height: 28px; padding: 0;
+    background: transparent; border: 1px solid var(--border);
+    border-radius: var(--radius); color: var(--text-muted);
+    font-size: .82rem; cursor: pointer;
+    display: none; align-items: center; justify-content: center;
+    transition: background .12s, color .12s, border-color .12s;
+}
+.yd-delete-btn:hover:not(:disabled) {
+    background: rgba(248,113,113,.14);
+    color: var(--error);
+    border-color: var(--error);
+}
+.yd-delete-btn:disabled { opacity: .4; cursor: not-allowed; }
+
+/* Move-to-music button */
+.yd-move-btn {
+    flex-shrink: 0;
+    height: 28px; padding: 0 9px;
+    background: transparent; border: 1px solid var(--border);
+    border-radius: var(--radius); color: var(--text-muted);
+    font-family: var(--font); font-size: .7rem;
+    cursor: pointer; white-space: nowrap;
+    display: none; align-items: center; gap: 4px;
+    transition: background .12s, color .12s, border-color .12s;
+}
+.yd-move-btn:hover { background: var(--bg-hover); color: var(--accent); border-color: var(--accent); }
+.yd-move-btn.moved { color: var(--success); border-color: var(--success); pointer-events: none; }
+
+/* Botones del lado derecho de la card agrupados */
+.yd-card-actions {
+    display: flex; flex-direction: column; gap: 5px;
+    flex-shrink: 0; align-items: flex-end;
+}
+
+/* ── Playlist ─────────────────────────────────────────────── */
+.yd-playlist {
+    flex: 1; display: flex; flex-direction: column;
+    min-height: 0; overflow: hidden;
+}
+.yd-pl-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 16px 8px; border-bottom: 1px solid var(--border);
+    gap: 10px; flex-shrink: 0; flex-wrap: wrap;
+}
+.yd-pl-meta { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+.yd-pl-title {
+    font-size: .86rem; font-weight: 500; color: var(--text-primary);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.yd-pl-count { font-size: .7rem; color: var(--text-muted); flex-shrink: 0; }
+.yd-pl-controls { display: flex; gap: 4px; flex-shrink: 0; }
+
+.yd-tracks-list { flex: 1; overflow-y: auto; min-height: 0; }
+.yd-tracks-list::-webkit-scrollbar { width: 3px; }
+.yd-tracks-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+.yd-pl-row {
+    display: flex; align-items: center; gap: 9px;
+    padding: 6px 16px; border-bottom: 1px solid var(--border);
+    cursor: pointer; transition: background .1s; user-select: none;
+}
+.yd-pl-row:last-child { border-bottom: none; }
+.yd-pl-row:hover { background: var(--bg-hover); }
+.yd-pl-chk { flex-shrink: 0; accent-color: var(--accent); width: 13px; height: 13px; cursor: pointer; }
+.yd-pl-num { font-size: .66rem; color: var(--text-muted); font-variant-numeric: tabular-nums; width: 20px; text-align: right; flex-shrink: 0; }
+.yd-pl-name { flex: 1; min-width: 0; font-size: .8rem; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .1s; display: flex; align-items: baseline; gap: 7px; }
+.yd-pl-row:hover .yd-pl-name { color: var(--text-primary); }
+.yd-pl-artist {
+    font-size: .7rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex-shrink: 1;
+    min-width: 0;
+}
+.yd-pl-dur { font-size: .68rem; color: var(--text-muted); font-variant-numeric: tabular-nums; flex-shrink: 0; }
+.yd-pl-rs { font-size: .74rem; width: 14px; text-align: center; flex-shrink: 0; }
+.yd-pl-rs.ok  { color: var(--success); }
+.yd-pl-rs.err { color: var(--error); }
+.yd-pl-rs.spin { color: var(--text-muted); display: inline-block; animation: yd-spin .8s linear infinite; }
+@keyframes yd-spin { to { transform: rotate(360deg); } }
+
+.yd-pl-footer {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 16px; border-top: 1px solid var(--border);
+    flex-shrink: 0; background: var(--bg-sidebar);
+}
+.yd-sel-summary { font-size: .7rem; color: var(--text-muted); }
+
+/* ── NUEVO: desplegable de búsqueda en vivo ("Artista - Canción") ──── */
+.yd-suggest-dropdown {
+    position: absolute; left: 16px; right: 16px; top: 100%;
+    margin-top: 2px; z-index: 50;
+    background: var(--bg-surface); border: 1px solid var(--border);
+    border-radius: var(--radius-lg); overflow: hidden;
+    box-shadow: 0 10px 28px rgba(0,0,0,.4);
+    max-height: 320px; overflow-y: auto;
+}
+.yd-suggest-row {
+    display: flex; align-items: center; gap: 10px;
+    padding: 7px 10px; cursor: pointer;
+    border-bottom: 1px solid var(--border);
+    transition: background .1s;
+}
+.yd-suggest-row:last-child { border-bottom: none; }
+.yd-suggest-row:hover { background: var(--bg-hover); }
+.yd-suggest-cover {
+    width: 34px; height: 34px; flex-shrink: 0; border-radius: 4px;
+    overflow: hidden; background: var(--bg-active);
+    display: flex; align-items: center; justify-content: center;
+}
+.yd-suggest-cover img { width: 100%; height: 100%; object-fit: cover; }
+.yd-suggest-cover-fallback { color: var(--text-muted); font-size: .82rem; }
+.yd-suggest-info { flex: 1; min-width: 0; }
+.yd-suggest-title {
+    font-size: .8rem; color: var(--text-primary);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.yd-suggest-meta {
+    font-size: .68rem; color: var(--text-muted);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.yd-suggest-play {
+    flex-shrink: 0; width: 26px; height: 26px; padding: 0;
+    background: transparent; border: 1px solid var(--border);
+    border-radius: 50%; color: var(--text-muted);
+    font-size: .68rem; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: background .12s, color .12s, border-color .12s;
+}
+.yd-suggest-play:hover:not(:disabled) { background: var(--bg-active); color: var(--accent); border-color: var(--accent); }
+.yd-suggest-play.playing { color: var(--accent); border-color: var(--accent); background: var(--accent-dim); }
+.yd-suggest-play:disabled { opacity: .5; cursor: default; }
+
+/* NUEVO: el botón de reproducir se movió junto al estado (✓) en vez de
+   ir apretujado con eliminar/redescargar -- si ya se puede reproducir es
+   justamente porque ya terminó de descargarse, así que tiene más sentido
+   ahí que compitiendo por espacio en la fila de acciones de abajo. */
+.yd-play-btn {
+    flex-shrink: 0;
+    width: 22px; height: 22px; padding: 0;
+    background: transparent; border: 1px solid var(--border);
+    border-radius: 50%; color: var(--text-muted);
+    font-size: .64rem; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: background .12s, color .12s, border-color .12s;
+}
+.yd-play-btn:hover:not(:disabled) { background: var(--bg-hover); color: var(--accent); border-color: var(--accent); }
+.yd-play-btn.playing { color: var(--accent); border-color: var(--accent); background: var(--accent-dim); }
+
+/* ── NUEVO: prompt inline de "ya existe en tu carpeta de música" ──── */
+.yd-dup-prompt {
+    align-items: center; gap: 8px; flex-wrap: wrap;
+    background: var(--bg-active); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 6px 9px; margin-top: 2px;
+}
+.yd-dup-msg { font-size: .72rem; color: var(--text-secondary); flex: 1; min-width: 140px; }
+.yd-dup-anyway-btn, .yd-dup-discard-btn {
+    flex-shrink: 0; height: 24px; padding: 0 10px;
+    border-radius: var(--radius); font-family: var(--font); font-size: .68rem; font-weight: 600;
+    cursor: pointer; white-space: nowrap; transition: background .12s, color .12s, border-color .12s;
+}
+.yd-dup-anyway-btn {
+    background: transparent; border: 1px solid var(--accent-dim, var(--accent)); color: var(--accent);
+}
+.yd-dup-anyway-btn:hover { background: var(--accent-dim); }
+.yd-dup-discard-btn {
+    background: transparent; border: 1px solid var(--border); color: var(--text-muted);
+}
+.yd-dup-discard-btn:hover { background: rgba(248,113,113,.14); color: var(--error); border-color: var(--error); }
+
+/* ══════════════════════════════════════════════════════
+   Explorador de Canciones -- fusionado en esta misma herramienta
+   como segunda pestaña (ver ui-explorer.js / ui-shell.js). Estilos
+   tal cual estaban en su propio style.css, sin tocar (prefijo .ex-
+   ya no choca con nada de .yd- de arriba).
+   ══════════════════════════════════════════════════════ */
+
+/* Explorador de Canciones — style.css */
+
+.ex-root {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow: hidden;
+}
+
+/* ── Header ──────────────────────────────────────────────── */
+.ex-header {
+    flex-shrink: 0;
+    background: var(--bg-sidebar);
+    border-bottom: 1px solid var(--border);
+}
+.ex-toolbar {
+    display: flex; align-items: center; gap: 8px;
+    padding: 10px 16px;
+}
+.ex-filters-bar {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: 0 16px 10px;
+}
+
+.ex-search-wrap {
+    display: flex; align-items: stretch; flex: 1; min-width: 160px; max-width: 380px;
+}
+.ex-search-input {
+    flex: 1; min-width: 0;
+    background: var(--bg-surface); border: 1px solid var(--border); border-right: none;
+    border-radius: var(--radius) 0 0 var(--radius); color: var(--text-primary);
+    font-family: var(--font); font-size: .82rem; padding: 0 12px;
+    height: 34px; outline: none; transition: border-color .15s, box-shadow .15s;
+}
+.ex-search-input:focus { border-color: var(--accent-dim, #555); box-shadow: 0 0 0 1px var(--accent-dim, #555); }
+.ex-search-input::placeholder { color: var(--text-muted); }
+.ex-search-btn {
+    flex-shrink: 0; width: 38px; height: 34px; padding: 0;
+    background: var(--bg-surface); border: 1px solid var(--border);
+    border-radius: 0 var(--radius) var(--radius) 0; color: var(--text-secondary);
+    font-size: .82rem; cursor: pointer;
+    transition: background .12s, color .12s, border-color .12s;
+}
+.ex-search-btn:hover:not(:disabled) { background: var(--bg-hover); color: var(--accent); border-color: var(--accent-dim, #555); }
+.ex-search-btn:disabled { opacity: .5; cursor: not-allowed; }
+
+.ex-mode-btn, .ex-refresh-btn {
+    height: 34px; padding: 0 14px; flex-shrink: 0; white-space: nowrap;
+    background: var(--bg-surface); border: 1px solid var(--border);
+    border-radius: var(--radius); color: var(--text-primary);
+    font-family: var(--font); font-size: .8rem; font-weight: 500;
+    cursor: pointer; transition: background .12s, border-color .12s, transform .08s, color .12s;
+    display: inline-flex; align-items: center; gap: 6px;
+}
+.ex-mode-btn:hover, .ex-refresh-btn:hover:not(:disabled) { background: var(--bg-hover); border-color: var(--accent-dim, #555); }
+.ex-mode-btn:active, .ex-refresh-btn:active:not(:disabled) { transform: scale(.97); }
+.ex-mode-btn.active {
+    background: var(--accent); color: var(--bg-base, #0c0c0c);
+    border-color: var(--accent); font-weight: 700;
+}
+.ex-mode-btn.active:hover { filter: brightness(1.08); background: var(--accent); }
+.ex-refresh-btn:disabled { opacity: .5; cursor: not-allowed; }
+/* NUEVO (general #1): "Actualizar" ya no necesita texto -- el botón queda
+   cuadrado, solo con el ícono. */
+.ex-refresh-btn { width: 34px; padding: 0; justify-content: center; }
+
+/* NUEVO (general #1 -- alejarse de los emoji): íconos reales (SVG,
+   currentColor para heredar el color del texto de alrededor sin tener que
+   tocar el archivo por cada tema de la app). */
+.ex-icon { display: inline-flex; width: 15px; height: 15px; color: currentColor; flex-shrink: 0; }
+.ex-icon svg { width: 100%; height: 100%; fill: currentColor; display: block; }
+.ex-search-btn .ex-icon { width: 16px; height: 16px; margin: 0 auto; }
+
+.ex-select {
+    height: 28px; padding: 0 8px; flex-shrink: 0;
+    background: var(--bg-surface); border: 1px solid var(--border);
+    border-radius: var(--radius); color: var(--text-secondary);
+    font-family: var(--font); font-size: .72rem; cursor: pointer;
+    transition: border-color .12s, color .12s;
+}
+.ex-select:hover { border-color: var(--accent-dim, #555); color: var(--text-primary); }
+.ex-subtitle { font-size: .7rem; color: var(--text-muted); white-space: nowrap; margin-left: auto; }
+
+.ex-search-chip {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin: 0 16px 10px; padding: 6px 10px;
+    background: var(--accent-dim, var(--bg-active)); border-radius: var(--radius);
+    font-size: .76rem; color: var(--text-primary);
+}
+.ex-search-chip strong { color: var(--accent); }
+#ex-search-chip-close {
+    flex-shrink: 0; background: none; border: none; color: var(--text-muted);
+    cursor: pointer; font-size: .8rem; padding: 2px 6px; border-radius: 4px;
+    transition: color .12s, background .12s;
+}
+#ex-search-chip-close:hover { color: var(--error); background: rgba(248,113,113,.14); }
+
+/* ── Body / feed ─────────────────────────────────────────── */
+.ex-body { flex: 1; display: flex; flex-direction: column; overflow: hidden; min-height: 0; }
+.ex-empty {
+    flex: 1; display: flex; align-items: center; justify-content: center;
+    text-align: center; padding: 30px; color: var(--text-muted);
+    font-size: .84rem; line-height: 1.6;
+}
+.ex-list {
+    flex: 1; overflow-y: auto; padding: 12px 16px;
+    display: flex; flex-direction: column; gap: 8px; min-height: 0;
+}
+.ex-list::-webkit-scrollbar { width: 3px; }
+.ex-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+/* ── Fila de sugerencia ──────────────────────────────────── */
+.ex-row {
+    display: flex; align-items: center; gap: 12px;
+    background: var(--bg-surface); border: 1px solid var(--border);
+    border-radius: var(--radius-lg); padding: 10px 12px;
+    flex-shrink: 0; transition: border-color .15s, box-shadow .15s, transform .1s;
+}
+.ex-row:hover { border-color: var(--accent-dim, #555); box-shadow: 0 3px 12px rgba(0,0,0,.25); }
+
+.ex-cover {
+    width: 46px; height: 46px; flex-shrink: 0; border-radius: 7px;
+    overflow: hidden; background: var(--bg-active);
+    display: flex; align-items: center; justify-content: center;
+}
+.ex-cover img { width: 100%; height: 100%; object-fit: cover; }
+.ex-cover-fallback { color: var(--text-muted); font-size: 1.1rem; }
+
+.ex-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.ex-title {
+    font-size: .85rem; font-weight: 500; color: var(--text-primary);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ex-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: .68rem; color: var(--text-muted); }
+.ex-artist { color: var(--text-secondary); }
+.ex-dur { font-variant-numeric: tabular-nums; }
+.ex-source-tag {
+    background: var(--bg-hover); border: 1px solid var(--border); border-radius: 4px;
+    padding: 1px 6px; white-space: nowrap;
+}
+
+/* Barra de progreso/búsqueda dentro de la fila -- solo visible en la que suena */
+.ex-seek-wrap { align-items: center; gap: 7px; margin-top: 2px; }
+.ex-seek-time { font-size: .64rem; color: var(--text-muted); font-variant-numeric: tabular-nums; flex-shrink: 0; width: 30px; }
+.ex-seek-time.ex-seek-total { text-align: right; }
+.ex-seek-track { flex: 1; height: 4px; border-radius: 2px; background: var(--bg-hover); cursor: pointer; position: relative; }
+.ex-seek-track:hover { background: var(--bg-active); }
+.ex-seek-fill { height: 100%; width: 0%; border-radius: 2px; background: var(--accent); pointer-events: none; }
+
+.ex-actions { display: flex; gap: 7px; flex-shrink: 0; align-self: center; }
+.ex-icon-btn {
+    width: 34px; height: 34px; padding: 0; flex-shrink: 0;
+    background: var(--bg-hover); border: 1px solid var(--border);
+    border-radius: 50%; color: var(--text-secondary);
+    font-size: .82rem; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: background .12s, color .12s, border-color .12s, transform .08s, box-shadow .12s;
+}
+.ex-icon-btn:hover:not(:disabled) { background: var(--bg-active); color: var(--accent); border-color: var(--accent-dim, #555); box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+.ex-icon-btn:active:not(:disabled) { transform: scale(.94); }
+.ex-icon-btn:disabled { opacity: .5; cursor: default; }
+.ex-play-btn.playing { color: var(--bg-base, #0c0c0c); background: var(--accent); border-color: var(--accent); }
+.ex-dl-btn.done { color: var(--success); border-color: var(--success); background: rgba(74,222,128,.12); }
+
+/* ── Paginado ─────────────────────────────────────────────── */
+.ex-pager {
+    display: flex; align-items: center; justify-content: center; gap: 14px;
+    padding: 9px 16px; border-top: 1px solid var(--border);
+    flex-shrink: 0; background: var(--bg-sidebar);
+}
+.ex-pager-btn {
+    height: 28px; padding: 0 14px;
+    background: var(--bg-surface); border: 1px solid var(--border);
+    border-radius: var(--radius); color: var(--text-secondary);
+    font-family: var(--font); font-size: .76rem; cursor: pointer;
+    transition: background .12s, color .12s, border-color .12s;
+}
+.ex-pager-btn:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-primary); border-color: var(--accent-dim, #555); }
+.ex-pager-btn:disabled { opacity: .35; cursor: not-allowed; }
+.ex-page-label { font-size: .72rem; color: var(--text-muted); min-width: 70px; text-align: center; }
+
+/* ── Modo Radio — reproductor grande, una canción a la vez ─── */
+.ex-radio {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 10px; padding: 30px; overflow: hidden; text-align: center;
+}
+.ex-radio--empty .ex-radio-cover,
+.ex-radio--empty .ex-radio-seek,
+.ex-radio--empty .ex-radio-controls,
+.ex-radio--empty .ex-radio-dl-btn,
+.ex-radio--empty .ex-radio-tag { display: none; }
+
+.ex-radio-cover {
+    width: clamp(140px, 22vw, 220px); height: clamp(140px, 22vw, 220px);
+    border-radius: var(--radius-lg); overflow: hidden; background: var(--bg-surface);
+    border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 12px 32px rgba(0,0,0,.4);
+    cursor: pointer; transition: transform .12s;
+}
+.ex-radio-cover:hover { transform: scale(1.02); }
+.ex-radio-cover img { width: 100%; height: 100%; object-fit: cover; }
+.ex-radio-cover-fallback { font-size: 3rem; color: var(--text-muted); }
+
+/* ── Portada en grande (clic en radio / clic derecho en lista) ──────── */
+.ex-lightbox {
+    display: none; position: fixed; inset: 0; z-index: 500;
+    background: rgba(0,0,0,.85); align-items: center; justify-content: center;
+    cursor: zoom-out; padding: 40px;
+}
+.ex-lightbox img {
+    max-width: min(80vw, 640px); max-height: 80vh; object-fit: contain;
+    border-radius: var(--radius-lg); box-shadow: 0 20px 60px rgba(0,0,0,.6);
+}
+
+.ex-radio-title { font-size: 1.15rem; font-weight: 700; color: var(--text-primary); max-width: 480px; }
+.ex-radio-artist { font-size: .88rem; color: var(--text-secondary); }
+.ex-radio-tag {
+    font-size: .68rem; color: var(--text-muted); background: var(--bg-hover);
+    border: 1px solid var(--border); border-radius: 20px; padding: 2px 10px;
+}
+
+.ex-radio-seek { display: flex; align-items: center; gap: 10px; width: min(420px, 90%); margin-top: 6px; }
+.ex-radio-seek .ex-seek-time { width: 34px; font-size: .7rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.ex-radio-seek .ex-seek-time.ex-seek-total { text-align: right; }
+.ex-radio-seek .ex-seek-track { flex: 1; height: 5px; border-radius: 3px; background: var(--bg-hover); cursor: pointer; }
+.ex-radio-seek .ex-seek-track:hover { background: var(--bg-active); }
+.ex-radio-seek .ex-seek-fill { height: 100%; border-radius: 3px; background: var(--accent); width: 0%; pointer-events: none; }
+
+.ex-radio-controls { display: flex; align-items: center; gap: 18px; margin-top: 4px; }
+.ex-radio-btn {
+    border: 1px solid var(--border); background: var(--bg-surface); color: var(--text-secondary);
+    border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center;
+    transition: background .12s, color .12s, border-color .12s, transform .08s;
+}
+.ex-radio-btn--sec { width: 40px; height: 40px; font-size: .95rem; }
+.ex-radio-btn--sec:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-primary); border-color: var(--accent-dim, #555); }
+.ex-radio-btn--main {
+    width: 58px; height: 58px; font-size: 1.15rem;
+    background: var(--accent); color: var(--bg-base, #0c0c0c); border-color: var(--accent);
+}
+.ex-radio-btn--main:hover:not(:disabled) { filter: brightness(1.08); }
+.ex-radio-btn:active:not(:disabled) { transform: scale(.93); }
+.ex-radio-btn:disabled { opacity: .5; cursor: default; }
+
+.ex-radio-dl-btn {
+    margin-top: 8px; height: 38px; padding: 0 22px;
+    background: transparent; border: 1px solid var(--accent-dim, var(--accent)); color: var(--accent);
+    border-radius: var(--radius); font-family: var(--font); font-size: .84rem; font-weight: 600;
+    cursor: pointer; transition: background .12s, color .12s, border-color .12s;
+}
+.ex-radio-dl-btn:hover:not(:disabled) { background: var(--accent-dim); }
+.ex-radio-dl-btn:disabled { opacity: .55; cursor: default; }
+.ex-radio-dl-btn.done { color: var(--success); border-color: var(--success); background: rgba(74,222,128,.1); }

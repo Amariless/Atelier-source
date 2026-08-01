@@ -1,0 +1,723 @@
+/* ── Music Metadata Updater v7 — style.css ── */
+
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=DM+Sans:wght@400;500;600&display=swap');
+
+/* ── Raíz ── */
+.md-root {
+    display: flex; flex-direction: column;
+    height: 100%; font-family: var(--font,'DM Sans',sans-serif);
+    font-size: 13px; background: var(--bg-base,#111);
+    color: var(--text-primary,#e0e0e0); overflow: hidden;
+}
+
+/* ── Tabs ── */
+.md-tabs { display: flex; border-bottom: 2px solid var(--border,#2a2a2a); flex-shrink: 0; }
+.md-tab {
+    flex: 1; padding: 10px 0; background: transparent; border: none;
+    border-bottom: 3px solid transparent; color: var(--text-muted,#666);
+    font-family: var(--font-mono,'JetBrains Mono',monospace);
+    font-size: 11px; font-weight: 700; letter-spacing: .08em;
+    text-transform: uppercase; cursor: pointer;
+    transition: color .15s, border-color .15s; margin-bottom: -2px;
+}
+.md-tab:hover  { color: var(--text-primary,#e0e0e0); }
+.md-tab.active { color: var(--theme-accent,#f0a500); border-bottom-color: var(--theme-accent,#f0a500); }
+
+/* ── Panel ── */
+.md-panel {
+    display: flex; flex-direction: column; gap: 10px;
+    padding: 14px 16px 10px; overflow-y: auto;
+    flex: 1; min-height: 0;
+}
+.md-panel.hidden { display: none; }
+.md-panel::-webkit-scrollbar { width: 3px; }
+.md-panel::-webkit-scrollbar-thumb { background: var(--border,#2a2a2a); }
+
+/* ── Campo de ruta ── */
+.md-field-row { display: flex; gap: 8px; align-items: center; }
+.md-path-inp {
+    flex: 1; padding: 7px 12px;
+    background: var(--bg-surface,rgba(255,255,255,.04));
+    border: 1px solid var(--border,#333);
+    color: var(--text-primary,#e0e0e0);
+    font-family: var(--font-mono,'JetBrains Mono',monospace);
+    font-size: 12px; outline: none;
+    transition: border-color .15s; border-radius: var(--radius,0);
+}
+.md-path-inp::placeholder { color: var(--text-muted,#555); }
+.md-path-inp:focus { border-color: var(--theme-accent,#f0a500); }
+
+.md-btn-secondary {
+    padding: 6px 12px; background: transparent;
+    border: 1px solid var(--border,#444);
+    color: var(--text-primary,#e0e0e0);
+    font-family: var(--font,'DM Sans',sans-serif);
+    font-size: 12px; font-weight: 600; cursor: pointer;
+    white-space: nowrap; transition: border-color .15s, color .15s; flex-shrink: 0;
+    border-radius: var(--radius,0);
+}
+.md-btn-secondary:hover:not(:disabled) { border-color: var(--theme-accent,#f0a500); color: var(--theme-accent,#f0a500); }
+.md-btn-secondary:disabled { opacity: .35; cursor: not-allowed; }
+
+/* ── Opciones ── */
+.md-options-row { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.md-opt-group { display: flex; align-items: center; gap: 8px; }
+.md-label {
+    font-family: var(--font-mono,'JetBrains Mono',monospace);
+    font-size: 10px; font-weight: 700; letter-spacing: .1em;
+    text-transform: uppercase; color: var(--text-muted,#666); flex-shrink: 0;
+}
+.md-chips { display: flex; gap: 5px; }
+.md-chip {
+    padding: 3px 10px; background: transparent;
+    border: 1px solid var(--border,#333); color: var(--text-muted,#777);
+    font-family: var(--font-mono,'JetBrains Mono',monospace);
+    font-size: 10px; font-weight: 600; letter-spacing: .05em; cursor: pointer;
+    transition: border-color .15s, color .15s, background .15s;
+    border-radius: var(--radius,0);
+}
+.md-chip:hover { border-color: var(--border,#555); color: var(--text-primary,#e0e0e0); }
+.md-chip.active {
+    border-color: var(--theme-accent,#f0a500); color: var(--theme-accent,#f0a500);
+    background: rgba(240,165,0,.08);
+}
+
+/* ── Progreso ── */
+.md-progress-wrap { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.md-progress-wrap.hidden { display: none; }
+.md-progress-bar { flex: 1; height: 4px; background: var(--border,#2a2a2a); overflow: hidden; }
+.md-progress-fill { height: 100%; background: var(--theme-accent,#f0a500); width: 0%; transition: width .3s ease; }
+.md-progress-label {
+    font-family: var(--font-mono,'JetBrains Mono',monospace);
+    font-size: 11px; color: var(--text-muted,#666); flex-shrink: 0; min-width: 60px; text-align: right;
+}
+
+/* ── Contadores ── */
+.md-counters { display: flex; gap: 1px; flex-shrink: 0; }
+.md-counters.hidden { display: none; }
+.md-counter {
+    flex: 1; padding: 8px 0 6px;
+    background: var(--bg-surface,rgba(255,255,255,.03));
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+    border: 1px solid var(--border,#2a2a2a);
+}
+.md-counter-val { font-family: var(--font-mono,'JetBrains Mono',monospace); font-size: 20px; font-weight: 700; color: var(--theme-accent,#f0a500); line-height: 1; }
+.md-counter-lbl { font-family: var(--font-mono,'JetBrains Mono',monospace); font-size: 9px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted,#555); }
+
+/* ── Botón principal ── */
+.md-run-btn {
+    padding: 9px 0; background: var(--theme-accent,#f0a500); border: none;
+    color: var(--bg-base,#111); font-family: var(--font-mono,'JetBrains Mono',monospace);
+    font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
+    cursor: pointer; transition: filter .15s, opacity .15s; flex-shrink: 0;
+    border-radius: var(--radius,0);
+}
+.md-run-btn:hover:not(:disabled) { filter: brightness(1.15); }
+.md-run-btn:disabled { opacity: .35; cursor: not-allowed; }
+
+/* ── Log de actualización ── */
+.md-update-log {
+    flex: 1; min-height: 80px;
+    overflow-y: auto; overflow-x: hidden;
+    display: flex; flex-direction: column; gap: 1px;
+    padding: 8px 10px;
+    background: var(--bg-sidebar,rgba(0,0,0,.25));
+    border: 1px solid var(--border,#1e1e1e);
+    font-family: var(--font-mono,'JetBrains Mono',monospace);
+    font-size: 11px; line-height: 1.6;
+}
+.md-update-log::-webkit-scrollbar { width: 3px; }
+.md-update-log::-webkit-scrollbar-thumb { background: var(--border,#2a2a2a); }
+.md-log-row { display: block; white-space: pre-wrap; word-break: break-all; color: var(--text-muted,#888); }
+.md-log-row.success { color: var(--success,#4caf79); }
+.md-log-row.error   { color: var(--error,#e05252); }
+.md-log-row.dim     { color: var(--text-muted,#555); }
+
+/* ── Toolbar del scanner ── */
+.md-scan-toolbar {
+    display: flex; gap: 8px; align-items: center; flex-wrap: wrap; flex-shrink: 0;
+}
+.md-search-inp {
+    flex: 1; min-width: 140px; padding: 6px 10px;
+    background: var(--bg-surface,rgba(255,255,255,.04));
+    border: 1px solid var(--border,#333); color: var(--text-primary,#e0e0e0);
+    font-family: var(--font-mono,'JetBrains Mono',monospace);
+    font-size: 11px; outline: none; border-radius: var(--radius,0);
+}
+.md-search-inp:focus { border-color: var(--theme-accent,#f0a500); }
+.md-filter-sel {
+    padding: 5px 8px; background: var(--bg-surface,#1a1a1a);
+    border: 1px solid var(--border,#333); color: var(--text-secondary,#aaa);
+    font-family: var(--font-mono,'JetBrains Mono',monospace);
+    font-size: 11px; outline: none; cursor: pointer; border-radius: var(--radius,0);
+}
+.md-check-label {
+    display: flex; align-items: center; gap: 5px;
+    font-family: var(--font-mono,'JetBrains Mono',monospace);
+    font-size: 10px; color: var(--text-muted,#666); cursor: pointer; white-space: nowrap;
+}
+
+/* ── Resultados del scanner ── */
+.md-scan-results { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
+.md-scan-results.hidden { display: none; }
+
+.md-stat-cards { display: flex; gap: 1px; flex-wrap: wrap; flex-shrink: 0; }
+.md-stat-card {
+    flex: 1; min-width: 80px; padding: 10px 8px 8px;
+    background: var(--bg-surface,rgba(255,255,255,.03));
+    border: 1px solid var(--border,#2a2a2a);
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+}
+.md-stat-val { font-family: var(--font-mono,'JetBrains Mono',monospace); font-size: 22px; font-weight: 700; color: var(--theme-accent,#f0a500); line-height: 1; }
+.md-stat-card.good .md-stat-val { color: var(--success,#4caf79); }
+.md-stat-card.bad  .md-stat-val { color: var(--error,#e05252); }
+.md-stat-label { font-family: var(--font-mono,'JetBrains Mono',monospace); font-size: 9px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted,#555); }
+.md-stat-sub { font-family: var(--font-mono,'JetBrains Mono',monospace); font-size: 9px; color: var(--text-muted,#444); }
+
+/* ── Detail tabs ── */
+.md-detail-tabs { display: flex; border-bottom: 2px solid var(--border,#2a2a2a); flex-shrink: 0; }
+.md-dtab {
+    padding: 6px 12px; background: transparent; border: none;
+    border-bottom: 3px solid transparent; color: var(--text-muted,#555);
+    font-family: var(--font-mono,'JetBrains Mono',monospace);
+    font-size: 10px; font-weight: 600; letter-spacing: .08em;
+    text-transform: uppercase; cursor: pointer;
+    transition: color .15s, border-color .15s; margin-bottom: -2px;
+}
+.md-dtab:hover  { color: var(--text-primary,#e0e0e0); }
+.md-dtab.active { color: var(--theme-accent,#f0a500); border-bottom-color: var(--theme-accent,#f0a500); }
+
+/* ── Detail body ── */
+.md-detail-body {
+    flex: 1; overflow-y: auto;
+    /* FIX (escáner #1): antes overflow-x:hidden forzaba a la tabla de
+       canciones a comprimirse dentro del ancho disponible, "comiéndose"
+       columnas (título, letra, año, género...) cuando la ventana no era
+       suficientemente ancha. Ahora, si la tabla no entra, aparece un
+       scroll horizontal propio en vez de aplastar el contenido. */
+    overflow-x: auto;
+    display: flex; flex-direction: column; gap: 2px;
+    min-height: 0;
+}
+.md-detail-body::-webkit-scrollbar { width: 3px; height: 8px; }
+.md-detail-body::-webkit-scrollbar-thumb { background: var(--border,#2a2a2a); }
+/* FIX (punto 2): la barra vertical fina (3px) es apenas visible a propósito,
+   pero una horizontal así de fina es fácil de no notar -- si el usuario no
+   sabe que puede arrastrarla o hacer scroll lateral, las columnas de
+   letra/portada quedan "cortadas" en la práctica aunque técnicamente estén
+   ahí. Se le da más grosor solo al eje horizontal para que se note que
+   existe. */
+
+/* ── Filas distribución ── */
+.md-dist-row {
+    display: grid; grid-template-columns: 1fr 130px 44px 52px;
+    align-items: center; gap: 10px; padding: 5px 6px;
+    border-bottom: 1px solid var(--bg-surface,#1a1a1a);
+    cursor: pointer; transition: background .1s;
+}
+.md-dist-row:hover { background: var(--bg-hover,#1a1a1a); }
+.md-dist-row.expanded { background: var(--bg-active,rgba(240,165,0,.06)); }
+.md-dist-row:last-child { border-bottom: none; }
+.md-dist-label {
+    font-family: var(--font,'DM Sans',sans-serif); font-size: 13px; font-weight: 500;
+    color: var(--text-primary,#e0e0e0); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.md-dist-artist { font-size: 11px; color: var(--text-muted,#666); margin-left: 8px; font-weight: 400; }
+.md-empty-lbl { font-style: italic; color: var(--text-muted,#555); }
+.md-dist-bar-wrap { height: 5px; background: var(--bg-hover,#222); overflow: hidden; }
+.md-dist-bar { height: 100%; background: var(--theme-accent,#f0a500); transition: width .4s ease; }
+.md-dist-bar.empty { background: var(--border,#2a2a2a); }
+.md-dist-count { font-family: var(--font-mono,'JetBrains Mono',monospace); font-size: 12px; font-weight: 600; color: var(--text-secondary,#aaa); text-align: right; }
+.md-dist-pct { font-family: var(--font-mono,'JetBrains Mono',monospace); font-size: 12px; font-weight: 600; color: var(--theme-accent,#f0a500); text-align: right; }
+
+/* ── Canciones expandidas ── */
+.md-expanded-songs {
+    background: var(--bg-surface,rgba(255,255,255,.02));
+    border-left: 2px solid var(--theme-accent,#f0a500);
+    margin: 0; padding: 4px 0 4px 12px;
+}
+.md-song-mini-row {
+    padding: 3px 6px; font-family: var(--font-mono,'JetBrains Mono',monospace);
+    font-size: 11px; color: var(--text-muted,#777); cursor: pointer;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    transition: color .1s;
+}
+.md-song-mini-row:hover { color: var(--text-primary,#e0e0e0); }
+
+/* ── Vista artistas ── */
+.md-artist-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 6px 6px; border-bottom: 1px solid var(--bg-surface,#1a1a1a);
+    cursor: pointer; transition: background .1s;
+}
+.md-artist-row:hover { background: var(--bg-hover,#1a1a1a); }
+.md-artist-row.expanded { background: var(--bg-active,rgba(240,165,0,.06)); }
+.md-artist-name { font-size: 13px; font-weight: 500; color: var(--text-primary,#e0e0e0); }
+.md-artist-count { font-family: var(--font-mono,'JetBrains Mono',monospace); font-size: 11px; color: var(--text-muted,#666); }
+
+/* ── Tabla canciones ── */
+/* FIX (2da vuelta): la versión anterior apretaba columnas solo por debajo
+   de 820px de VIEWPORT (@media) -- pero @media mide la ventana ENTERA, no
+   el ancho real disponible acá, que ya viene descontado por el sidebar de
+   herramientas (200px de mínimo, ver #sidebar en styles.css) y el padding
+   del panel. Con la ventana en su tamaño por defecto (900px), el viewport
+   nunca bajaba de 820px aunque el espacio real para la tabla fuera bastante
+   menor a eso -- el modo "apretado" nunca se activaba, y Año/Letra/Portada
+   quedaban afuera. Ahora el tamaño compacto es la base siempre (no depende
+   de ningún breakpoint de viewport), y min-width baja lo suficiente para
+   entrar en el ancho real disponible con la ventana en su tamaño de
+   fábrica. Si la ventana se achica más todavía, el scroll horizontal de
+   .md-detail-body sigue ahí como respaldo. */
+.md-song-table { width: 100%; min-width: 600px; border-collapse: collapse; font-size: 11px; font-family: var(--font-mono,'JetBrains Mono',monospace); }
+.md-song-table thead tr { border-bottom: 2px solid var(--border,#2a2a2a); }
+.md-song-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--bg-base,#0a0a0a);
+    padding: 4px 5px; text-align: left; font-size: 9px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary,#888); font-weight: 700; white-space: nowrap;
+    box-shadow: 0 2px 0 var(--border,#2a2a2a);
+}
+.md-song-table td { padding: 3px 5px; border-bottom: 1px solid var(--bg-surface,#1e1e1e); color: var(--text-secondary,#aaa); max-width: 90px; }
+.md-cell-file { max-width: 150px !important; }
+.md-song-table tr:hover td { background: rgba(240,165,0,.04); }
+.md-row-highlight td { background: rgba(240,165,0,.1) !important; transition: background .5s; }
+.md-cell-file {
+    color: var(--text-primary,#e0e0e0) !important; font-size: 11px !important; font-weight: 600 !important;
+    max-width: 220px !important;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.md-research-star {
+    display: inline-block;
+    cursor: pointer; color: var(--text-muted,#666);
+    font-weight: 700; font-size: 13px; line-height: 1;
+    margin-right: 4px;
+    transition: color .12s;
+    vertical-align: middle;
+}
+.md-research-star:hover { color: var(--theme-accent,#f0a500); }
+.md-research-star.busy { opacity: .4; pointer-events: none; }
+.md-undo-btn {
+    display: inline-block;
+    cursor: pointer; color: var(--text-muted,#666);
+    font-weight: 700; font-size: 13px; line-height: 1;
+    margin-right: 4px;
+    transition: color .12s;
+    vertical-align: middle;
+}
+.md-undo-btn:hover { color: var(--error,#e05252); }
+.md-filename-editable {
+    cursor: pointer;
+    transition: color .1s;
+}
+.md-filename-editable:hover { color: var(--theme-accent,#f0a500); text-decoration: underline dotted; }
+.md-cell-file.md-renaming .md-filename-editable { opacity: .6; }
+/* FIX: la celda recorta con overflow:hidden a 220px -- mientras se edita el
+   nombre, se saca ese recorte para que el <input> nunca quede más ancho
+   que la parte visible de la celda (si no, el texto que se sigue
+   escribiendo "desaparece" al superar esos 220px). */
+.md-cell-file.md-editing {
+    overflow: visible !important;
+    max-width: none !important;
+    position: relative;
+    z-index: 3;
+    background: var(--bg-surface,#1e1e1e);
+}
+.md-rename-spinner { color: var(--theme-accent,#f0a500); display: inline-block; animation: md-spin .8s linear infinite; margin-left: 4px; }
+@keyframes md-spin { to { transform: rotate(360deg); } }
+.md-cell-bool { text-align: center; }
+.md-cell-val   { color: var(--text-primary,#ccc); }
+.md-cell-empty { color: var(--error,#e05252); font-weight: 700; }
+.md-tag-ok  { color: var(--success,#4caf79); font-weight: 700; }
+.md-tag-no  { color: var(--error,#e05252); font-weight: 700; }
+.md-editable { cursor: pointer; transition: color .1s; }
+.md-editable:hover { color: var(--theme-accent,#f0a500) !important; text-decoration: underline dotted; }
+
+/* FIX (escáner #5): la celda de género se separó de .md-editable para
+   abrir el picker en vez de edición de texto libre, pero se quedó sin
+   estilo de cursor/hover propio -- por eso no cambiaba el cursor ni se
+   iluminaba al pasar el mouse por encima. */
+.md-genre-pick { cursor: pointer; transition: color .1s; }
+.md-genre-pick:hover { color: var(--theme-accent,#f0a500) !important; text-decoration: underline dotted; }
+
+/* Botón portada — siempre hoverable aunque tenga ✓ */
+.md-cover-btn { cursor: pointer; transition: opacity .1s; display: inline-block; }
+.md-cover-btn:hover { opacity: .7; }
+
+/* ── Edición inline ── */
+.md-inline-inp {
+    background: var(--bg-base,#111); border: 1px solid var(--theme-accent,#f0a500);
+    color: var(--text-primary,#e0e0e0);
+    font-family: var(--font-mono,'JetBrains Mono',monospace);
+    font-size: 12px; padding: 2px 6px; outline: none;
+    border-radius: var(--radius,0); min-width: 60px;
+}
+
+/* ── Empty state ── */
+.md-empty-state { text-align: center; padding: 20px; color: var(--text-muted,#333); font-family: var(--font-mono,'JetBrains Mono',monospace); font-size: 11px; font-style: italic; }
+
+/* ── Duplicados ── */
+.md-dup-summary {
+    font-family: var(--font-mono,'JetBrains Mono',monospace); font-size: 11px;
+    color: var(--text-muted,#666); padding: 10px 6px 14px;
+}
+.md-dup-group {
+    border: 1px solid var(--border,#2a2a2a); border-radius: var(--radius,4px);
+    margin-bottom: 10px; overflow: hidden;
+}
+.md-dup-group-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 10px; background: var(--bg-surface,rgba(255,255,255,.03));
+    border-bottom: 1px solid var(--border,#2a2a2a);
+}
+.md-dup-group-title { font-size: 13px; font-weight: 600; color: var(--text-primary,#e0e0e0); }
+.md-dup-group-count {
+    font-family: var(--font-mono,'JetBrains Mono',monospace); font-size: 10px;
+    color: var(--text-muted,#666); text-transform: uppercase; letter-spacing: .06em;
+}
+.md-dup-row {
+    display: flex; align-items: center; gap: 10px;
+    padding: 6px 10px; border-bottom: 1px solid var(--bg-surface,#1a1a1a);
+    font-family: var(--font-mono,'JetBrains Mono',monospace); font-size: 11px;
+}
+.md-dup-row:last-child { border-bottom: none; }
+.md-dup-file {
+    flex: 1; min-width: 0; color: var(--text-secondary,#aaa);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.md-dup-best .md-dup-file { color: var(--text-primary,#e0e0e0); font-weight: 600; }
+.md-dup-meta { color: var(--text-muted,#666); flex-shrink: 0; }
+.md-dup-tag {
+    background: rgba(74,222,128,.12); color: var(--success,#4caf79);
+    border-radius: 20px; padding: 1px 8px; font-size: 9px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: .06em; flex-shrink: 0;
+}
+.md-dup-del-btn {
+    background: var(--bg-surface,#1a1a1a); border: 1px solid var(--border,#2a2a2a);
+    color: var(--error,#e05252); font-family: var(--font-mono,'JetBrains Mono',monospace);
+    font-size: 10px; padding: 3px 8px; border-radius: var(--radius,4px);
+    cursor: pointer; flex-shrink: 0; transition: background .12s, border-color .12s;
+}
+.md-dup-del-btn:hover:not(:disabled) { background: rgba(224,82,82,.1); border-color: var(--error,#e05252); }
+.md-dup-del-btn:disabled { opacity: .4; cursor: not-allowed; }
+
+/* ══════════════════════════════════════════════════════════════
+   Marca de advertencia — ASCII "!" rojo (punto 4, reemplaza al ⚠️)
+══════════════════════════════════════════════════════════════ */
+.md-warn-mark {
+    color: var(--error,#e05252);
+    font-weight: 900;
+    font-family: var(--font-mono,'JetBrains Mono',monospace);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   Pestaña "Tamaño" — encabezados ordenables + filtro por clic derecho
+══════════════════════════════════════════════════════════════ */
+.md-size-toolbar {
+    display: flex; align-items: center; gap: 12px; padding: 4px 6px 10px; flex-wrap: wrap;
+}
+.md-size-hint {
+    font-family: var(--font,'DM Sans',sans-serif); font-size: 11px; color: var(--text-muted,#666);
+    flex: 1; min-width: 180px;
+}
+.md-row-suspicious td { background: rgba(224,82,82,.06); }
+.md-redownload-btn { font-size: 11px; padding: 3px 9px; }
+
+.md-size-th.sortable { cursor: pointer; user-select: none; }
+.md-size-th.sortable:hover { color: var(--theme-accent,#f0a500); }
+.md-size-th.filtered::after { content: " ●"; color: var(--theme-accent,#f0a500); font-size: 8px; }
+
+/* Mini menú de filtro por clic derecho en un encabezado (punto 7) */
+.md-ctx-menu {
+    position: fixed; z-index: 2000;
+    background: var(--bg-sidebar,#0e0e0e); border: 1px solid var(--border,#2a2a2a);
+    border-radius: var(--radius,4px); padding: 8px; display: flex; flex-direction: column; gap: 6px;
+    box-shadow: 0 6px 18px rgba(0,0,0,.5); min-width: 180px;
+}
+.md-ctx-title {
+    font-family: var(--font-mono,'JetBrains Mono',monospace);
+    font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
+    color: var(--text-muted,#666);
+}
+.md-ctx-input {
+    background: var(--bg-base,#0a0a0a); border: 1px solid var(--border,#2a2a2a);
+    color: var(--text-primary,#e0e0e0); font-family: var(--font-mono,'JetBrains Mono',monospace);
+    font-size: 11px; padding: 5px 7px; border-radius: var(--radius,0); outline: none;
+}
+.md-ctx-input:focus { border-color: var(--theme-accent,#f0a500); }
+.md-ctx-btn {
+    background: var(--bg-surface,#1a1a1a); border: 1px solid var(--border,#2a2a2a);
+    color: var(--text-secondary,#aaa); font-family: var(--font-mono,'JetBrains Mono',monospace);
+    font-size: 10px; padding: 5px 7px; cursor: pointer; border-radius: var(--radius,0);
+    transition: color .1s, border-color .1s;
+}
+.md-ctx-btn:hover { color: var(--text-primary,#e0e0e0); border-color: var(--theme-accent,#f0a500); }
+.md-ctx-clear { color: var(--error,#e05252); }
+.md-ctx-clear:hover { border-color: var(--error,#e05252); color: var(--error,#e05252); }
+
+/* ══════════════════════════════════════════════════════════════
+   Sección "Redescargas en curso / recientes" (puntos 8, 9, 10)
+══════════════════════════════════════════════════════════════ */
+.md-redl-section {
+    margin-bottom: 14px; border: 1px solid var(--border,#2a2a2a);
+    border-radius: var(--radius,0); overflow: hidden; flex-shrink: 0;
+}
+.md-redl-section-title {
+    padding: 6px 10px;
+    font-family: var(--font-mono,'JetBrains Mono',monospace);
+    font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+    color: var(--text-muted,#666);
+    background: var(--bg-surface,rgba(255,255,255,.03));
+    border-bottom: 1px solid var(--border,#2a2a2a);
+}
+.md-redl-queued { color: var(--text-muted,#777); font-size: 11px; font-style: italic; }
+.md-redl-done   { color: var(--success,#4caf79); font-size: 11px; font-weight: 700; }
+.md-redl-error  { color: var(--error,#e05252); font-size: 11px; }
+.md-redl-warning { font-size: 10px; color: var(--warning,#d9a441); margin-top: 2px; }
+
+/* Barra "descargando" indeterminada — no tenemos progreso real de yt-dlp,
+   así que se anima un bloque deslizante (mismo patrón visual que el
+   shimmer de Audio Downloader). */
+.md-redl-bar-wrap {
+    width: 130px; height: 6px; background: var(--bg-hover,#222);
+    border-radius: 3px; overflow: hidden; position: relative;
+}
+.md-redl-bar {
+    position: absolute; top: 0; left: -40%; height: 100%; width: 40%;
+    background: var(--theme-accent,#f0a500); border-radius: 3px;
+    animation: md-redl-slide 1.1s ease-in-out infinite;
+}
+@keyframes md-redl-slide {
+    0%   { left: -40%; }
+    100% { left: 100%; }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   MODALES (letra + portada)
+══════════════════════════════════════════════════════════════ */
+.md-modal-bg {
+    position: fixed; inset: 0; background: rgba(0,0,0,.7);
+    display: flex; align-items: center; justify-content: center; z-index: 1000;
+}
+.md-modal-bg.hidden { display: none; }
+.md-modal {
+    background: var(--bg-sidebar,#0e0e0e);
+    border: 1px solid var(--border,#2a2a2a);
+    width: min(640px, 90vw); max-height: 80vh;
+    display: flex; flex-direction: column; overflow: hidden;
+    border-radius: var(--radius-lg,4px);
+}
+.md-modal-header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 12px 16px; border-bottom: 1px solid var(--border,#2a2a2a); flex-shrink: 0;
+    font-family: var(--font-mono,'JetBrains Mono',monospace);
+    font-size: 12px; color: var(--text-secondary,#aaa);
+}
+.md-modal-close {
+    background: transparent; border: none; color: var(--text-muted,#666);
+    font-size: 14px; cursor: pointer; padding: 2px 6px; transition: color .15s;
+}
+.md-modal-close:hover { color: var(--error,#e05252); }
+
+/* Wrapper de búsqueda + cuerpo con scroll genéricos — usados por el modal
+   de selección de género (escáner #4); los modales de letra/portada tienen
+   su propio contenido a medida y no los necesitan. */
+.md-modal-search-wrap { padding: 10px 16px 0; flex-shrink: 0; }
+.md-modal-body {
+    padding: 8px 0;
+    overflow-y: auto;
+    flex: 1;
+    min-height: 0;
+}
+.md-modal-body::-webkit-scrollbar { width: 3px; }
+.md-modal-body::-webkit-scrollbar-thumb { background: var(--border,#2a2a2a); }
+
+.md-lyrics-area {
+    flex: 1; padding: 14px 16px; resize: none; outline: none;
+    background: var(--bg-base,#0a0a0a); border: none;
+    color: var(--text-primary,#e0e0e0);
+    font-family: var(--font-mono,'JetBrains Mono',monospace);
+    font-size: 12px; line-height: 1.7; min-height: 200px; max-height: 400px;
+    overflow-y: auto;
+}
+.md-lyrics-area::-webkit-scrollbar { width: 3px; }
+.md-lyrics-area::-webkit-scrollbar-thumb { background: var(--border,#2a2a2a); }
+.md-modal-footer {
+    display: flex; align-items: center; gap: 10px; padding: 10px 16px;
+    border-top: 1px solid var(--border,#2a2a2a); flex-shrink: 0; flex-wrap: wrap;
+}
+.md-modal-hint { flex: 1; font-size: 10px; color: var(--text-muted,#555); font-family: var(--font-mono,'JetBrains Mono',monospace); }
+
+/* ── Modal portada — cuerpo con preview ── */
+.md-cover-body {
+    display: flex; justify-content: center; align-items: center;
+    padding: 20px; min-height: 260px;
+    background: var(--bg-base,#0a0a0a);
+    flex: 1;
+}
+.md-cover-preview-wrap {
+    width: 280px; height: 280px;
+    display: flex; align-items: center; justify-content: center;
+    border: 1px solid var(--border,#2a2a2a);
+    background: var(--bg-surface,rgba(255,255,255,.03));
+    overflow: hidden; position: relative;
+}
+.md-cover-preview {
+    max-width: 100%; max-height: 100%;
+    object-fit: contain; display: block;
+}
+.md-cover-preview.hidden { display: none; }
+.md-cover-placeholder {
+    font-family: var(--font-mono,'JetBrains Mono',monospace);
+    font-size: 11px; color: var(--text-muted,#555);
+    text-align: center; padding: 0 16px; line-height: 1.5;
+}
+.md-cover-placeholder.hidden { display: none; }
+
+/* ── Picker de portadas (escáner — clic derecho en portada) ──
+   Grilla de candidatas de varias fuentes a la vez; clic en una la manda
+   al modal de portada de siempre (con Guardar) ya precargada. */
+.md-cover-picker-body {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    gap: 12px;
+    padding: 16px;
+    overflow-y: auto;
+    flex: 1;
+    min-height: 0;
+    background: var(--bg-base,#0a0a0a);
+}
+.md-cover-picker-body::-webkit-scrollbar { width: 3px; }
+.md-cover-picker-body::-webkit-scrollbar-thumb { background: var(--border,#2a2a2a); }
+.md-cover-picker-empty {
+    grid-column: 1 / -1;
+    text-align: center;
+    padding: 30px 16px;
+    font-family: var(--font-mono,'JetBrains Mono',monospace);
+    font-size: 11px;
+    color: var(--text-muted,#555);
+}
+.md-cover-candidate {
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    cursor: pointer; padding: 8px; border-radius: var(--radius,4px);
+    border: 1px solid transparent;
+    transition: background .12s, border-color .12s;
+}
+.md-cover-candidate:hover { background: var(--bg-hover,#1a1a1a); border-color: var(--theme-accent,#f0a500); }
+.md-cover-candidate img {
+    width: 100%; aspect-ratio: 1; object-fit: cover;
+    border: 1px solid var(--border,#2a2a2a); background: var(--bg-surface,rgba(255,255,255,.03));
+}
+.md-cover-candidate span {
+    font-family: var(--font-mono,'JetBrains Mono',monospace);
+    font-size: 10px; color: var(--text-muted,#777); text-align: center;
+}
+
+/* ── Picker de fuentes para re-descargar una canción (metadata #5) ──
+   Mismo espíritu que el picker de portadas de arriba, pero en lista (no
+   grilla) porque cada fila necesita lugar para reproducir + una barra de
+   progreso, no solo una miniatura. */
+.md-modal-wide { width: min(720px, 92vw); }
+.md-song-picker-body {
+    display: flex; flex-direction: column; gap: 2px;
+    padding: 10px; overflow-y: auto; flex: 1; min-height: 0;
+    background: var(--bg-base,#0a0a0a);
+}
+.md-song-picker-body::-webkit-scrollbar { width: 3px; }
+.md-song-picker-body::-webkit-scrollbar-thumb { background: var(--border,#2a2a2a); }
+.md-song-candidate {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 10px; border-radius: var(--radius,4px);
+    border: 1px solid transparent;
+    transition: background .12s, border-color .12s;
+}
+.md-song-candidate:hover { background: var(--bg-hover,#1a1a1a); border-color: var(--border,#2a2a2a); }
+.md-song-play-btn {
+    flex-shrink: 0; width: 30px; height: 30px; border-radius: 50%;
+    background: var(--bg-surface,#1e1e1e); border: 1px solid var(--border,#2a2a2a);
+    color: var(--text-primary,#e0e0e0); cursor: pointer;
+    font-size: 12px; line-height: 1; display: flex; align-items: center; justify-content: center;
+    transition: color .12s, border-color .12s;
+}
+.md-song-play-btn:hover:not(:disabled) { color: var(--theme-accent,#f0a500); border-color: var(--theme-accent,#f0a500); }
+.md-song-play-btn.playing { color: var(--theme-accent,#f0a500); border-color: var(--theme-accent,#f0a500); }
+.md-song-play-btn:disabled { opacity: .5; cursor: default; }
+.md-song-cand-info { flex: 1; min-width: 0; }
+.md-song-cand-title {
+    font-family: var(--font-mono,'JetBrains Mono',monospace);
+    font-size: 12px; color: var(--text-primary,#e0e0e0); font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.md-song-cand-meta {
+    font-family: var(--font-mono,'JetBrains Mono',monospace);
+    font-size: 10px; color: var(--text-muted,#777); margin-top: 2px;
+}
+.md-song-progress-track {
+    height: 4px; border-radius: 2px; overflow: hidden;
+    background: var(--bg-hover,#1a1a1a); margin-top: 6px; cursor: pointer;
+}
+.md-song-progress-fill {
+    height: 100%; width: 0%; border-radius: 2px;
+    background: var(--theme-accent,#f0a500);
+}
+.md-song-replace-btn {
+    flex-shrink: 0; width: 30px; height: 30px; border-radius: var(--radius,4px);
+    background: var(--bg-surface,#1e1e1e); border: 1px solid var(--border,#2a2a2a);
+    color: var(--text-secondary,#aaa); cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: color .12s, border-color .12s, background .12s;
+}
+.md-song-replace-btn:hover { color: var(--theme-accent,#f0a500); border-color: var(--theme-accent,#f0a500); background: var(--bg-hover,#1a1a1a); }
+.md-song-replace-btn svg { width: 16px; height: 16px; fill: currentColor; }
+
+/* FIX (punto 1): la vista grande de +2s de mouse encima ya NO es un
+   transform DENTRO de la grilla (quedaba recortada por el overflow del
+   modal, que es chico a propósito) -- es un overlay aparte, portado a
+   <body>, así nunca lo recorta ningún contenedor con scroll. */
+.md-cover-zoom-portal {
+    position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%);
+    z-index: 3000; pointer-events: none;
+    background: var(--bg-sidebar,#0e0e0e);
+    border: 1px solid var(--theme-accent,#f0a500);
+    padding: 14px;
+    border-radius: var(--radius-lg,4px);
+    box-shadow: 0 24px 70px rgba(0,0,0,.75);
+    opacity: 0; visibility: hidden;
+    transition: opacity .12s ease;
+}
+.md-cover-zoom-portal.open { opacity: 1; visibility: visible; }
+.md-cover-zoom-portal img {
+    display: block;
+    max-width: min(72vw, 600px);
+    max-height: 72vh;
+    object-fit: contain;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   Picker de género con buscador (escáner #4)
+══════════════════════════════════════════════════════════════ */
+.md-genre-row {
+    padding: 7px 12px;
+    font-size: 13px;
+    color: var(--text-primary,#e0e0e0);
+    cursor: pointer;
+    border-bottom: 1px solid var(--bg-surface,#1a1a1a);
+    transition: background .1s, color .1s;
+}
+.md-genre-row:last-child { border-bottom: none; }
+.md-genre-row:hover { background: var(--bg-hover,#1a1a1a); color: var(--theme-accent,#f0a500); }
+
+/* ══════════════════════════════════════════════════════════════
+   Filtro genérico "columna < valor" de la pestaña Tamaño (escáner #7)
+══════════════════════════════════════════════════════════════ */
+.md-qf-group {
+    display: flex; align-items: center; gap: 6px;
+    padding: 3px 8px;
+    border: 1px solid var(--border,#2a2a2a);
+    border-radius: var(--radius,4px);
+    background: var(--bg-surface,rgba(255,255,255,.02));
+}
+.md-qf-lt {
+    font-family: var(--font-mono,'JetBrains Mono',monospace);
+    font-size: 12px; color: var(--text-muted,#666);
+}

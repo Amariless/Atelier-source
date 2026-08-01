@@ -1,0 +1,781 @@
+const { invoke, convertFileSrc } = window.__TAURI__.core;
+const { listen }  = window.__TAURI__.event;
+
+let tools      = [];
+let activeTool = null;
+let isRunning  = false;
+
+const toolList      = document.getElementById("tool-list");
+const welcome       = document.getElementById("welcome");
+const toolView      = document.getElementById("tool-view");
+const toolIcon      = document.getElementById("tool-icon");
+const toolName      = document.getElementById("tool-name");
+const toolDesc      = document.getElementById("tool-desc");
+const toolInputArea = document.getElementById("tool-input-area");
+const toolOutput    = document.getElementById("tool-output");
+const styleOverride = document.getElementById("tool-style-override");
+
+// ════════════════════════════════════════════════════════
+//  NOTIFICACIONES GLOBALES (junto al título "tools" del sidebar)
+// ════════════════════════════════════════════════════════
+// NUEVO: pensado para avisos breves de cualquier herramienta sin tener que
+// tenerla abierta para verlos -- por ahora lo usa el Explorador de
+// Canciones para las descargas que dispara (ver window.AlejoNotify).
+// Vive acá (no en el CSS/DOM de una herramienta puntual) porque el
+// indicador tiene que verse sin importar qué herramienta esté activa, y
+// styleOverride se pisa por completo cada vez que se cambia de
+// herramienta (ver selectTool) -- el CSS de esto va en styles.css, que
+// nunca se reemplaza.
+(function () {
+    const dot   = document.getElementById("global-notif-dot");
+    const panel = document.getElementById("global-notif-panel");
+    const list  = document.getElementById("global-notif-list");
+    // FIX DE VERDAD: "position: fixed" solo escapa de verdad al viewport si
+    // NINGÚN ancestro tiene filter/backdrop-filter/transform/will-change/
+    // contain -- varios skins le ponen backdrop-filter a #app o #sidebar
+    // (windows7, leopard, macos-modern) para el efecto de vidrio esmerilado,
+    // lo que "atrapa" cualquier position:fixed adentro sin importar el
+    // z-index. Sacar el panel del DOM de la sidebar y colgarlo directo de
+    // <body> lo deja fuera del alcance de cualquier skin, actual o futuro.
+    if (panel && panel.parentElement !== document.body) {
+        document.body.appendChild(panel);
+    }
+    let seq = 0;
+    const notifs = []; // { id, text, status: "pending"|"success"|"error", retry }
+    let autoCloseTimer = null;
+
+    function esc(s) {
+        return (s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+    // FIX: el panel es hijo de #sidebar-header -- si se lo posiciona con
+    // "position: absolute" queda atrapado en el stacking context de la
+    // sidebar, y cualquier contenido de la herramienta activa con su
+    // propio z-index/position (dropdowns, menús, etc.) termina tapándolo.
+    // Con "position: fixed" respecto a toda la ventana, calculando acá su
+    // ubicación a partir del puntito, siempre queda por encima de todo.
+    function positionPanel() {
+        if (!panel || !dot) return;
+        const rect = dot.getBoundingClientRect();
+        panel.style.top  = `${rect.bottom + 10}px`;
+        panel.style.left = `${rect.left - 8}px`;
+    }
+    function openPanelBriefly() {
+        if (!panel) return;
+        positionPanel();
+        panel.classList.add("open");
+        clearTimeout(autoCloseTimer);
+        autoCloseTimer = setTimeout(() => panel.classList.remove("open"), 4000);
+    }
+    function render() {
+        if (!list) return;
+        list.innerHTML = notifs.length
+            ? notifs.slice().reverse().map(n => `
+                <div class="global-notif-item global-notif-item--${n.status}" data-id="${n.id}">
+                  <span class="global-notif-icon">${n.status === "pending" ? "⏳" : n.status === "success" ? "✓" : "✕"}</span>
+                  <span class="global-notif-text">${esc(n.text)}</span>
+                  ${n.status === "error" && n.retry ? `<button type="button" class="global-notif-retry" data-id="${n.id}">Reintentar</button>` : ""}
+                </div>`).join("")
+            : `<div class="global-notif-empty">Sin notificaciones</div>`;
+        list.querySelectorAll(".global-notif-retry").forEach(b => {
+            b.addEventListener("click", () => {
+                const n = notifs.find(x => String(x.id) === b.dataset.id);
+                if (n && n.retry) n.retry();
+            });
+        });
+        if (dot) {
+            const hasAny = notifs.length > 0;
+            dot.classList.toggle("hidden", !hasAny);
+            dot.classList.toggle("has-pending", notifs.some(n => n.status === "pending"));
+            dot.classList.toggle("has-error", notifs.some(n => n.status === "error"));
+        }
+    }
+
+    window.AlejoNotify = {
+        push(text) {
+            const id = ++seq;
+            notifs.push({ id, text, status: "pending", retry: null });
+            if (notifs.length > 20) notifs.shift();
+            render();
+            openPanelBriefly();
+            return id;
+        },
+        update(id, text, status, retry) {
+            const n = notifs.find(x => x.id === id);
+            if (!n) return;
+            n.text = text;
+            n.status = status || "success";
+            n.retry = retry || null;
+            render();
+            openPanelBriefly();
+        },
+    };
+
+    if (dot) dot.addEventListener("click", () => {
+        if (!panel) return;
+        positionPanel();
+        panel.classList.toggle("open");
+    });
+    document.addEventListener("click", e => {
+        if (panel && panel.classList.contains("open") && !e.target.closest("#global-notif-wrap")) {
+            panel.classList.remove("open");
+        }
+    });
+    render();
+})();
+
+// ════════════════════════════════════════════════════════
+//  HERRAMIENTAS PERSISTENTES
+// ════════════════════════════════════════════════════════
+// Herramientas marcadas con "persistent": true en su tool.json (por ahora:
+// descargarMusica, musicMetadataUpdater, Reloj) reciben un contenedor propio
+// que NUNCA se destruye al cambiar de herramienta — solo se oculta. Su
+// render() se ejecuta una única vez (la primera vez que se abren); cambiar
+// de pestaña y volver simplemente muestra/oculta ese contenedor, así que
+// cualquier descarga, escaneo o cronómetro en curso sigue vivo de fondo.
+const persistentTools = {}; // id -> { el, initialized }
+
+function getOrCreatePersistentContainer(tool) {
+    let entry = persistentTools[tool.id];
+    if (!entry) {
+        const el = document.createElement("div");
+        el.style.cssText = "flex:1;display:none;flex-direction:column;overflow:hidden;min-height:0;";
+        toolView.appendChild(el);
+        entry = { el, initialized: false };
+        persistentTools[tool.id] = entry;
+    }
+    return entry;
+}
+
+function hideAllPersistentContainersExcept(keepId) {
+    Object.entries(persistentTools).forEach(([id, entry]) => {
+        if (id !== keepId) entry.el.style.display = "none";
+    });
+}
+
+// NUEVO: monta (sin mostrar) una herramienta persistente aunque el usuario
+// nunca la haya abierto en esta sesión — para que otra herramienta pueda
+// usar su API pública en window (ver window.AlejoDownloaderAPI en
+// DescargarMusica/ui.js) desde el arranque. Sin esto, render() de esa
+// herramienta nunca corre hasta que el usuario le hace clic en la barra
+// lateral, así que su estado/DOM no existiría todavía.
+window.ensureToolMounted = async function ensureToolMounted(toolId) {
+    const tool = tools.find(t => t.id === toolId);
+    if (!tool || !tool.persistent) return false;
+    const entry = getOrCreatePersistentContainer(tool);
+    if (!entry.initialized) {
+        entry.initialized = true;
+        getRenderer(tool.input).render(tool, entry.el, toolOutput);
+        // FIX: render() de la herramienta pisa TODO el style.cssText de su
+        // contenedor para armar su propio layout (ej. "display:flex;..."),
+        // lo que sin querer también borra el "display:none" que lo
+        // mantenía oculto -- si esta herramienta no es la que está
+        // activa, hay que volver a ocultarla después de que termine de
+        // armar su DOM. Esto era la causa real de que se viera un pedazo
+        // de otra herramienta "flotando" sin estilos dentro de la que sí
+        // estaba abierta.
+        if (activeTool?.id !== tool.id) {
+            entry.el.style.display = "none";
+        }
+    }
+    return true;
+};
+
+// ════════════════════════════════════════════════════════
+//  SKIN MANAGER
+// ════════════════════════════════════════════════════════
+const SkinManager = (() => {
+    const SKINS = {};
+    let _active   = false;
+    let _skinName = null;
+    let _container= null;
+    let _rafId    = null;
+    let _islands  = [];
+    let _lastIgnore = null;
+    let _curX = -1, _curY = -1;
+
+    // Registrar un skin para un tema
+    function register(themeName, skinDef) {
+        SKINS[themeName] = skinDef;
+        SKINS_WITH_SKIN.add(themeName);
+    }
+
+    async function activate(themeName) {
+        if (_active) deactivate();
+        const skin = SKINS[themeName];
+        if (!skin) return;
+
+        _active   = true;
+        _skinName = themeName;
+
+        // Ocultar UI normal, fondo transparente
+        document.getElementById("app").style.display = "none";
+        document.body.style.background = "transparent";
+
+        // Contenedor del skin
+        _container = document.createElement("div");
+        _container.id = "skin-root";
+        _container.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:9000;";
+        document.body.appendChild(_container);
+
+        // Inyectar CSS del skin — anula cualquier tema activo
+        const skinStyleEl = document.createElement("style");
+        skinStyleEl.id = "skin-global-style";
+        skinStyleEl.textContent = `
+            html, body { background: transparent !important; }
+            #app        { display: none !important; }
+            .skin-island { isolation: isolate; }
+        ` + (skin.css || "");
+        document.head.appendChild(skinStyleEl);
+
+        // Expandir ventana
+        const w = skin.windowWidth  || screen.width;
+        const h = skin.windowHeight || screen.height;
+        await invoke("set_window_bounds", { x: 0, y: 0, width: w, height: h });
+
+        // Crear islas
+        _islands = [];
+        for (const def of (skin.islands || [])) {
+            _islands.push(_createIsland(def));
+        }
+
+        // Iniciar loop de cursor
+        _startCursorLoop();
+    }
+
+    function deactivate() {
+        if (!_active) return;
+        _active   = false;
+        _skinName = null;
+        document.getElementById("app").style.display = "";
+        document.body.style.background = "";
+        document.getElementById("skin-global-style")?.remove();
+        if (_container) { _container.remove(); _container = null; }
+        _islands = [];
+        if (_rafId) { cancelAnimationFrame(_rafId); _rafId = null; }
+        invoke("set_ignore_cursor_events", { ignore: false }).catch(() => {});
+        invoke("set_window_bounds", { x: 100, y: 100, width: 900, height: 620 }).catch(() => {});
+        _lastIgnore = null;
+    }
+
+    function isActive()    { return _active; }
+    function currentSkin() { return _skinName; }
+
+    function _createIsland(def) {
+        const el = document.createElement("div");
+        el.className = "skin-island skin-island--" + def.id;
+        el.style.cssText = [
+            "position:absolute",
+            `left:${def.x}px`,
+            `top:${def.y}px`,
+            `width:${def.width}px`,
+            `height:${def.height}px`,
+            "pointer-events:all",
+            "user-select:none"
+        ].join(";");
+
+        if (typeof def.render === "function") def.render(el);
+        _container.appendChild(el);
+
+        const state = {
+            id: def.id, el,
+            x: def.x, y: def.y,
+            w: def.width, h: def.height,
+            draggable: def.draggable !== false,
+            dragging: false, offX: 0, offY: 0,
+        };
+
+        // Drag handle: data-drag-handle en el HTML del render, o toda la isla
+        if (state.draggable) {
+            const handle = el.querySelector("[data-drag-handle]") || el;
+            handle.addEventListener("mousedown", e => {
+                if (e.button !== 0) return;
+                state.dragging = true;
+                state.offX = e.clientX - state.x;
+                state.offY = e.clientY - state.y;
+                e.preventDefault();
+            });
+        }
+
+        return state;
+    }
+
+    // Mouse global para drag
+    document.addEventListener("mousemove", e => {
+        _curX = e.clientX;
+        _curY = e.clientY;
+        if (!_active) return;
+        for (const island of _islands) {
+            if (!island.dragging) continue;
+            island.x = e.clientX - island.offX;
+            island.y = e.clientY - island.offY;
+            island.el.style.left = island.x + "px";
+            island.el.style.top  = island.y + "px";
+        }
+    }, { passive: true });
+
+    document.addEventListener("mouseup", () => {
+        for (const island of _islands) island.dragging = false;
+    });
+
+    // Loop: alternar ignore cursor según si hay elemento real bajo el cursor
+    function _startCursorLoop() {
+        const tick = () => {
+            if (!_active) return;
+            const under = document.elementFromPoint(_curX, _curY);
+            const empty = !under
+                || under === document.documentElement
+                || under === document.body
+                || under.id === "skin-root";
+
+            if (empty !== _lastIgnore) {
+                _lastIgnore = empty;
+                invoke("set_ignore_cursor_events", { ignore: empty }).catch(() => {});
+            }
+            _rafId = requestAnimationFrame(tick);
+        };
+        _rafId = requestAnimationFrame(tick);
+    }
+
+    // Ajustar ventana al bounding box actual de las islas
+    async function fitWindowToIslands(pad = 40) {
+        if (!_islands.length) return;
+        const x1 = Math.min(..._islands.map(i => i.x))       - pad;
+        const y1 = Math.min(..._islands.map(i => i.y))       - pad;
+        const x2 = Math.max(..._islands.map(i => i.x + i.w)) + pad;
+        const y2 = Math.max(..._islands.map(i => i.y + i.h)) + pad;
+        for (const island of _islands) {
+            island.x -= x1; island.y -= y1;
+            island.el.style.left = island.x + "px";
+            island.el.style.top  = island.y + "px";
+        }
+        await invoke("set_window_bounds", {
+            x: Math.round(x1), y: Math.round(y1),
+            width: Math.round(x2 - x1), height: Math.round(y2 - y1)
+        });
+    }
+
+    return { register, activate, deactivate, isActive, currentSkin, fitWindowToIslands };
+})();
+
+window.SkinManager = SkinManager;
+
+// Temas con skin registrado (se puebla al llamar SkinManager.register)
+const SKINS_WITH_SKIN = new Set();
+
+// ════════════════════════════════════════════════════════
+//  SISTEMA DE RENDERERS
+// ════════════════════════════════════════════════════════
+const RENDERERS = {};
+const registerRenderer = (type, r) => RENDERERS[type] = r;
+const getRenderer      = (type)    => RENDERERS[type] || RENDERERS["text"];
+
+window._toolCtx = {
+    invoke, el, lbl, runTool,
+    appendLine, appendSeparator, resetBtn, classifyLine,
+    defaultOut, defaultDone, registerRenderer,
+    get activeTool()    { return activeTool; },
+    get toolOutput()    { return toolOutput; },
+    get toolInputArea() { return toolInputArea; },
+};
+
+// ── text ──────────────────────────────────────────────
+registerRenderer("text", {
+    render(tool, area) {
+        const row = el("div", { className: "input-row" });
+        const inp = el("input", { type:"text", placeholder:"Escribe algo...", id:"main-input" });
+        const btn = el("button", { textContent:"Ejecutar", id:"run-btn" });
+        btn.onclick = () => { const v = inp.value.trim(); if(v) runTool(tool,[v]); };
+        inp.onkeydown = e => { if(e.key==="Enter") btn.click(); };
+        row.append(inp, btn);
+        area.append(lbl("Entrada"), row);
+    },
+    onOutput: defaultOut, onDone: defaultDone("Ejecutar")
+});
+
+// ── none ──────────────────────────────────────────────
+registerRenderer("none", {
+    render(tool, area) {
+        const btn = el("button", { textContent:"Ejecutar", id:"run-btn" });
+        btn.onclick = () => runTool(tool, []);
+        area.appendChild(btn);
+    },
+    onOutput: defaultOut, onDone: defaultDone("Ejecutar")
+});
+
+// ── url ───────────────────────────────────────────────
+registerRenderer("url", {
+    render(tool, area) {
+        const row = el("div", { className:"input-row" });
+        row.style.cssText = "align-items:flex-end;";
+        const urlWrap = el("div"); urlWrap.style.cssText = "display:flex;flex-direction:column;gap:4px;flex:1;";
+        const inp = el("input", { type:"text", placeholder:"https://youtube.com/watch?v=...", id:"main-input" });
+        urlWrap.append(lbl("URL de YouTube"), inp);
+        const qw = el("div"); qw.style.cssText = "display:flex;flex-direction:column;gap:4px;";
+        const sel = el("select", { id:"quality-select" });
+        [["320","320kbps (máx)"],["256","256kbps"],["192","192kbps"],["128","128kbps"],["96","96kbps"]].forEach(([v,t]) => {
+            const o = el("option", { value:v, textContent:t }); if(v==="192") o.selected=true; sel.appendChild(o);
+        });
+        qw.append(lbl("Calidad"), sel);
+        const btnWrap = el("div"); btnWrap.style.cssText = "display:flex;align-items:flex-end;";
+        const btn = el("button", { textContent:"Descargar", id:"run-btn" });
+        btn.onclick = () => { const u = inp.value.trim(); if(u) runTool(tool,[u,sel.value]); };
+        inp.onkeydown = e => { if(e.key==="Enter") btn.click(); };
+        btnWrap.appendChild(btn);
+        row.append(urlWrap, qw, btnWrap);
+        area.appendChild(row);
+    },
+    onOutput: defaultOut, onDone: defaultDone("Descargar")
+});
+
+// ── folder ────────────────────────────────────────────
+registerRenderer("folder", {
+    render(tool, area) {
+        const row = el("div", { className:"input-row" });
+        row.style.cssText = "align-items:flex-end;";
+        const fw = el("div"); fw.style.cssText = "display:flex;flex-direction:column;gap:4px;flex:1;";
+        const inp = el("input", { type:"text", id:"main-input", value:"C:\\Users\\User\\Music" });
+        fw.append(lbl("Carpeta de música"), inp);
+        const mw = el("div"); mw.style.cssText = "display:flex;flex-direction:column;gap:4px;";
+        const sel = el("select", { id:"mode-select" });
+        [["online","Online"],["offline","Offline"]].forEach(([v,t]) => sel.appendChild(el("option",{value:v,textContent:t})));
+        mw.append(lbl("Modo"), sel);
+        const btnWrap = el("div"); btnWrap.style.cssText = "display:flex;align-items:flex-end;";
+        const btn = el("button", { textContent:"Ejecutar", id:"run-btn" });
+        btn.onclick = () => runTool(tool, [inp.value.trim()||"C:\\Users\\User\\Music", sel.value]);
+        inp.onkeydown = e => { if(e.key==="Enter") btn.click(); };
+        btnWrap.appendChild(btn);
+        row.append(fw, mw, btnWrap);
+        area.appendChild(row);
+    },
+    onOutput: defaultOut, onDone: defaultDone("Ejecutar")
+});
+
+// ════════════════════════════════════════════════════════
+//  CARGA DINÁMICA DE ui.js
+// ════════════════════════════════════════════════════════
+const _loadedUiScripts = new Set();
+
+async function loadToolUi(tool) {
+    if (!tool.has_ui) return;
+    if (_loadedUiScripts.has(tool.id)) return;
+    let code;
+    try { code = await invoke("get_tool_ui", { toolId: tool.id }); }
+    catch(e) { console.error(`Error invocando get_tool_ui para ${tool.id}:`, e); return; }
+    if (!code || !code.trim()) return;
+    try {
+        const fn = new Function(
+            "ctx","registerRenderer","getRenderer","invoke","el","lbl",
+            "runTool","appendLine","appendSeparator","resetBtn",
+            "classifyLine","defaultOut","defaultDone",
+            "toolOutput","toolInputArea",
+            "SkinManager",
+            code
+        );
+        // NUEVO (general #1, fusión Audio Downloader + Explorador de
+        // Canciones): getRenderer se agrega acá para que un tool.js pueda
+        // delegarle su render() a OTRO renderer ya registrado (ver
+        // DescargarMusica/ui-shell.js) -- antes solo se exponía
+        // registerRenderer (para dar de alta el propio), nunca el getter.
+        fn(window._toolCtx, registerRenderer, getRenderer, invoke, el, lbl,
+           runTool, appendLine, appendSeparator, resetBtn,
+           classifyLine, defaultOut, defaultDone,
+           toolOutput, toolInputArea,
+           SkinManager);
+        _loadedUiScripts.add(tool.id);
+    } catch(e) { console.error(`Error ejecutando ui.js de ${tool.id}:`, e); }
+}
+
+// ════════════════════════════════════════════════════════
+//  CORE
+// ════════════════════════════════════════════════════════
+async function init() {
+    // Themes CSS
+    try {
+        const themesCSS = await invoke("get_themes_css");
+        if (themesCSS) {
+            const styleEl = document.getElementById("themes-style");
+            if (styleEl) styleEl.textContent = themesCSS;
+        }
+    } catch(e) { console.warn("No se pudo cargar themes.css:", e); }
+
+    // Aplicar tema y escuchar cambios futuros
+    _applyTheme(localStorage.getItem("alejo-tools-theme") || "industrial");
+    window.addEventListener("storage", e => {
+        if (e.key === "alejo-tools-theme") _applyTheme(e.newValue || "industrial");
+    });
+
+    tools = await invoke("list_tools");
+    // NUEVO (general #3): ícono propio subido por el usuario (ver
+    // set_tool_icon/remove_tool_icon en lib.rs, y el panel "Apariencia" de
+    // Configuración) -- list_tools ya manda la ruta absoluta en
+    // custom_icon; acá se convierte a una URL que el <img> pueda cargar.
+    // icon_image es lo que renderSidebar()/selectTool() ya esperaban leer.
+    tools.forEach(t => { t.icon_image = t.custom_icon ? convertFileSrc(t.custom_icon) : null; });
+    await Promise.all(tools.filter(t => t.has_ui).map(loadToolUi));
+    renderSidebar();
+    await listen("tool-output", onToolOutput);
+    await listen("tool-done",   onToolDone);
+}
+
+function _applyTheme(theme) {
+    document.documentElement.setAttribute("data-theme", theme);
+
+    // Si ya hay un skin activo del mismo tema, no hacer nada
+    if (SkinManager.isActive() && SkinManager.currentSkin() === theme) return;
+
+    // Desactivar skin anterior si lo hay
+    if (SkinManager.isActive()) SkinManager.deactivate();
+
+    // Activar skin si este tema lo tiene registrado
+    if (SKINS_WITH_SKIN.has(theme)) SkinManager.activate(theme);
+}
+
+function renderSidebar() {
+    toolList.innerHTML="";
+    if(!tools.length){
+        toolList.innerHTML=`<p style="padding:16px;color:var(--text-muted);font-size:.8rem;">Sin herramientas</p>`;
+        return;
+    }
+    tools.forEach(tool=>{
+        const item=el("div",{className:"tool-item"}); item.dataset.id=tool.id;
+        const iconHtml = tool.icon_image
+            ? `<img class="tool-item-icon-img" src="${tool.icon_image}" alt="">`
+            : `<span class="tool-item-icon">${tool.icon}</span>`;
+        item.innerHTML=`${iconHtml}<span class="tool-item-name">${tool.name}</span>`;
+        item.onclick=()=>selectTool(tool);
+        toolList.appendChild(item);
+    });
+}
+
+// NUEVO (general #3): Configuración cambia el ícono de una herramienta
+// desde su propia pestaña ("Apariencia") -- como esa herramienta corre en
+// un contexto separado y `tools` acá solo se cargó una vez al arrancar,
+// necesita un gancho para avisarle a esta vista que se actualizó algo.
+window.AlejoRefreshToolIcons = async function() {
+    try {
+        const fresh = await invoke("list_tools");
+        const byId = new Map(fresh.map(t => [t.id, t]));
+        tools.forEach(t => {
+            const f = byId.get(t.id);
+            t.custom_icon = f ? f.custom_icon : null;
+            t.icon_image = t.custom_icon ? convertFileSrc(t.custom_icon) : null;
+        });
+        renderSidebar();
+        if (activeTool) {
+            const cur = tools.find(t => t.id === activeTool.id);
+            if (cur) {
+                activeTool.custom_icon = cur.custom_icon;
+                activeTool.icon_image  = cur.icon_image;
+                if (activeTool.icon_image) {
+                    toolIcon.innerHTML = `<img src="${activeTool.icon_image}" alt="" style="width:1em;height:1em;object-fit:contain;vertical-align:-0.15em;">`;
+                } else {
+                    toolIcon.textContent = activeTool.icon;
+                }
+            }
+        }
+    } catch (e) { console.error("AlejoRefreshToolIcons:", e); }
+};
+
+async function selectTool(tool) {
+    if(activeTool?.id===tool.id) return;
+
+    if (activeTool && !activeTool.persistent) {
+        const prev = getRenderer(activeTool.input);
+        if(prev?.onLeave) prev.onLeave();
+        try{ await Promise.race([invoke("kill_tool",{toolId:activeTool.id}), new Promise(r=>setTimeout(r,300))]); }catch(e){}
+        await new Promise(r => setTimeout(r, 150));
+    } else if (activeTool && activeTool.persistent) {
+        // Solo se oculta — nunca se destruye ni se llama onLeave/kill_tool,
+        // así descargas/escaneos/cronómetros en curso siguen vivos de fondo.
+        const entry = persistentTools[activeTool.id];
+        if (entry) entry.el.style.display = "none";
+    }
+
+    activeTool=tool; isRunning=false;
+    document.querySelectorAll(".tool-item").forEach(e=>e.classList.toggle("active",e.dataset.id===tool.id));
+    welcome.classList.add("hidden"); toolView.classList.remove("hidden");
+
+    if (tool.icon_image) {
+        toolIcon.innerHTML = `<img src="${tool.icon_image}" alt="" style="width:1em;height:1em;object-fit:contain;vertical-align:-0.15em;">`;
+    } else {
+        toolIcon.textContent = tool.icon;
+    }
+    toolName.textContent=tool.name; toolDesc.textContent=tool.description;
+    styleOverride.textContent = tool.has_style ? await invoke("get_tool_style",{toolId:tool.id}) : "";
+
+    hideAllPersistentContainersExcept(tool.persistent ? tool.id : null);
+
+    if (tool.persistent) {
+        toolInputArea.style.display = "none";
+        toolOutput.style.display = "none";
+        const entry = getOrCreatePersistentContainer(tool);
+        entry.el.style.display = "flex";
+        if (!entry.initialized) {
+            entry.initialized = true;
+            getRenderer(tool.input).render(tool, entry.el, toolOutput);
+        }
+    } else {
+        toolInputArea.style.display = "";
+        toolOutput.style.display = "";
+        toolOutput.innerHTML=""; toolInputArea.innerHTML="";
+        toolInputArea.style.cssText="";
+        getRenderer(tool.input).render(tool, toolInputArea, toolOutput);
+    }
+}
+
+async function runTool(tool, args) {
+    if(isRunning) return; isRunning=true;
+    toolOutput.innerHTML=""; appendSeparator(toolOutput);
+    const btn=document.getElementById("run-btn");
+    if(btn){ btn.disabled=true; btn.textContent="Ejecutando..."; }
+    try{ await invoke("run_tool",{toolId:tool.id,args}); }
+    catch(e){ appendLine(toolOutput,e.toString(),"error"); isRunning=false; }
+}
+
+function onToolOutput(e) {
+    const {tool,line,stream}=e.payload;
+    if(activeTool?.id!==tool) return;
+    getRenderer(activeTool.input).onOutput(line,stream,toolOutput);
+}
+
+function onToolDone(e) {
+    const {tool, code} = e.payload;
+    const renderer = tools.find(t => t.id === tool);
+    const r = renderer ? getRenderer(renderer.input) : null;
+    if (!r?.onDone) return;
+    if (activeTool?.id !== tool) { r.onDone(code, toolOutput); return; }
+    if (code === -1 || code === 1) return;
+    isRunning = false;
+    r.onDone(code, toolOutput);
+}
+
+// ── Helpers ────────────────────────────────────────────
+function el(tag,props={}){ const e=document.createElement(tag); Object.assign(e,props); return e; }
+function lbl(text){ return el("div",{className:"input-label",textContent:text}); }
+function classifyLine(l){ if(/✓|completad|listo|✅/i.test(l)) return"success"; if(/✗|error|fallo|❌/i.test(l)) return"error"; if(/warning|advertencia|⚠/i.test(l)) return"warning"; if(/^[\s═─=\-]{5,}/.test(l)) return"dim"; return""; }
+function appendLine(out,text,cls=""){ const s=el("span",{className:"out-line"+(cls?` ${cls}`:""),textContent:text}); out.appendChild(s); out.scrollTop=out.scrollHeight; }
+function appendSeparator(out){ out.appendChild(el("hr",{className:"out-separator"})); }
+function resetBtn(label){ isRunning=false; const b=document.getElementById("run-btn"); if(b){b.disabled=false;b.textContent=label;} }
+function defaultOut(line,stream,out){ appendLine(out,line,stream==="stderr"?"error":classifyLine(line)); }
+function defaultDone(label){ return (code,out)=>{ appendSeparator(out); appendLine(out,code===0?"✓ Completado":`✗ Código ${code}`,code===0?"success":"error"); resetBtn(label); }; }
+function _fmt(s){ const m=Math.floor(Math.abs(s)/60),sec=Math.abs(s)%60; return`${String(m).padStart(2,"0")}:${String(sec).padStart(2,"0")}`; }
+
+// ── Autocompletado deshabilitado globalmente ────────────
+// El webview recuerda lo último escrito en cada <input> y lo sugiere en un
+// dropdown nativo al volver a hacer clic. Como cada herramienta inyecta sus
+// propios inputs de forma dinámica (ver loadToolUi / persistentTools), un
+// autocomplete="off" puesto una sola vez al cargar el documento no alcanza
+// para los inputs que aparecen después — hace falta aplicarlo también a
+// cualquier input nuevo que se agregue al DOM en cualquier momento, sin que
+// cada herramienta tenga que acordarse de ponerlo por su cuenta.
+//
+// FIX: autocomplete="off" no basta — Chromium/WebView2 lo ignoran a
+// propósito para inputs que su heurística interna cree que son de
+// nombre/dirección/búsqueda, y siguen mostrando el dropdown con lo último
+// escrito ahí. "new-password" es el único valor que Chromium respeta sin
+// excepciones (es un workaround ampliamente documentado, se usa aunque el
+// campo no sea una contraseña). Además, un atributo name/id estable es lo
+// que el navegador usa para "recordar" un campo entre sesiones — como esta
+// app no usa <form> reales en ningún lado, quitar el name no rompe nada.
+// FIX (punto 3, downloader y "ninguna herramienta"): quitar el "name" del
+// todo no alcanzaba -- WebView2 puede seguir mostrando el dropdown de
+// "cosas que escribiste antes acá" (búsquedas pasadas, en el caso del
+// downloader) usando alguna otra clave interna (id, placeholder, posición
+// en la página) cuando no hay name, y encima ya había historial guardado
+// de ANTES de que existiera este fix. La forma a prueba de balas de
+// asegurar que nunca aparezca nada guardado, sea cual sea la clave real
+// que use el navegador por dentro, es ponerle un name ALEATORIO Y DISTINTO
+// cada vez que el input se agrega al DOM -- así nunca puede coincidir con
+// ninguna entrada de historial ya guardada.
+function _disableAutocomplete(root) {
+    const scope = root && root.querySelectorAll ? root : document;
+    scope.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"])').forEach(inp => {
+        if (inp.getAttribute("autocomplete") !== "new-password") {
+            inp.setAttribute("autocomplete", "new-password");
+        }
+        if (!inp.dataset.mdNoAutofill) {
+            inp.setAttribute("name", `f_${Math.random().toString(36).slice(2)}`);
+            inp.dataset.mdNoAutofill = "1";
+        }
+    });
+}
+_disableAutocomplete(document);
+new MutationObserver(mutations => {
+    for (const m of mutations) {
+        m.addedNodes.forEach(node => {
+            if (node.nodeType !== 1) return; // solo elementos
+            if (node.tagName === "INPUT") _disableAutocomplete(node.parentNode);
+            else if (node.querySelectorAll) _disableAutocomplete(node);
+        });
+    }
+}).observe(document.documentElement, { childList: true, subtree: true });
+
+// ── Menú contextual nativo deshabilitado (general #2) ───
+// El WebView (Chromium por debajo) muestra su propio menú de clic derecho
+// con "Actualizar", "Imprimir", "Inspeccionar", etc. — no tiene sentido en
+// una app de escritorio. Se bloquea globalmente acá; los elementos que sí
+// quieren ofrecer un menú propio (ver clic derecho en artista/título/letra
+// en MusicMetadataUpdater_ui.js) llaman a su propio preventDefault() en su
+// handler de contextmenu, que corre ANTES de que el evento burbujee hasta
+// este listener — no hay conflicto entre ambos.
+document.addEventListener("contextmenu", e => e.preventDefault());
+
+// ── F5 recarga / F12 abre el inspector (general #3) ─────
+// "Actualizar" ya no está disponible en el menú de clic derecho (ver
+// arriba) — se reasigna al lugar donde cualquier usuario de escritorio
+// esperaría encontrarlo. F12 pide al lado de Rust que abra/cierre el
+// inspector (toggle_devtools en lib.rs — requiere el feature "devtools"
+// habilitado en Cargo.toml).
+document.addEventListener("keydown", e => {
+    if (e.key === "F5") {
+        e.preventDefault();
+        location.reload();
+    } else if (e.key === "F12") {
+        e.preventDefault();
+        invoke("toggle_devtools").catch(() => {});
+    }
+});
+
+// ── Botones fijos ──────────────────────────────────────
+document.getElementById("open-tools-folder")?.addEventListener("click", async () => {
+    try { await invoke("open_tools_folder"); }
+    catch(e) { alert("Error abriendo carpeta: " + e); }
+});
+
+document.getElementById("update-btn")?.addEventListener("click", async function() {
+    const btn = this;
+    btn.disabled = true; btn.textContent = "…";
+    try {
+        const result = await invoke("build_and_restart");
+        if (result === "sin_cambios") {
+            btn.textContent = "✓"; btn.title = "Ya está al día";
+            setTimeout(() => { btn.textContent = "⟳"; btn.title = "Compilar y actualizar"; btn.disabled = false; }, 2500);
+        } else {
+            btn.textContent = "⟳"; btn.title = "Compilando... (no cerrar)";
+        }
+    } catch(e) {
+        btn.textContent = "✗"; btn.title = "Error: " + e;
+        setTimeout(() => { btn.textContent = "⟳"; btn.title = "Compilar y actualizar"; btn.disabled = false; }, 3000);
+    }
+});
+
+// ── Titlebar ───────────────────────────────────────────
+// Reemplazar el texto de los botones por spans vacíos para que los temas pongan iconos con CSS
+const minBtn = document.getElementById("tb-min");
+const maxBtn = document.getElementById("tb-max");
+const closeBtn = document.getElementById("tb-close");
+if (minBtn) { minBtn.innerHTML = '<span class="icon"></span>'; }
+if (maxBtn) { maxBtn.innerHTML = '<span class="icon"></span>'; }
+if (closeBtn) { closeBtn.innerHTML = '<span class="icon"></span>'; }
+
+minBtn?.addEventListener("click",   () => invoke("minimize_window"));
+maxBtn?.addEventListener("click", () => invoke("maximize_window"));
+closeBtn?.addEventListener("click", () => invoke("close_window"));
+
+document.getElementById("titlebar")?.addEventListener("mousedown", e => {
+    if (e.target.closest("#titlebar-btns")) return;
+    if (e.button !== 0) return;
+    invoke("start_dragging");
+});
+
+window.addEventListener("DOMContentLoaded", init);

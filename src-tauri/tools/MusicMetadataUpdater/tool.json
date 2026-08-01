@@ -1,0 +1,7 @@
+{
+  "name": "Metadata Editor",
+  "icon": "🏷️",
+  "description": "Aplica metadatos a una carpeta de MP3",
+  "input": "metadata",
+  "persistent": true
+}

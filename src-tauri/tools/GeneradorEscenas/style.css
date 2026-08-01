@@ -1,0 +1,490 @@
+/* Scene Generator */
+
+.sc-root {
+    display: flex;
+    height: 100%;
+    overflow: hidden;
+}
+
+/* Panel izquierdo */
+.sc-left {
+    width: 260px;
+    min-width: 220px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--border);
+    /* FIX: el panel entero scrollea como una sola columna — cantidad,
+       densidad, checks, botón de generar e historial (con cada entrada
+       nueva que se agregue) quedan todos dentro del mismo scroll, así que
+       nunca hace falta agrandar la ventana para llegar al botón o ver el
+       historial completo. */
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+.sc-left::-webkit-scrollbar { width: 4px; }
+.sc-left::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+.sc-right {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    min-width: 0;
+}
+
+/* Bloques de control */
+.sc-ctrl-block {
+    padding: 12px 14px 10px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+}
+.sc-ctrl-block--grow {
+    flex: 1 0 auto;   /* ocupa el espacio sobrante cuando hay lugar, pero
+                         nunca se encoge por debajo de su contenido — el
+                         scroll ahora lo maneja .sc-left como un todo */
+    display: flex;
+    flex-direction: column;
+    min-height: 120px;
+}
+
+.sc-ctrl-label {
+    font-size: .64rem;
+    font-weight: 700;
+    letter-spacing: .12em;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+}
+
+/* Inputs */
+.sc-input {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text-primary);
+    font-family: var(--font);
+    font-size: .82rem;
+    padding: 6px 9px;
+    outline: none;
+    transition: border-color .15s;
+    width: 100%;
+    box-sizing: border-box;
+    user-select: text;
+}
+.sc-input:focus { border-color: var(--accent-dim); }
+
+.sc-select {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text-primary);
+    font-family: var(--font);
+    font-size: .82rem;
+    padding: 6px 8px;
+    outline: none;
+    cursor: pointer;
+    width: 100%;
+    box-sizing: border-box;
+}
+.sc-select option { background: var(--bg-surface); }
+
+/* Cantidad rápida */
+.sc-count-row {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+}
+.sc-count-btn {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text-secondary);
+    font-family: var(--font);
+    font-size: .8rem;
+    padding: 4px 10px;
+    cursor: pointer;
+    transition: all .15s;
+    flex-shrink: 0;
+}
+.sc-count-btn:hover  { color: var(--text-primary); border-color: var(--accent-dim); }
+.sc-count-btn.active { background: var(--accent-dim); color: var(--text-primary); border-color: var(--accent); }
+.sc-count-custom {
+    width: 52px !important;
+    padding: 4px 6px;
+    text-align: center;
+    flex-shrink: 0;
+}
+
+/* Densidad */
+.sc-density-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.sc-density-lbl {
+    font-size: .7rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+.sc-slider {
+    flex: 1;
+    accent-color: var(--accent);
+    cursor: pointer;
+}
+
+/* Checkboxes */
+.sc-checks {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+.sc-check {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: .8rem;
+    color: var(--text-secondary);
+    cursor: pointer;
+    user-select: none;
+}
+.sc-check input { accent-color: var(--accent); cursor: pointer; }
+.sc-check span { transition: color .1s; }
+.sc-check:hover span { color: var(--text-primary); }
+
+/* Botón generar */
+.sc-gen-btn {
+    margin: 10px 14px;
+    padding: 9px 0;
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: var(--radius);
+    font-family: var(--font);
+    font-size: .88rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity .15s, transform .1s;
+    flex-shrink: 0;
+    width: calc(100% - 28px);
+}
+.sc-gen-btn:hover   { opacity: .85; }
+.sc-gen-btn:active  { transform: scale(.98); }
+.sc-gen-btn:disabled { opacity: .35; cursor: not-allowed; transform: none; }
+
+/* Historial — sin scroll propio: crece con su contenido y queda incluido
+   en el scroll único de .sc-left junto con el resto de las opciones. */
+.sc-history {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 2px 0;
+}
+
+.sc-hist-empty { font-size: .73rem; color: var(--text-muted); font-style: italic; }
+.sc-hist-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 6px;
+    border-radius: var(--radius);
+    transition: background .1s;
+}
+.sc-hist-row:hover { background: var(--bg-hover); }
+.sc-hist-time  { font-size: .72rem; color: var(--text-muted); flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.sc-hist-label { flex: 1; font-size: .76rem; color: var(--text-secondary); }
+.sc-hist-restore {
+    background: none; border: none;
+    color: var(--text-muted); cursor: pointer;
+    font-size: .8rem; padding: 1px 5px;
+    border-radius: 3px; transition: color .1s;
+    flex-shrink: 0;
+}
+.sc-hist-restore:hover { color: var(--accent); }
+
+/* Panel derecho */
+.sc-empty {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    color: var(--text-muted);
+}
+.sc-empty-icon { font-size: 2.8rem; opacity: .2; }
+.sc-empty-txt  { font-size: .82rem; }
+
+.sc-result {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    min-height: 0;
+}
+
+.sc-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 18px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+}
+.sc-toolbar-label {
+    font-size: .7rem;
+    font-weight: 700;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    flex: 1;
+    text-align: center;
+}
+/* NUEVO: tabs Generadas/Guardados en el toolbar de resultados */
+.sc-view-tabs {
+    display: flex;
+    gap: 4px;
+    flex-shrink: 0;
+}
+.sc-view-tab {
+    background: none;
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    color: var(--text-muted);
+    font-family: var(--font);
+    font-size: .72rem;
+    font-weight: 600;
+    padding: 4px 10px;
+    cursor: pointer;
+    transition: all .15s;
+    white-space: nowrap;
+}
+.sc-view-tab:hover { color: var(--text-primary); }
+.sc-view-tab.active { background: var(--accent-dim); color: var(--accent); border-color: var(--accent-dim); }
+.sc-copy-all-btn.hidden { display: none; }
+.sc-copy-all-btn {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text-secondary);
+    font-family: var(--font);
+    font-size: .74rem;
+    font-weight: 600;
+    padding: 4px 12px;
+    cursor: pointer;
+    transition: all .15s;
+}
+.sc-copy-all-btn:hover { color: var(--text-primary); border-color: var(--accent-dim); background: var(--bg-hover); }
+
+/* Grid de escenas */
+.sc-grid {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 0;
+}
+.sc-grid::-webkit-scrollbar { width: 3px; }
+.sc-grid::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+/* Cards */
+.sc-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 12px 14px;
+    transition: border-color .2s, background .2s;
+    animation: sc-fadein .3s ease both;
+    cursor: default;
+}
+.sc-card:hover { border-color: var(--accent-dim); background: var(--bg-hover); }
+
+@keyframes sc-fadein {
+    from { opacity: 0; transform: translateY(6px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+.sc-card-num {
+    font-size: .72rem;
+    font-weight: 700;
+    color: var(--accent);
+    opacity: .6;
+    flex-shrink: 0;
+    padding-top: 2px;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: .05em;
+}
+
+.sc-card-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+
+/* NUEVO: banner de la estética — separado del prompt, con más énfasis que
+   los demás tags secundarios (paleta/hora/enfoque/etc). */
+.sc-estetica-banner {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: .76rem;
+    font-weight: 700;
+    letter-spacing: .04em;
+    color: var(--theme-accent, var(--accent));
+    padding-bottom: 7px;
+    margin-bottom: 2px;
+    border-bottom: 1px dashed var(--border);
+}
+.sc-estetica-banner-icon { font-size: .92rem; }
+
+.sc-card-title {
+    font-size: clamp(13px, 1.05vw, 15px);
+    font-weight: 500;
+    color: var(--text-primary);
+    line-height: 1.45;
+}
+
+.sc-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+.sc-tag {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background: var(--bg-hover);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 2px 9px;
+    font-size: .7rem;
+    color: var(--text-muted);
+    transition: color .15s;
+}
+.sc-tag-icon { font-size: .75rem; }
+.sc-card:hover .sc-tag { color: var(--text-secondary); }
+
+/* NUEVO: contenedor de acciones de la card (guardar + copiar) — mismo
+   comportamiento hover-para-revelar que tenía antes el botón de copiar
+   solo. En las cards de "Guardados" (.sc-card-actions--saved) quedan
+   siempre visibles, ya que ahí SON el contenido principal de la fila. */
+.sc-card-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex-shrink: 0;
+    opacity: 0;
+    transition: opacity .15s;
+}
+.sc-card:hover .sc-card-actions { opacity: 1; }
+.sc-card-actions--saved {
+    flex-direction: row;
+    align-items: center;
+    opacity: 1;
+}
+
+.sc-copy-card, .sc-save-card, .sc-saved-up, .sc-saved-down, .sc-saved-del {
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: .85rem;
+    padding: 2px 5px;
+    border-radius: 4px;
+    transition: color .1s, background .1s;
+    flex-shrink: 0;
+}
+.sc-copy-card:hover, .sc-save-card:hover:not(:disabled) { color: var(--text-primary); background: var(--bg-active); }
+.sc-save-card:disabled { color: var(--success); cursor: default; opacity: .8; }
+.sc-saved-up:hover:not(:disabled), .sc-saved-down:hover:not(:disabled) { color: var(--text-primary); background: var(--bg-active); }
+.sc-saved-up:disabled, .sc-saved-down:disabled { opacity: .25; cursor: not-allowed; }
+.sc-saved-del:hover { color: var(--error); background: rgba(224,82,82,.1); }
+
+.sc-saved-empty {
+    text-align: center;
+    padding: 30px 20px;
+    color: var(--text-muted);
+    font-size: .85rem;
+}
+
+.sc-lugar-hint {
+    font-size: .68rem;
+    color: var(--accent);
+    margin-top: 4px;
+    min-height: 14px;
+    transition: opacity .2s;
+}
+.sc-hex-row {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+}
+.sc-hex-chip {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 2px solid var(--border);
+    cursor: pointer;
+    padding: 0;
+    transition: transform .15s, border-color .15s;
+}
+.sc-hex-chip:hover {
+    transform: scale(1.18);
+    border-color: var(--accent);
+}
+.sc-hex-chip.copied {
+    border-color: var(--success);
+    box-shadow: 0 0 0 2px var(--success);
+}
+
+/* ── NUEVO: tooltip de ayuda (usado en "Fuerza de la estética") ──
+   Ícono "?" con un pequeño globo explicativo al pasar el mouse por encima. */
+.sc-info-tooltip-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    position: relative;
+    cursor: help;
+}
+.sc-info-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    border: 1px solid var(--text-muted);
+    color: var(--text-muted);
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 1;
+    flex-shrink: 0;
+    user-select: none;
+    transition: color .15s, border-color .15s;
+}
+.sc-info-tooltip-wrap:hover .sc-info-icon { color: var(--accent); border-color: var(--accent); }
+.sc-info-tooltip {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 0;
+    width: 230px;
+    padding: 9px 11px;
+    background: var(--bg-active);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-size: .7rem;
+    font-weight: 400;
+    letter-spacing: normal;
+    text-transform: none;
+    line-height: 1.5;
+    color: var(--text-secondary);
+    box-shadow: 0 6px 18px rgba(0,0,0,.4);
+    opacity: 0;
+    transform: translateY(4px);
+    pointer-events: none;
+    transition: opacity .15s, transform .15s;
+    z-index: 30;
+}
+.sc-info-tooltip-wrap:hover .sc-info-tooltip { opacity: 1; transform: translateY(0); }

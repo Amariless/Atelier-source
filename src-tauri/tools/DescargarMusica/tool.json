@@ -1,0 +1,7 @@
+{
+  "name": "Música",
+  "icon": "🎵",
+  "description": "Descargar audio y explorar recomendaciones a partir de tu biblioteca",
+  "input": "musichub",
+  "persistent": true
+}

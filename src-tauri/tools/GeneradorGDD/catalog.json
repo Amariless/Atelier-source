@@ -1,0 +1,1017 @@
+{
+ "secciones": [
+  {
+   "id": "vision",
+   "nombre": "Visión General",
+   "descripcion": "Concepto, género, plataforma, público objetivo, elevator pitch",
+   "subsecciones": [
+    "Concepto",
+    "Género",
+    "Plataformas",
+    "Público Objetivo",
+    "Elevator Pitch",
+    "Competencia",
+    "Propuesta de Valor"
+   ]
+  },
+  {
+   "id": "historia",
+   "nombre": "Historia y Narrativa",
+   "descripcion": "Sinopsis, personajes, lore, arcos narrativos",
+   "subsecciones": [
+    "Sinopsis",
+    "Contexto / Lore",
+    "Personajes Principales",
+    "Antagonistas",
+    "Arcos Narrativos",
+    "Final(es)",
+    "Codex / Worldbuilding"
+   ]
+  },
+  {
+   "id": "gameplay",
+   "nombre": "Mecánicas de Gameplay",
+   "descripcion": "Loop principal, controles, reglas, progresión",
+   "subsecciones": [
+    "Loop Principal",
+    "Controles",
+    "Reglas Core",
+    "Sensación de Juego",
+    "Dificultad",
+    "Game Over / Fail State",
+    "Tutorial"
+   ]
+  },
+  {
+   "id": "niveles",
+   "nombre": "Diseño de Niveles",
+   "descripcion": "Estructura de niveles, ambientación, flujo",
+   "subsecciones": [
+    "Estructura General",
+    "Zona 1",
+    "Flujo del Jugador",
+    "Secretos y Coleccionables",
+    "Puntos de Control",
+    "Progresión de Dificultad"
+   ]
+  },
+  {
+   "id": "personajes",
+   "nombre": "Personajes Jugables",
+   "descripcion": "Stats, habilidades, moveset del jugador",
+   "subsecciones": [
+    "Personaje Principal",
+    "Stats Base",
+    "Moveset",
+    "Habilidades Especiales",
+    "Progresión del Personaje",
+    "Clase / Arquetipo"
+   ]
+  },
+  {
+   "id": "enemigos",
+   "nombre": "Enemigos y Jefes",
+   "descripcion": "Tipos de enemigos, comportamientos, jefes",
+   "subsecciones": [
+    "Enemigos Comunes",
+    "Enemigos Élite",
+    "Jefes",
+    "IA y Comportamiento",
+    "Drops y Recompensas"
+   ]
+  },
+  {
+   "id": "inventario",
+   "nombre": "Sistema de Inventario",
+   "descripcion": "Items, equipamiento, gestión de recursos",
+   "subsecciones": [
+    "Tipos de Items",
+    "Tabla de Items",
+    "Equipamiento",
+    "Crafting",
+    "Capacidad y Gestión",
+    "Rareza"
+   ]
+  },
+  {
+   "id": "progresion",
+   "nombre": "Progresión y Economía",
+   "descripcion": "XP, niveles, moneda, árbol de habilidades",
+   "subsecciones": [
+    "Sistema de XP",
+    "Árbol de Habilidades",
+    "Moneda y Economía",
+    "Curva de Progresión",
+    "Recompensas y Desbloqueos"
+   ]
+  },
+  {
+   "id": "ui",
+   "nombre": "Interfaz (UI/UX)",
+   "descripcion": "HUD, menús, feedback visual y sonoro",
+   "subsecciones": [
+    "HUD",
+    "Menú Principal",
+    "Menú de Pausa",
+    "Inventario UI",
+    "Feedback Visual",
+    "Feedback Sonoro",
+    "Accesibilidad"
+   ]
+  },
+  {
+   "id": "audio",
+   "nombre": "Audio y Música",
+   "descripcion": "Música, efectos de sonido, voice acting",
+   "subsecciones": [
+    "Estilo Musical",
+    "Tracks por Zona",
+    "Efectos de Sonido",
+    "Voice Acting",
+    "Idiomas",
+    "Audio Adaptativo",
+    "Herramientas"
+   ]
+  },
+  {
+   "id": "arte",
+   "nombre": "Dirección de Arte",
+   "descripcion": "Estilo visual, paletas, referencias, assets",
+   "subsecciones": [
+    "Estilo Visual",
+    "Paleta de Colores",
+    "Referencias",
+    "Personajes Art",
+    "Entornos Art",
+    "UI Art",
+    "Pipeline de Assets"
+   ]
+  },
+  {
+   "id": "tecnico",
+   "nombre": "Aspectos Técnicos",
+   "descripcion": "Motor, plataformas, rendimiento, herramientas",
+   "subsecciones": [
+    "Motor y Versión",
+    "Plataformas Objetivo",
+    "Requisitos Mínimos",
+    "Arquitectura",
+    "Herramientas",
+    "Control de Versiones",
+    "Build Pipeline"
+   ]
+  },
+  {
+   "id": "monetizacion",
+   "nombre": "Monetización",
+   "descripcion": "Modelo de negocio, microtransacciones, DLC",
+   "subsecciones": [
+    "Modelo de Negocio",
+    "Precio Base",
+    "Microtransacciones",
+    "Battle Pass / Temporadas",
+    "DLC Planeados",
+    "Análisis de Competencia"
+   ]
+  },
+  {
+   "id": "marketing",
+   "nombre": "Marketing y Distribución",
+   "descripcion": "Público objetivo, canales, roadmap de lanzamiento",
+   "subsecciones": [
+    "Público Objetivo",
+    "Canales de Distribución",
+    "Estrategia de Redes",
+    "Comunidad",
+    "Prensa y Streamers",
+    "Tráilers y Demos",
+    "Wishlist / Pre-launch"
+   ]
+  },
+  {
+   "id": "milestones",
+   "nombre": "Milestones y Roadmap",
+   "descripcion": "Hitos del proyecto, fechas estimadas, versiones",
+   "subsecciones": [
+    "Fases del Proyecto",
+    "Sprint Actual",
+    "Versiones Planeadas",
+    "Deuda Técnica",
+    "Post-launch"
+   ]
+  },
+  {
+   "id": "referencias",
+   "nombre": "Referencias",
+   "descripcion": "Juegos de referencia, links, moodboard",
+   "subsecciones": [
+    "Juegos de Referencia",
+    "Referencias Visuales",
+    "Referencias Narrativas",
+    "Referencias de Gameplay",
+    "Links y Recursos"
+   ]
+  }
+ ],
+ "plantillas": [
+  {
+   "categoria": "👥 Tamaño de equipo y producción",
+   "items": [
+    {
+     "id": "indie_solo",
+     "nombre": "Solo Developer",
+     "descripcion": "Un solo desarrollador, alcance reducido y enfocado",
+     "emoji": "🧑‍💻",
+     "secciones": [
+      "vision",
+      "gameplay",
+      "niveles",
+      "personajes",
+      "arte",
+      "audio",
+      "tecnico",
+      "milestones"
+     ],
+     "subsecciones": {
+      "vision": [
+       "Concepto",
+       "Género",
+       "Plataformas",
+       "Elevator Pitch"
+      ],
+      "gameplay": [
+       "Loop Principal",
+       "Controles",
+       "Sensación de Juego",
+       "Dificultad"
+      ],
+      "milestones": [
+       "Fases del Proyecto",
+       "Sprint Actual"
+      ]
+     }
+    },
+    {
+     "id": "indie_equipo",
+     "nombre": "Equipo Pequeño",
+     "descripcion": "Equipo pequeño (2-8 personas), producción organizada",
+     "emoji": "👥",
+     "secciones": [
+      "vision",
+      "historia",
+      "gameplay",
+      "niveles",
+      "personajes",
+      "enemigos",
+      "arte",
+      "audio",
+      "ui",
+      "tecnico",
+      "milestones",
+      "referencias"
+     ],
+     "subsecciones": {}
+    },
+    {
+     "id": "jam",
+     "nombre": "Game Jam",
+     "descripcion": "Proyecto de jam (48-72h), minimalista y directo al punto",
+     "emoji": "⏱️",
+     "secciones": [
+      "vision",
+      "gameplay",
+      "arte",
+      "tecnico"
+     ],
+     "subsecciones": {
+      "vision": [
+       "Concepto",
+       "Elevator Pitch"
+      ],
+      "gameplay": [
+       "Loop Principal",
+       "Controles",
+       "Reglas Core"
+      ],
+      "arte": [
+       "Estilo Visual",
+       "Paleta de Colores"
+      ],
+      "tecnico": [
+       "Motor y Versión",
+       "Herramientas"
+      ]
+     }
+    },
+    {
+     "id": "aa",
+     "nombre": "Estudio / AA",
+     "descripcion": "Producción mediana con equipo establecido y publisher",
+     "emoji": "🏢",
+     "secciones": [
+      "vision",
+      "historia",
+      "gameplay",
+      "niveles",
+      "personajes",
+      "enemigos",
+      "inventario",
+      "progresion",
+      "ui",
+      "audio",
+      "arte",
+      "tecnico",
+      "monetizacion",
+      "marketing",
+      "milestones",
+      "referencias"
+     ],
+     "subsecciones": {}
+    }
+   ]
+  },
+  {
+   "categoria": "📱 Plataforma",
+   "items": [
+    {
+     "id": "pc",
+     "nombre": "PC / Escritorio",
+     "descripcion": "Windows, Mac o Linux como plataforma principal",
+     "emoji": "🖥️",
+     "secciones": [
+      "vision",
+      "gameplay",
+      "tecnico",
+      "arte",
+      "audio",
+      "milestones"
+     ],
+     "subsecciones": {
+      "tecnico": [
+       "Motor y Versión",
+       "Requisitos Mínimos",
+       "Plataformas Objetivo",
+       "Control de Versiones"
+      ]
+     }
+    },
+    {
+     "id": "consola",
+     "nombre": "Consola",
+     "descripcion": "PlayStation, Xbox, Switch u otra consola",
+     "emoji": "🎮",
+     "secciones": [
+      "vision",
+      "gameplay",
+      "tecnico",
+      "arte",
+      "audio",
+      "monetizacion",
+      "milestones"
+     ],
+     "subsecciones": {
+      "tecnico": [
+       "Motor y Versión",
+       "Requisitos Mínimos",
+       "Plataformas Objetivo",
+       "Build Pipeline"
+      ],
+      "monetizacion": [
+       "Modelo de Negocio",
+       "Precio Base"
+      ]
+     }
+    },
+    {
+     "id": "movil",
+     "nombre": "Móvil",
+     "descripcion": "iOS / Android, sesiones cortas y retención",
+     "emoji": "📱",
+     "secciones": [
+      "vision",
+      "gameplay",
+      "progresion",
+      "ui",
+      "monetizacion",
+      "marketing",
+      "tecnico",
+      "milestones"
+     ],
+     "subsecciones": {
+      "gameplay": [
+       "Loop Principal",
+       "Dificultad",
+       "Curva de Onboarding"
+      ],
+      "monetizacion": [
+       "Modelo de Negocio",
+       "Microtransacciones",
+       "Battle Pass / Temporadas",
+       "Análisis de Competencia"
+      ],
+      "marketing": [
+       "Público Objetivo",
+       "Canales de Distribución",
+       "Estrategia de Redes"
+      ]
+     }
+    },
+    {
+     "id": "web",
+     "nombre": "Web / Navegador",
+     "descripcion": "Juego jugable directamente en el navegador",
+     "emoji": "🌐",
+     "secciones": [
+      "vision",
+      "gameplay",
+      "tecnico",
+      "ui",
+      "arte",
+      "milestones"
+     ],
+     "subsecciones": {
+      "tecnico": [
+       "Motor y Versión",
+       "Plataformas Objetivo",
+       "Requisitos Mínimos"
+      ]
+     }
+    },
+    {
+     "id": "vr",
+     "nombre": "VR / AR",
+     "descripcion": "Inmersión, controles y confort específicos de VR/AR",
+     "emoji": "🥽",
+     "secciones": [
+      "vision",
+      "gameplay",
+      "niveles",
+      "ui",
+      "tecnico",
+      "arte",
+      "milestones"
+     ],
+     "subsecciones": {
+      "gameplay": [
+       "Loop Principal",
+       "Controles",
+       "Sensación de Juego"
+      ],
+      "tecnico": [
+       "Motor y Versión",
+       "Requisitos Mínimos",
+       "Plataformas Objetivo"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "categoria": "🎮 Modo de juego",
+   "items": [
+    {
+     "id": "singleplayer",
+     "nombre": "Un Jugador",
+     "descripcion": "Experiencia individual, sin componente social",
+     "emoji": "🧍",
+     "secciones": [
+      "vision",
+      "historia",
+      "gameplay",
+      "personajes",
+      "progresion",
+      "milestones"
+     ],
+     "subsecciones": {
+      "gameplay": [
+       "Loop Principal",
+       "Dificultad",
+       "Tutorial"
+      ]
+     }
+    },
+    {
+     "id": "local_mp",
+     "nombre": "Multijugador Local",
+     "descripcion": "Mismo dispositivo o mismo sofá, sin conexión a internet",
+     "emoji": "🛋️",
+     "secciones": [
+      "vision",
+      "gameplay",
+      "personajes",
+      "ui",
+      "tecnico",
+      "milestones"
+     ],
+     "subsecciones": {
+      "gameplay": [
+       "Loop Principal",
+       "Reglas Core",
+       "Sensación de Juego"
+      ],
+      "tecnico": [
+       "Requisitos Mínimos",
+       "Plataformas Objetivo"
+      ]
+     }
+    },
+    {
+     "id": "online_mp",
+     "nombre": "Multijugador Online",
+     "descripcion": "Conexión a internet, servidores y matchmaking",
+     "emoji": "🌐",
+     "secciones": [
+      "vision",
+      "gameplay",
+      "progresion",
+      "tecnico",
+      "monetizacion",
+      "milestones"
+     ],
+     "subsecciones": {
+      "tecnico": [
+       "Motor y Versión",
+       "Arquitectura",
+       "Servidor / Netcode",
+       "Anti-cheat"
+      ],
+      "gameplay": [
+       "Loop Principal",
+       "Matchmaking",
+       "Balanceo"
+      ]
+     }
+    },
+    {
+     "id": "cooperativo",
+     "nombre": "Cooperativo",
+     "descripcion": "Jugadores trabajando juntos hacia el mismo objetivo",
+     "emoji": "🤝",
+     "secciones": [
+      "vision",
+      "gameplay",
+      "personajes",
+      "progresion",
+      "tecnico",
+      "milestones"
+     ],
+     "subsecciones": {
+      "gameplay": [
+       "Loop Principal",
+       "Reglas Core",
+       "Modos de Juego"
+      ],
+      "tecnico": [
+       "Servidor / Netcode",
+       "Requisitos Mínimos"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "categoria": "💰 Modelo de negocio",
+   "items": [
+    {
+     "id": "premium",
+     "nombre": "Premium / Pago Único",
+     "descripcion": "Se compra una vez, sin microtransacciones",
+     "emoji": "💵",
+     "secciones": [
+      "vision",
+      "gameplay",
+      "monetizacion",
+      "marketing",
+      "milestones"
+     ],
+     "subsecciones": {
+      "monetizacion": [
+       "Modelo de Negocio",
+       "Precio Base",
+       "Análisis de Competencia"
+      ]
+     }
+    },
+    {
+     "id": "f2p",
+     "nombre": "Free-to-Play",
+     "descripcion": "Gratis con monetización integrada",
+     "emoji": "🆓",
+     "secciones": [
+      "vision",
+      "gameplay",
+      "progresion",
+      "monetizacion",
+      "marketing",
+      "milestones"
+     ],
+     "subsecciones": {
+      "monetizacion": [
+       "Modelo de Negocio",
+       "Microtransacciones",
+       "Battle Pass / Temporadas",
+       "Análisis de Competencia"
+      ],
+      "marketing": [
+       "Público Objetivo",
+       "Canales de Distribución"
+      ]
+     }
+    },
+    {
+     "id": "early_access",
+     "nombre": "Early Access",
+     "descripcion": "Lanzamiento anticipado con desarrollo iterativo",
+     "emoji": "🚧",
+     "secciones": [
+      "vision",
+      "gameplay",
+      "monetizacion",
+      "milestones",
+      "referencias"
+     ],
+     "subsecciones": {
+      "milestones": [
+       "Fases del Proyecto",
+       "Sprint Actual",
+       "Versiones Planeadas",
+       "Deuda Técnica",
+       "Post-launch"
+      ],
+      "monetizacion": [
+       "Modelo de Negocio",
+       "Precio Base"
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "generos": [
+  {
+   "id": "terror",
+   "nombre": "Terror / Survival Horror",
+   "emoji": "🕯️",
+   "adiciones": {
+    "gameplay": [
+     "Mecánicas de Miedo",
+     "Gestión de Recursos de Supervivencia"
+    ],
+    "arte": [
+     "Iluminación y Atmósfera"
+    ],
+    "audio": [
+     "Diseño de Sonido de Tensión"
+    ],
+    "enemigos": [
+     "Amenazas / Perseguidores"
+    ]
+   }
+  },
+  {
+   "id": "shooter",
+   "nombre": "Shooter (FPS/TPS)",
+   "emoji": "🔫",
+   "adiciones": {
+    "gameplay": [
+     "Sistema de Armas",
+     "Cobertura y Movimiento"
+    ],
+    "progresion": [
+     "Progresión de Armas"
+    ]
+   }
+  },
+  {
+   "id": "sigilo",
+   "nombre": "Sigilo / Stealth",
+   "emoji": "🥷",
+   "adiciones": {
+    "gameplay": [
+     "Mecánicas de Sigilo",
+     "Detección y Alerta de Enemigos"
+    ],
+    "enemigos": [
+     "IA y Comportamiento"
+    ]
+   }
+  },
+  {
+   "id": "plataformero",
+   "nombre": "Plataformas",
+   "emoji": "🕹️",
+   "adiciones": {
+    "gameplay": [
+     "Físicas de Salto",
+     "Control de Aire"
+    ],
+    "niveles": [
+     "Checkpoints y Reintentos"
+    ]
+   }
+  },
+  {
+   "id": "rpg",
+   "nombre": "RPG / Rol",
+   "emoji": "⚔️",
+   "adiciones": {
+    "personajes": [
+     "Clase / Arquetipo"
+    ],
+    "progresion": [
+     "Árbol de Habilidades",
+     "Sistema de XP"
+    ],
+    "inventario": [
+     "Equipamiento",
+     "Crafting"
+    ]
+   }
+  },
+  {
+   "id": "estrategia",
+   "nombre": "Estrategia",
+   "emoji": "♟️",
+   "adiciones": {
+    "gameplay": [
+     "Balanceo",
+     "Reglas Core"
+    ],
+    "tecnico": [
+     "Arquitectura"
+    ]
+   }
+  },
+  {
+   "id": "comedia",
+   "nombre": "Comedia / Absurdo",
+   "emoji": "🤡",
+   "adiciones": {
+    "historia": [
+     "Tono y Humor"
+    ],
+    "arte": [
+     "Estilo Visual"
+    ]
+   }
+  },
+  {
+   "id": "minimalista",
+   "nombre": "Minimalista / Arte",
+   "emoji": "🕊️",
+   "adiciones": {
+    "vision": [
+     "Propuesta de Valor"
+    ],
+    "arte": [
+     "Paleta de Colores",
+     "Estilo Visual"
+    ]
+   }
+  },
+  {
+   "id": "roguelike",
+   "nombre": "Roguelike / Rogue-lite",
+   "emoji": "🔄",
+   "adiciones": {
+    "gameplay": [
+     "Reglas Core",
+     "Game Over / Fail State"
+    ],
+    "progresion": [
+     "Árbol de Habilidades",
+     "Recompensas y Desbloqueos"
+    ]
+   }
+  },
+  {
+   "id": "puzzle",
+   "nombre": "Puzzle",
+   "emoji": "🧩",
+   "adiciones": {
+    "gameplay": [
+     "Reglas Core",
+     "Tutorial"
+    ],
+    "niveles": [
+     "Progresión de Dificultad"
+    ]
+   }
+  },
+  {
+   "id": "party",
+   "nombre": "Party Game",
+   "emoji": "🎉",
+   "adiciones": {
+    "gameplay": [
+     "Reglas Core",
+     "Sensación de Juego"
+    ],
+    "personajes": [
+     "Moveset"
+    ]
+   }
+  },
+  {
+   "id": "simulacion",
+   "nombre": "Simulación / Sandbox",
+   "emoji": "🏗️",
+   "adiciones": {
+    "gameplay": [
+     "Reglas Core"
+    ],
+    "inventario": [
+     "Tipos de Items",
+     "Crafting",
+     "Capacidad y Gestión"
+    ]
+   }
+  },
+  {
+   "id": "cartas",
+   "nombre": "Cartas / Deckbuilder",
+   "emoji": "🃏",
+   "adiciones": {
+    "gameplay": [
+     "Reglas Core"
+    ],
+    "progresion": [
+     "Moneda y Economía",
+     "Recompensas y Desbloqueos"
+    ]
+   }
+  },
+  {
+   "id": "narrativo",
+   "nombre": "Narrativo / Visual Novel",
+   "emoji": "📖",
+   "adiciones": {
+    "historia": [
+     "Sinopsis",
+     "Arcos Narrativos",
+     "Final(es)"
+    ],
+    "gameplay": [
+     "Árbol de Decisiones",
+     "Rutas y Endings"
+    ]
+   }
+  },
+  {
+   "id": "ritmico",
+   "nombre": "Rítmico (Rhythm Game)",
+   "emoji": "🎼",
+   "adiciones": {
+    "gameplay": [
+     "Sistema de Puntuación y Combos"
+    ],
+    "audio": [
+     "Sincronización Audio-Gameplay",
+     "Tracks por Zona"
+    ]
+   }
+  },
+  {
+   "id": "idle",
+   "nombre": "Idle / Incremental",
+   "emoji": "⏳",
+   "adiciones": {
+    "gameplay": [
+     "Progresión Offline",
+     "Prestigio / Reinicio"
+    ],
+    "monetizacion": [
+     "Anuncios Recompensados"
+    ]
+   }
+  }
+ ],
+ "contenido": {
+  "Concepto": "> *Describe el juego en 1-2 oraciones.*\n\n",
+  "Género": "- Género principal:\n- Subgénero:\n\n",
+  "Plataformas": "- [ ] PC\n- [ ] Mobile\n- [ ] Console\n- [ ] Web\n\n",
+  "Público Objetivo": "- Edad estimada:\n- Perfil del jugador:\n\n",
+  "Elevator Pitch": "> *¿Por qué este juego es único? ¿Qué lo diferencia?*\n\n",
+  "Competencia": "| Juego | Similitud | Diferenciador |\n|-------|-----------|---------------|\n|       |           |               |\n\n",
+  "Propuesta de Valor": "- Qué hace diferente a este juego:\n- Por qué alguien lo elegiría sobre alternativas:\n\n",
+  "Sinopsis": "> *Resumen de la historia en un párrafo.*\n\n",
+  "Contexto / Lore": "> *El mundo, su historia previa, reglas del universo.*\n\n",
+  "Personajes Principales": "| Nombre | Rol | Motivación |\n|--------|-----|------------|\n|        |     |            |\n\n",
+  "Antagonistas": "| Nombre | Motivación | Relación con protagonista |\n|--------|------------|---------------------------|\n|        |            |                           |\n\n",
+  "Arcos Narrativos": "1. Acto 1:\n2. Acto 2:\n3. Acto 3:\n\n",
+  "Final(es)": "- Final principal:\n- Finales alternativos:\n\n",
+  "Codex / Worldbuilding": "- Facciones:\n- Historia del mundo:\n- Reglas del universo:\n\n",
+  "Loop Principal": "> *La acción que el jugador repite constantemente.*\n1.\n2.\n3.\n\n",
+  "Controles": "| Acción | PC | Gamepad |\n|--------|----|--------|\n|        |    |        |\n\n",
+  "Reglas Core": "-\n-\n\n",
+  "Sensación de Juego": "> *¿Cómo se debe sentir jugar esto?*\n\n",
+  "Dificultad": "- Niveles de dificultad:\n- Curva de dificultad:\n- Ajustes de accesibilidad:\n\n",
+  "Game Over / Fail State": "- Condición de derrota:\n- Penalización:\n- Checkpoint:\n\n",
+  "Tutorial": "- Método de enseñanza:\n- Duración estimada:\n- Elementos cubiertos:\n\n",
+  "Estructura General": "- Número de niveles / zonas:\n- Progresión entre niveles:\n\n",
+  "Zona 1": "- Ambientación:\n- Mecánicas introducidas:\n- Objetivo:\n\n",
+  "Flujo del Jugador": "> *¿Cómo se mueve el jugador a través del nivel?*\n\n",
+  "Secretos y Coleccionables": "- Tipo de secretos:\n- Recompensas:\n\n",
+  "Puntos de Control": "- Sistema de checkpoints:\n- Guardado automático:\n\n",
+  "Progresión de Dificultad": "- Cómo escala la dificultad por zona:\n\n",
+  "Personaje Principal": "- Nombre:\n- Descripción:\n\n",
+  "Stats Base": "| Stat | Valor Base | Máximo |\n|------|-----------|--------|\n| HP   |           |        |\n| ATK  |           |        |\n| SPD  |           |        |\n\n",
+  "Moveset": "- Ataque básico:\n- Habilidad especial:\n- Movimiento:\n\n",
+  "Habilidades Especiales": "| Habilidad | Descripción | Cooldown |\n|-----------|-------------|----------|\n|           |             |          |\n\n",
+  "Progresión del Personaje": "- Sistema de progresión:\n- Desbloqueos:\n\n",
+  "Clase / Arquetipo": "- Clases disponibles:\n- Diferencias entre clases:\n\n",
+  "Enemigos Comunes": "| Nombre | Comportamiento | HP | ATK | Drop |\n|--------|---------------|----|-----|------|\n|        |               |    |     |      |\n\n",
+  "Enemigos Élite": "| Nombre | Habilidad especial | HP | Drop |\n|--------|-------------------|----|------|\n|        |                   |    |      |\n\n",
+  "Jefes": "#### Jefe 1\n- Nombre:\n- Fase 1:\n- Fase 2:\n- Drop:\n\n",
+  "IA y Comportamiento": "- Sistema de IA:\n- Estados de comportamiento:\n\n",
+  "Drops y Recompensas": "- Tabla de drops:\n- Sistema de rareza:\n\n",
+  "Tipos de Items": "- [ ] Consumibles\n- [ ] Equipamiento\n- [ ] Materiales\n- [ ] Clave / Historia\n\n",
+  "Tabla de Items": "| Nombre | Tipo | Efecto | Rareza |\n|--------|------|--------|--------|\n|        |      |        |        |\n\n",
+  "Equipamiento": "- Slots de equipamiento:\n- Sistema de stats:\n\n",
+  "Crafting": "- Recetas:\n- Materiales base:\n\n",
+  "Capacidad y Gestión": "- Capacidad máxima:\n- Sistema de ordenamiento:\n\n",
+  "Rareza": "- Niveles: Común / Raro / Épico / Legendario\n- Colores asociados:\n\n",
+  "Sistema de XP": "- Fuentes de XP:\n- Curva de niveles:\n\n",
+  "Árbol de Habilidades": "> *Describir ramas o nodos principales.*\n\n",
+  "Moneda y Economía": "- Moneda principal:\n- Fuentes de ingreso:\n- Costos principales:\n\n",
+  "Curva de Progresión": "- Nivel máximo:\n- Velocidad de progresión:\n\n",
+  "Recompensas y Desbloqueos": "- Sistema de recompensas:\n- Contenido desbloqueable:\n\n",
+  "HUD": "- Elementos siempre visibles:\n- Elementos contextuales:\n\n",
+  "Menú Principal": "- Opciones:\n- Flujo de navegación:\n\n",
+  "Menú de Pausa": "- Opciones:\n\n",
+  "Inventario UI": "- Layout:\n- Filtros y ordenamiento:\n\n",
+  "Feedback Visual": "- Daño recibido:\n- Daño infligido:\n- Progresión:\n\n",
+  "Feedback Sonoro": "- Sonidos de UI:\n- Sonidos de gameplay:\n\n",
+  "Accesibilidad": "- Subtítulos:\n- Daltónico:\n- Dificultad ajustable:\n\n",
+  "Estilo Musical": "- Género / Estilo:\n- Referencias:\n\n",
+  "Tracks por Zona": "| Zona | Track | Mood |\n|------|-------|------|\n|      |       |      |\n\n",
+  "Efectos de Sonido": "| Acción | Descripción |\n|--------|-------------|\n|        |             |\n\n",
+  "Voice Acting": "- [ ] Sí\n- [ ] No\n\n",
+  "Idiomas": "- Idioma principal:\n- Traducciones planeadas:\n\n",
+  "Audio Adaptativo": "- Sistema de música dinámica:\n\n",
+  "Herramientas": "| Herramienta | Uso |\n|-------------|-----|\n|             |     |\n\n",
+  "Estilo Visual": "> *Descripción del estilo: pixel art, 3D low-poly, cartoon, realista, etc.*\n\n",
+  "Paleta de Colores": "> *Colores principales y su uso.*\n\n",
+  "Referencias": "-\n-\n\n",
+  "Personajes Art": "- Referencias de diseño de personajes:\n\n",
+  "Entornos Art": "- Referencias de entornos:\n\n",
+  "UI Art": "- Estilo de UI:\n\n",
+  "Pipeline de Assets": "- Herramienta principal:\n- Formatos de exportación:\n\n",
+  "Motor y Versión": "- Motor:\n- Versión:\n- Lenguaje:\n\n",
+  "Plataformas Objetivo": "-\n\n",
+  "Requisitos Mínimos": "- RAM:\n- GPU:\n- OS:\n\n",
+  "Arquitectura": "- Patrón de arquitectura:\n- Estructura de carpetas:\n\n",
+  "Control de Versiones": "- Herramienta:\n- Estrategia de branching:\n\n",
+  "Build Pipeline": "- CI/CD:\n- Proceso de release:\n\n",
+  "Modelo de Negocio": "- [ ] Pago único\n- [ ] Free-to-play\n- [ ] Suscripción\n- [ ] Early Access\n\n",
+  "Precio Base": "- Precio estimado:\n- Descuentos de lanzamiento:\n\n",
+  "Microtransacciones": "- Tipos:\n- Política de pay-to-win:\n\n",
+  "Battle Pass / Temporadas": "- Duración de temporada:\n- Contenido por tier:\n\n",
+  "DLC Planeados": "| DLC | Contenido | Precio Estimado |\n|-----|-----------|----------------|\n|     |           |                |\n\n",
+  "Análisis de Competencia": "| Juego | Modelo | Éxito/Fracaso |\n|-------|--------|---------------|\n|       |        |               |\n\n",
+  "Canales de Distribución": "- [ ] Steam\n- [ ] Itch.io\n- [ ] Play Store\n- [ ] App Store\n- [ ] Otro:\n\n",
+  "Estrategia de Redes": "- Plataformas:\n- Frecuencia de posts:\n- Tipo de contenido:\n\n",
+  "Comunidad": "- Discord:\n- Reddit:\n- Moderación:\n\n",
+  "Prensa y Streamers": "- Lista de contactos:\n- Kit de prensa:\n\n",
+  "Tráilers y Demos": "- Tráiler de anuncio:\n- Demo pública:\n\n",
+  "Wishlist / Pre-launch": "- Meta de wishlists:\n- Estrategia:\n\n",
+  "Fases del Proyecto": "| Fase | Descripción | Fecha Estimada | Estado |\n|------|-------------|----------------|--------|\n| Pre-producción | | | 🔄 |\n| Prototipo | | | ⏳ |\n| Alpha | | | ⏳ |\n| Beta | | | ⏳ |\n| Gold / Launch | | | ⏳ |\n\n",
+  "Sprint Actual": "- Sprint #:\n- Objetivos:\n- Bloqueantes:\n\n",
+  "Versiones Planeadas": "-\n\n",
+  "Deuda Técnica": "-\n\n",
+  "Post-launch": "- Parches planeados:\n- Contenido adicional:\n\n",
+  "Juegos de Referencia": "| Juego | Qué tomar de él |\n|-------|----------------|\n|       |                |\n\n",
+  "Referencias Visuales": "-\n\n",
+  "Referencias Narrativas": "-\n\n",
+  "Referencias de Gameplay": "-\n\n",
+  "Links y Recursos": "-\n\n",
+  "Árbol de Decisiones": "- Nodos principales:\n- Variables de estado:\n\n",
+  "Rutas y Endings": "- Número de endings:\n- Condiciones:\n\n",
+  "Modos de Juego": "| Modo | Descripción | Jugadores |\n|------|-------------|----------|\n|      |             |          |\n\n",
+  "Matchmaking": "- Sistema de matchmaking:\n- Rangos:\n\n",
+  "Balanceo": "- Estrategia de balance:\n- Herramientas de análisis:\n\n",
+  "Ranked System": "- Rangos:\n- Ascensos/descensos:\n\n",
+  "Servidor / Netcode": "- Arquitectura de red:\n- Tick rate:\n- Latencia objetivo:\n\n",
+  "Anti-cheat": "- Sistema:\n- Política de bans:\n\n",
+  "Curva de Onboarding": "- Primeras sesiones:\n- Retención D1/D7/D30:\n\n",
+  "Mecánicas de Miedo": "- Fuentes de tensión:\n- Ritmo de sustos:\n- Vulnerabilidad del jugador:\n\n",
+  "Gestión de Recursos de Supervivencia": "- Recursos limitados:\n- Sistema de crafteo de emergencia:\n\n",
+  "Iluminación y Atmósfera": "- Uso de luz y sombra:\n- Paleta atmosférica:\n\n",
+  "Diseño de Sonido de Tensión": "- Sonidos ambientales:\n- Stingers / sustos sonoros:\n\n",
+  "Mecánicas de Sigilo": "- Zonas de sombra / cobertura:\n- Ruido y detección:\n\n",
+  "Detección y Alerta de Enemigos": "- Niveles de alerta:\n- Comportamiento al detectar al jugador:\n\n",
+  "Sistema de Puntuación y Combos": "- Cálculo de puntuación:\n- Multiplicadores / combos:\n\n",
+  "Sincronización Audio-Gameplay": "- Cómo se mapean los inputs a la música:\n- Tolerancia de timing:\n\n",
+  "Progresión Offline": "- Cálculo de progreso mientras el juego está cerrado:\n- Límites de tiempo offline:\n\n",
+  "Prestigio / Reinicio": "- Condición para reiniciar:\n- Bonos permanentes tras reinicio:\n\n",
+  "Anuncios Recompensados": "- Puntos donde se ofrecen anuncios:\n- Recompensa por ver anuncio:\n\n",
+  "Amenazas / Perseguidores": "- Tipo de amenaza:\n- Patrón de persecución:\n- Cómo escapar / esconderse:\n\n",
+  "Sistema de Armas": "| Arma | Tipo | Daño | Cadencia |\n|------|------|------|----------|\n|      |      |      |          |\n\n",
+  "Cobertura y Movimiento": "- Sistema de coberturas:\n- Movimiento especial (sprint, slide, etc.):\n\n",
+  "Progresión de Armas": "- Desbloqueo de armas:\n- Mejoras / attachments:\n\n",
+  "Físicas de Salto": "- Altura de salto:\n- Salto variable / coyote time:\n- Doble salto:\n\n",
+  "Control de Aire": "- Control direccional en el aire:\n- Momentum:\n\n",
+  "Checkpoints y Reintentos": "- Frecuencia de checkpoints:\n- Penalización al morir:\n\n",
+  "Tono y Humor": "- Tipo de humor:\n- Referencias / running gags:\n\n"
+ }
+}

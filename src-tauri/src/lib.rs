@@ -1,0 +1,1111 @@
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::process::Stdio;
+use std::sync::atomic::{AtomicU32, Ordering as AtomicOrdering};
+use std::sync::Arc;
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::process::{Child, ChildStdin, Command};
+use tokio::sync::Mutex;
+use serde::{Deserialize, Serialize};
+use rfd::FileDialog;
+
+mod metadata;
+mod api_keys;
+mod downloader;
+mod genre_taxonomy;
+mod explorer;
+mod syncthing;
+
+/// Contador para darle un label único a cada mini-ventana de búsqueda que
+/// se abre (ver open_mini_browser) — Tauri exige labels únicos por ventana.
+static MINI_BROWSER_COUNTER: AtomicU32 = AtomicU32::new(0);
+
+/// Última posición/tamaño usada por una mini-ventana de búsqueda — se
+/// reaplica la próxima vez que se abre una (general #6).
+static MINI_BROWSER_BOUNDS: std::sync::Mutex<Option<(i32, i32, u32, u32)>> = std::sync::Mutex::new(None);
+
+/// NUEVO (punto 1 del usuario): solo puede existir UNA mini-ventana a la
+/// vez -- abrir algo nuevo reutiliza (navega) la que ya está abierta en vez
+/// de apilar ventanas nuevas. Se limpia sola cuando esa ventana se cierra
+/// (a mano, con su botón nativo), para que la siguiente búsqueda sepa que
+/// tiene que crear una ventana nueva en vez de intentar reusar una que ya
+/// no existe.
+static MINI_BROWSER: std::sync::Mutex<Option<tauri::WebviewWindow>> = std::sync::Mutex::new(None);
+
+
+struct ProcessEntry {
+    child: Arc<Mutex<Child>>,
+    stdin: Arc<Mutex<ChildStdin>>,
+}
+
+type ProcessMap = Arc<Mutex<HashMap<String, ProcessEntry>>>;
+
+#[derive(Serialize, Deserialize, Clone)]
+pub struct ToolInfo {
+    pub id:          String,
+    pub name:        String,
+    pub icon:        String,
+    pub description: String,
+    pub input:       String,
+    pub has_style:   bool,
+    pub has_ui:      bool,
+    pub ui:          Option<serde_json::Value>,
+    // NUEVO (auditoría — bug real encontrado): este campo faltaba por
+    // completo. tool.json de DescargarMusica/MusicMetadataUpdater/Reloj ya
+    // declaraba "persistent": true desde antes, pero list_tools() nunca lo
+    // leía ni lo incluía en el ToolInfo enviado al JS -- por lo tanto
+    // `tool.persistent` en main.js SIEMPRE era `undefined` (falsy) para
+    // estas tres herramientas, sin importar lo que dijera su tool.json.
+    // Consecuencia real: cada vez que se cambiaba de herramienta y se
+    // volvía, main.js las trataba como NO persistentes y las destruía /
+    // volvía a montar desde cero (ver selectTool() en main.js), perdiendo
+    // cualquier estado en memoria (resultados de espectro, escaneo activo,
+    // descargas en curso de Audio Downloader, temporizador de Reloj, etc.)
+    // Esto también es la causa raíz de que el botón "Analizar espectro de
+    // audio" pareciera "romperse" al cambiar de herramienta y volver: no es
+    // un problema de Python (esa función siempre fue 100% Rust), sino que
+    // toda la herramienta se recreaba de cero, reseteando el estado de JS.
+    pub persistent:  bool,
+    // NUEVO (general #3): ícono propio subido por el usuario (ruta absoluta
+    // a un archivo en la carpeta de config de la app) -- si está presente,
+    // el sidebar muestra esta imagen en vez del emoji de "icon". None =
+    // sigue usando el emoji de siempre, comportamiento idéntico a antes.
+    pub custom_icon: Option<String>,
+}
+
+// ══════════════════════════════════════════════════════
+//  ÍCONOS PERSONALIZADOS POR HERRAMIENTA (general #3)
+// ══════════════════════════════════════════════════════
+// Guardado aparte de tool.json (que vive dentro del proyecto/instalación y
+// se pisa en cada actualización) -- mismo patrón que api_keys.rs: un JSON
+// en la carpeta de config del usuario, por fuera de todo lo que "Compilar y
+// actualizar" reescribe.
+fn tool_icons_map_path(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir.join("tool_icons.json"))
+}
+
+fn read_tool_icons_map(app: &AppHandle) -> HashMap<String, String> {
+    let Ok(path) = tool_icons_map_path(app) else { return HashMap::new() };
+    if !path.exists() {
+        return HashMap::new();
+    }
+    std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+fn get_tool_icon_overrides(app: AppHandle) -> HashMap<String, String> {
+    read_tool_icons_map(&app)
+}
+
+#[tauri::command]
+fn set_tool_icon(app: AppHandle, tool_id: String, source_path: String) -> Result<String, String> {
+    let src = PathBuf::from(&source_path);
+    if !src.exists() {
+        return Err("El archivo elegido ya no existe".to_string());
+    }
+    let ext = src
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("png")
+        .to_lowercase();
+    let dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|e| e.to_string())?
+        .join("tool_icons");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    // NUEVO: sufijo con la hora para que el navegador nunca sirva una copia
+    // en caché de un ícono viejo con el mismo nombre de archivo al
+    // reemplazarlo.
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let dest = dir.join(format!("{tool_id}-{stamp}.{ext}"));
+    std::fs::copy(&src, &dest).map_err(|e| format!("No se pudo copiar la imagen: {e}"))?;
+
+    let mut map = read_tool_icons_map(&app);
+    if let Some(old) = map.get(&tool_id) {
+        let _ = std::fs::remove_file(old);
+    }
+    let dest_str = dest.to_string_lossy().to_string();
+    map.insert(tool_id, dest_str.clone());
+    let path = tool_icons_map_path(&app)?;
+    let s = serde_json::to_string_pretty(&map).map_err(|e| e.to_string())?;
+    std::fs::write(&path, s).map_err(|e| e.to_string())?;
+    Ok(dest_str)
+}
+
+#[tauri::command]
+fn remove_tool_icon(app: AppHandle, tool_id: String) -> Result<(), String> {
+    let mut map = read_tool_icons_map(&app);
+    if let Some(old) = map.remove(&tool_id) {
+        let _ = std::fs::remove_file(old);
+    }
+    let path = tool_icons_map_path(&app)?;
+    let s = serde_json::to_string_pretty(&map).map_err(|e| e.to_string())?;
+    std::fs::write(&path, s).map_err(|e| e.to_string())
+}
+
+// ══════════════════════════════════════════════════════
+//  HELPERS
+// ══════════════════════════════════════════════════════
+
+fn tools_dir(app: &AppHandle) -> PathBuf {
+    if cfg!(dev) {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tools")
+    } else {
+        app.path().resource_dir()
+            .unwrap_or_else(|_| std::env::current_dir().unwrap())
+            .join("tools")
+    }
+}
+
+fn resolve_python() -> String {
+    let direct = r"C:\Users\User\AppData\Local\Python\bin\python.exe";
+    if std::path::Path::new(direct).exists() {
+        return direct.to_string();
+    }
+    let out = std::process::Command::new("where.exe")
+        .arg("python")
+        .output()
+        .ok()
+        .and_then(|o| String::from_utf8(o.stdout).ok())
+        .unwrap_or_default();
+    out.lines()
+        .filter(|l| { let l = l.trim(); l.ends_with(".exe") && !l.contains("WindowsApps") })
+        .last()
+        .map(|l| l.trim().to_string())
+        .unwrap_or_else(|| direct.to_string())
+}
+
+// ══════════════════════════════════════════════════════
+//  HERRAMIENTAS — listado y recursos
+// ══════════════════════════════════════════════════════
+
+#[tauri::command]
+fn list_tools(app: AppHandle) -> Vec<ToolInfo> {
+    let dir = tools_dir(&app);
+    let mut tools = Vec::new();
+    let icon_overrides = read_tool_icons_map(&app);
+
+    let entries = match std::fs::read_dir(&dir) {
+        Ok(e)  => e,
+        Err(_) => return tools,
+    };
+
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_dir() { continue; }
+
+        let tool_py   = path.join("tool.py");
+        let tool_json = path.join("tool.json");
+        if !tool_py.exists() || !tool_json.exists() { continue; }
+
+        let json_str = match std::fs::read_to_string(&tool_json) {
+            Ok(s)  => s,
+            Err(_) => continue,
+        };
+        let json: serde_json::Value = match serde_json::from_str(&json_str) {
+            Ok(v)  => v,
+            Err(_) => continue,
+        };
+
+        let id = path.file_name().unwrap_or_default().to_string_lossy().to_string();
+        let custom_icon = icon_overrides.get(&id).cloned();
+
+        tools.push(ToolInfo {
+            custom_icon,
+            id,
+            name:        json["name"].as_str().unwrap_or("Sin nombre").to_string(),
+            icon:        json["icon"].as_str().unwrap_or("🔧").to_string(),
+            description: json["description"].as_str().unwrap_or("").to_string(),
+            input:       json["input"].as_str().unwrap_or("text").to_string(),
+            has_style:   path.join("style.css").exists(),
+            has_ui:      path.join("ui.js").exists(),
+            ui:          json.get("ui").cloned(),
+            // NUEVO: ahora sí se lee de tool.json. Default false si no está
+            // presente (comportamiento anterior para herramientas que nunca
+            // lo declararon).
+            persistent:  json["persistent"].as_bool().unwrap_or(false),
+        });
+    }
+
+    // Orden desde tools-order.json
+    let order_path = dir.join("tools-order.json");
+    let order_map: HashMap<String, i64> = std::fs::read_to_string(&order_path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+        .and_then(|v| v.as_object().cloned())
+        .map(|obj| {
+            obj.into_iter()
+                .filter(|(k, _)| !k.starts_with('_'))
+                .filter_map(|(k, v)| v.as_i64().map(|n| (k, n)))
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let always_last = std::fs::read_to_string(&order_path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+        .and_then(|v| v["_always_last"].as_str().map(|s| s.to_lowercase()))
+        .unwrap_or_else(|| "settings".to_string());
+
+    tools.sort_by(|a, b| {
+        let a_last = a.id.to_lowercase() == always_last;
+        let b_last = b.id.to_lowercase() == always_last;
+        if a_last && !b_last { return std::cmp::Ordering::Greater; }
+        if b_last && !a_last { return std::cmp::Ordering::Less; }
+        match (order_map.get(&a.id), order_map.get(&b.id)) {
+            (Some(oa), Some(ob)) if oa != ob => oa.cmp(ob),
+            (Some(_),  Some(_))              => a.name.cmp(&b.name),
+            (Some(_),  None)                 => std::cmp::Ordering::Less,
+            (None,     Some(_))              => std::cmp::Ordering::Greater,
+            (None,     None)                 => a.name.cmp(&b.name),
+        }
+    });
+    tools
+}
+
+#[tauri::command]
+fn get_tool_style(app: AppHandle, tool_id: String) -> String {
+    let path = tools_dir(&app).join(&tool_id).join("style.css");
+    std::fs::read_to_string(path).unwrap_or_default()
+}
+
+#[tauri::command]
+fn get_tool_ui(app: AppHandle, tool_id: String) -> String {
+    let dir = tools_dir(&app).join(&tool_id);
+    let mut out = String::new();
+
+    // catalog.json opcional (usado por GDD)
+    let catalog = dir.join("catalog.json");
+    if catalog.exists() {
+        if let Ok(json) = std::fs::read_to_string(&catalog) {
+            out.push_str("const GDD_CATALOG = ");
+            out.push_str(&json);
+            out.push_str(";\n");
+        }
+    }
+
+    // Scripts principales en orden fijo. ui-explorer.js/ui-shell.js
+    // (NUEVO): fusión de Audio Downloader + Explorador de Canciones en una
+    // sola herramienta con pestañas -- si el archivo no existe (cualquier
+    // otra herramienta) simplemente no se agrega nada, igual que ya pasa
+    // con engine.js hoy.
+    for name in ["engine.js", "ui.js", "ui-explorer.js", "ui-shell.js"] {
+        let path = dir.join(name);
+        if path.exists() {
+            if let Ok(s) = std::fs::read_to_string(&path) {
+                out.push_str(&s);
+                out.push('\n');
+            }
+        }
+    }
+
+    // Scripts de skins: .js sueltos directamente en Skin/
+    // Estructura esperada: tools/<tool>/Skin/<skin-name>.js
+    //                      tools/<tool>/Skin/<SkinName>/archivos/*.bmp
+    let skin_dir = dir.join("Skin");
+    if skin_dir.is_dir() {
+        let mut skin_scripts: Vec<std::path::PathBuf> = std::fs::read_dir(&skin_dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_file() && p.extension().map(|e| e == "js").unwrap_or(false))
+            .collect();
+        skin_scripts.sort();
+        for path in skin_scripts {
+            if let Ok(s) = std::fs::read_to_string(&path) {
+                out.push_str(&s);
+                out.push('\n');
+            }
+        }
+    }
+
+    out
+}
+
+/// Lee themes.css desde la carpeta Settings.
+/// Los iconos SVG ya están pre-computados como data URIs en el CSS.
+#[tauri::command]
+fn get_themes_css(app: AppHandle) -> String {
+    let dir = tools_dir(&app);
+    for name in ["Settings", "settings"] {
+        let path = dir.join(name).join("themes.css");
+        if path.exists() {
+            return std::fs::read_to_string(path).unwrap_or_default();
+        }
+    }
+    String::new()
+}
+
+#[tauri::command]
+fn get_tools_dir(app: AppHandle) -> String {
+    let path = tools_dir(&app);
+    let s = path.to_string_lossy().to_string();
+    s.strip_prefix(r"\\?\").unwrap_or(&s).to_string()
+}
+
+// ══════════════════════════════════════════════════════
+//  FILE PICKER NATIVO (rfd)
+// ══════════════════════════════════════════════════════
+
+#[tauri::command]
+fn pick_paths(folder: bool, multiple: bool, mode: Option<String>) -> Vec<String> {
+    if folder {
+        return match FileDialog::new().pick_folder() {
+            Some(p) => vec![p.to_string_lossy().to_string()],
+            None    => vec![],
+        };
+    }
+    let m = mode.as_deref().unwrap_or("audio");
+    let mut dialog = FileDialog::new();
+    match m {
+        "compress" => {
+            dialog = dialog.add_filter(
+                "Archivos comprimibles",
+                &["jpg","jpeg","png","webp","bmp","tiff","tif",
+                  "mp3","wav","flac","ogg","aac","m4a",
+                  "mp4","avi","mov","mkv","webm",
+                  "pdf","txt","md","json","csv","xml","html","log"],
+            );
+        }
+        "any" => {}
+        // NUEVO (general #3): selector de archivo para el ícono personalizado
+        // de una herramienta -- acepta .ico además de los formatos de imagen
+        // comunes.
+        "icon" => {
+            dialog = dialog.add_filter("Íconos e imágenes", &["ico","png","jpg","jpeg","webp","svg","bmp"]);
+        }
+        _ => {
+            dialog = dialog.add_filter("Audio", &["mp3","flac","ogg","m4a","wav","aac"]);
+        }
+    }
+    if multiple {
+        dialog.pick_files().unwrap_or_default()
+            .into_iter().map(|p| p.to_string_lossy().to_string()).collect()
+    } else {
+        match dialog.pick_file() {
+            Some(p) => vec![p.to_string_lossy().to_string()],
+            None    => vec![],
+        }
+    }
+}
+
+// ══════════════════════════════════════════════════════
+//  FS GENÉRICO — comandos propios para reemplazar window.__TAURI__.fs
+// ══════════════════════════════════════════════════════
+
+#[derive(Serialize)]
+struct DirEntryInfo {
+    name: String,
+    #[serde(rename = "isFile")]
+    is_file: bool,
+    #[serde(rename = "isDirectory")]
+    is_directory: bool,
+}
+
+#[tauri::command]
+fn fs_read_dir(path: String) -> Result<Vec<DirEntryInfo>, String> {
+    let entries = std::fs::read_dir(&path)
+        .map_err(|e| format!("No se pudo leer el directorio {path}: {e}"))?;
+    let mut out = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("Error leyendo entrada: {e}"))?;
+        let file_type = entry.file_type().map_err(|e| format!("Error de tipo: {e}"))?;
+        out.push(DirEntryInfo {
+            name: entry.file_name().to_string_lossy().to_string(),
+            is_file: file_type.is_file(),
+            is_directory: file_type.is_dir(),
+        });
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+fn fs_read_file(path: String) -> Result<Vec<u8>, String> {
+    std::fs::read(&path).map_err(|e| format!("No se pudo leer {path}: {e}"))
+}
+
+#[derive(Serialize)]
+struct FileRangeResult {
+    #[serde(rename = "dataB64")]
+    data_b64: String,
+    #[serde(rename = "fileSize")]
+    file_size: u64,
+}
+
+#[tauri::command]
+fn fs_read_file_range(path: String, offset: u64, length: u64) -> Result<FileRangeResult, String> {
+    use std::io::{Read, Seek, SeekFrom};
+    use base64::Engine as _;
+
+    let mut file = std::fs::File::open(&path)
+        .map_err(|e| format!("No se pudo abrir {path}: {e}"))?;
+    let file_size = file
+        .metadata()
+        .map_err(|e| format!("No se pudo leer metadata de {path}: {e}"))?
+        .len();
+
+    if offset >= file_size {
+        return Ok(FileRangeResult { data_b64: String::new(), file_size });
+    }
+
+    file.seek(SeekFrom::Start(offset))
+        .map_err(|e| format!("No se pudo posicionar en {path}: {e}"))?;
+
+    let remaining = file_size - offset;
+    let to_read = if length == 0 { remaining } else { length.min(remaining) };
+
+    let mut buf = vec![0u8; to_read as usize];
+    file.read_exact(&mut buf)
+        .map_err(|e| format!("No se pudo leer rango de {path}: {e}"))?;
+
+    let data_b64 = base64::engine::general_purpose::STANDARD.encode(&buf);
+    Ok(FileRangeResult { data_b64, file_size })
+}
+
+#[tauri::command]
+fn fs_write_file(path: String, data: Vec<u8>) -> Result<(), String> {
+    if let Some(parent) = std::path::Path::new(&path).parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    std::fs::write(&path, data).map_err(|e| format!("No se pudo escribir {path}: {e}"))
+}
+
+#[tauri::command]
+fn fs_exists(path: String) -> bool {
+    std::path::Path::new(&path).exists()
+}
+
+#[tauri::command]
+fn fs_mkdir(path: String) -> Result<(), String> {
+    std::fs::create_dir_all(&path).map_err(|e| format!("No se pudo crear {path}: {e}"))
+}
+
+#[tauri::command]
+fn fs_remove(path: String) -> Result<(), String> {
+    let p = std::path::Path::new(&path);
+    if p.is_dir() {
+        std::fs::remove_dir_all(p).map_err(|e| format!("No se pudo eliminar {path}: {e}"))
+    } else {
+        std::fs::remove_file(p).map_err(|e| format!("No se pudo eliminar {path}: {e}"))
+    }
+}
+
+// ══════════════════════════════════════════════════════
+//  AUDIO — leer archivo como base64 (fallback waveform)
+// ══════════════════════════════════════════════════════
+
+#[tauri::command]
+fn read_audio_file(path: String) -> Result<String, String> {
+    use std::io::Read;
+    let mut f = std::fs::File::open(&path)
+        .map_err(|e| format!("No se pudo abrir {path}: {e}"))?;
+    let mut buf = Vec::new();
+    f.read_to_end(&mut buf)
+        .map_err(|e| format!("Error leyendo {path}: {e}"))?;
+    const C: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity((buf.len() + 2) / 3 * 4);
+    for chunk in buf.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = chunk.get(1).copied().unwrap_or(0) as u32;
+        let b2 = chunk.get(2).copied().unwrap_or(0) as u32;
+        let n  = (b0 << 16) | (b1 << 8) | b2;
+        out.push(C[((n >> 18) & 63) as usize] as char);
+        out.push(C[((n >> 12) & 63) as usize] as char);
+        out.push(if chunk.len() > 1 { C[((n >>  6) & 63) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 2 { C[(n & 63) as usize] as char }         else { '=' });
+    }
+    Ok(out)
+}
+
+// ══════════════════════════════════════════════════════
+//  PROCESOS PYTHON
+// ══════════════════════════════════════════════════════
+
+#[tauri::command]
+async fn run_tool(
+    app: AppHandle,
+    tool_id: String,
+    args: Vec<String>,
+    state: tauri::State<'_, ProcessMap>,
+) -> Result<(), String> {
+    {
+        let mut map = state.lock().await;
+        if let Some(entry) = map.remove(&tool_id) {
+            let mut child = entry.child.lock().await;
+            let _ = child.kill().await;
+        }
+    }
+
+    let tool_path = tools_dir(&app).join(&tool_id).join("tool.py");
+    let tool_dir  = tool_path.parent().expect("No se pudo obtener el directorio");
+    let python    = resolve_python();
+
+    let mut child = Command::new(&python)
+        .current_dir(tool_dir)
+        .arg(&tool_path)
+        .args(&args)
+        .env("PYTHONIOENCODING", "utf-8")
+        .env("PYTHONUNBUFFERED", "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .creation_flags(0x08000000)
+        .spawn()
+        .map_err(|e| format!("Error al iniciar Python ({}): {e}", python))?;
+
+    let stdout    = child.stdout.take().unwrap();
+    let stderr    = child.stderr.take().unwrap();
+    let stdin     = child.stdin.take().unwrap();
+    let child_arc = Arc::new(Mutex::new(child));
+    let stdin_arc = Arc::new(Mutex::new(stdin));
+
+    state.lock().await.insert(tool_id.clone(), ProcessEntry {
+        child: child_arc.clone(),
+        stdin: stdin_arc,
+    });
+
+    let app1 = app.clone(); let tid1 = tool_id.clone();
+    tokio::spawn(async move {
+        let mut lines = BufReader::new(stdout).lines();
+        while let Ok(Some(line)) = lines.next_line().await {
+            let _ = app1.emit("tool-output", serde_json::json!({
+                "tool": tid1, "line": line, "stream": "stdout"
+            }));
+        }
+    });
+
+    let app2 = app.clone(); let tid2 = tool_id.clone();
+    tokio::spawn(async move {
+        let mut lines = BufReader::new(stderr).lines();
+        while let Ok(Some(line)) = lines.next_line().await {
+            let _ = app2.emit("tool-output", serde_json::json!({
+                "tool": tid2, "line": line, "stream": "stderr"
+            }));
+        }
+    });
+
+    let app3 = app.clone(); let tid3 = tool_id.clone();
+    let child_wait = child_arc.clone();
+    tokio::spawn(async move {
+        let status = child_wait.lock().await.wait().await.unwrap();
+        let _ = app3.emit("tool-done", serde_json::json!({
+            "tool": tid3, "code": status.code().unwrap_or(-1)
+        }));
+    });
+
+    Ok(())
+}
+
+#[tauri::command]
+async fn send_input(
+    tool_id: String,
+    input: String,
+    state: tauri::State<'_, ProcessMap>,
+) -> Result<(), String> {
+    let map = state.lock().await;
+    let entry = map.get(&tool_id)
+        .ok_or_else(|| format!("Proceso no activo para '{tool_id}'."))?;
+    let mut stdin = entry.stdin.lock().await;
+    let line = format!("{}\n", input);
+    stdin.write_all(line.as_bytes()).await
+        .map_err(|e| format!("Error enviando input: {e}"))?;
+    stdin.flush().await
+        .map_err(|e| format!("Error flushing stdin: {e}"))?;
+    Ok(())
+}
+
+#[tauri::command]
+async fn kill_tool(
+    tool_id: String,
+    state: tauri::State<'_, ProcessMap>,
+) -> Result<(), String> {
+    let mut map = state.lock().await;
+    if let Some(entry) = map.remove(&tool_id) {
+        let mut child = entry.child.lock().await;
+        let _ = child.kill().await;
+    }
+    Ok(())
+}
+
+// ══════════════════════════════════════════════════════
+//  VENTANA — controles y skin
+// ══════════════════════════════════════════════════════
+
+#[tauri::command]
+async fn minimize_window(window: tauri::Window) -> Result<(), String> {
+    window.minimize().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn maximize_window(window: tauri::Window) -> Result<(), String> {
+    if window.is_maximized().map_err(|e| e.to_string())? {
+        window.unmaximize().map_err(|e| e.to_string())
+    } else {
+        window.maximize().map_err(|e| e.to_string())
+    }
+}
+
+#[tauri::command]
+async fn close_window(window: tauri::Window) -> Result<(), String> {
+    window.close().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn start_dragging(window: tauri::Window) -> Result<(), String> {
+    window.start_dragging().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn set_ignore_cursor_events(
+    window: tauri::Window,
+    ignore: bool,
+) -> Result<(), String> {
+    window.set_ignore_cursor_events(ignore).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn set_window_bounds(
+    window: tauri::Window,
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+) -> Result<(), String> {
+    use tauri::LogicalPosition;
+    use tauri::LogicalSize;
+    window.set_position(LogicalPosition::new(x, y))
+        .map_err(|e| format!("set_position: {e}"))?;
+    window.set_size(LogicalSize::new(width, height))
+        .map_err(|e| format!("set_size: {e}"))?;
+    Ok(())
+}
+
+#[tauri::command]
+fn get_monitor_size(window: tauri::Window) -> Result<(u32, u32), String> {
+    let monitor = window.current_monitor()
+        .map_err(|e| e.to_string())?
+        .ok_or("No se encontró monitor")?;
+    let size = monitor.size();
+    let sf   = monitor.scale_factor();
+    Ok((
+        (size.width  as f64 / sf) as u32,
+        (size.height as f64 / sf) as u32,
+    ))
+}
+
+// ══════════════════════════════════════════════════════
+//  BUILD & OPEN
+// ══════════════════════════════════════════════════════
+
+#[tauri::command]
+async fn build_and_restart(app: AppHandle) -> Result<String, String> {
+    let project_dir = r"C:\Users\User\alejo-tools";
+    // NUEVO (3ra vuelta): ahora sí existe una instalación real en
+    // C:\Programas\Misc\alejo-tools\ (igual que el resto de apps de la
+    // carpeta Misc), con el .exe + las carpetas "tools" y "resources" que
+    // necesita para correr (ver tools_dir() -- en release resuelve todo
+    // relativo a la carpeta del .exe). El build sigue compilando en
+    // target\release como siempre; este paso copia/sincroniza esa salida
+    // hacia la instalación real y relanza desde ahí. robocopy /MIR se usa
+    // para tools/resources porque también borra del destino los archivos
+    // que ya no existen en el build nuevo (copy /Y no lo hace).
+    //
+    // FIX (4ta vuelta): el script terminaba con `del "%~f0"` (el .bat se
+    // borraba a sí mismo al terminar, para no dejar basura) -- pero
+    // AUTOBORRARSE mientras cmd.exe todavía lo tiene abierto es una técnica
+    // frágil: alcanza con que algo (típicamente el antivirus, que sospecha
+    // de un .bat que mata procesos, compila un .exe y se autoborra) toque
+    // el archivo un instante antes de que cmd llegue a leer esa última
+    // línea para que aparezca "No se ha encontrado el archivo por lotes" y
+    // el relanzado (la línea de arriba, "start") nunca llegue a
+    // ejecutarse. Se quita el autoborrado -- el .bat queda tirado en la
+    // carpeta del proyecto entre una actualización y otra (se reescribe
+    // entero en cada "Compilar y actualizar", así que no se acumula
+    // basura real) y en su lugar se usa un `exit` simple, que cierra la
+    // ventana de CMD igual de bien sin ese riesgo.
+    let build_exe      = format!(r"{project_dir}\src-tauri\target\release\alejo-tools.exe");
+    let build_tools    = format!(r"{project_dir}\src-tauri\target\release\tools");
+    let build_res      = format!(r"{project_dir}\src-tauri\target\release\resources");
+    let install_dir    = r"C:\Programas\Misc\alejo-tools";
+    let install_exe    = format!(r"{install_dir}\alejo-tools.exe");
+
+    let bat_path    = format!(r"{project_dir}\__update_build.bat");
+    let bat_content = format!(
+        "@echo off\r\n\
+         title Compilando alejoTools\r\n\
+         cd /d \"{project_dir}\"\r\n\
+         echo [1/4] Cerrando alejoTools...\r\n\
+         taskkill /F /IM alejo-tools.exe /T >nul 2>&1\r\n\
+         :waitloop\r\n\
+         tasklist /FI \"IMAGENAME eq alejo-tools.exe\" 2>NUL | find /I \"alejo-tools.exe\" >NUL\r\n\
+         if not errorlevel 1 (\r\n\
+           timeout /t 1 /nobreak >nul\r\n\
+           goto waitloop\r\n\
+         )\r\n\
+         echo [2/4] Compilando...\r\n\
+         call npm run tauri build\r\n\
+         if errorlevel 1 (\r\n\
+           echo.\r\n\
+           echo ERROR: Fallo la compilacion\r\n\
+           pause\r\n\
+           exit /b 1\r\n\
+         )\r\n\
+         echo [3/4] Instalando...\r\n\
+         if not exist \"{install_dir}\" mkdir \"{install_dir}\"\r\n\
+         copy /Y \"{build_exe}\" \"{install_exe}\"\r\n\
+         if errorlevel 1 (\r\n\
+           echo.\r\n\
+           echo ERROR: No se pudo copiar el ejecutable\r\n\
+           pause\r\n\
+           exit /b 1\r\n\
+         )\r\n\
+         robocopy \"{build_tools}\" \"{install_dir}\\tools\" /MIR /NFL /NDL /NJH /NJS >nul\r\n\
+         if errorlevel 8 (\r\n\
+           echo.\r\n\
+           echo ERROR: No se pudo copiar la carpeta tools\r\n\
+           pause\r\n\
+           exit /b 1\r\n\
+         )\r\n\
+         robocopy \"{build_res}\" \"{install_dir}\\resources\" /MIR /NFL /NDL /NJH /NJS >nul\r\n\
+         if errorlevel 8 (\r\n\
+           echo.\r\n\
+           echo ERROR: No se pudo copiar la carpeta resources\r\n\
+           pause\r\n\
+           exit /b 1\r\n\
+         )\r\n\
+         echo [4/4] Relanzando...\r\n\
+         start \"\" \"{install_exe}\"\r\n\
+         exit\r\n",
+    );
+
+    std::fs::write(&bat_path, bat_content)
+        .map_err(|e| format!("No se pudo crear script: {e}"))?;
+
+    std::process::Command::new("cmd")
+        .args(["/C", "start", "Compilando alejoTools", &bat_path])
+        .spawn()
+        .map_err(|e| format!("Error lanzando build: {e}"))?;
+
+    let app_handle = app.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+        app_handle.exit(0);
+    });
+
+    Ok("compilando".to_string())
+}
+
+#[tauri::command]
+fn open_tools_folder(app: AppHandle) -> Result<(), String> {
+    let path = tools_dir(&app);
+    std::process::Command::new("explorer")
+        .arg(path)
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    open::that(url).map_err(|e| e.to_string())
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+//  AUTOCOMPLETADO DE WEBVIEW2 (general #1)
+// ══════════════════════════════════════════════════════════════════════════
+// FIX: el truco de HTML en main.js (autocomplete="new-password" + quitar
+// "name" de cada <input>) no alcanza -- WebView2 sigue mostrando su propio
+// dropdown con "valores escritos antes" para inputs que conservan un "id"
+// estable (necesario para que el resto del JS de cada herramienta los siga
+// encontrando). No hay forma de apagar esto de forma confiable solo con
+// HTML/JS -- hay que apagarlo a nivel del motor, vía la API nativa de
+// WebView2 (ICoreWebView2Profile6), tanto para la ventana principal como
+// para cada mini-ventana de búsqueda que se abre (ver open_mini_browser).
+#[cfg(windows)]
+fn disable_webview_autofill(win: &tauri::WebviewWindow) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2Profile6, ICoreWebView2_13};
+    use windows::core::Interface;
+
+    let _ = win.with_webview(|webview| {
+        let controller = webview.controller();
+        let core = match unsafe { controller.CoreWebView2() } {
+            Ok(c) => c,
+            Err(_) => return,
+        };
+        let core13: ICoreWebView2_13 = match core.cast() {
+            Ok(c) => c,
+            Err(_) => return,
+        };
+        let profile = match unsafe { core13.Profile() } {
+            Ok(p) => p,
+            Err(_) => return,
+        };
+        let profile6: ICoreWebView2Profile6 = match profile.cast() {
+            Ok(p) => p,
+            Err(_) => return,
+        };
+        unsafe {
+            let _ = profile6.SetIsGeneralAutofillEnabled(false);
+            let _ = profile6.SetIsPasswordAutosaveEnabled(false);
+        }
+    });
+}
+
+#[cfg(not(windows))]
+fn disable_webview_autofill(_win: &tauri::WebviewWindow) {}
+
+// NUEVO (reconstrucción completa, 2da vuelta): abre una ventanita propia de
+// la app apuntando a una URL externa (letra, info de MusicBrainz/Wikipedia/
+// Google/etc.) en vez de mandar al navegador del sistema — así se siente
+// parte de la app y no interrumpe lo que el usuario tenga abierto afuera.
+//
+// El usuario pidió olvidarse por completo de cualquier sistema de "cerrarla
+// sola" (esa lógica causó varios bugs en rondas anteriores, incluyendo
+// tumbar la app entera). Ahora es mucho más simple: NO existe ningún cierre
+// automático. En cambio, solo puede haber UNA mini-ventana abierta a la
+// vez -- pedir una nueva simplemente navega/reemplaza el contenido de la
+// que ya está, en vez de apilar ventanas o cerrar nada. El usuario cierra
+// la ventana cuando quiere con su botón nativo (X) de siempre.
+//
+// Tampoco se le aplica disable_webview_autofill (manipulación insegura de
+// COM de WebView2) -- esta ventana es de solo lectura (páginas de
+// información/letras, sin formularios que autocompletar), así que ese hack
+// nunca hizo falta acá y era la causa real de que cerrar esta ventana
+// pudiera tumbar el proceso de WebView2 COMPARTIDO por toda la app.
+#[tauri::command]
+async fn open_mini_browser(app: AppHandle, url: String, title: Option<String>) -> Result<(), String> {
+    let parsed = url::Url::parse(&url).map_err(|e| format!("URL inválida: {e}"))?;
+    let win_title = title.unwrap_or_else(|| "Buscar información".to_string());
+
+    // Si ya hay una mini-ventana abierta, reusarla: navega a la URL nueva y
+    // le cambia el título, en vez de crear otra. Si por lo que sea la
+    // navegación falla (por ejemplo, el usuario ya la cerró a mano y el
+    // handle guardado quedó viejo), se sigue de largo y se crea una nueva.
+    {
+        let existing = MINI_BROWSER.lock().ok().and_then(|g| g.clone());
+        if let Some(win) = existing {
+            if win.navigate(parsed.clone()).is_ok() {
+                let _ = win.set_title(&win_title);
+                let _ = win.set_focus();
+                return Ok(());
+            }
+        }
+    }
+
+    let id = MINI_BROWSER_COUNTER.fetch_add(1, AtomicOrdering::SeqCst);
+    let label = format!("mini-browser-{id}");
+
+    // NUEVO (general #6): recordar la posición/tamaño de la última
+    // mini-ventana en vez de abrir siempre en el mismo lugar por defecto
+    // — así, si el usuario la movió/agrandó, la próxima abre donde la dejó.
+    let (x, y, w, h) = MINI_BROWSER_BOUNDS
+        .lock()
+        .ok()
+        .and_then(|g| *g)
+        .unwrap_or((120, 80, 480, 780));
+
+    let win = WebviewWindowBuilder::new(&app, label, WebviewUrl::External(parsed))
+        .title(&win_title)
+        .inner_size(w as f64, h as f64)
+        .position(x as f64, y as f64)
+        .min_inner_size(320.0, 420.0)
+        .focused(true)
+        .build()
+        .map_err(|e| format!("No se pudo abrir la ventana: {e}"))?;
+
+    // Guarda posición/tamaño cada vez que se mueve o redimensiona (general
+    // #6), y limpia la referencia guardada en MINI_BROWSER cuando el
+    // usuario la cierra a mano -- así la próxima búsqueda sabe que tiene
+    // que crear una ventana nueva en vez de intentar navegar un handle
+    // muerto. Esto NUNCA toca la ventana principal: solo reacciona a
+    // eventos de esta ventana en particular (el closure está atado a
+    // win.on_window_event, no al AppHandle general).
+    let label_for_cleanup = win.label().to_string();
+    win.on_window_event(move |event| match event {
+        tauri::WindowEvent::Moved(pos) => {
+            if let Ok(mut g) = MINI_BROWSER_BOUNDS.lock() {
+                let (_, _, cw, ch) = g.unwrap_or((120, 80, 480, 780));
+                *g = Some((pos.x, pos.y, cw, ch));
+            }
+        }
+        tauri::WindowEvent::Resized(size) => {
+            if let Ok(mut g) = MINI_BROWSER_BOUNDS.lock() {
+                let (cx, cy, _, _) = g.unwrap_or((120, 80, 480, 780));
+                *g = Some((cx, cy, size.width, size.height));
+            }
+        }
+        tauri::WindowEvent::Destroyed => {
+            if let Ok(mut g) = MINI_BROWSER.lock() {
+                if g.as_ref().map(|w| w.label() == label_for_cleanup).unwrap_or(false) {
+                    *g = None;
+                }
+            }
+        }
+        _ => {}
+    });
+
+    if let Ok(mut g) = MINI_BROWSER.lock() {
+        *g = Some(win);
+    }
+
+    Ok(())
+}
+
+// NUEVO (general #3): F5/F12 se manejan desde main.js (recargar / abrir
+// inspector). Abrir el inspector en sí solo se puede hacer desde el lado
+// de Rust — requiere el feature "devtools" habilitado en Cargo.toml.
+#[tauri::command]
+fn toggle_devtools(webview_window: tauri::WebviewWindow) -> Result<(), String> {
+    if webview_window.is_devtools_open() {
+        webview_window.close_devtools();
+    } else {
+        webview_window.open_devtools();
+    }
+    Ok(())
+}
+
+// ══════════════════════════════════════════════════════
+//  ENTRY POINT
+// ══════════════════════════════════════════════════════
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let process_map: ProcessMap = Arc::new(Mutex::new(HashMap::new()));
+
+    tauri::Builder::default()
+        .manage(process_map)
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_notification::init())
+        .setup(|app| {
+            if let Some(win) = app.get_webview_window("main") {
+                disable_webview_autofill(&win);
+                // NUEVO (punto 6): si la ventana principal se cierra
+                // mientras la mini-ventana de búsqueda (escáner) sigue
+                // abierta, esa mini-ventana quedaba viva de fondo -- ahora
+                // se cierra ella también apenas la principal recibe la
+                // orden de cerrarse, así "cerrar Alejo Tools" siempre cierra
+                // TODO, sin procesos ni ventanas sueltas.
+                win.on_window_event(|event| {
+                    if matches!(
+                        event,
+                        tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed
+                    ) {
+                        if let Ok(mut g) = MINI_BROWSER.lock() {
+                            if let Some(mb) = g.take() {
+                                let _ = mb.close();
+                            }
+                        }
+                    }
+                });
+            }
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            // herramientas
+            list_tools,
+            get_tool_style,
+            get_tool_ui,
+            get_tools_dir,
+            get_themes_css,
+            // procesos python
+            run_tool,
+            send_input,
+            kill_tool,
+            // íconos personalizados por herramienta
+            get_tool_icon_overrides,
+            set_tool_icon,
+            remove_tool_icon,
+            // archivos
+            pick_paths,
+            read_audio_file,
+            fs_read_dir,
+            fs_read_file,
+            fs_read_file_range,
+            fs_write_file,
+            fs_exists,
+            fs_mkdir,
+            fs_remove,
+            // metadata (music metadata updater — motor Rust)
+            metadata::md_scan_folder,
+            metadata::md_update_folder,
+            metadata::md_read_tags,
+            metadata::md_write_tags,
+            metadata::md_get_cover,
+            metadata::md_get_lyrics,
+            metadata::md_rename_file,
+            metadata::md_update_single,
+            metadata::md_analyze_spectrum,
+            metadata::md_clear_cache,
+            metadata::find_lyrics_page,
+            metadata::find_metadata_page,
+            metadata::find_cover_candidates,
+            // downloader (audio downloader — motor Rust)
+            downloader::dl_fetch_info,
+            downloader::dl_download,
+            downloader::dl_move_file,
+            downloader::dl_rename_file,
+            downloader::dl_delete_file,
+            downloader::dl_redownload_and_replace,
+            downloader::dl_find_song_candidates,
+            downloader::dl_search_suggestions,
+            downloader::dl_get_stream_url,
+            downloader::dl_default_music_dir,
+            // explorador de canciones (recomendaciones — motor Rust)
+            explorer::expl_get_recommendations,
+            explorer::expl_get_library_facets,
+            // syncthing (panel de sincronización de carpetas)
+            syncthing::st_binary_installed,
+            syncthing::st_ensure_binary,
+            syncthing::st_start,
+            syncthing::st_stop,
+            syncthing::st_status,
+            syncthing::st_get_folders,
+            syncthing::st_get_folder_status,
+            syncthing::st_add_folder,
+            syncthing::st_remove_folder,
+            syncthing::st_set_folder_paused,
+            syncthing::st_update_folder,
+            syncthing::st_pending_folders,
+            syncthing::st_accept_pending_folder,
+            syncthing::st_dismiss_pending_folder,
+            syncthing::st_get_devices,
+            syncthing::st_add_device,
+            syncthing::st_remove_device,
+            syncthing::st_share_folder,
+            syncthing::st_connections,
+            syncthing::st_my_id_qr,
+            syncthing::st_get_folder_icons,
+            syncthing::st_set_folder_icon,
+            // llaves de API compartidas (Settings)
+            api_keys::get_api_keys,
+            api_keys::set_api_keys,
+            open_url,
+            open_mini_browser,
+            toggle_devtools,
+            // ventana
+            minimize_window,
+            maximize_window,
+            close_window,
+            start_dragging,
+            set_ignore_cursor_events,
+            set_window_bounds,
+            get_monitor_size,
+            // misc
+            build_and_restart,
+            open_tools_folder,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}

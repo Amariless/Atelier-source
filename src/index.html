@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Alejo Tools</title>
+  <link rel="stylesheet" href="styles.css" />
+  <style id="themes-style"></style>
+</head>
+<body>
+<div id="titlebar">
+  <span id="titlebar-title">tools</span>
+  <div id="titlebar-btns">
+    <button id="tb-min"   title="Minimizar">─</button>
+    <button id="tb-max"   title="Maximizar">□</button>
+    <button id="tb-close" title="Cerrar">✕</button>
+  </div>
+</div>
+
+  <div id="app">
+    <aside id="sidebar">
+      <div id="sidebar-header">
+        <div id="app-title-group">
+          <span id="app-title">tools</span>
+          <div id="global-notif-wrap">
+            <button id="global-notif-dot" class="hidden" title="Notificaciones"></button>
+            <div id="global-notif-panel">
+              <div id="global-notif-list"></div>
+            </div>
+          </div>
+        </div>
+        <div id="sidebar-btns">
+          <button id="open-tools-folder" title="Abrir carpeta de herramientas">↗</button>
+          <button id="update-btn" title="Compilar y actualizar">⟳</button>
+        </div>
+      </div>
+      <nav id="tool-list"></nav>
+    </aside>
+
+    <main id="content">
+      <div id="welcome">
+        <span id="welcome-icon">⚙</span>
+        <p>Selecciona una herramienta</p>
+      </div>
+      <div id="tool-view" class="hidden">
+        <header id="tool-header">
+          <span id="tool-icon"></span>
+          <div>
+            <h1 id="tool-name"></h1>
+            <p id="tool-desc"></p>
+          </div>
+        </header>
+        <div id="tool-input-area"></div>
+        <div id="tool-output"></div>
+      </div>
+    </main>
+  </div>
+  <style id="tool-style-override"></style>
+  <script src="main.js"></script>
+</body>
+</html>

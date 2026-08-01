@@ -1,0 +1,1672 @@
+// ══════════════════════════════════════════════════════════════════════════
+//  downloader.rs — Audio Downloader, motor 100% Rust
+//
+//  NUEVO (auditoría — punto 12, redescargas desde Music Metadata Updater):
+//  dl_redownload_and_replace ANTES tomaba a ciegas el primer resultado de
+//  "ytsearch1:{artist} {title}" -- si YouTube devolvía como primer resultado
+//  una subida de baja calidad (128kbps, por ejemplo), la "redescarga" no
+//  mejoraba nada aunque el usuario hubiera configurado 320kbps, porque la
+//  lógica de run_download YA estaba diseñada (a propósito) para no inflar
+//  artificialmente el bitrate por encima de lo que la fuente realmente
+//  tiene -- si la única fuente encontrada era mala, el resultado seguía
+//  siendo malo. Ahora find_best_candidate() busca hasta 5 resultados
+//  (ytsearch5) y sondea el bitrate REAL de cada uno en paralelo (igual que
+//  probe_source_abr ya hacía para una sola URL), quedándose con el de mayor
+//  bitrate disponible. dl_redownload_and_replace también devuelve ese
+//  bitrate encontrado (source_abr) para que la UI pueda avisar al usuario
+//  si ni siquiera la mejor fuente disponible alcanza la calidad configurada.
+// ══════════════════════════════════════════════════════════════════════════
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+use once_cell::sync::Lazy;
+use regex::{Regex, RegexBuilder};
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
+use tokio::process::Command;
+use tokio::sync::Semaphore;
+use tokio::task::JoinSet;
+
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+// ══════════════════════════════════════════════════════════════════════════
+//  REGEX ESTÁTICAS (portadas 1:1 de tool.py)
+// ══════════════════════════════════════════════════════════════════════════
+
+static NOISE: Lazy<Regex> = Lazy::new(|| {
+    RegexBuilder::new(concat!(
+        r"\b(",
+        r"hd|hq|4k|8k|2k|720p|1080p|2160p|uhd|fhd|",
+        r"official\s*(?:video|audio|mv|m/?v|lyric\s*video|music\s*video|visualizer|clip)?|",
+        r"oficial|",
+        r"music\s*video|lyric\s*video|audio\s*(?:oficial)?|",
+        r"visualizer|video\s*oficial|clip\s*oficial|",
+        r"letra|lyrics?|lyric|subtitulado|subtitles?|cc|closed\s*captions?|karaoke|",
+        r"version|versión|ver\.|edit|extended|radio\s*edit|album\s*version|",
+        r"remaster(?:ed)?|remastered?\s*\d{4}|demo|rough\s*mix|",
+        r"live|en\s*vivo|acoustic|acústico|unplugged|session|",
+        r"m/?v|choreography|dance\s*(?:ver(?:sion)?|practice|video)|",
+        r"performance\s*(?:ver(?:sion)?|video)|",
+        r"stage\s*(?:mix)?|comeback|teaser|trailer|b-?side|",
+        r"fan\s*(?:made|cam|chant)|fancam|",
+        r"color\s*coded|rom\s*\+?\s*(?:han\s*\+?\s*)?eng|",
+        r"feat(?:uring)?|ft\.|prod(?:uced)?\s*by|",
+        r"instrumental|cover|remake|tribute|",
+        r"english\s*ver(?:sion)?|japanese\s*ver(?:sion)?|",
+        r"chinese\s*ver(?:sion)?|spanish\s*ver(?:sion)?|",
+        r"auto[-\s]?generated|provided\s*to\s*youtube|",
+        r"topic|vevo|",
+        r"full\s*(?:song|album|version)?|completo|stereo|mono|hifi|",
+        r"explicit|clean",
+        r")\b"
+    ))
+    .case_insensitive(true)
+    .build()
+    .expect("NOISE regex inválido")
+});
+
+static CHANNEL_SUFFIX: Lazy<Regex> = Lazy::new(|| {
+    RegexBuilder::new(concat!(
+        r"\s*[-–—]\s*(",
+        r"vevo|records?|music|entertainment|official|tv|channel|",
+        r"productions?|label|discos?|media|sounds?|audio|",
+        r"hybe\s*labels?|sm\s*entertainment|yg\s*entertainment|",
+        r"jyp\s*entertainment|big\s*hit|starship|stone\s*music|",
+        r"loen|kakao|stone|ktmg|",
+        r"emi|sony|universal|warner|island|columbia|atlantic|",
+        r"republic|interscope|def\s*jam|epic|rca|virgin",
+        r")\s*$"
+    ))
+    .case_insensitive(true)
+    .build()
+    .expect("CHANNEL_SUFFIX regex inválido")
+});
+
+static TOPIC_CHANNEL: Lazy<Regex> = Lazy::new(|| {
+    RegexBuilder::new(r"^(.+?)\s*-\s*Topic$")
+        .case_insensitive(true)
+        .build()
+        .expect("TOPIC_CHANNEL regex inválido")
+});
+
+// NUEVO (downloader #2): el campo %(artist)s de yt-dlp para tracks de
+// YouTube Music suele venir como una lista de TODOS los artistas asociados
+// a la canción ("Bad Bunny, Rauw Alejandro, Chencho Corleone"), incluyendo
+// colaboradores/productores que no tienen que ver con quién publicó el
+// tema. Solo el primero de esa lista es el artista principal.
+static MULTI_ARTIST_SEP: Lazy<Regex> = Lazy::new(|| Regex::new(r"\s*[,;]\s*|\s+/\s+").unwrap());
+
+fn primary_artist(s: &str) -> String {
+    MULTI_ARTIST_SEP
+        .splitn(s.trim(), 2)
+        .next()
+        .unwrap_or(s)
+        .trim()
+        .to_string()
+}
+
+static ALT_SEP: Lazy<Regex> = Lazy::new(|| Regex::new(r"\s*[|｜·•／/]\s*").unwrap());
+static NUM_PREFIX: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\d{1,3}[\s.\-–—:]+").unwrap());
+static MULTI_SPACE: Lazy<Regex> = Lazy::new(|| Regex::new(r"\s{2,}").unwrap());
+static TRAILING_DASH: Lazy<Regex> = Lazy::new(|| Regex::new(r"\s*-\s*$").unwrap());
+static LEADING_DASH: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\s*-\s*").unwrap());
+static WIN_INVALID: Lazy<Regex> = Lazy::new(|| Regex::new(r#"[<>:"/\\|?*\x00-\x1f]"#).unwrap());
+static BRACKET_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"\[([^\[\]]*)\]").unwrap());
+static PAREN_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"\(([^\(\)]*)\)").unwrap());
+static LIST_PARAM: Lazy<Regex> = Lazy::new(|| Regex::new(r"[&?]list=([^&]+)").unwrap());
+static SPOTIFY_ALBUM_PL: Lazy<Regex> = Lazy::new(|| Regex::new(r"spotify\.com/(album|playlist)/").unwrap());
+static START_RADIO: Lazy<Regex> = Lazy::new(|| Regex::new(r"[&?]start_radio=\d+").unwrap());
+static INDEX_PARAM: Lazy<Regex> = Lazy::new(|| Regex::new(r"[&?]index=\d+").unwrap());
+static SEED_VIDEO_RADIO: Lazy<Regex> = Lazy::new(|| Regex::new(r"^RD[A-Za-z0-9_-]{11}$").unwrap());
+
+fn is_throwaway_radio_id(list_id: &str) -> bool {
+    SEED_VIDEO_RADIO.is_match(list_id)
+        || list_id.starts_with("LL")
+        || list_id.starts_with("WL")
+        || list_id.starts_with("FL")
+}
+
+static CHAR_MAP: &[(&str, &str)] = &[
+    ("？", "?"), ("！", "!"), ("～", "~"), ("：", ":"), ("；", ";"),
+    ("，", ","), ("。", "."), ("「", "\""), ("」", "\""), ("『", "'"),
+    ("』", "'"), ("【", "["), ("】", "]"), ("《", "<"), ("》", ">"),
+    ("·", "-"), ("•", "-"), ("‧", "-"),
+    ("\u{200b}", ""), ("\u{200c}", ""), ("\u{200d}", ""), ("\u{feff}", ""),
+    ("\u{2019}", "'"), ("\u{2018}", "'"), ("\u{201c}", "\""), ("\u{201d}", "\""),
+    ("\u{2013}", "-"), ("\u{2014}", "-"), ("\u{2026}", "..."),
+];
+
+// ══════════════════════════════════════════════════════════════════════════
+//  LIMPIEZA DE TÍTULO (portado de tool.py)
+// ══════════════════════════════════════════════════════════════════════════
+
+fn normalize_chars(t: &str) -> String {
+    let mut s = t.to_string();
+    for (bad, good) in CHAR_MAP.iter() {
+        s = s.replace(bad, good);
+    }
+    s.chars()
+        .filter(|&c| c as u32 >= 0x20 || c == '\t' || c == '\n')
+        .collect()
+}
+
+fn remove_noisy_brackets(t: &str) -> String {
+    let t = BRACKET_RE.replace_all(t, |caps: &regex::Captures| {
+        if NOISE.is_match(&caps[1]) { String::new() } else { caps[0].to_string() }
+    });
+    let t = PAREN_RE.replace_all(&t, |caps: &regex::Captures| {
+        if NOISE.is_match(&caps[1]) { String::new() } else { caps[0].to_string() }
+    });
+    t.to_string()
+}
+
+fn extract_artist_from_channel(channel: &str) -> Option<String> {
+    TOPIC_CHANNEL
+        .captures(channel.trim())
+        .map(|c| c[1].trim().to_string())
+}
+
+fn is_emoji_or_symbol(c: char) -> bool {
+    let cp = c as u32;
+    (0x1F300..=0x1FAFF).contains(&cp) || (0x2600..=0x27BF).contains(&cp) || (0xFE00..=0xFE0F).contains(&cp)
+}
+
+pub fn clean_title(raw: &str, channel: &str) -> String {
+    let mut t = normalize_chars(raw.trim());
+    t = ALT_SEP.replace_all(&t, " - ").to_string();
+    t = t.chars().filter(|&c| !is_emoji_or_symbol(c)).collect();
+    t = remove_noisy_brackets(&t);
+    t = CHANNEL_SUFFIX.replace(&t, "").to_string();
+    t = NUM_PREFIX.replace(&t, "").to_string();
+    t = MULTI_SPACE.replace_all(&t, " ").to_string();
+    t = TRAILING_DASH.replace(&t, "").to_string();
+    t = LEADING_DASH.replace(&t, "").to_string();
+    t = t.trim_matches(|c: char| c == '.' || c == ' ').to_string();
+    t = WIN_INVALID.replace_all(&t, "").to_string();
+    t = t.trim().to_string();
+
+    if !channel.is_empty() && !t.contains(" - ") {
+        if let Some(artist) = extract_artist_from_channel(channel) {
+            t = format!("{artist} - {t}");
+        }
+    }
+
+    if t.chars().count() > 2 { t } else { raw.to_string() }
+}
+
+pub(crate) fn fmt_dur(s: &str) -> String {
+    let secs: f64 = match s.trim().parse() {
+        Ok(v) => v,
+        Err(_) => return String::new(),
+    };
+    let secs = secs.round() as i64;
+    if secs <= 0 {
+        return String::new();
+    }
+    let h = secs / 3600;
+    let m = (secs % 3600) / 60;
+    let sec = secs % 60;
+    if h > 0 {
+        format!("{h}:{m:02}:{sec:02}")
+    } else {
+        format!("{m}:{sec:02}")
+    }
+}
+
+fn detect_platform(url: &str) -> String {
+    let u = url.to_lowercase();
+    if u.contains("spotify.com") { return "Spotify".into(); }
+    if u.contains("music.youtube.com") { return "YouTube Music".into(); }
+    if u.contains("youtube.com") || u.contains("youtu.be") { return "YouTube".into(); }
+    if u.contains("soundcloud.com") { return "SoundCloud".into(); }
+    if u.contains("bandcamp.com") { return "Bandcamp".into(); }
+    if u.contains("deezer.com") { return "Deezer".into(); }
+    if u.contains("tidal.com") { return "Tidal".into(); }
+    if u.contains("twitch.tv") { return "Twitch".into(); }
+    "Web".into()
+}
+
+fn is_playlist_url(url: &str) -> bool {
+    let u = url.to_lowercase();
+    if let Some(caps) = LIST_PARAM.captures(url) {
+        let list_id = &caps[1];
+        if !is_throwaway_radio_id(list_id) {
+            return true;
+        }
+    }
+    if u.contains("/playlist") { return true; }
+    if SPOTIFY_ALBUM_PL.is_match(&u) { return true; }
+    if u.contains("/album/") && u.contains("bandcamp") { return true; }
+    false
+}
+
+fn clean_url(url: &str) -> String {
+    if let Some(caps) = LIST_PARAM.captures(url) {
+        let list_id = &caps[1];
+        if is_throwaway_radio_id(list_id) {
+            let mut u = LIST_PARAM.replace(url, "").to_string();
+            u = START_RADIO.replace(&u, "").to_string();
+            u = INDEX_PARAM.replace(&u, "").to_string();
+            return u.trim_end_matches(|c| c == '?' || c == '&').to_string();
+        }
+    }
+    url.trim_end_matches(|c| c == '?' || c == '&').to_string()
+}
+
+fn sanitize_filename(name: &str) -> String {
+    WIN_INVALID.replace_all(name.trim(), "").trim().to_string()
+}
+
+fn tail_chars(s: &str, n: usize) -> String {
+    let chars: Vec<char> = s.chars().collect();
+    let start = chars.len().saturating_sub(n);
+    chars[start..].iter().collect()
+}
+
+pub(crate) fn na_or_empty(s: &str) -> String {
+    let t = s.trim();
+    if t.is_empty() || t.eq_ignore_ascii_case("na") {
+        String::new()
+    } else {
+        t.to_string()
+    }
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+//  RUTAS DE USUARIO
+// ══════════════════════════════════════════════════════════════════════════
+
+fn user_home() -> Result<PathBuf, String> {
+    std::env::var("USERPROFILE")
+        .map(PathBuf::from)
+        .map_err(|_| "No se pudo determinar la carpeta de usuario".to_string())
+}
+
+fn downloads_dir() -> Result<PathBuf, String> {
+    Ok(user_home()?.join("Downloads"))
+}
+
+fn music_dir() -> Result<PathBuf, String> {
+    Ok(user_home()?.join("Music"))
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+//  EJECUCIÓN DE yt-dlp
+// ══════════════════════════════════════════════════════════════════════════
+
+pub(crate) async fn run_ytdlp(args: &[&str], timeout_secs: u64) -> Result<(i32, String, String), String> {
+    let mut cmd = Command::new("yt-dlp");
+    cmd.arg("--no-warnings");
+    // FIX (downloader #1, tildes/ñ rotos): PYTHONIOENCODING/PYTHONUTF8 no
+    // alcanzan porque el .exe de yt-dlp es un build congelado (PyInstaller)
+    // que decide su propia codificación de salida vía locale.getpreferredencoding()
+    // ANTES de que esas variables de entorno tengan efecto sobre ese cálculo
+    // interno. Confirmado con una prueba directa: sin --encoding utf-8,
+    // "Rosalía" volvía como bytes cp1252 (0xCD suelto) en vez de UTF-8 (0xC3 0x8D).
+    // yt-dlp expone --encoding para forzar esto explícitamente, sin depender
+    // del entorno heredado.
+    cmd.arg("--encoding").arg("utf-8");
+    cmd.args(args);
+    cmd.stdout(Stdio::piped());
+    cmd.stderr(Stdio::piped());
+    cmd.stdin(Stdio::null());
+    // FIX (downloader #1): yt-dlp es Python por debajo. Sin forzar la
+    // codificación, en Windows su salida estándar cae al codepage de la
+    // consola heredado del proceso padre (casi nunca UTF-8) porque acá no
+    // hay una consola real adjunta (CREATE_NO_WINDOW) — así que cualquier
+    // título/artista con tilde o "ñ" llega como bytes que no son UTF-8
+    // válido y String::from_utf8_lossy los reemplaza por "?" / el símbolo
+    // de reemplazo. Esto ya se hacía para el subproceso Python de
+    // run_tool() en lib.rs pero nunca se replicó acá.
+    cmd.env("PYTHONIOENCODING", "utf-8");
+    cmd.env("PYTHONUTF8", "1");
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+
+    let child = cmd
+        .spawn()
+        .map_err(|e| format!("No se pudo iniciar yt-dlp: {e}. ¿Está instalado y en PATH?"))?;
+
+    let output = tokio::time::timeout(Duration::from_secs(timeout_secs), child.wait_with_output())
+        .await
+        .map_err(|_| "yt-dlp: tiempo de espera agotado".to_string())?
+        .map_err(|e| format!("Error ejecutando yt-dlp: {e}"))?;
+
+    let code = output.status.code().unwrap_or(-1);
+    let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+    Ok((code, stdout, stderr))
+}
+
+/// Contexto para reportar avance real (%) de una descarga en curso — ver
+/// run_ytdlp_download_streaming. None cuando la descarga no necesita
+/// reportar progreso (p. ej. dl_redownload_and_replace, que no tiene un
+/// AppHandle a mano ni una card en la UI a la que actualizar).
+struct ProgressCtx<'a> {
+    app: &'a AppHandle,
+    idx: usize,
+    token: &'a str,
+    title: &'a str,
+    current: usize,
+    total: usize,
+}
+
+/// NUEVO (downloader #3, barra de progreso real): antes las descargas
+/// usaban --no-progress y esperaban a que todo el proceso terminara para
+/// recién ahí emitir un solo evento "done" — la UI no tenía forma de saber
+/// si faltaban 3 segundos o 3 minutos. Ahora, cuando hay un ProgressCtx, se
+/// usa --newline + --progress-template para que yt-dlp imprima una línea
+/// por cada actualización de progreso (en vez de un progress bar de una
+/// sola línea con \r, pensado para una terminal real) y se lee esa salida
+/// INCREMENTALMENTE línea por línea a medida que llega, en vez de esperar a
+/// que el proceso completo termine — así se puede emitir un evento
+/// "dl-progress" con el % real cada vez que yt-dlp lo reporta.
+async fn run_ytdlp_download_streaming(
+    progress: &ProgressCtx<'_>,
+    args: &[String],
+    timeout_secs: u64,
+) -> Result<(i32, String), String> {
+    let mut cmd = Command::new("yt-dlp");
+    cmd.arg("--no-warnings");
+    cmd.arg("--encoding").arg("utf-8");
+    cmd.args(args);
+    cmd.stdout(Stdio::piped());
+    cmd.stderr(Stdio::piped());
+    cmd.stdin(Stdio::null());
+    cmd.env("PYTHONIOENCODING", "utf-8");
+    cmd.env("PYTHONUTF8", "1");
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("No se pudo iniciar yt-dlp: {e}. ¿Está instalado y en PATH?"))?;
+
+    let stdout = child.stdout.take().ok_or("no se pudo leer la salida de yt-dlp")?;
+    let stderr = child.stderr.take().ok_or("no se pudo leer la salida de yt-dlp")?;
+
+    let stderr_task = tokio::spawn(async move {
+        let mut reader = BufReader::new(stderr);
+        let mut buf = String::new();
+        let _ = reader.read_to_string(&mut buf).await;
+        buf
+    });
+
+    let stdout_task = {
+        let app = progress.app.clone();
+        let title = progress.title.to_string();
+        let idx = progress.idx;
+        let token = progress.token.to_string();
+        let current = progress.current;
+        let total = progress.total;
+        tokio::spawn(async move {
+            let mut lines = BufReader::new(stdout).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                let Some(rest) = line.strip_prefix("PROGRESS|") else { continue };
+                let mut parts = rest.splitn(2, '|');
+                let pct: Option<f32> = parts.next().and_then(|s| s.trim().trim_end_matches('%').parse().ok());
+                let eta = parts.next().map(|s| s.trim().to_string()).filter(|s| !s.is_empty() && s != "NA");
+                if let Some(pct) = pct {
+                    emit_progress_tok(&app, idx, &token, &title, "downloading", current, total, None, None, Some(pct), eta, None);
+                }
+            }
+        })
+    };
+
+    let wait_result = tokio::time::timeout(Duration::from_secs(timeout_secs), child.wait()).await;
+    let status = match wait_result {
+        Ok(Ok(s)) => s,
+        Ok(Err(e)) => {
+            let _ = stdout_task.await;
+            let _ = stderr_task.await;
+            return Err(format!("Error ejecutando yt-dlp: {e}"));
+        }
+        Err(_) => {
+            let _ = child.kill().await;
+            let _ = stdout_task.await;
+            let _ = stderr_task.await;
+            return Err("yt-dlp: tiempo de espera agotado".to_string());
+        }
+    };
+    let _ = stdout_task.await;
+    let stderr_text = stderr_task.await.unwrap_or_default();
+
+    Ok((status.code().unwrap_or(-1), stderr_text))
+}
+
+async fn probe_source_abr(url: &str) -> Option<u32> {
+    // FIX: "%(abr)s" solo. Los streams de audio adaptativo (DASH) de
+    // YouTube -- que es justo lo que "-f bestaudio" selecciona casi
+    // siempre hoy en día -- muchas veces no traen el campo "abr" relleno,
+    // solo "tbr" (bitrate total). Antes eso hacía que probe_source_abr
+    // devolviera None para la mayoría de candidatos, y find_best_candidate
+    // terminaba quedándose con "el primero que respondió" en la carrera de
+    // sondeos en paralelo en vez de con el de mejor calidad real -- de ahí
+    // que la fuente elegida pareciera casi aleatoria y casi nunca superara
+    // ~128-160kbps. "%(abr,tbr)s" es sintaxis nativa de yt-dlp: usa abr si
+    // existe, si no cae a tbr.
+    let (code, out, _err) = run_ytdlp(
+        &["--no-playlist", "-f", "bestaudio/best", "--print", "%(abr,tbr)s", url],
+        30,
+    )
+    .await
+    .ok()?;
+    if code != 0 {
+        return None;
+    }
+    let first = out.trim().lines().next()?.trim();
+    let val: f64 = first.parse().ok()?;
+    if val > 0.0 {
+        Some(val.round() as u32)
+    } else {
+        None
+    }
+}
+
+/// Busca hasta `count` candidatos en un extractor de yt-dlp (ytsearch,
+/// scsearch, etc.) y devuelve (url_de_la_página, duración_en_segundos) de
+/// cada uno. Se usa %(webpage_url)s en vez de armar la URL a mano con el id
+/// para que funcione igual sin importar el sitio de origen.
+async fn search_candidates(extractor_prefix: &str, count: u32, artist: &str, title: &str) -> Vec<(String, Option<u64>)> {
+    let query = format!("{extractor_prefix}{count}:{artist} {title}");
+    let result = run_ytdlp(
+        &["--flat-playlist", "--print", "%(webpage_url)s|||%(duration)s", &query],
+        60,
+    ).await;
+    let (code, out, _err) = match result {
+        Ok(v) => v,
+        Err(_) => return Vec::new(),
+    };
+    if code != 0 { return Vec::new(); }
+
+    out.trim()
+        .lines()
+        .filter_map(|line| {
+            let mut parts = line.splitn(2, "|||");
+            let url = parts.next()?.trim().to_string();
+            if url.is_empty() || url.eq_ignore_ascii_case("na") { return None; }
+            let dur = parts.next()
+                .and_then(|d| d.trim().parse::<f64>().ok())
+                .map(|d| d.round() as u64);
+            Some((url, dur))
+        })
+        .collect()
+}
+
+// NUEVO (metadata #4): la búsqueda de bandcamp.com/search está detrás de un
+// desafío anti-bots (comprobado directamente: sin ejecutar JS devuelve una
+// página de "Client Challenge" vacía), pero las páginas de ARTISTA no lo
+// están, y las URLs de track de Bandcamp siguen un patrón predecible
+// (artista.bandcamp.com/track/titulo). Si el artista efectivamente publica
+// ahí -- típico en artistas independientes, mucho menos en lanzamientos de
+// sello grande -- esto puede desbloquear calidad sin pérdida que YouTube o
+// SoundCloud (sin cuenta) nunca van a tener. Es solo una adivinanza: si la
+// URL no existe (el caso más común, sobre todo para artistas mainstream),
+// yt-dlp devuelve 404 rápido y no cuesta prácticamente nada.
+fn bandcamp_slug(s: &str) -> String {
+    let folded: String = s
+        .chars()
+        .map(|c| match c {
+            'á' | 'à' | 'ä' | 'â' => 'a',
+            'é' | 'è' | 'ë' | 'ê' => 'e',
+            'í' | 'ì' | 'ï' | 'î' => 'i',
+            'ó' | 'ò' | 'ö' | 'ô' => 'o',
+            'ú' | 'ù' | 'ü' | 'û' => 'u',
+            'ñ' => 'n',
+            c => c,
+        })
+        .collect::<String>()
+        .to_lowercase();
+    let cleaned: String = folded.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { ' ' }).collect();
+    cleaned.split_whitespace().collect::<Vec<_>>().join("-")
+}
+
+async fn bandcamp_guess_candidate(artist: &str, title: &str) -> Option<(String, Option<u64>)> {
+    let artist_slug = bandcamp_slug(artist);
+    let title_slug = bandcamp_slug(title);
+    if artist_slug.is_empty() || title_slug.is_empty() { return None; }
+    let url = format!("https://{artist_slug}.bandcamp.com/track/{title_slug}");
+    let (code, out, _err) = run_ytdlp(&["--no-playlist", "--print", "%(duration)s", &url], 15).await.ok()?;
+    if code != 0 { return None; }
+    let dur = out.trim().lines().next()
+        .and_then(|d| d.trim().parse::<f64>().ok())
+        .map(|d| d.round() as u64);
+    Some((url, dur))
+}
+
+/// Busca la mejor fuente disponible para redescargar una canción.
+///
+/// NUEVO (metadata #1): antes solo se buscaba en YouTube y se rankeaba
+/// ÚNICAMENTE por bitrate sondeado — sin validar que el candidato fuera
+/// siquiera remotamente la misma canción. Eso permitía que un video de un
+/// minuto totalmente ajeno (ej. un cover de guitarra suelto) "ganara" solo
+/// por reportar un bitrate más alto que las fuentes correctas, produciendo
+/// redescargas con audio que no tenía nada que ver con el original.
+///
+/// Ahora:
+/// 1. Se buscan candidatos en YouTube, SoundCloud Y Bandcamp (adivinado) en
+///    paralelo — SoundCloud suele tener subidas directas de artistas/sellos
+///    a mejor calidad que los rips de YouTube, y Bandcamp, cuando existe,
+///    suele tener la mejor calidad de las tres (ver bandcamp_guess_candidate).
+/// 2. Si se conoce la duración original, se DESCARTAN los candidatos cuya
+///    duración se aleje demasiado (más del 25%, mínimo 20s de tolerancia)
+///    antes de mirar el bitrate — así un clip de duración totalmente
+///    distinta nunca puede "ganar" aunque reporte mejor bitrate.
+/// 3. Recién entre los candidatos que sí tienen una duración plausible se
+///    sondea el bitrate real de cada uno en paralelo y se elige el mejor.
+async fn find_best_candidate(artist: &str, title: &str, expected_duration_secs: Option<u64>, exclude_url: Option<&str>) -> Option<(String, Option<u32>)> {
+    let (yt, sc, bc) = tokio::join!(
+        search_candidates("ytsearch", 8, artist, title),
+        search_candidates("scsearch", 4, artist, title),
+        bandcamp_guess_candidate(artist, title),
+    );
+    let mut candidates = yt;
+    candidates.extend(sc);
+    if let Some(c) = bc { candidates.push(c); }
+    // NUEVO (downloader #2): al re-descargar con "probá otra fuente", se
+    // descarta explícitamente la URL que ya se usó la vez anterior --
+    // sin esto, buscar de nuevo con los mismos términos casi siempre
+    // vuelve a rankear exactamente la misma fuente primera (mismo
+    // resultado, mismo bitrate), devolviendo la MISMA canción -- inútil
+    // si esa fuente era la equivocada.
+    if let Some(excl) = exclude_url {
+        candidates.retain(|(u, _)| u != excl);
+    }
+    if candidates.is_empty() { return None; }
+
+    let pool: Vec<&(String, Option<u64>)> = if let Some(expected) = expected_duration_secs {
+        let tolerance = ((expected as f64) * 0.25).max(20.0) as u64;
+        let matching: Vec<_> = candidates.iter()
+            .filter(|(_, dur)| dur.map(|d| d.abs_diff(expected) <= tolerance).unwrap_or(false))
+            .collect();
+        // Si NINGÚN candidato tiene una duración parecida, es mejor seguir
+        // con la lista completa (mejor una fuente de calidad dudosa que
+        // ninguna) que devolver None de una — pero la preferencia real
+        // siempre es la lista ya filtrada por duración.
+        if matching.is_empty() { candidates.iter().collect() } else { matching }
+    } else {
+        candidates.iter().collect()
+    };
+
+    let mut set = JoinSet::new();
+    for (url, _dur) in pool.into_iter().take(12) {
+        let url = url.clone();
+        set.spawn(async move {
+            let abr = probe_source_abr(&url).await;
+            (url, abr)
+        });
+    }
+
+    let mut best: Option<(String, u32)> = None;
+    let mut first_url: Option<String> = None;
+    while let Some(res) = set.join_next().await {
+        if let Ok((url, abr)) = res {
+            if first_url.is_none() { first_url = Some(url.clone()); }
+            if let Some(a) = abr {
+                if best.as_ref().map(|(_, b)| a > *b).unwrap_or(true) {
+                    best = Some((url, a));
+                }
+            }
+        }
+    }
+
+    match best {
+        Some((url, abr)) => Some((url, Some(abr))),
+        None => first_url.map(|u| (u, None)),
+    }
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+//  dl_find_song_candidates — usado por Music Metadata Updater para el
+//  "menú de re-descarga" (metadata #5): en vez de que find_best_candidate
+//  elija una fuente a ciegas, esto devuelve TODAS las candidatas plausibles
+//  (con duración, bitrate real sondeado y de qué sitio salió cada una) para
+//  que el usuario elija a mano cuál usar -- mismo espíritu que
+//  find_cover_candidates para portadas.
+// ══════════════════════════════════════════════════════════════════════════
+#[derive(Serialize, Clone)]
+pub struct SongCandidate {
+    pub source: String,
+    pub label: String,
+    pub url: String,
+    pub duration_secs: Option<u64>,
+    pub abr: Option<u32>,
+}
+
+fn source_label(url: &str) -> String {
+    if url.contains("youtube.com") || url.contains("youtu.be") {
+        "YouTube".to_string()
+    } else if url.contains("soundcloud.com") {
+        "SoundCloud".to_string()
+    } else if url.contains("bandcamp.com") {
+        "Bandcamp".to_string()
+    } else {
+        "Otra fuente".to_string()
+    }
+}
+
+async fn probe_candidate_meta(url: &str) -> (Option<u32>, Option<String>, Option<u64>) {
+    let result = run_ytdlp(
+        &[
+            "--no-playlist", "-f", "bestaudio/best",
+            "--print", "%(abr,tbr)s|||%(title)s|||%(duration)s",
+            url,
+        ],
+        30,
+    )
+    .await;
+    let (code, out, _err) = match result {
+        Ok(v) => v,
+        Err(_) => return (None, None, None),
+    };
+    if code != 0 {
+        return (None, None, None);
+    }
+    let Some(first) = out.trim().lines().next() else { return (None, None, None) };
+    let mut parts = first.splitn(3, "|||");
+    let abr = parts.next()
+        .and_then(|s| s.trim().parse::<f64>().ok())
+        .filter(|v| *v > 0.0)
+        .map(|v| v.round() as u32);
+    let title = parts.next()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("na"));
+    let dur = parts.next()
+        .and_then(|s| s.trim().parse::<f64>().ok())
+        .map(|d| d.round() as u64);
+    (abr, title, dur)
+}
+
+#[tauri::command]
+pub async fn dl_find_song_candidates(
+    artist: String,
+    title: String,
+    expected_duration_secs: Option<u64>,
+) -> Result<Vec<SongCandidate>, String> {
+    let (yt, sc, bc) = tokio::join!(
+        search_candidates("ytsearch", 8, &artist, &title),
+        search_candidates("scsearch", 5, &artist, &title),
+        bandcamp_guess_candidate(&artist, &title),
+    );
+    let mut candidates: Vec<(String, Option<u64>)> = yt;
+    candidates.extend(sc);
+    if let Some(c) = bc {
+        candidates.push(c);
+    }
+
+    let mut seen = std::collections::HashSet::new();
+    candidates.retain(|(u, _)| seen.insert(u.clone()));
+    if candidates.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let mut set = JoinSet::new();
+    for (url, search_dur) in candidates.into_iter().take(14) {
+        set.spawn(async move {
+            let (abr, probed_title, probed_dur) = probe_candidate_meta(&url).await;
+            SongCandidate {
+                source: source_label(&url),
+                label: probed_title.unwrap_or_else(|| url.clone()),
+                url,
+                duration_secs: probed_dur.or(search_dur),
+                abr,
+            }
+        });
+    }
+
+    let mut out = Vec::new();
+    while let Some(res) = set.join_next().await {
+        if let Ok(c) = res {
+            out.push(c);
+        }
+    }
+
+    // Igual que find_best_candidate: si se conoce la duración original, las
+    // candidatas con una duración muy distinta no se descartan (acá el
+    // usuario elige a mano, así que mejor mostrarle todo) pero se mandan al
+    // final de la lista -- las plausibles primero, ordenadas por mejor
+    // bitrate real.
+    if let Some(expected) = expected_duration_secs {
+        let tolerance = ((expected as f64) * 0.25).max(20.0) as u64;
+        out.sort_by(|a, b| {
+            let a_ok = a.duration_secs.map(|d| d.abs_diff(expected) <= tolerance).unwrap_or(false);
+            let b_ok = b.duration_secs.map(|d| d.abs_diff(expected) <= tolerance).unwrap_or(false);
+            b_ok.cmp(&a_ok).then_with(|| b.abr.unwrap_or(0).cmp(&a.abr.unwrap_or(0)))
+        });
+    } else {
+        out.sort_by(|a, b| b.abr.unwrap_or(0).cmp(&a.abr.unwrap_or(0)));
+    }
+
+    Ok(out)
+}
+
+async fn run_download(
+    progress: Option<&ProgressCtx<'_>>,
+    url: &str,
+    quality: &str,
+    known_abr: Option<f64>,
+    out_tpl: &Path,
+) -> Result<(), String> {
+    let requested: Option<u32> = if quality.is_empty() || quality == "0" {
+        None
+    } else {
+        quality.parse().ok()
+    };
+
+    let effective_quality: Option<u32> = match requested {
+        Some(req) => {
+            let src_abr: Option<u32> = match known_abr {
+                Some(v) if v > 0.0 => Some(v.round() as u32),
+                _ => probe_source_abr(url).await,
+            };
+            match src_abr {
+                Some(s) if s > 0 && s < req => Some(s),
+                _ => Some(req),
+            }
+        }
+        None => None,
+    };
+
+    let mut args: Vec<String> = vec![
+        "--no-playlist".into(),
+        "-x".into(),
+        "--audio-format".into(), "mp3".into(),
+    ];
+    if progress.is_some() {
+        // NUEVO (downloader #3): --progress-template imprime una línea por
+        // cada actualización en vez del progress bar de una sola línea (que
+        // usa \r, pensado para pintarse sobre sí mismo en una terminal real)
+        // — --newline fuerza eso incluso cuando yt-dlp detecta que no hay
+        // una terminal real adjunta.
+        args.push("--newline".into());
+        args.push("--progress-template".into());
+        args.push("download:PROGRESS|%(progress._percent_str)s|%(progress._eta_str)s".into());
+    } else {
+        args.push("--no-progress".into());
+    }
+    args.extend([
+        "--no-part".into(),
+        // NUEVO (downloader #2): antes, cualquier fallo de red puntual
+        // (timeout, hipo de conexión, un 403 esporádico) tumbaba la
+        // descarga entera de una — el usuario tenía que notar el error y
+        // volver a pulsar "Analizar" a mano para reintentar. yt-dlp trae
+        // su propia lógica de reintento, pero no estaba activada.
+        "--retries".into(), "6".into(),
+        "--fragment-retries".into(), "6".into(),
+        "--retry-sleep".into(), "3".into(),
+        "--output".into(), out_tpl.to_string_lossy().to_string(),
+        "--audio-quality".into(),
+        match effective_quality {
+            Some(q) => format!("{q}K"),
+            None => "0".to_string(),
+        },
+    ]);
+    args.push(url.to_string());
+
+    // NUEVO (downloader #2): --retries de yt-dlp solo cubre reintentos
+    // DENTRO de una misma invocación una vez que ya empezó a bajar el
+    // stream. Algunos fallos ocurren ANTES de eso (falla al extraer la
+    // info de la página, error puntual de la API de YouTube) y esos
+    // --retries no los cubren — de ahí que en la práctica siguiera
+    // fallando seguido pese a tener reintentos internos. Se agrega un
+    // reintento extra a nivel de la app completa, con una pequeña espera
+    // entre intentos.
+    let mut last_err = String::new();
+    for attempt in 0..3 {
+        if attempt > 0 {
+            tokio::time::sleep(Duration::from_secs(3)).await;
+        }
+        let result = if let Some(p) = progress {
+            run_ytdlp_download_streaming(p, &args, 600).await
+        } else {
+            let arg_refs: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
+            run_ytdlp(&arg_refs, 600).await.map(|(code, _out, err)| (code, err))
+        };
+        match result {
+            Ok((0, _)) => return Ok(()),
+            Ok((_, err)) => last_err = err,
+            Err(e) => last_err = e,
+        }
+    }
+
+    for line in last_err.trim().lines().rev() {
+        let line = line.trim();
+        if !line.is_empty() && !line.starts_with('[') {
+            return Err(line.to_string());
+        }
+    }
+    Err(tail_chars(last_err.trim(), 300))
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+//  dl_fetch_info
+// ══════════════════════════════════════════════════════════════════════════
+
+#[tauri::command]
+pub async fn dl_fetch_info(url: String) -> Result<serde_json::Value, String> {
+    let url = clean_url(&url);
+    let plat = detect_platform(&url);
+
+    if is_playlist_url(&url) {
+        let (code, out, err) = run_ytdlp(
+            &[
+                "--flat-playlist",
+                "--print",
+                "%(playlist_title)s|||%(channel)s|||%(title)s|||%(duration)s|||%(url)s|||%(abr,tbr)s",
+                &url,
+            ],
+            120,
+        )
+        .await?;
+
+        if code != 0 || out.trim().is_empty() {
+            return Err(format!("No se pudo leer la playlist: {}", tail_chars(err.trim(), 200)));
+        }
+
+        let mut pl_title = String::new();
+        let mut pl_channel = String::new();
+        let mut tracks: Vec<serde_json::Value> = Vec::new();
+
+        for line in out.trim().lines() {
+            let parts: Vec<&str> = line.split("|||").collect();
+            if pl_title.is_empty() {
+                pl_title = parts.first().unwrap_or(&"").trim().to_string();
+                pl_channel = na_or_empty(parts.get(1).unwrap_or(&""));
+            }
+            let raw_title = parts.get(2).unwrap_or(&"Sin título").trim().to_string();
+            let channel = na_or_empty(parts.get(1).unwrap_or(&""));
+            let duration = na_or_empty(parts.get(3).unwrap_or(&""));
+            let entry_url = parts.get(4).map(|s| s.trim().to_string()).unwrap_or_else(|| url.clone());
+            let source_abr: Option<f64> = na_or_empty(parts.get(5).unwrap_or(&"")).parse().ok();
+            let clean = clean_title(&raw_title, &channel);
+            tracks.push(serde_json::json!({
+                "idx": tracks.len(),
+                "title_raw": raw_title,
+                "title": clean,
+                "channel": channel,
+                "duration": fmt_dur(&duration),
+                "url": entry_url,
+                "source_abr": source_abr,
+            }));
+        }
+
+        if tracks.len() == 1 {
+            let t = &tracks[0];
+            return Ok(serde_json::json!({
+                "is_playlist": false,
+                "platform": plat,
+                "title_raw": t["title_raw"],
+                "title": t["title"],
+                "channel": t["channel"],
+                "duration": t["duration"],
+                "track_url": t["url"],
+                "source_abr": t["source_abr"],
+            }));
+        }
+
+        let pl_title_clean = clean_title(&pl_title, &pl_channel);
+        return Ok(serde_json::json!({
+            "is_playlist": true,
+            "platform": plat,
+            "playlist_title": if pl_title_clean.is_empty() { "Playlist".to_string() } else { pl_title_clean },
+            "playlist_channel": pl_channel,
+            "count": tracks.len(),
+            "tracks": tracks,
+        }));
+    }
+
+    let (code, out, err) = run_ytdlp(
+        &[
+            "--no-playlist",
+            "--print",
+            "%(title)s|||%(duration)s|||%(channel)s|||%(artist)s|||%(abr,tbr)s|||%(thumbnail)s",
+            &url,
+        ],
+        30,
+    )
+    .await?;
+
+    if code != 0 || out.trim().is_empty() {
+        return Err(format!("No se pudo leer la URL: {}", tail_chars(err.trim(), 200)));
+    }
+
+    let first_line = out.trim().lines().next().unwrap_or("");
+    let parts: Vec<&str> = first_line.split("|||").collect();
+    let raw = parts.first().unwrap_or(&"").trim().to_string();
+    let duration = na_or_empty(parts.get(1).unwrap_or(&""));
+    let channel = na_or_empty(parts.get(2).unwrap_or(&""));
+    let artist = na_or_empty(parts.get(3).unwrap_or(&""));
+    let mut source_abr: Option<f64> = na_or_empty(parts.get(4).unwrap_or(&"")).parse().ok();
+    let thumbnail = na_or_empty(parts.get(5).unwrap_or(&""));
+
+    let mut artist_name = if !artist.is_empty() { artist } else { channel.clone() };
+    artist_name = primary_artist(&artist_name);
+    artist_name = CHANNEL_SUFFIX.replace(&artist_name, "").trim().to_string();
+    if let Some(caps) = TOPIC_CHANNEL.captures(&artist_name) {
+        artist_name = caps[1].trim().to_string();
+    }
+
+    let bare_title = clean_title(&raw, "");
+    let mut cleaned = bare_title.clone();
+    if !artist_name.is_empty() && plat == "YouTube Music" {
+        let title_lower = cleaned.to_lowercase();
+        let artist_lower = artist_name.to_lowercase();
+        if !title_lower.starts_with(&artist_lower) {
+            cleaned = format!("{artist_name} - {cleaned}");
+        }
+    }
+
+    // NUEVO (downloader #4): antes se descargaba a ciegas de la URL pegada,
+    // sin importar si otra plataforma (SoundCloud, u otra subida de
+    // YouTube) tenía la misma canción a mejor bitrate real. Ahora, si se
+    // conoce el artista, se reutiliza find_best_candidate (el mismo motor
+    // que ya usa la redescarga desde Music Metadata Updater) para buscar en
+    // paralelo en varias fuentes y quedarse con la de mejor calidad
+    // comprobada -- track_url/platform/source_abr terminan reflejando la
+    // fuente REAL que se va a descargar, no la que el usuario pegó. Si la
+    // búsqueda no encuentra nada mejor (o falla por red), se sigue usando la
+    // URL original sin romper nada.
+    let duration_secs: Option<u64> = duration.parse::<f64>().ok().filter(|d| *d > 0.0).map(|d| d.round() as u64);
+    let mut final_url = url.clone();
+    let mut final_platform = plat.clone();
+    if !artist_name.is_empty() {
+        if let Some((best_url, best_abr)) = find_best_candidate(&artist_name, &bare_title, duration_secs, None).await {
+            final_url = best_url;
+            final_platform = detect_platform(&final_url);
+            if let Some(abr) = best_abr {
+                source_abr = Some(abr as f64);
+            }
+        }
+    }
+
+    Ok(serde_json::json!({
+        "is_playlist": false,
+        "platform": final_platform,
+        "title_raw": raw,
+        "title": cleaned,
+        "channel": if artist_name.is_empty() { channel } else { artist_name },
+        "duration": fmt_dur(&duration),
+        "track_url": final_url,
+        "source_abr": source_abr,
+        "thumbnail_url": if thumbnail.is_empty() { serde_json::Value::Null } else { serde_json::Value::String(thumbnail) },
+    }))
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+//  dl_search_suggestions — desplegable de resultados mientras se escribe
+//  "Artista - Canción" (downloader #6). A diferencia de find_best_candidate
+//  (que sondea bitrate real de varios candidatos, pensado para elegir la
+//  MEJOR fuente al descargar), esto solo necesita ser rápido: un
+//  --flat-playlist sobre ytsearchN no descarga ni extrae cada video a fondo,
+//  así que devuelve título/canal/miniatura/duración en un segundo o dos,
+//  suficiente para un desplegable tipo buscador.
+// ══════════════════════════════════════════════════════════════════════════
+
+// NUEVO: en modo --flat-playlist (usado acá y por el explorador de
+// canciones para que la búsqueda sea rápida), yt-dlp casi nunca resuelve
+// %(thumbnail)s -- ese campo requiere una extracción completa por video,
+// justo lo que --flat-playlist evita a propósito por velocidad. YouTube
+// sirve miniaturas en una URL predecible a partir del ID del video, así
+// que se arma directo sin ninguna llamada de red extra.
+pub(crate) fn youtube_thumbnail_from_url(url: &str) -> Option<String> {
+    let id = if let Some(idx) = url.find("watch?v=") {
+        url[idx + 8..].split(['&', '?']).next()?.to_string()
+    } else if let Some(idx) = url.find("youtu.be/") {
+        url[idx + 9..].split(['&', '?']).next()?.to_string()
+    } else if let Some(idx) = url.find("/shorts/") {
+        url[idx + 8..].split(['&', '?']).next()?.to_string()
+    } else {
+        return None;
+    };
+    if id.len() < 8 || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        return None;
+    }
+    Some(format!("https://i.ytimg.com/vi/{id}/hqdefault.jpg"))
+}
+
+// NUEVO: si una URL de YouTube no tiene pinta de video real (watch/short/
+// youtu.be), no vale la pena tratarla como canción -- evita que un
+// resultado de búsqueda que por error apunte a un canal o una playlist
+// termine mostrándose como si fuera una pista descargable.
+pub(crate) fn is_probably_video_url(url: &str) -> bool {
+    url.contains("watch?v=") || url.contains("youtu.be/") || url.contains("/shorts/")
+}
+
+#[tauri::command]
+pub async fn dl_search_suggestions(query: String) -> Result<Vec<serde_json::Value>, String> {
+    let q = query.trim();
+    if q.is_empty() {
+        return Ok(vec![]);
+    }
+    let search_query = format!("ytsearch8:{q}");
+    let result = run_ytdlp(
+        &[
+            "--flat-playlist",
+            "--print",
+            "%(title)s|||%(duration)s|||%(channel)s|||%(webpage_url)s|||%(thumbnail)s",
+            &search_query,
+        ],
+        20,
+    )
+    .await;
+    let (code, out, _err) = match result {
+        Ok(v) => v,
+        Err(_) => return Ok(vec![]),
+    };
+    if code != 0 {
+        return Ok(vec![]);
+    }
+
+    let mut results = Vec::new();
+    for line in out.trim().lines() {
+        let parts: Vec<&str> = line.split("|||").collect();
+        let raw_title = parts.first().unwrap_or(&"").trim().to_string();
+        if raw_title.is_empty() || raw_title.eq_ignore_ascii_case("na") {
+            continue;
+        }
+        let duration = na_or_empty(parts.get(1).unwrap_or(&""));
+        let channel = na_or_empty(parts.get(2).unwrap_or(&""));
+        let url = parts.get(3).map(|s| s.trim().to_string()).unwrap_or_default();
+        let raw_thumbnail = na_or_empty(parts.get(4).unwrap_or(&""));
+        if url.is_empty() {
+            continue;
+        }
+        let thumbnail = youtube_thumbnail_from_url(&url)
+            .or_else(|| if raw_thumbnail.is_empty() { None } else { Some(raw_thumbnail) });
+        let clean = clean_title(&raw_title, &channel);
+        results.push(serde_json::json!({
+            "title": clean,
+            "title_raw": raw_title,
+            "channel": channel,
+            "duration": fmt_dur(&duration),
+            "url": url,
+            "thumbnail_url": thumbnail,
+        }));
+    }
+    Ok(results)
+}
+
+// NUEVO (downloader #6): URL de audio directa para escuchar un candidato
+// ANTES de descargarlo (o una canción ya descargada por su propia ruta
+// local -- ver dl_get_stream_url en el frontend, que para archivos locales
+// usa convertFileSrc en vez de esto). "-g" le pide a yt-dlp que resuelva la
+// URL real del stream sin descargar nada; el <audio> del frontend la
+// reproduce directo desde la fuente.
+#[tauri::command]
+pub async fn dl_get_stream_url(url: String) -> Result<String, String> {
+    let url = clean_url(&url);
+    let (code, out, err) = run_ytdlp(
+        &["--no-playlist", "-f", "bestaudio/best", "-g", &url],
+        20,
+    )
+    .await?;
+    if code != 0 {
+        return Err(format!("No se pudo obtener el audio: {}", tail_chars(err.trim(), 200)));
+    }
+    let stream_url = out.trim().lines().next().unwrap_or("").trim().to_string();
+    if stream_url.is_empty() {
+        return Err("No se encontró una fuente de audio reproducible.".to_string());
+    }
+    Ok(stream_url)
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+//  dl_download (single + playlist, con progreso vía eventos)
+// ══════════════════════════════════════════════════════════════════════════
+
+#[derive(Deserialize, Clone, Default)]
+#[allow(dead_code)]
+pub struct PlaylistTrackIn {
+    pub idx: usize,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub title_raw: String,
+    #[serde(default)]
+    pub channel: String,
+    #[serde(default)]
+    pub duration: String,
+    #[serde(default)]
+    pub url: String,
+    #[serde(default)]
+    pub source_abr: Option<f64>,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_progress(
+    app: &AppHandle,
+    idx: usize,
+    title: &str,
+    status: &str,
+    current: usize,
+    total: usize,
+    file_path: Option<String>,
+    message: Option<String>,
+    percent: Option<f32>,
+    eta: Option<String>,
+) {
+    emit_progress_tok(app, idx, "", title, status, current, total, file_path, message, percent, eta, None);
+}
+
+// FIX (downloader #1/#2): las descargas sueltas (no playlist) emitían
+// siempre idx=0 -- un placeholder sin ningún significado real, nunca pensado
+// para identificar DE VERDAD a qué card le pertenece cada evento. El
+// frontend, sin nada mejor, asumía "la última card de la lista" -- que deja
+// de ser cierto en cuanto hay más de una card en pantalla (por ejemplo, al
+// re-descargar una card que NO es la última: los eventos de esa descarga
+// terminaban escribiéndole el progreso a la card equivocada, hasta
+// pisándole el 100% ya puesto de una descarga anterior con porcentajes que
+// suben y bajan sin sentido -- la "barra que parpadea"). Ahora cada
+// descarga suelta lleva un token único generado en el frontend (ver
+// ui.js), que viaja de ida y vuelta en cada evento -- el frontend matchea
+// por token, no por posición.
+#[allow(clippy::too_many_arguments)]
+fn emit_progress_tok(
+    app: &AppHandle,
+    idx: usize,
+    token: &str,
+    title: &str,
+    status: &str,
+    current: usize,
+    total: usize,
+    file_path: Option<String>,
+    message: Option<String>,
+    percent: Option<f32>,
+    eta: Option<String>,
+    source_url: Option<String>,
+) {
+    let _ = app.emit(
+        "dl-progress",
+        serde_json::json!({
+            "idx": idx,
+            "token": token,
+            "title": title,
+            "status": status,
+            "current": current,
+            "total": total,
+            "filePath": file_path,
+            "message": message,
+            "percent": percent,
+            "eta": eta,
+            "sourceUrl": source_url,
+        }),
+    );
+}
+
+// NUEVO (downloader #5): deja artista/título/portada ya escritos en el
+// archivo apenas termina de descargarse, reutilizando el mismo motor de
+// tags que usa Music Metadata Updater (write_song_tags) -- así el archivo
+// no queda "en blanco" si el usuario todavía no pasó por esa herramienta.
+// Es deliberadamente best-effort: si algo falla acá (portada no
+// descargable, tag corrupto, etc.) NO debe tumbar la descarga, que ya
+// terminó bien -- por eso no devuelve Result y sus errores se ignoran.
+async fn embed_basic_tags(path: &Path, artist: &str, title_full: &str, thumbnail_url: Option<&str>) {
+    let bare_title = {
+        let prefix = format!("{artist} - ");
+        if !artist.is_empty() && title_full.len() > prefix.len()
+            && title_full[..prefix.len()].eq_ignore_ascii_case(&prefix)
+        {
+            title_full[prefix.len()..].to_string()
+        } else {
+            title_full.to_string()
+        }
+    };
+
+    let cover = match thumbnail_url {
+        Some(u) if !u.is_empty() => fetch_thumbnail_as_cover(u).await,
+        _ => None,
+    };
+
+    if artist.is_empty() && bare_title.is_empty() && cover.is_none() {
+        return;
+    }
+
+    let updates = crate::metadata::TagUpdates {
+        artist: if artist.is_empty() { None } else { Some(artist.to_string()) },
+        title: if bare_title.is_empty() { None } else { Some(bare_title) },
+        cover,
+        ..Default::default()
+    };
+    let path = path.to_path_buf();
+    let _ = tokio::task::spawn_blocking(move || crate::metadata::write_song_tags(&path, &updates)).await;
+}
+
+async fn fetch_thumbnail_as_cover(url: &str) -> Option<crate::metadata::CoverInput> {
+    use base64::Engine as _;
+    let resp = reqwest::get(url).await.ok()?;
+    if !resp.status().is_success() { return None; }
+    let bytes = resp.bytes().await.ok()?;
+    if bytes.len() < 200 { return None; }
+    let mime = if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        "image/jpeg"
+    } else if bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47]) {
+        "image/png"
+    } else if bytes.len() > 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        "image/webp"
+    } else {
+        "image/jpeg"
+    };
+    Some(crate::metadata::CoverInput {
+        mime: mime.to_string(),
+        data: base64::engine::general_purpose::STANDARD.encode(&bytes),
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn download_one(
+    progress: Option<&ProgressCtx<'_>>,
+    downloads: &Path,
+    url: &str,
+    quality: &str,
+    title: &str,
+    known_abr: Option<f64>,
+    artist: &str,
+    thumbnail_url: Option<&str>,
+) -> Result<Option<String>, String> {
+    let safe = sanitize_filename(title);
+    let tpl = if !safe.is_empty() {
+        downloads.join(format!("{safe}.%(ext)s"))
+    } else {
+        downloads.join("%(title)s.%(ext)s")
+    };
+    run_download(progress, url, quality, known_abr, &tpl).await?;
+    if !safe.is_empty() {
+        let final_path = downloads.join(format!("{safe}.mp3"));
+        embed_basic_tags(&final_path, artist, title, thumbnail_url).await;
+        Ok(Some(final_path.to_string_lossy().to_string()))
+    } else {
+        Ok(None)
+    }
+}
+
+fn resolve_downloads_dir(custom_folder: &Option<String>) -> Result<PathBuf, String> {
+    match custom_folder.as_deref().map(|s| s.trim()).filter(|s| !s.is_empty()) {
+        Some(p) => Ok(PathBuf::from(p)),
+        None => downloads_dir(),
+    }
+}
+
+#[tauri::command]
+pub async fn dl_download(
+    app: AppHandle,
+    url: String,
+    quality: String,
+    title_clean: String,
+    tracks: Vec<PlaylistTrackIn>,
+    indices: Option<Vec<usize>>,
+    source_abr: Option<f64>,
+    custom_folder: Option<String>,
+    artist: Option<String>,
+    thumbnail_url: Option<String>,
+    // NUEVO (downloader #1/#2): identificador que el frontend genera por
+    // card para descargas sueltas (no playlist) -- ver comentario junto a
+    // emit_progress_tok. Las playlists no lo necesitan (track.idx ya es un
+    // identificador real), así que se ignora en esa rama.
+    token: Option<String>,
+) -> Result<String, String> {
+    let downloads = resolve_downloads_dir(&custom_folder)?;
+    std::fs::create_dir_all(&downloads).map_err(|e| e.to_string())?;
+    let artist = artist.unwrap_or_default();
+
+    if tracks.is_empty() {
+        let tok = token.unwrap_or_default();
+        emit_progress_tok(&app, 0, &tok, &title_clean, "downloading", 0, 1, None, None, None, None, None);
+        let ctx = ProgressCtx { app: &app, idx: 0, token: &tok, title: &title_clean, current: 0, total: 1 };
+        match download_one(
+            Some(&ctx), &downloads, &clean_url(&url), &quality, &title_clean, source_abr,
+            &artist, thumbnail_url.as_deref(),
+        ).await {
+            Ok(final_path) => {
+                emit_progress_tok(&app, 0, &tok, &title_clean, "done", 1, 1, final_path, None, None, None, Some(url.clone()));
+                Ok(downloads.to_string_lossy().to_string())
+            }
+            Err(e) => {
+                emit_progress_tok(&app, 0, &tok, &title_clean, "error", 0, 1, None, Some(e.clone()), None, None, None);
+                Err(e)
+            }
+        }
+    } else {
+        let idx_set: HashSet<usize> = match indices {
+            Some(v) => v.into_iter().collect(),
+            None => tracks.iter().map(|t| t.idx).collect(),
+        };
+        let to_dl: Vec<PlaylistTrackIn> = tracks.into_iter().filter(|t| idx_set.contains(&t.idx)).collect();
+        let total = to_dl.len();
+        let done_counter = Arc::new(AtomicUsize::new(0));
+
+        let sem = Arc::new(Semaphore::new(3.min(total.max(1))));
+        let mut set = JoinSet::new();
+
+        for track in to_dl {
+            let permit = sem.clone().acquire_owned().await.map_err(|e| e.to_string())?;
+            let app2 = app.clone();
+            let quality2 = quality.clone();
+            let downloads2 = downloads.clone();
+            let url2 = url.clone();
+            let done2 = done_counter.clone();
+
+            set.spawn(async move {
+                let _permit = permit;
+                let t_title = if !track.title.is_empty() {
+                    track.title.clone()
+                } else if !track.title_raw.is_empty() {
+                    track.title_raw.clone()
+                } else {
+                    format!("Track {}", track.idx + 1)
+                };
+                let t_url = if !track.url.is_empty() { track.url.clone() } else { url2.clone() };
+                let t_abr = track.source_abr;
+                let current_now = done2.load(Ordering::SeqCst);
+
+                emit_progress(&app2, track.idx, &t_title, "downloading", current_now, total, None, None, None, None);
+
+                let ctx = ProgressCtx { app: &app2, idx: track.idx, token: "", title: &t_title, current: current_now, total };
+                match download_one(
+                    Some(&ctx), &downloads2, &t_url, &quality2, &t_title, t_abr,
+                    &track.channel, None,
+                ).await {
+                    Ok(final_path) => {
+                        let n = done2.fetch_add(1, Ordering::SeqCst) + 1;
+                        emit_progress(&app2, track.idx, &t_title, "done", n, total, final_path, None, None, None);
+                    }
+                    Err(e) => {
+                        let n = done2.fetch_add(1, Ordering::SeqCst) + 1;
+                        emit_progress(&app2, track.idx, &t_title, "error", n, total, None, Some(e), None, None);
+                    }
+                }
+            });
+        }
+
+        while set.join_next().await.is_some() {}
+        Ok(downloads.to_string_lossy().to_string())
+    }
+}
+
+// NUEVO: expone la carpeta Música del usuario al frontend — usada como
+// valor por defecto de "carpeta de música" (detección de duplicados y
+// destino de "♪ Música") cuando Settings todavía no tiene una guardada.
+#[tauri::command]
+pub fn dl_default_music_dir() -> Result<String, String> {
+    Ok(music_dir()?.to_string_lossy().to_string())
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+//  dl_move_file — mover a la carpeta Música del usuario
+// ══════════════════════════════════════════════════════════════════════════
+
+#[tauri::command]
+pub fn dl_move_file(file_path: String) -> Result<String, String> {
+    let src = PathBuf::from(&file_path);
+    if !src.exists() {
+        return Err(format!("Archivo no encontrado: {file_path}"));
+    }
+    let music = music_dir()?;
+    std::fs::create_dir_all(&music).map_err(|e| e.to_string())?;
+
+    let stem = src.file_stem().and_then(|s| s.to_str()).unwrap_or("archivo").to_string();
+    let ext = src.extension().and_then(|s| s.to_str()).unwrap_or("mp3").to_string();
+    let file_name = src.file_name().ok_or_else(|| "Nombre de archivo inválido".to_string())?;
+
+    let mut dest = music.join(file_name);
+    let mut counter = 1;
+    while dest.exists() {
+        dest = music.join(format!("{stem} ({counter}).{ext}"));
+        counter += 1;
+    }
+
+    match std::fs::rename(&src, &dest) {
+        Ok(()) => Ok(dest.to_string_lossy().to_string()),
+        Err(_) => {
+            std::fs::copy(&src, &dest).map_err(|e| format!("No se pudo copiar: {e}"))?;
+            std::fs::remove_file(&src).map_err(|e| format!("No se pudo borrar el original: {e}"))?;
+            Ok(dest.to_string_lossy().to_string())
+        }
+    }
+}
+
+#[tauri::command]
+pub fn dl_delete_file(file_path: String) -> Result<(), String> {
+    let path = PathBuf::from(&file_path);
+    if !path.exists() {
+        return Ok(());
+    }
+    std::fs::remove_file(&path).map_err(|e| format!("No se pudo eliminar el archivo: {e}"))
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+//  dl_rename_file — renombrar el MP3 ya descargado
+// ══════════════════════════════════════════════════════════════════════════
+
+fn temp_suffix() -> String {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    format!("{nanos:x}")
+}
+
+#[cfg(windows)]
+fn shell_notify_rename(old: &Path, new: &Path) {
+    use std::ffi::c_void;
+    use std::os::windows::ffi::OsStrExt;
+
+    #[link(name = "shell32")]
+    extern "system" {
+        fn SHChangeNotify(event_id: i32, flags: u32, item1: *const c_void, item2: *const c_void);
+    }
+
+    const SHCNE_RENAMEITEM: i32 = 0x0000_0001;
+    const SHCNF_PATHW: u32 = 0x0005;
+
+    let old_wide: Vec<u16> = old.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let new_wide: Vec<u16> = new.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+
+    unsafe {
+        SHChangeNotify(
+            SHCNE_RENAMEITEM,
+            SHCNF_PATHW,
+            old_wide.as_ptr() as *const c_void,
+            new_wide.as_ptr() as *const c_void,
+        );
+    }
+}
+
+#[cfg(not(windows))]
+fn shell_notify_rename(_old: &Path, _new: &Path) {}
+
+#[tauri::command]
+pub async fn dl_rename_file(old_path: String, new_title: String) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || rename_file_impl(&old_path, &new_title))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn rename_file_impl(old_path: &str, new_title: &str) -> Result<String, String> {
+    let mut old = PathBuf::from(old_path);
+    let parent = old
+        .parent()
+        .ok_or_else(|| "Ruta inválida".to_string())?
+        .to_path_buf();
+
+    let existing_names: Vec<String> = std::fs::read_dir(&parent)
+        .map_err(|e| format!("No se pudo leer la carpeta: {e}"))?
+        .flatten()
+        .filter_map(|e| e.file_name().to_str().map(|s| s.to_string()))
+        .collect();
+
+    let old_name = old.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
+    if !existing_names.iter().any(|n| n == &old_name) {
+        match existing_names.iter().find(|n| n.eq_ignore_ascii_case(&old_name)) {
+            Some(m) => old = parent.join(m),
+            None => return Err(format!("Archivo no encontrado: {old_name}")),
+        }
+    }
+
+    let safe_name = sanitize_filename(new_title);
+    if safe_name.is_empty() {
+        return Err("Nombre vacío".to_string());
+    }
+
+    let ext = old.extension().and_then(|e| e.to_str()).unwrap_or("mp3").to_string();
+    let mut new_path = old.with_file_name(format!("{safe_name}.{ext}"));
+
+    if new_path == old {
+        return Ok(old.to_string_lossy().to_string());
+    }
+
+    let old_name_lower = old.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_lowercase();
+    let new_name_lower = new_path.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_lowercase();
+    let case_only_change = old_name_lower == new_name_lower;
+
+    if case_only_change {
+        let tmp = parent.join(format!("__tmp_{}.{ext}", temp_suffix()));
+        std::fs::rename(&old, &tmp).map_err(|e| format!("No se pudo renombrar: {e}"))?;
+        std::fs::rename(&tmp, &new_path).map_err(|e| format!("No se pudo renombrar: {e}"))?;
+    } else {
+        let mut counter = 1;
+        while new_path.exists() {
+            new_path = old.with_file_name(format!("{safe_name} ({counter}).{ext}"));
+            counter += 1;
+        }
+        std::fs::rename(&old, &new_path).map_err(|e| format!("No se pudo renombrar: {e}"))?;
+    }
+
+    shell_notify_rename(&old, &new_path);
+    Ok(new_path.to_string_lossy().to_string())
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+//  dl_redownload_and_replace — usado por Music Metadata Updater (pestaña
+//  "Tamaño") para reemplazar un archivo de baja calidad real con una nueva
+//  descarga a la calidad configurada en Settings > Metadata Editor.
+//
+//  Descarga primero a un archivo TEMPORAL en la misma carpeta que el
+//  original. Solo si la descarga tiene éxito se borra el archivo viejo y se
+//  renombra el nuevo -- así nunca queda un duplicado, y si la descarga
+//  falla el archivo original nunca se toca.
+// ══════════════════════════════════════════════════════════════════════════
+
+#[derive(Serialize)]
+pub struct RedownloadResult {
+    pub new_path: String,
+    /// Mejor bitrate (kbps) que se pudo encontrar entre los candidatos
+    /// sondeados en línea -- None si ninguna fuente resolvió bitrate. La UI
+    /// lo compara contra la calidad configurada para avisar al usuario
+    /// cuando ni la mejor fuente disponible alcanza el objetivo.
+    pub source_abr: Option<u32>,
+    /// NUEVO (downloader #2): la URL que terminó usándose de verdad -- el
+    /// frontend la recuerda para poder excluirla la PRÓXIMA vez que se pida
+    /// "probar otra fuente" (ver exclude_url más abajo), sin repetir la
+    /// misma una y otra vez.
+    pub source_url: String,
+}
+
+#[tauri::command]
+pub async fn dl_redownload_and_replace(
+    app: AppHandle,
+    old_path: String,
+    artist: String,
+    title: String,
+    quality: String,
+    // NUEVO (metadata #1): duración original en segundos, si se conoce —
+    // permite descartar candidatos de duración totalmente distinta antes
+    // de rankear por bitrate (ver find_best_candidate). Opcional para no
+    // romper llamadas viejas: sin esto, simplemente no se filtra por
+    // duración (comportamiento anterior).
+    duration_secs: Option<u64>,
+    // NUEVO (downloader #2): si se pasa, esa URL se descarta de los
+    // candidatos ANTES de rankear -- así "probar otra fuente" nunca puede
+    // volver a elegir exactamente la misma que ya se probó.
+    exclude_url: Option<String>,
+    // NUEVO (downloader #1/#2): token para reportar progreso en vivo a una
+    // card específica del Audio Downloader (ver emit_progress_tok). Music
+    // Metadata Updater no lo manda -- queda "" y simplemente no escucha
+    // estos eventos, comportamiento idéntico a antes.
+    token: Option<String>,
+    // NUEVO (metadata #5): si el usuario ya eligió una fuente específica en
+    // el menú de candidatas (ver dl_find_song_candidates), esa URL se usa
+    // directamente en vez de que find_best_candidate vuelva a buscar y
+    // rankear por su cuenta -- "reemplazar" tiene que bajar EXACTAMENTE la
+    // fuente que se mostró y previsualizó, no una elegida a ciegas de nuevo.
+    chosen_url: Option<String>,
+    // NUEVO (metadata #4, ronda nueva): el bitrate ya sondeado que se le
+    // mostró al usuario en el menú de candidatas (dl_find_song_candidates
+    // sondea con probe_source_abr en ESE momento). Antes, al usar
+    // chosen_url, se volvía a sondear la URL DE NUEVO acá dentro de
+    // run_download -- un segundo sondeo por separado, unos segundos/minutos
+    // después, que puede devolver una respuesta distinta (YouTube/SoundCloud
+    // no siempre resuelven exactamente el mismo formato dos veces). Pasar
+    // el valor ya conocido evita ese sondeo redundante y la posibilidad de
+    // que el resultado final no coincida con lo que el usuario vio y eligió.
+    chosen_abr: Option<u32>,
+) -> Result<RedownloadResult, String> {
+    let old = PathBuf::from(&old_path);
+    let parent = old
+        .parent()
+        .ok_or_else(|| "Ruta inválida".to_string())?
+        .to_path_buf();
+
+    let safe = sanitize_filename(&format!("{artist} - {title}"));
+    if safe.is_empty() {
+        return Err("Nombre de archivo inválido (¿faltan artista/título?)".to_string());
+    }
+
+    let tok = token.unwrap_or_default();
+    emit_progress_tok(&app, 0, &tok, &title, "downloading", 0, 1, None, None, None, None, None);
+
+    let (source_url, source_abr) = if let Some(chosen) = chosen_url {
+        (chosen, chosen_abr)
+    } else {
+        match find_best_candidate(&artist, &title, duration_secs, exclude_url.as_deref()).await {
+            Some(v) => v,
+            None => {
+                let msg = "No se encontró ninguna fuente en línea para esta canción.".to_string();
+                emit_progress_tok(&app, 0, &tok, &title, "error", 0, 1, None, Some(msg.clone()), None, None, None);
+                return Err(msg);
+            }
+        }
+    };
+
+    let tmp_stem = format!("__redl_{}", temp_suffix());
+    let tmp_tpl = parent.join(format!("{tmp_stem}.%(ext)s"));
+    let ctx = ProgressCtx { app: &app, idx: 0, token: &tok, title: &title, current: 0, total: 1 };
+
+    if let Err(e) = run_download(Some(&ctx), &source_url, &quality, source_abr.map(|v| v as f64), &tmp_tpl).await {
+        emit_progress_tok(&app, 0, &tok, &title, "error", 0, 1, None, Some(e.clone()), None, None, None);
+        return Err(e);
+    }
+
+    let tmp_final = parent.join(format!("{tmp_stem}.mp3"));
+    if !tmp_final.exists() {
+        let msg = "La descarga no produjo un archivo .mp3".to_string();
+        emit_progress_tok(&app, 0, &tok, &title, "error", 0, 1, None, Some(msg.clone()), None, None, None);
+        return Err(msg);
+    }
+
+    if old.exists() {
+        std::fs::remove_file(&old).map_err(|e| format!("No se pudo eliminar el archivo anterior: {e}"))?;
+    }
+
+    let mut final_path = parent.join(format!("{safe}.mp3"));
+    let mut counter = 1;
+    while final_path.exists() {
+        final_path = parent.join(format!("{safe} ({counter}).mp3"));
+        counter += 1;
+    }
+    std::fs::rename(&tmp_final, &final_path)
+        .map_err(|e| format!("No se pudo renombrar el archivo descargado: {e}"))?;
+
+    let new_path_str = final_path.to_string_lossy().to_string();
+    emit_progress_tok(&app, 0, &tok, &title, "done", 1, 1, Some(new_path_str.clone()), None, None, None, Some(source_url.clone()));
+
+    Ok(RedownloadResult {
+        new_path: new_path_str,
+        source_abr,
+        source_url,
+    })
+}

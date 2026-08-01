@@ -1,0 +1,6 @@
+{
+  "name": "Configuración",
+  "icon": "⚙️",
+  "description": "Temas, apariencia y ajustes globales",
+  "input": "settings"
+}
