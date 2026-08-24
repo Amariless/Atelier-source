@@ -34,9 +34,25 @@ static HTTP_ST: once_cell::sync::Lazy<reqwest::Client> = once_cell::sync::Lazy::
 
 const ST_BASE: &str = "http://127.0.0.1:8384";
 
+// FIX (compatibilidad Linux): antes leía SIEMPRE %LOCALAPPDATA% (que en
+// Linux no existe -- std::env::var devuelve Err, unwrap_or_default() lo
+// deja vacío, y el resultado era una ruta relativa sin sentido tipo
+// "Syncthing" en el directorio de trabajo actual). En Linux, Syncthing
+// real usa $HOME/.local/state/syncthing como carpeta home por default
+// desde hace varias versiones (antes era $HOME/.config/syncthing) -- se
+// usa esa para poder reusar una instalación de Syncthing que el usuario
+// ya tenga corriendo en el sistema, mismo espíritu que en Windows
+// (reusar la carpeta de SyncTrayzor, ver el comentario grande arriba).
+#[cfg(windows)]
 fn syncthing_home_dir() -> PathBuf {
     let local_appdata = std::env::var("LOCALAPPDATA").unwrap_or_default();
     PathBuf::from(local_appdata).join("Syncthing")
+}
+
+#[cfg(not(windows))]
+fn syncthing_home_dir() -> PathBuf {
+    let home = std::env::var("HOME").unwrap_or_default();
+    PathBuf::from(home).join(".local").join("state").join("syncthing")
 }
 
 fn our_syncthing_dir(app: &AppHandle) -> PathBuf {
@@ -58,8 +74,33 @@ fn our_syncthing_dir(app: &AppHandle) -> PathBuf {
 // antes de vendorizar esto), cae al comportamiento de siempre: la copia ya
 // descargada en la carpeta de datos del usuario, o (si tampoco existe)
 // nada -- st_ensure_binary la descarga recién ahí.
+// FIX (compatibilidad Linux): el nombre del binario vendorizado/descargado
+// tenía ".exe" fijo -- en Linux el binario real de Syncthing se llama
+// simplemente "syncthing" (sin extensión, formato ELF).
+#[cfg(windows)]
+const SYNCTHING_BIN_NAME: &str = "syncthing.exe";
+#[cfg(not(windows))]
+const SYNCTHING_BIN_NAME: &str = "syncthing";
+
 fn vendored_syncthing_path(app: &AppHandle) -> PathBuf {
-    crate::tools_dir(app).join("SyncManager").join("vendor").join("syncthing.exe")
+    crate::tools_dir(app).join("SyncManager").join("vendor").join(SYNCTHING_BIN_NAME)
+}
+
+// NUEVO (compatibilidad Linux): en Linux, Syncthing casi siempre ya está
+// instalado como paquete del sistema (apt/dnf/pacman/etc.) -- a diferencia
+// de Windows, donde no hay ningún gestor de paquetes universal y por eso
+// esta app se encarga de vendorizar/descargar su propia copia. Se agrega
+// esta tercera vía (buscar "syncthing" en el PATH, vía `which`) ANTES de
+// intentar descargar nada -- reusar el syncthing del sistema es lo
+// esperable ahí, no una copia aparte.
+#[cfg(not(windows))]
+fn system_syncthing_path() -> Option<PathBuf> {
+    let out = std::process::Command::new("which").arg("syncthing").output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if path.is_empty() { None } else { Some(PathBuf::from(path)) }
 }
 
 fn syncthing_exe_path(app: &AppHandle) -> Option<PathBuf> {
@@ -67,8 +108,15 @@ fn syncthing_exe_path(app: &AppHandle) -> Option<PathBuf> {
     if vendored.exists() {
         return Some(vendored);
     }
-    let ours = our_syncthing_dir(app).join("syncthing.exe");
-    if ours.exists() { Some(ours) } else { None }
+    let ours = our_syncthing_dir(app).join(SYNCTHING_BIN_NAME);
+    if ours.exists() {
+        return Some(ours);
+    }
+    #[cfg(not(windows))]
+    if let Some(system) = system_syncthing_path() {
+        return Some(system);
+    }
+    None
 }
 
 fn read_api_key() -> Option<String> {
@@ -170,6 +218,20 @@ async fn st_post(path: &str) -> Result<(), String> {
 //  DESCARGA DEL BINARIO PROPIO
 // ══════════════════════════════════════════════════════════════════════════
 
+// FIX (compatibilidad Linux): la descarga automática de acá solo busca
+// (y descarga) el asset "windows-amd64...zip" del release de GitHub -- en
+// Linux eso simplemente no existe, y descomprimir el .tar.gz que sí
+// publica Syncthing para Linux necesitaría sumar una dependencia nueva
+// (esta app solo tiene el crate "zip", pensado para .zip) que no se pudo
+// probar de verdad compilando para Linux desde este entorno (ver el aviso
+// grande en build_and_restart, lib.rs). En vez de arriesgar código sin
+// verificar, en Linux esto devuelve un error claro: instalá Syncthing con
+// el gestor de paquetes de tu distro (ya viene empaquetado prácticamente
+// en todas -- "sudo apt install syncthing", "sudo dnf install syncthing",
+// "sudo pacman -S syncthing", etc.) -- system_syncthing_path() más arriba
+// ya lo detecta solo una vez instalado, sin necesitar ningún paso extra
+// acá.
+#[cfg(windows)]
 async fn download_and_extract_syncthing(dest_dir: &Path) -> Result<PathBuf, String> {
     std::fs::create_dir_all(dest_dir).map_err(|e| e.to_string())?;
 
@@ -223,6 +285,16 @@ async fn download_and_extract_syncthing(dest_dir: &Path) -> Result<PathBuf, Stri
         }
     }
     Err("No se encontró syncthing.exe dentro del zip descargado".to_string())
+}
+
+#[cfg(not(windows))]
+async fn download_and_extract_syncthing(_dest_dir: &Path) -> Result<PathBuf, String> {
+    Err(
+        "Alejo Tools no descarga Syncthing automáticamente en Linux todavía -- instalalo con el \
+         gestor de paquetes de tu distro (ej. 'sudo apt install syncthing', 'sudo dnf install \
+         syncthing', 'sudo pacman -S syncthing') y volvé a abrir este panel; se detecta solo."
+            .to_string(),
+    )
 }
 
 #[tauri::command]

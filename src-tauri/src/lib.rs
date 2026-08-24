@@ -178,6 +178,7 @@ pub(crate) fn tools_dir(app: &AppHandle) -> PathBuf {
     }
 }
 
+#[cfg(windows)]
 fn resolve_python() -> String {
     let direct = r"C:\Users\User\AppData\Local\Python\bin\python.exe";
     if std::path::Path::new(direct).exists() {
@@ -194,6 +195,34 @@ fn resolve_python() -> String {
         .last()
         .map(|l| l.trim().to_string())
         .unwrap_or_else(|| direct.to_string())
+}
+
+// FIX (compatibilidad Linux): antes esto devolvía SIEMPRE la ruta de
+// Windows de arriba (hardcodeada), sin ninguna rama para otro sistema --
+// en Linux, spawnear literalmente "C:\Users\..." como comando falla con
+// "No such file or directory" (falla clara, no un crash, pero inútil).
+// Ahora busca "python3" primero (el nombre estándar en toda distro
+// moderna -- Debian/Ubuntu/Fedora ya no instalan un "python" pelado por
+// default) y cae a "python" si no lo encuentra.
+#[cfg(not(windows))]
+fn resolve_python() -> String {
+    for candidate in ["python3", "python"] {
+        let found = std::process::Command::new("which")
+            .arg(candidate)
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .and_then(|o| String::from_utf8(o.stdout).ok())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        if let Some(path) = found {
+            return path;
+        }
+    }
+    // Ninguno en PATH -- se deja "python3" igual (el error de spawn
+    // resultante ["No such file or directory"] ya es claro de por sí, sin
+    // necesitar ninguna ruta absoluta inventada).
+    "python3".to_string()
 }
 
 // ══════════════════════════════════════════════════════
@@ -571,16 +600,25 @@ async fn run_tool(
     let tool_dir  = tool_path.parent().expect("No se pudo obtener el directorio");
     let python    = resolve_python();
 
-    let mut child = Command::new(&python)
-        .current_dir(tool_dir)
+    let mut cmd = Command::new(&python);
+    cmd.current_dir(tool_dir)
         .arg(&tool_path)
         .args(&args)
         .env("PYTHONIOENCODING", "utf-8")
         .env("PYTHONUNBUFFERED", "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .creation_flags(0x08000000)
+        .stderr(Stdio::piped());
+    // FIX (compatibilidad Linux): creation_flags (ocultar la ventana de
+    // consola que Python abriría de otra forma) es un método exclusivo de
+    // Windows (std::os::windows::process::CommandExt, que tokio::process::
+    // Command también expone SOLO en Windows) -- encadenado sin cfg acá
+    // rompía la compilación entera en Linux. En Linux no hace falta: no se
+    // abre ninguna consola visible al spawnear un proceso hijo para
+    // empezar.
+    #[cfg(windows)]
+    cmd.creation_flags(0x08000000);
+    let mut child = cmd
         .spawn()
         .map_err(|e| format!("Error al iniciar Python ({}): {e}", python))?;
 
@@ -728,89 +766,76 @@ fn get_monitor_size(window: tauri::Window) -> Result<(u32, u32), String> {
 //  BUILD & OPEN
 // ══════════════════════════════════════════════════════
 
-#[tauri::command]
-async fn build_and_restart(app: AppHandle) -> Result<String, String> {
+// FIX (mystery resuelto -- "__update_build.bat se revertía solo a la
+// versión lenta cada tanto, sin causa aparente"): NO era Syncthing ni
+// OneDrive tocando el archivo -- era ESTE comando. Cada vez que se
+// apretaba "Compilar y actualizar" DESDE LA APP, este código reescribía
+// __update_build.bat entero desde una plantilla vieja embebida acá (la
+// que corría "npm run tauri build" completo, armando de paso un .msi y un
+// .exe de NSIS que nunca se usan) -- pisando por encima la versión rápida
+// (cargo build --release + update_helper.ps1) que se había ido afinando a
+// mano en el proyecto. Ahora la plantilla embebida ES la versión rápida
+// -- ya no hay dos copias divergentes del mismo script peleando entre sí.
+//
+// NUEVO (compatibilidad Linux): antes esto era 100% Windows (cmd/robocopy/
+// taskkill, ruta de instalación C:\Programas\Misc\...) sin ninguna rama
+// para otro sistema -- apretar este botón en Linux no habría hecho nada
+// utilizable. Ahora genera un script equivalente en bash + un
+// update_helper.sh (mismo rol que update_helper.ps1, pero con rsync/diff
+// en vez de robocopy) para esa plataforma. OJO: esto se escribió sin
+// poder probarlo contra una instalación Linux real -- si algo no anda tal
+// cual, decime el error y lo ajusto.
+#[cfg(windows)]
+async fn build_and_restart_impl(app: AppHandle) -> Result<String, String> {
     let project_dir = r"C:\Users\User\alejo-tools";
-    // NUEVO (3ra vuelta): ahora sí existe una instalación real en
-    // C:\Programas\Misc\alejo-tools\ (igual que el resto de apps de la
-    // carpeta Misc), con el .exe + las carpetas "tools" y "resources" que
-    // necesita para correr (ver tools_dir() -- en release resuelve todo
-    // relativo a la carpeta del .exe). El build sigue compilando en
-    // target\release como siempre; este paso copia/sincroniza esa salida
-    // hacia la instalación real y relanza desde ahí. robocopy /MIR se usa
-    // para tools/resources porque también borra del destino los archivos
-    // que ya no existen en el build nuevo (copy /Y no lo hace).
-    //
-    // FIX (4ta vuelta): el script terminaba con `del "%~f0"` (el .bat se
-    // borraba a sí mismo al terminar, para no dejar basura) -- pero
-    // AUTOBORRARSE mientras cmd.exe todavía lo tiene abierto es una técnica
-    // frágil: alcanza con que algo (típicamente el antivirus, que sospecha
-    // de un .bat que mata procesos, compila un .exe y se autoborra) toque
-    // el archivo un instante antes de que cmd llegue a leer esa última
-    // línea para que aparezca "No se ha encontrado el archivo por lotes" y
-    // el relanzado (la línea de arriba, "start") nunca llegue a
-    // ejecutarse. Se quita el autoborrado -- el .bat queda tirado en la
-    // carpeta del proyecto entre una actualización y otra (se reescribe
-    // entero en cada "Compilar y actualizar", así que no se acumula
-    // basura real) y en su lugar se usa un `exit` simple, que cierra la
-    // ventana de CMD igual de bien sin ese riesgo.
-    let build_exe      = format!(r"{project_dir}\src-tauri\target\release\alejo-tools.exe");
-    let build_tools    = format!(r"{project_dir}\src-tauri\target\release\tools");
-    let build_res      = format!(r"{project_dir}\src-tauri\target\release\resources");
-    let install_dir    = r"C:\Programas\Misc\alejo-tools";
-    let install_exe    = format!(r"{install_dir}\alejo-tools.exe");
+    let install_dir = r"C:\Programas\Misc\alejo-tools";
 
-    let bat_path    = format!(r"{project_dir}\__update_build.bat");
+    let bat_path = format!(r"{project_dir}\__update_build.bat");
     let bat_content = format!(
         "@echo off\r\n\
-         title Compilando alejoTools\r\n\
+         title Actualizando alejoTools\r\n\
          cd /d \"{project_dir}\"\r\n\
-         echo [1/4] Cerrando alejoTools...\r\n\
-         taskkill /F /IM alejo-tools.exe /T >nul 2>&1\r\n\
-         :waitloop\r\n\
-         tasklist /FI \"IMAGENAME eq alejo-tools.exe\" 2>NUL | find /I \"alejo-tools.exe\" >NUL\r\n\
-         if not errorlevel 1 (\r\n\
-           timeout /t 1 /nobreak >nul\r\n\
-           goto waitloop\r\n\
-         )\r\n\
-         echo [2/4] Compilando...\r\n\
-         call npm run tauri build\r\n\
-         if errorlevel 1 (\r\n\
+         echo [1/2] Compilando...\r\n\
+         cd src-tauri\r\n\
+         call cargo build --release > \"%TEMP%\\alejo_cargo_out.txt\" 2>&1\r\n\
+         set BUILD_RC=%errorlevel%\r\n\
+         type \"%TEMP%\\alejo_cargo_out.txt\"\r\n\
+         if %BUILD_RC% neq 0 (\r\n\
            echo.\r\n\
            echo ERROR: Fallo la compilacion\r\n\
+           cd ..\r\n\
            pause\r\n\
            exit /b 1\r\n\
          )\r\n\
-         echo [3/4] Instalando...\r\n\
-         if not exist \"{install_dir}\" mkdir \"{install_dir}\"\r\n\
-         copy /Y \"{build_exe}\" \"{install_exe}\"\r\n\
+         cd ..\r\n\
+         findstr /C:\"Compiling alejo-tools\" \"%TEMP%\\alejo_cargo_out.txt\" >nul\r\n\
+         if errorlevel 1 (set ALEJO_RECOMPILED=0) else (set ALEJO_RECOMPILED=1)\r\n\
+         echo [2/2] Verificando si hay algo para instalar...\r\n\
+         powershell -NoProfile -ExecutionPolicy Bypass -File \"%~dp0update_helper.ps1\" -Recompiled %ALEJO_RECOMPILED%\r\n\
          if errorlevel 1 (\r\n\
            echo.\r\n\
-           echo ERROR: No se pudo copiar el ejecutable\r\n\
+           echo ERROR: Fallo la instalacion\r\n\
            pause\r\n\
            exit /b 1\r\n\
          )\r\n\
-         robocopy \"{build_tools}\" \"{install_dir}\\tools\" /MIR /NFL /NDL /NJH /NJS >nul\r\n\
-         if errorlevel 8 (\r\n\
-           echo.\r\n\
-           echo ERROR: No se pudo copiar la carpeta tools\r\n\
-           pause\r\n\
-           exit /b 1\r\n\
-         )\r\n\
-         robocopy \"{build_res}\" \"{install_dir}\\resources\" /MIR /NFL /NDL /NJH /NJS >nul\r\n\
-         if errorlevel 8 (\r\n\
-           echo.\r\n\
-           echo ERROR: No se pudo copiar la carpeta resources\r\n\
-           pause\r\n\
-           exit /b 1\r\n\
-         )\r\n\
-         echo [4/4] Relanzando...\r\n\
-         start \"\" \"{install_exe}\"\r\n\
-         exit\r\n",
+         exit /b 0\r\n",
     );
 
     std::fs::write(&bat_path, bat_content)
         .map_err(|e| format!("No se pudo crear script: {e}"))?;
+
+    // El helper .ps1 en sí (la parte "inteligente" -- diff real contra lo
+    // instalado, solo cierra/copia/reabre si hizo falta) es un archivo
+    // aparte que ya vive en el proyecto -- ver update_helper.ps1. Si por
+    // lo que sea no está (checkout nuevo, clon parcial), se avisa acá en
+    // vez de fallar en silencio adentro del .bat.
+    let helper_path = format!(r"{project_dir}\update_helper.ps1");
+    if !std::path::Path::new(&helper_path).exists() {
+        return Err(format!(
+            "Falta {helper_path} -- este archivo tiene que existir junto a __update_build.bat (viene versionado en el repo)."
+        ));
+    }
+    let _ = install_dir; // usado dentro de update_helper.ps1, no acá directo
 
     std::process::Command::new("cmd")
         .args(["/C", "start", "Compilando alejoTools", &bat_path])
@@ -826,14 +851,115 @@ async fn build_and_restart(app: AppHandle) -> Result<String, String> {
     Ok("compilando".to_string())
 }
 
+#[cfg(not(windows))]
+async fn build_and_restart_impl(app: AppHandle) -> Result<String, String> {
+    // Sin una ruta real conocida de antemano (a diferencia de Windows, acá
+    // no hay forma de saber dónde vas a clonar el proyecto en tu máquina
+    // Linux) -- se asume $HOME/alejo-tools por default. Si el checkout
+    // real vive en otro lado, cambiá PROJECT_DIR abajo (o avisame la ruta
+    // real y lo dejo fijo, igual que está hecho para Windows).
+    let home = std::env::var("HOME").map_err(|_| "No se pudo leer $HOME".to_string())?;
+    let project_dir = format!("{home}/alejo-tools");
+    let install_dir = format!("{home}/.local/share/alejo-tools");
+
+    let sh_path = format!("{project_dir}/__update_build.sh");
+    let sh_content = format!(
+        "#!/bin/bash\n\
+         set -uo pipefail\n\
+         cd \"{project_dir}\" || exit 1\n\
+         echo \"[1/2] Compilando...\"\n\
+         cd src-tauri || exit 1\n\
+         cargo build --release 2>&1 | tee /tmp/alejo_cargo_out.txt\n\
+         BUILD_RC=${{PIPESTATUS[0]}}\n\
+         if [ \"$BUILD_RC\" -ne 0 ]; then\n\
+           echo\n\
+           echo \"ERROR: Fallo la compilacion\"\n\
+           cd ..\n\
+           read -rp \"Presiona Enter para cerrar...\"\n\
+           exit 1\n\
+         fi\n\
+         cd ..\n\
+         if grep -q \"Compiling alejo-tools\" /tmp/alejo_cargo_out.txt; then RECOMPILED=1; else RECOMPILED=0; fi\n\
+         echo \"[2/2] Verificando si hay algo para instalar...\"\n\
+         bash \"{project_dir}/update_helper.sh\" \"$RECOMPILED\"\n\
+         RC=$?\n\
+         if [ \"$RC\" -ne 0 ]; then\n\
+           echo\n\
+           echo \"ERROR: Fallo la instalacion\"\n\
+           read -rp \"Presiona Enter para cerrar...\"\n\
+           exit 1\n\
+         fi\n\
+         exit 0\n",
+    );
+    std::fs::write(&sh_path, sh_content).map_err(|e| format!("No se pudo crear script: {e}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(meta) = std::fs::metadata(&sh_path) {
+            let mut perms = meta.permissions();
+            perms.set_mode(0o755);
+            let _ = std::fs::set_permissions(&sh_path, perms);
+        }
+    }
+
+    let helper_path = format!("{project_dir}/update_helper.sh");
+    if !std::path::Path::new(&helper_path).exists() {
+        return Err(format!(
+            "Falta {helper_path} -- este archivo tiene que existir junto a __update_build.sh (viene versionado en el repo)."
+        ));
+    }
+    let _ = install_dir; // usado dentro de update_helper.sh, no acá directo
+
+    // Abre una terminal real para que se vea el progreso (mismo espíritu
+    // que la ventana de cmd en Windows) -- prueba unas cuantas terminales
+    // conocidas en orden, la primera que exista gana. Si ninguna existe
+    // (WM minimalista sin ninguna instalada), corre el script sin ventana
+    // visible como último recurso.
+    let terminals: [(&str, Vec<&str>); 5] = [
+        ("x-terminal-emulator", vec!["-e", "bash", &sh_path]),
+        ("gnome-terminal", vec!["--", "bash", &sh_path]),
+        ("konsole", vec!["-e", "bash", &sh_path]),
+        ("xfce4-terminal", vec!["-e", "bash", &sh_path]),
+        ("xterm", vec!["-e", "bash", &sh_path]),
+    ];
+    let mut launched = false;
+    for (bin, args) in &terminals {
+        if std::process::Command::new(bin).args(args).spawn().is_ok() {
+            launched = true;
+            break;
+        }
+    }
+    if !launched {
+        std::process::Command::new("bash")
+            .arg(&sh_path)
+            .spawn()
+            .map_err(|e| format!("Error lanzando build: {e}"))?;
+    }
+
+    let app_handle = app.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+        app_handle.exit(0);
+    });
+
+    Ok("compilando".to_string())
+}
+
+#[tauri::command]
+async fn build_and_restart(app: AppHandle) -> Result<String, String> {
+    build_and_restart_impl(app).await
+}
+
+// FIX (compatibilidad Linux): antes invocaba "explorer" directo -- ese
+// binario ni existe en Linux (el explorador de archivos del sistema varía
+// por distro/entorno de escritorio: Nautilus, Dolphin, Thunar, etc.). El
+// crate "open" (ya usado acá abajo para open_url) ya sabe resolver el
+// abridor correcto por SO para una carpeta -- xdg-open en Linux, explorer
+// en Windows, Finder en macOS -- sin tener que elegir un binario a mano.
 #[tauri::command]
 fn open_tools_folder(app: AppHandle) -> Result<(), String> {
     let path = tools_dir(&app);
-    std::process::Command::new("explorer")
-        .arg(path)
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    Ok(())
+    open::that(path).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

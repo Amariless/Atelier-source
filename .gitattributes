@@ -1,2 +1,13 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# FIX (compatibilidad Linux): sin esto, un usuario con core.autocrlf=true
+# en su config global (algo típico viniendo de Windows) recibiría estos
+# .sh con CRLF al clonar -- un shebang "#!/bin/bash\r" con ese \r de más
+# rompe con "bad interpreter: No such file or directory" en Linux. Esto
+# fuerza LF pase lo que pase, sin depender de la config de quien clona.
+# Mismo razonamiento al revés para .bat/.ps1 -- cmd.exe/powershell.exe
+# esperan CRLF.
+*.sh text eol=lf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
