@@ -25,6 +25,14 @@ function q(sel)    { return document.querySelector(sel); }
 function qa(sel)   { return document.querySelectorAll(sel); }
 function ce(t,c,x) { const e=document.createElement(t); if(c) e.className=c; if(x) e.textContent=x; return e; }
 
+// NUEVO (notificaciones -- whitelist punto 6): saber si el usuario está
+// mirando esta misma herramienta ahora mismo, para no avisarle de algo que
+// ya tiene delante. `ctx` (window._toolCtx) es un parámetro que main.js le
+// inyecta a todo ui.js -- ver loadToolUi.
+function isOnSyncTab() {
+    return !!(typeof ctx !== "undefined" && ctx && ctx.activeTool && ctx.activeTool.id === "SyncManager");
+}
+
 const S = {
     running: false,
     binaryInstalled: false,
@@ -35,6 +43,9 @@ const S = {
     folderStatus: {},   // id -> estado de sync
     connections: {},    // deviceID -> conectado/no
     pending: {},         // id -> { offeredBy: { deviceID: {label,...} } }
+    conflicts: [],        // NUEVO: grupos de archivos en conflicto (ver st_list_conflicts)
+    duplicates: null,     // NUEVO: null = todavía no se buscó (ver st_find_duplicate_files); [] = se buscó y no había
+    scanningDuplicates: false,
     folderIcons: {},     // id -> nombre de ícono (cosmético, propio de Alejo Tools)
     openFolderMenu: null,
     openIconPicker: null,
@@ -86,10 +97,11 @@ async function loadIcon(name) {
     }
 }
 
-// "more_vert" es el ícono de "⋮" del botón de configurar cada carpeta --
-// no es una categoría elegible en el picker, por eso no vive en
-// ICON_FILES, pero igual hace falta precargarlo.
-const CHROME_ICONS = ["more_vert"];
+// "more_vert" es el ícono de "⋮" del botón de configurar cada carpeta, y
+// "sync" el del encabezado de "Conflictos de sincronización" -- ninguno es
+// una categoría elegible en el picker de carpeta, por eso no viven en
+// ICON_FILES, pero igual hace falta precargarlos.
+const CHROME_ICONS = ["more_vert", "sync"];
 
 async function preloadIcons() {
     await Promise.all([...ICON_FILES.map(([name]) => loadIcon(name)), ...CHROME_ICONS.map(loadIcon)]);
@@ -124,6 +136,11 @@ async function refreshStatus() {
         S.binaryInstalled = st.binary_installed;
         S.myId = st.my_id || S.myId;
         S.version = st.version;
+        // FIX (Sync #1): guardado aparte del de refreshAll() -- esto se
+        // sabe apenas Syncthing responde (o no), sin depender de que
+        // también esté prendido, así la próxima vez que se abra la
+        // herramienta el primer dibujado ya no asume "no instalado".
+        saveCachedState({ binaryInstalled: S.binaryInstalled });
     } catch (e) {
         S.running = false;
     }
@@ -142,32 +159,65 @@ async function refreshAll() {
     await refreshStatus();
     if (S.running) {
         try {
-            const [folders, devices, conns, pending, icons] = await Promise.all([
+            const [folders, devices, conns, pending, icons, conflicts] = await Promise.all([
                 invoke("st_get_folders"),
                 invoke("st_get_devices"),
                 invoke("st_connections").catch(() => null),
                 invoke("st_pending_folders").catch(() => ({})),
                 invoke("st_get_folder_icons").catch(() => ({})),
+                // NUEVO: archivos en conflicto (ver renderConflicts) --
+                // "mejor esfuerzo" como el resto: si falla (Syncthing
+                // recién arrancando, permisos, etc.) no debe tumbar el
+                // resto del panel.
+                invoke("st_list_conflicts").catch(() => []),
             ]);
             S.folders = folders || [];
             S.devices = devices || [];
             S.connections = (conns && conns.connections) || {};
             S.pending = pending || {};
             S.folderIcons = icons || {};
+            S.conflicts = conflicts || [];
             // Estado de sync por carpeta -- en paralelo, mejor esfuerzo (si
             // una falla no debe tumbar el resto).
             const statuses = await Promise.all(
                 S.folders.map(f => invoke("st_get_folder_status", { id: f.id }).catch(() => null))
             );
-            S.folderStatus = {};
-            S.folders.forEach((f, i) => { S.folderStatus[f.id] = statuses[i]; });
-            saveCachedState();
+            const newFolderStatus = {};
+            S.folders.forEach((f, i) => { newFolderStatus[f.id] = statuses[i]; });
+
+            // NUEVO (notificaciones -- whitelist punto 6): "terminó de
+            // sincronizar" o "hubo un error" -- se detecta por TRANSICIÓN
+            // de estado (comparado contra el poll anterior), no por el
+            // estado en sí, para no repetir la misma notificación en cada
+            // refresh mientras una carpeta se queda quieta en "Al día". Solo
+            // si no se está mirando esta misma herramienta -- si el usuario
+            // ya está acá, el badge de la carpeta ya se lo muestra solo.
+            if (!isOnSyncTab()) {
+                const prev = S._prevFolderStatus || {};
+                S.folders.forEach(f => {
+                    const prevState = prev[f.id] && prev[f.id].state;
+                    const curState = newFolderStatus[f.id] && newFolderStatus[f.id].state;
+                    if (!prevState || !curState || prevState === curState) return;
+                    const label = f.label || f.id;
+                    const wasSyncing = prevState === "syncing" || prevState === "scanning";
+                    const knownGoodStates = ["idle", "syncing", "scanning"];
+                    if (wasSyncing && curState === "idle") {
+                        window.AlejoNotify?.push(`"${label}" terminó de sincronizar`);
+                    } else if (!knownGoodStates.includes(curState)) {
+                        window.AlejoNotify?.push(`Error sincronizando "${label}": ${curState}`);
+                    }
+                });
+            }
+            S._prevFolderStatus = newFolderStatus;
+            S.folderStatus = newFolderStatus;
+            saveCachedState({ myId: S.myId, folders: S.folders, devices: S.devices, folderIcons: S.folderIcons });
         } catch (e) {
             console.warn("SyncManager refreshAll:", e);
         }
     }
     renderMyDevice();
     renderPending();
+    renderConflicts();
     renderFolders();
     renderDevices();
 }
@@ -187,13 +237,28 @@ function loadCachedState() {
         S.folders = cached.folders || [];
         S.devices = cached.devices || [];
         S.folderIcons = cached.folderIcons || {};
+        // FIX (Sync #1): esto faltaba -- binaryInstalled arrancaba SIEMPRE
+        // en `false` (el default de S) hasta que la primera llamada a
+        // st_status() resolviera, y renderGate() corre ANTES de eso (ver
+        // render()) -- así que la primera vez que se abría la herramienta
+        // en cada sesión siempre se veía el cartel de "Descargar Syncthing"
+        // un instante, aunque ya estuviera instalado. Si esa primera
+        // llamada además tardaba o fallaba en silencio (ver refreshStatus,
+        // que no toca binaryInstalled en el catch), el cartel se quedaba
+        // pegado ahí. Ahora arranca con el último valor real conocido.
+        S.binaryInstalled = !!cached.binaryInstalled;
     } catch (e) {}
 }
-function saveCachedState() {
+// NUEVO: recibe un objeto parcial y lo fusiona con lo que ya había en el
+// cache en vez de pisarlo entero -- refreshStatus() necesita poder guardar
+// SOLO binaryInstalled (se sabe apenas arranca, sin esperar a que
+// Syncthing esté prendido) sin borrar folders/devices/etc. que se
+// guardaron en una vuelta anterior de refreshAll().
+function saveCachedState(partial) {
     try {
-        localStorage.setItem(SM_CACHE_KEY, JSON.stringify({
-            myId: S.myId, folders: S.folders, devices: S.devices, folderIcons: S.folderIcons,
-        }));
+        const raw = localStorage.getItem(SM_CACHE_KEY);
+        const existing = raw ? JSON.parse(raw) : {};
+        localStorage.setItem(SM_CACHE_KEY, JSON.stringify(Object.assign({}, existing, partial)));
     } catch (e) {}
 }
 
@@ -241,6 +306,15 @@ function renderStatusBar() {
         toggleBtn.textContent = S.running ? "Apagar" : "Encender";
         toggleBtn.disabled = S.busy || !S.binaryInstalled;
     }
+    // NUEVO: con Syncthing apagado, todo lo demás (pendientes, conflictos,
+    // mi dispositivo, carpetas, dispositivos) queda mostrando datos VIEJOS
+    // -- nada de eso se puede tocar ni confiar en que esté al día hasta que
+    // se vuelva a encender. Se grisa/deshabilita todo EXCEPTO la barra de
+    // estado (donde está justamente el botón para volver a encenderlo) --
+    // ver .sm-off en style.css, que apunta a los hijos directos de
+    // #sm-main-content salvo .sm-status-bar.
+    const main = q("#sm-main-content");
+    if (main) main.classList.toggle("sm-off", !S.running);
 }
 
 async function renderMyDevice() {
@@ -595,39 +669,218 @@ function renderDevices() {
 function escHtml(s) {
     return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
+function escAttr(s) {
+    return String(s || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+}
+function fmtDate(secs) {
+    if (!secs) return "—";
+    const d = new Date(secs * 1000);
+    const pad = n => String(n).padStart(2, "0");
+    return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+// NUEVO: menú de conflictos (Syncthing crea copias "archivo.sync-conflict-
+// FECHA-HORA-DISPOSITIVO.ext" cuando no puede resolver un cambio solo, y no
+// tiene ninguna UI propia para elegir con cuál quedarse -- ver
+// st_list_conflicts/st_resolve_conflict en syncthing.rs). Las variantes ya
+// vienen ordenadas de más reciente a más vieja desde el backend, así que la
+// primera de cada grupo es directamente la que se marca como recomendada.
+function variantDeviceLabel(v) {
+    if (v.is_original) return "Versión actual (sin resolver)";
+    if (v.device_name) return v.device_name;
+    if (v.device_short_id) return `Dispositivo ${v.device_short_id}`;
+    return "Dispositivo desconocido";
+}
+
+function renderConflicts() {
+    const section = q("#sm-conflicts-section");
+    const body = q("#sm-conflicts-body");
+    if (!section || !body) return;
+    if (!S.conflicts.length) {
+        section.classList.add("hidden");
+        return;
+    }
+    section.classList.remove("hidden");
+    body.innerHTML = S.conflicts.map((g, gi) => `
+        <div class="sm-conflict-group">
+          <div class="sm-conflict-group-header">
+            <span class="sm-row-icon-svg">${iconSvg("sync")}</span>
+            <div class="sm-row-main">
+              <span class="sm-row-label">${escHtml(g.file_name)}</span>
+              <span class="sm-row-sub">${escHtml(g.folder_label)} · ${escHtml(g.base_path)}</span>
+            </div>
+          </div>
+          <div class="sm-conflict-variants">
+            ${g.variants.map((v, vi) => `
+              <div class="sm-conflict-variant${vi === 0 ? " sm-conflict-variant--recent" : ""}">
+                <div class="sm-row-main">
+                  <span class="sm-row-label">${escHtml(variantDeviceLabel(v))}${vi === 0 ? ` <span class="sm-badge ok">Más reciente</span>` : ""}</span>
+                  <span class="sm-row-sub">${fmtDate(v.modified_secs)} · ${fmtBytes(v.size_bytes)}${v.is_original ? " · archivo actual" : ""}</span>
+                </div>
+                <button class="sm-btn sm-btn-small sm-btn-primary" data-keep-group="${gi}" data-keep-path="${escAttr(v.path)}">Usar esta versión</button>
+              </div>`).join("")}
+          </div>
+        </div>`).join("");
+
+    body.querySelectorAll("[data-keep-group]").forEach(btn => {
+        btn.onclick = async () => {
+            const g = S.conflicts[Number(btn.dataset.keepGroup)];
+            if (!g) return;
+            if (!confirm(`¿Usar esta versión de "${g.file_name}"? Las demás copias en conflicto se van a borrar.`)) return;
+            btn.disabled = true;
+            const original = btn.textContent;
+            btn.textContent = "Aplicando…";
+            try {
+                await invoke("st_resolve_conflict", {
+                    folderId: g.folder_id,
+                    basePath: g.base_path,
+                    keepPath: btn.dataset.keepPath,
+                    allPaths: g.variants.filter(v => !v.is_original).map(v => v.path),
+                });
+                await refreshAll();
+            } catch (e) {
+                alert("No se pudo resolver el conflicto: " + (e.message || e));
+                btn.disabled = false;
+                btn.textContent = original;
+            }
+        };
+    });
+}
+
+// NUEVO: archivos duplicados -- protección aparte de los conflictos de
+// arriba (ver st_find_duplicate_files en syncthing.rs). Bajo demanda: el
+// botón "Buscar duplicados" dispara el escaneo, no corre solo.
+function renderDuplicates() {
+    const btn = q("#sm-scan-duplicates-btn");
+    const body = q("#sm-duplicates-body");
+    if (!body) return;
+
+    if (btn) {
+        btn.disabled = S.scanningDuplicates;
+        btn.textContent = S.scanningDuplicates ? "Buscando…" : "Buscar duplicados";
+    }
+
+    if (S.duplicates === null) {
+        body.innerHTML = `<div class="sm-empty">${S.scanningDuplicates ? "Revisando tus carpetas…" : "Todavía no se buscó -- puede tardar un poco en carpetas grandes."}</div>`;
+        return;
+    }
+    if (!S.duplicates.length) {
+        body.innerHTML = `<div class="sm-empty">No se encontraron archivos duplicados.</div>`;
+        return;
+    }
+
+    body.innerHTML = S.duplicates.map((g, gi) => `
+        <div class="sm-conflict-group">
+          <div class="sm-conflict-group-header">
+            <span class="sm-row-icon-svg">${iconSvg("description")}</span>
+            <div class="sm-row-main">
+              <span class="sm-row-label">${escHtml(g.paths.length)} copias idénticas · ${fmtBytes(g.size_bytes)} c/u</span>
+              <span class="sm-row-sub">${escHtml(g.folder_label)}</span>
+            </div>
+          </div>
+          <div class="sm-conflict-variants">
+            ${g.paths.map((p, pi) => `
+              <div class="sm-conflict-variant">
+                <div class="sm-row-main">
+                  <span class="sm-row-sub">${escHtml(p)}</span>
+                </div>
+                <button class="sm-btn sm-btn-small" data-del-group="${gi}" data-del-idx="${pi}">Eliminar esta copia</button>
+              </div>`).join("")}
+          </div>
+        </div>`).join("");
+
+    body.querySelectorAll("[data-del-group]").forEach(btn2 => {
+        btn2.onclick = async () => {
+            const g = S.duplicates[Number(btn2.dataset.delGroup)];
+            const path = g && g.paths[Number(btn2.dataset.delIdx)];
+            if (!g || !path) return;
+            // FIX (protección extra): borrar un archivo es irreversible --
+            // se pide confirmación explícita con la ruta completa a la
+            // vista, para que no se elimine la copia equivocada por error.
+            if (!confirm(`¿Eliminar esta copia?\n\n${path}\n\nNo se puede deshacer. La(s) otra(s) copia(s) idéntica(s) queda(n) intacta(s).`)) return;
+            btn2.disabled = true;
+            try {
+                await invoke("fs_remove", { path });
+                g.paths.splice(Number(btn2.dataset.delIdx), 1);
+                if (g.paths.length < 2) {
+                    S.duplicates = S.duplicates.filter(x => x !== g);
+                }
+                renderDuplicates();
+            } catch (e) {
+                alert("No se pudo eliminar el archivo: " + (e.message || e));
+                btn2.disabled = false;
+            }
+        };
+    });
+}
+
+async function doScanDuplicates() {
+    if (S.scanningDuplicates) return;
+    S.scanningDuplicates = true;
+    renderDuplicates();
+    try {
+        S.duplicates = await invoke("st_find_duplicate_files");
+    } catch (e) {
+        S.duplicates = [];
+        alert("No se pudo buscar duplicados: " + (e.message || e));
+    }
+    S.scanningDuplicates = false;
+    renderDuplicates();
+}
 
 // ════════════════════════════════════════════════════════════
 //  ACCIONES
 // ════════════════════════════════════════════════════════════
 
+// NUEVO (notificaciones -- ronda de curado): el botón ya muestra
+// "Descargando…"/"Apagando…"/"Encendiendo…" en el momento, y el usuario
+// disparó la acción él mismo mirando esta misma pantalla -- un toast
+// aparte para esto es ruido. Se sacaron los push/update que había acá
+// (fuera de la whitelist: solo download-terminado, sync-terminado/error,
+// búsquedas, y metadata-terminado si no estás en su pestaña).
 async function doDownload() {
     const btn = q("#sm-download-btn");
     if (btn) { btn.disabled = true; btn.textContent = "Descargando…"; }
-    const notifId = window.AlejoNotify?.push("Descargando Syncthing…");
     try {
         await invoke("st_ensure_binary");
-        window.AlejoNotify?.update(notifId, "Syncthing descargado", "success");
         await refreshStatus();
     } catch (e) {
-        window.AlejoNotify?.update(notifId, "No se pudo descargar Syncthing: " + (e.message || e), "error");
+        alert("No se pudo descargar Syncthing: " + (e.message || e));
         if (btn) { btn.disabled = false; btn.textContent = "Descargar Syncthing"; }
     }
+}
+
+// NUEVO: FIX (bug reportado -- "trabajando" se quedaba trabado hasta
+// cambiar de herramienta y volver). st_start() reintenta un ping HTTP cada
+// 500ms hasta 30 veces antes de rendirse -- si Syncthing tarda en
+// responder (o algo de red/firewall hace que cada intento individual
+// tarde varios segundos en fallar en vez de fallar rápido), la suma puede
+// estirarse bastante más de lo que parece razonable esperando en pantalla.
+// Iba a resolverse solo tarde o temprano (nunca quedaba REALMENTE
+// infinito), pero cambiar de pestaña y volver "lo arreglaba" solo porque
+// para cuando volvías ya había terminado por su cuenta -- una coincidencia
+// de timing, no un arreglo real. Este timeout del lado del frontend
+// garantiza que "Trabajando" nunca se quede así por más de 25s pase lo que
+// pase del otro lado.
+function withTimeout(promise, ms, label) {
+    return Promise.race([
+        promise,
+        new Promise((_, reject) => setTimeout(() => reject(new Error(`${label}: no respondió a tiempo`)), ms)),
+    ]);
 }
 
 async function doToggle() {
     S.busy = true;
     renderStatusBar();
-    const notifId = window.AlejoNotify?.push(S.running ? "Apagando Syncthing…" : "Encendiendo Syncthing…");
+    const wasRunning = S.running;
     try {
-        if (S.running) {
-            await invoke("st_stop");
-            window.AlejoNotify?.update(notifId, "Syncthing apagado", "success");
+        if (wasRunning) {
+            await withTimeout(invoke("st_stop"), 25000, "Apagar Syncthing");
         } else {
-            await invoke("st_start");
-            window.AlejoNotify?.update(notifId, "Syncthing encendido", "success");
+            await withTimeout(invoke("st_start"), 25000, "Encender Syncthing");
         }
     } catch (e) {
-        window.AlejoNotify?.update(notifId, "Error: " + (e.message || e), "error");
+        alert(`No se pudo ${wasRunning ? "apagar" : "encender"} Syncthing: ${e.message || e}`);
     }
     S.busy = false;
     await refreshAll();
@@ -713,6 +966,14 @@ registerRenderer("syncmanager", {
         <div class="sm-section-body" id="sm-pending-body"></div>
       </div>
 
+      <div class="sm-section hidden" id="sm-conflicts-section">
+        <div class="sm-section-header"><span>Conflictos de sincronización</span></div>
+        <!-- NUEVO: ayuda contextual -- solo se ve cuando de verdad hay algo
+             que resolver, que es cuando de verdad importa explicarlo. -->
+        <div class="sm-hint">Esto pasa cuando el mismo archivo se edita en dos dispositivos sin que se hayan podido sincronizar entre sí (por ejemplo, uno estuvo offline). Para evitarlo: dejá que ambos dispositivos terminen de sincronizar antes de editar en el otro, y evitá tener el mismo archivo abierto y editándose a la vez en más de un lugar.</div>
+        <div class="sm-section-body" id="sm-conflicts-body"></div>
+      </div>
+
       <div class="sm-section">
         <div class="sm-section-header"><span>Mi dispositivo</span></div>
         <div class="sm-my-device">
@@ -746,6 +1007,23 @@ registerRenderer("syncmanager", {
         </div>
       </div>
 
+      <!-- NUEVO: archivos duplicados (protección aparte de los conflictos
+           de arriba -- acá no hay ningún ".sync-conflict-" de por medio,
+           son archivos con contenido idéntico duplicados dentro de la
+           misma carpeta). Es una revisión bajo demanda (botón), no
+           automática -- recorrer y hashear archivos puede tardar en
+           carpetas grandes, no tiene sentido hacerlo en cada actualización
+           de estado. Al final de todo (pedido del usuario) -- es la
+           sección menos usada del día a día. -->
+      <div class="sm-section" id="sm-duplicates-section">
+        <div class="sm-section-header">
+          <span>Archivos duplicados</span>
+          <button class="sm-btn sm-btn-small" id="sm-scan-duplicates-btn">Buscar duplicados</button>
+        </div>
+        <div class="sm-hint">Revisa tus carpetas sincronizadas en busca de archivos con el mismo contenido guardados más de una vez (copias hechas sin querer, descargas repetidas, etc.) -- no incluye las copias en conflicto de arriba, esas ya tienen su propia sección.</div>
+        <div class="sm-section-body" id="sm-duplicates-body"></div>
+      </div>
+
     </div>
   </div>
 </div>
@@ -756,9 +1034,17 @@ registerRenderer("syncmanager", {
     q("#sm-refresh-btn").onclick = () => refreshAll();
     q("#sm-copy-id-btn").onclick = () => {
         if (!S.myId) return;
+        // NUEVO (notificaciones -- ronda de curado): esto no entra en la
+        // whitelist de notificaciones del panel lateral -- copiar el ID ya
+        // es una acción que el usuario ve confirmada al instante (clic acá
+        // mismo), así que basta con un flash breve en el propio botón en
+        // vez de un toast en otro lado de la pantalla.
+        const btn = q("#sm-copy-id-btn");
         navigator.clipboard?.writeText(S.myId).then(() => {
-            const nid = window.AlejoNotify?.push("ID copiado al portapapeles");
-            if (nid) window.AlejoNotify.update(nid, "ID copiado al portapapeles", "success");
+            if (!btn) return;
+            const original = btn.textContent;
+            btn.textContent = "¡Copiado!";
+            setTimeout(() => { btn.textContent = original; }, 1400);
         }).catch(() => {});
     };
     q("#sm-pick-folder-btn").onclick = async () => {
@@ -777,6 +1063,7 @@ registerRenderer("syncmanager", {
     };
     q("#sm-add-folder-btn").onclick = doAddFolder;
     q("#sm-add-device-btn").onclick = doAddDevice;
+    q("#sm-scan-duplicates-btn").onclick = doScanDuplicates;
 
     // FIX (punto 1): dibuja YA MISMO con lo que ya se tiene en S (cache de
     // localStorage, si había) -- sin esperar ningún invoke(). Antes,
@@ -786,13 +1073,15 @@ registerRenderer("syncmanager", {
     renderGate();
     renderMyDevice();
     renderPending();
+    renderConflicts();
+    renderDuplicates();
     renderFolders();
     renderDevices();
 
     // Los íconos y el estado real se cargan en paralelo, no uno atrás del
     // otro -- en cuanto los íconos estén listos se vuelve a dibujar (por
     // si refreshAll() ya terminó primero y dibujó sin ellos).
-    preloadIcons().then(() => { renderFolders(); renderPending(); });
+    preloadIcons().then(() => { renderFolders(); renderPending(); renderConflicts(); renderDuplicates(); });
     await refreshAll();
     startPolling();
   },

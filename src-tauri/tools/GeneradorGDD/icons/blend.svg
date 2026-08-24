@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 -960 960 960">
+  <g fill="currentColor" fill-opacity=".8">
+    <circle cx="380" cy="-480" r="240"/>
+    <circle cx="580" cy="-480" r="240" fill-opacity=".55"/>
+  </g>
+</svg>

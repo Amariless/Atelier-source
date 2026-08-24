@@ -1,0 +1,344 @@
+/* ── Sistema — style.css ── */
+
+.sis-root {
+    display: flex; flex-direction: column;
+    height: 100%; font-family: var(--font, 'DM Sans', sans-serif);
+    font-size: 13px; background: var(--bg-base, #111);
+    color: var(--text-primary, #e0e0e0); overflow: hidden;
+}
+
+.sis-panel {
+    display: flex; flex-direction: column; gap: 14px;
+    padding: 14px 16px; overflow-y: auto;
+    flex: 1; min-height: 0;
+}
+.sis-panel::-webkit-scrollbar { width: 3px; }
+.sis-panel::-webkit-scrollbar-thumb { background: var(--border, #2a2a2a); }
+
+.sis-section {
+    background: var(--bg-surface); border: 1px solid var(--border);
+    border-radius: var(--radius-lg, 10px); overflow: hidden;
+    /* FIX (bug reportado -- "no tiene scroll, las cajas se aplastan
+       entre sí"): .sis-panel es un contenedor flex en columna -- sin
+       flex-shrink:0, sus hijos (cada .sis-section) toman el default
+       flex-shrink:1, así que apenas el contenido total supera el alto
+       disponible, el motor de Chromium/WebView2 los COMPRIME a todos en
+       vez de dejarlos desbordar y activar el overflow-y:auto de
+       .sis-panel. Con once secciones (mucho más contenido que cualquier
+       otra herramienta) esto se nota fuerte. flex-shrink:0 fuerza a que
+       cada sección respete su alto natural -- ahí sí el contenedor tiene
+       de verdad algo que desbordar, y el scroll aparece. */
+    flex-shrink: 0;
+}
+.sis-section-header {
+    display: flex; align-items: center; gap: 8px;
+    padding: 10px 14px; border-bottom: 1px solid var(--border);
+    font-size: .82rem; font-weight: 700;
+}
+.sis-section-body { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+/* Mismo problema, un nivel más adentro: .sis-section-body también es
+   flex-column -- sin esto, sus propios hijos (grillas, listas, filas)
+   podían comprimirse entre sí en vez de apilarse a su alto natural. */
+.sis-section-body > * { flex-shrink: 0; }
+.sis-hint { font-size: .74rem; color: var(--text-muted); line-height: 1.5; }
+
+/* ── Íconos reales (SVG Material Symbols, mismo patrón que Sync/KDE Connect) ── */
+.sis-icon {
+    display: inline-flex; width: 15px; height: 15px;
+    vertical-align: -3px; flex-shrink: 0;
+}
+.sis-icon svg { width: 100%; height: 100%; fill: currentColor; }
+.sis-section-header .sis-icon { width: 16px; height: 16px; opacity: .85; }
+
+/* ── Botones ── */
+.sis-btn {
+    padding: 7px 14px; background: transparent;
+    border: 1px solid var(--border, #444);
+    color: var(--text-primary, #e0e0e0);
+    font-family: var(--font, 'DM Sans', sans-serif);
+    font-size: 12px; font-weight: 600; cursor: pointer;
+    white-space: nowrap; border-radius: var(--radius, 4px);
+    transition: border-color .15s, color .15s, background .15s;
+    display: inline-flex; align-items: center; gap: 6px;
+}
+.sis-btn:hover:not(:disabled) { border-color: var(--accent-dim, var(--accent)); color: var(--accent); }
+.sis-btn:disabled { opacity: .5; cursor: default; }
+.sis-btn-primary { background: var(--accent); border-color: var(--accent); color: var(--bg-base, #0c0c0c); }
+.sis-btn-primary:hover:not(:disabled) { filter: brightness(1.08); color: var(--bg-base, #0c0c0c); }
+.sis-btn-toggle.active { background: var(--accent); border-color: var(--accent); color: var(--bg-base, #0c0c0c); }
+
+.sis-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* ── Monitor de recursos ── */
+.sis-stat-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 10px;
+}
+.sis-stat {
+    background: var(--bg-hover); border: 1px solid var(--border);
+    border-radius: var(--radius, 6px); padding: 10px 12px;
+    display: flex; flex-direction: column; gap: 6px;
+}
+.sis-stat-label {
+    display: flex; align-items: center; gap: 6px;
+    font-size: .7rem; text-transform: uppercase; letter-spacing: .06em;
+    color: var(--text-muted);
+}
+.sis-stat-value { font-size: .92rem; font-weight: 700; font-family: var(--font-mono, 'JetBrains Mono', monospace); }
+.sis-stat-sub { font-size: .68rem; color: var(--text-muted); }
+.sis-bar {
+    height: 6px; border-radius: 4px; background: var(--bg-base, #0a0a0a);
+    overflow: hidden; border: 1px solid var(--border);
+}
+.sis-bar-fill { height: 100%; background: var(--accent); transition: width .3s ease; }
+.sis-bar-fill.warn { background: var(--warning, #fbbf24); }
+.sis-bar-fill.danger { background: var(--error, #f87171); }
+
+.sis-disks { display: flex; flex-direction: column; gap: 8px; }
+.sis-disk-row { display: flex; align-items: center; gap: 10px; }
+.sis-disk-name { font-size: .78rem; font-weight: 600; width: 46px; flex-shrink: 0; }
+.sis-disk-bar-wrap { flex: 1; min-width: 0; }
+.sis-disk-nums { font-size: .68rem; color: var(--text-muted); flex-shrink: 0; white-space: nowrap; }
+
+/* ── Brillo ── */
+.sis-monitor-row { display: flex; flex-direction: column; gap: 4px; }
+.sis-monitor-label { font-size: .78rem; font-weight: 600; display: flex; justify-content: space-between; }
+.sis-monitor-label span.pct { color: var(--text-muted); font-family: var(--font-mono, monospace); }
+.sis-slider {
+    -webkit-appearance: none; appearance: none;
+    width: 100%; height: 6px; border-radius: 4px;
+    background: var(--bg-base, #0a0a0a); border: 1px solid var(--border);
+    cursor: pointer;
+}
+.sis-slider::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 15px; height: 15px; border-radius: 50%;
+    background: var(--accent); border: none; cursor: pointer;
+}
+.sis-unsupported { font-size: .72rem; color: var(--text-muted); font-style: italic; }
+
+/* ── Filtro de color (segmentado) ── */
+.sis-segmented { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* ── Checkbox ── */
+.sis-check {
+    display: flex; align-items: center; gap: 8px; cursor: pointer;
+    font-size: .82rem; user-select: none;
+}
+.sis-check input { width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; }
+
+/* ── Drivers ── */
+.sis-driver-list { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.sis-driver-item {
+    padding: 8px 10px; background: var(--bg-hover); border-radius: var(--radius, 4px);
+    font-size: .78rem;
+    display: flex; align-items: center; gap: 10px;
+}
+.sis-driver-body { flex: 1; min-width: 0; }
+.sis-driver-title { font-weight: 600; }
+.sis-driver-desc { font-size: .72rem; color: var(--text-muted); margin-top: 2px; }
+.sis-empty { padding: 10px 4px; font-size: .78rem; color: var(--text-muted); font-style: italic; }
+
+.sis-specs-box {
+    font-family: var(--font-mono, monospace); font-size: .72rem; white-space: pre-wrap;
+    background: var(--bg-hover); border: 1px solid var(--border); border-radius: var(--radius, 4px);
+    padding: 10px; color: var(--text-secondary); max-height: 180px; overflow-y: auto;
+}
+
+/* ── Campos genéricos ── */
+.sis-field { display: flex; flex-direction: column; gap: 6px; }
+.sis-label { font-size: .68rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); }
+.sis-input, .sis-select {
+    background: var(--bg-base, #0a0a0a); border: 1px solid var(--border);
+    border-radius: var(--radius, 4px); color: var(--text-primary);
+    font-family: var(--font); font-size: .82rem; padding: 7px 10px; outline: none;
+}
+.sis-input:focus, .sis-select:focus { border-color: var(--accent-dim, var(--accent)); }
+.sis-select { flex: 1; min-width: 140px; }
+
+.sis-badge {
+    font-size: .62rem; padding: 2px 8px; border-radius: 20px;
+    background: rgba(251,191,36,.15); color: var(--warning, #fbbf24);
+    font-weight: 700; margin-left: auto;
+}
+.sis-btn-small { padding: 4px 9px; font-size: 11px; }
+.sis-btn-danger { color: var(--text-primary); }
+.sis-btn-danger:hover:not(:disabled) { border-color: var(--error, #f87171); color: var(--error, #f87171); }
+
+/* ── Procesos ── */
+/* NUEVO (pedido del usuario -- columnas reordenables): cada celda numérica
+   comparte la clase .sis-proc-num (ancho fijo) sin importar en qué orden
+   JS las haya puesto, y .sis-proc-name siempre se estira -- así el layout
+   funciona igual sin importar el orden real de S.procColumns. */
+.sis-proc-table { display: flex; flex-direction: column; }
+.sis-proc-head {
+    display: flex; align-items: center; gap: 8px;
+    padding: 4px 8px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--border);
+}
+.sis-proc-col-head {
+    width: 64px; flex-shrink: 0;
+    font-size: .62rem; text-transform: uppercase; letter-spacing: .05em; font-weight: 700;
+    color: var(--text-muted); cursor: grab; user-select: none;
+    display: flex; align-items: center; justify-content: flex-end; gap: 4px;
+    transition: color .15s;
+}
+.sis-proc-col-head[data-col="name"] { flex: 1; width: auto; justify-content: flex-start; }
+.sis-proc-col-head--actions { width: 140px; flex-shrink: 0; cursor: default; justify-content: flex-end; }
+.sis-proc-col-grip { opacity: .35; font-size: .6rem; letter-spacing: -1px; }
+.sis-proc-col-head.dragging { opacity: .35; }
+.sis-proc-col-head.drag-over { color: var(--accent); }
+
+.sis-proc-list { display: flex; flex-direction: column; gap: 2px; max-height: 320px; overflow-y: auto; }
+.sis-proc-row {
+    display: flex; align-items: center; gap: 8px;
+    padding: 5px 8px; border-radius: var(--radius, 4px);
+}
+.sis-proc-row:hover { background: var(--bg-hover); }
+.sis-proc-row--sus { background: rgba(251,191,36,.08); }
+.sis-proc-name-cell { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 1px; }
+.sis-proc-name {
+    font-size: .78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    display: flex; align-items: center; gap: 4px;
+}
+/* FIX (ver procCellHtml en ui.js): línea propia, con su propio recorte --
+   ya no comparte el ancho angosto de .sis-proc-name, así que el motivo no
+   se corta a los primeros caracteres. El texto completo sigue disponible
+   con el mouse encima (title=) para cuando ni así entra entero. */
+.sis-proc-reason {
+    font-size: .66rem; color: var(--warning, #fbbf24); font-weight: 400;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sis-proc-num { width: 64px; flex-shrink: 0; font-size: .72rem; font-family: var(--font-mono, monospace); color: var(--text-muted); text-align: right; }
+.sis-proc-actions { width: 140px; flex-shrink: 0; display: flex; gap: 4px; justify-content: flex-end; }
+
+/* ── Impulsar / apps de inicio ── */
+.sis-startup-list { display: flex; flex-direction: column; gap: 2px; max-height: 220px; overflow-y: auto; }
+.sis-startup-row { display: flex; align-items: center; gap: 10px; padding: 5px 4px; }
+.sis-toggle-btn {
+    background: none; border: none; cursor: pointer; color: var(--accent);
+    display: flex; align-items: center; padding: 0;
+}
+.sis-toggle-btn .sis-icon { width: 22px; height: 22px; transition: transform .18s ease; }
+.sis-toggle-btn:active .sis-icon { transform: scale(.82); }
+
+/* NUEVO (pedido del usuario -- animaciones en "Impulsar"): el ícono del
+   botón gira mientras la acción está en curso -- mismo lenguaje visual
+   que cualquier spinner de carga, en vez de quedarse estático con solo
+   el texto cambiando. */
+.sis-btn--busy .sis-icon { animation: sis-spin .9s linear infinite; }
+@keyframes sis-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+.sis-startup-info { flex: 1; min-width: 0; }
+.sis-startup-name { font-size: .78rem; font-weight: 600; }
+.sis-startup-source { font-size: .68rem; color: var(--text-muted); }
+
+/* ── Chequeo de salud ── */
+.sis-health-list { display: flex; flex-direction: column; gap: 6px; }
+.sis-health-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: var(--bg-hover); border-radius: var(--radius, 4px); }
+.sis-health-row--ok .sis-icon { color: var(--success, #4ade80); }
+.sis-health-row--warn .sis-icon { color: var(--warning, #fbbf24); }
+.sis-health-row--bad .sis-icon { color: var(--error, #f87171); }
+.sis-health-label { font-size: .8rem; font-weight: 600; }
+.sis-health-detail { font-size: .7rem; color: var(--text-muted); }
+/* NUEVO (pedido del usuario -- clic lleva a la sección que arregla eso) */
+.sis-health-row--clickable { cursor: pointer; transition: background .15s, outline-color .15s; outline: 1px solid transparent; }
+.sis-health-row--clickable:hover { background: var(--bg-surface); outline-color: var(--accent-dim, var(--accent)); }
+
+/* ── Barra de "revertir todo" ── */
+.sis-revert-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    padding: 10px 14px; flex-shrink: 0;
+    background: rgba(248,113,113,.07);
+    border: 1px solid rgba(248,113,113,.28); border-radius: var(--radius-lg, 10px);
+}
+.sis-revert-bar .sis-hint { flex: 1; margin: 0; }
+.sis-revert-bar .sis-btn-danger { flex-shrink: 0; }
+
+/* ── Franja "no estás elevado" ── */
+.sis-elevate-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    padding: 10px 14px; flex-shrink: 0;
+    background: rgba(251,191,36,.08);
+    border: 1px solid rgba(251,191,36,.3); border-radius: var(--radius-lg, 10px);
+}
+.sis-elevate-bar.hidden { display: none; }
+.sis-elevate-bar .sis-hint { flex: 1; margin: 0; }
+.sis-elevate-bar .sis-btn { flex-shrink: 0; }
+
+/* NUEVO: resalta un instante la sección adonde saltó un clic desde el
+   chequeo de salud, para que quede claro que sí se movió. */
+@keyframes sis-flash {
+    0%, 100% { box-shadow: 0 0 0 2px transparent; }
+    25% { box-shadow: 0 0 0 2px var(--accent); }
+}
+.sis-section--flash { animation: sis-flash 1.4s ease; }
+
+/* ── Desinstalación profunda ── */
+.sis-uninstall-list { display: flex; flex-direction: column; gap: 2px; max-height: 260px; overflow-y: auto; }
+.sis-uninstall-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: var(--radius, 4px); }
+/* NUEVO (pedido del usuario -- franjas para reconocer más fácil cada
+   línea): tinte apenas distinto en las filas pares, sutil a propósito --
+   no reemplaza el hover, solo ayuda al ojo a no "perder" la fila en listas
+   largas de 50-100+ programas. */
+.sis-uninstall-row--alt { background: var(--bg-hover); }
+.sis-uninstall-row:hover { background: var(--bg-active, var(--bg-hover)); }
+.sis-uninstall-icon {
+    width: 26px; height: 26px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--text-muted); opacity: .6;
+}
+.sis-uninstall-icon img { width: 100%; height: 100%; object-fit: contain; }
+.sis-uninstall-icon svg { width: 18px; height: 18px; }
+.sis-uninstall-info { flex: 1; min-width: 0; }
+.sis-uninstall-name { font-size: .78rem; font-weight: 600; }
+.sis-uninstall-sub { font-size: .68rem; color: var(--text-muted); }
+.sis-leftovers { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.sis-leftover-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px; background: var(--bg-hover); border-radius: var(--radius, 4px); }
+.sis-leftover-path { flex: 1; min-width: 0; font-size: .7rem; font-family: var(--font-mono, monospace); word-break: break-all; }
+
+/* ══════════════════════════════════════════════════════════════════════
+   NUEVO (pedido del usuario -- "que no funcione con esas notificaciones
+   web"): reemplazo propio de alert()/confirm() -- ver toast()/confirmModal()
+   en ui.js. Viven en document.body (no adentro del panel de Sistema) para
+   quedar siempre arriba de todo sin depender del scroll/overflow del
+   panel.
+   ══════════════════════════════════════════════════════════════════════ */
+.sis-toast-host {
+    position: fixed; right: 18px; bottom: 18px; z-index: 9999;
+    display: flex; flex-direction: column; gap: 8px;
+    pointer-events: none;
+}
+.sis-toast {
+    display: flex; align-items: center; gap: 8px;
+    padding: 10px 14px; border-radius: var(--radius-lg, 10px);
+    background: var(--bg-surface); border: 1px solid var(--border);
+    box-shadow: 0 6px 20px rgba(0,0,0,.28);
+    font-size: .8rem; color: var(--text-primary);
+    max-width: 320px;
+    opacity: 0; transform: translateY(10px) scale(.96);
+    transition: opacity .2s ease, transform .2s ease;
+}
+.sis-toast--show { opacity: 1; transform: translateY(0) scale(1); }
+.sis-toast--ok { border-color: rgba(74,222,128,.35); }
+.sis-toast--ok .sis-icon { color: #4ade80; }
+.sis-toast--error { border-color: rgba(248,113,113,.4); }
+.sis-toast--error .sis-icon { color: #f87171; }
+.sis-toast .sis-icon { width: 18px; height: 18px; flex-shrink: 0; }
+
+.sis-modal-overlay {
+    position: fixed; inset: 0; z-index: 9998;
+    background: rgba(0,0,0,0); backdrop-filter: blur(0px);
+    display: flex; align-items: center; justify-content: center;
+    transition: background .18s ease, backdrop-filter .18s ease;
+}
+.sis-modal-overlay--show { background: rgba(0,0,0,.45); backdrop-filter: blur(2px); }
+.sis-modal {
+    background: var(--bg-surface); border: 1px solid var(--border);
+    border-radius: var(--radius-lg, 12px); padding: 20px;
+    width: min(360px, calc(100vw - 40px));
+    box-shadow: 0 12px 36px rgba(0,0,0,.35);
+    transform: scale(.92) translateY(6px); opacity: 0;
+    transition: transform .18s ease, opacity .18s ease;
+}
+.sis-modal-overlay--show .sis-modal { transform: scale(1) translateY(0); opacity: 1; }
+.sis-modal-msg { font-size: .84rem; color: var(--text-primary); line-height: 1.5; margin-bottom: 16px; }
+.sis-modal-actions { display: flex; justify-content: flex-end; gap: 8px; }

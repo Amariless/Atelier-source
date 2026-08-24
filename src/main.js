@@ -140,15 +140,34 @@ function getOrCreatePersistentContainer(tool) {
         const el = document.createElement("div");
         el.style.cssText = "flex:1;display:none;flex-direction:column;overflow:hidden;min-height:0;";
         toolView.appendChild(el);
-        entry = { el, initialized: false };
+        entry = { el, initialized: false, tool };
         persistentTools[tool.id] = entry;
     }
     return entry;
 }
 
+// NUEVO (pedido del usuario -- "cuando la herramienta no está abierta
+// quiero que se apaguen/suspendan los procesos en segundo plano que
+// pueden consumir recursos innecesariamente"): "persistente" siempre
+// significó "nunca se destruye, solo se oculta" -- pero nada le avisaba
+// a la herramienta oculta que dejó de estar a la vista, así que sus
+// setInterval (Sistema sondeando CPU/procesos/GPU cada pocos segundos,
+// por ejemplo) seguían corriendo igual de seguido estuviera visible o no.
+// onHide/onShow son opcionales -- una herramienta que no los define (Sync,
+// Reloj, KDE Connect) sigue funcionando exactamente igual que antes, con
+// todo corriendo de fondo sin importar la pestaña activa (a propósito:
+// una descarga o una sincronización en curso SÍ tiene que seguir estén
+// mirándola o no). Sistema es la única que hoy define estos dos -- ver
+// registerRenderer("sistema", ...) en su ui.js.
 function hideAllPersistentContainersExcept(keepId) {
     Object.entries(persistentTools).forEach(([id, entry]) => {
-        if (id !== keepId) entry.el.style.display = "none";
+        if (id === keepId) return;
+        const wasVisible = entry.el.style.display !== "none";
+        entry.el.style.display = "none";
+        if (wasVisible && entry.initialized && entry.tool) {
+            const r = getRenderer(entry.tool.input);
+            if (r && r.onHide) { try { r.onHide(); } catch (e) { console.error(e); } }
+        }
     });
 }
 
@@ -504,6 +523,34 @@ async function init() {
         if (e.key === "alejo-tools-theme") _applyTheme(e.newValue || "industrial");
     });
 
+    // NUEVO (Apariencia): tamaño general de la interfaz -- a diferencia de
+    // solo agrandar la fuente (que en esta app usa clamp()/rem y ya se
+    // adapta un poco solo al viewport), esto escala TODO (íconos, padding,
+    // botones) parejo. "zoom" es propiedad de Chromium -- WebView2 lo es,
+    // así que funciona sin tener que convertir cada medida px del CSS a
+    // unidades relativas.
+    _applyUiScale(localStorage.getItem("alejo-tools-ui-scale") || "100");
+    window.addEventListener("storage", e => {
+        if (e.key === "alejo-tools-ui-scale") _applyUiScale(e.newValue || "100");
+    });
+
+    // NUEVO (Apariencia): color de acento propio, pisa el del tema activo
+    // sin cambiar el resto de sus colores -- inline style en <html> le
+    // gana a la regla [data-theme="x"]{--accent:...} del stylesheet de
+    // temas sin importar cuál esté activa, así que sigue funcionando
+    // aunque el usuario cambie de tema después.
+    _applyAccentOverride(localStorage.getItem("alejo-tools-accent-override") || "");
+    window.addEventListener("storage", e => {
+        if (e.key === "alejo-tools-accent-override") _applyAccentOverride(e.newValue || "");
+    });
+
+    // NUEVO (Apariencia): posición del panel lateral (izquierda/derecha/
+    // arriba/abajo) -- ver reglas [data-sidebar-pos=...] en styles.css.
+    _applySidebarPosition(localStorage.getItem("alejo-tools-sidebar-pos") || "left");
+    window.addEventListener("storage", e => {
+        if (e.key === "alejo-tools-sidebar-pos") _applySidebarPosition(e.newValue || "left");
+    });
+
     tools = await invoke("list_tools");
     // NUEVO (general #3): ícono propio subido por el usuario (ver
     // set_tool_icon/remove_tool_icon en lib.rs, y el panel "Apariencia" de
@@ -515,6 +562,44 @@ async function init() {
     renderSidebar();
     await listen("tool-output", onToolOutput);
     await listen("tool-done",   onToolDone);
+
+    // NUEVO (ícono de bandeja): cuando la app volvió desde la bandeja
+    // (clic en el ícono o "Abrir" del menú), el lado Rust manda esto con
+    // el id de la herramienta que conviene mostrar (Sync si estaba
+    // sincronizando, Reloj si lo único activo era el temporizador -- ver
+    // tray.rs). Sin este listener la ventana volvía a aparecer donde sea
+    // que haya quedado, sin saltar a lo que en realidad importa ahora.
+    await listen("tray-open-tool", e => {
+        const toolId = e.payload;
+        const tool = tools.find(t => t.id === toolId);
+        if (tool) selectTool(tool);
+    });
+}
+
+function _applyUiScale(pct) {
+    const p = parseInt(pct, 10);
+    document.documentElement.style.zoom = (p && p > 0 ? p : 100) + "%";
+}
+
+function _applyAccentOverride(color) {
+    if (color) {
+        document.documentElement.style.setProperty("--accent", color);
+        document.documentElement.style.setProperty("--theme-accent", color);
+    } else {
+        document.documentElement.style.removeProperty("--accent");
+        document.documentElement.style.removeProperty("--theme-accent");
+    }
+}
+
+// NUEVO (Apariencia): mueve el panel lateral a izquierda/derecha/arriba/
+// abajo -- el trabajo real lo hacen las reglas [data-sidebar-pos=...] en
+// styles.css (incluida la reconversión de la lista de herramientas en
+// pestañas horizontales cuando está arriba/abajo); acá solo se pone el
+// atributo.
+function _applySidebarPosition(pos) {
+    const validPositions = ["left", "right", "top", "bottom"];
+    const app = document.getElementById("app");
+    if (app) app.setAttribute("data-sidebar-pos", validPositions.includes(pos) ? pos : "left");
 }
 
 function _applyTheme(theme) {
@@ -613,6 +698,12 @@ async function selectTool(tool) {
         if (!entry.initialized) {
             entry.initialized = true;
             getRenderer(tool.input).render(tool, entry.el, toolOutput);
+        } else {
+            // Ya estaba montada -- se está volviendo a mostrar después de
+            // haber estado oculta (ver onHide/onShow en
+            // hideAllPersistentContainersExcept más arriba).
+            const r = getRenderer(tool.input);
+            if (r && r.onShow) { try { r.onShow(); } catch (e) { console.error(e); } }
         }
     } else {
         toolInputArea.style.display = "";
@@ -621,7 +712,27 @@ async function selectTool(tool) {
         toolInputArea.style.cssText="";
         getRenderer(tool.input).render(tool, toolInputArea, toolOutput);
     }
+    updateTabsHideBtnVisibility();
 }
+
+// NUEVO (pedido del usuario -- "el botón para esconder las pestañas
+// debería estar arriba junto al que esconde la barra izquierda"): este
+// botón genérico del header vive acá (main.js, compartido por todas las
+// herramientas) pero solo tiene sentido para Documentos de Diseño (la
+// única con una tira de pestañas propia) -- se muestra/oculta según si
+// la herramienta activa en este momento tiene ese elemento en su DOM.
+function updateTabsHideBtnVisibility() {
+    const btn = document.getElementById("tabs-hide-btn");
+    if (!btn) return;
+    const tabsRoot = document.getElementById("gdd-tabs-root");
+    btn.classList.toggle("hidden", !tabsRoot);
+}
+document.getElementById("tabs-hide-btn")?.addEventListener("click", () => {
+    const tabsRoot = document.getElementById("gdd-tabs-root");
+    if (!tabsRoot) return;
+    tabsRoot.classList.toggle("tabs-collapsed");
+    try { localStorage.setItem("alejo-gdd-tabs-collapsed", tabsRoot.classList.contains("tabs-collapsed") ? "1" : "0"); } catch (e) {}
+});
 
 async function runTool(tool, args) {
     if(isRunning) return; isRunning=true;
@@ -733,7 +844,43 @@ document.addEventListener("keydown", e => {
     } else if (e.key === "F12") {
         e.preventDefault();
         invoke("toggle_devtools").catch(() => {});
+    } else if (e.key === "F11") {
+        // NUEVO (Apariencia): pantalla completa nativa -- ver
+        // toggle_fullscreen en lib.rs / fullscreen.rs (Win32 a mano, no
+        // window.setFullscreen() de Tauri, por un bug real ya resuelto en
+        // otro proyecto con el mismo approach).
+        e.preventDefault();
+        invoke("toggle_fullscreen").then(applyFullscreenVisual).catch(() => {});
+    } else if (e.key === "Escape" && _isFullscreen) {
+        // NUEVO (Apariencia): Escape también sale de pantalla completa,
+        // igual que en cualquier reproductor/navegador. Ojo: esto NO
+        // detiene la propagación del evento, así que si hay algo más
+        // escuchando Escape en el elemento enfocado (cancelar un renombre,
+        // cerrar un modal) sigue disparando igual además de esto -- no
+        // debería importar en la práctica, pero es la razón por la que un
+        // Escape puede "hacer dos cosas a la vez" si el usuario estaba
+        // editando algo mientras estaba en pantalla completa.
+        invoke("toggle_fullscreen").then(applyFullscreenVisual).catch(() => {});
     }
+});
+
+// NUEVO (Apariencia): la ventana no tiene decoraciones nativas
+// (decorations:false en tauri.conf.json) -- #titlebar ES el chrome, así
+// que "pantalla completa" tiene que ocultarlo a mano además de pedirle a
+// Windows el rectángulo del monitor entero (eso ya lo hace toggle_fullscreen
+// del lado de Rust). _isFullscreen se usa para que el Escape de arriba solo
+// actúe cuando de verdad hace falta.
+let _isFullscreen = false;
+function applyFullscreenVisual(isFullscreen) {
+    _isFullscreen = !!isFullscreen;
+    document.body.classList.toggle("fs-active", _isFullscreen);
+}
+
+// FIX: este botón NO es de pantalla completa -- es solo para ocultar la
+// barra lateral de herramientas y ganar espacio horizontal. Pantalla
+// completa de verdad es un tema aparte, con F11 (o Escape para salir).
+document.getElementById("immersive-btn")?.addEventListener("click", () => {
+    document.getElementById("sidebar")?.classList.toggle("collapsed");
 });
 
 // ── Botones fijos ──────────────────────────────────────

@@ -108,6 +108,13 @@
 }
 .sc-count-btn:hover  { color: var(--text-primary); border-color: var(--accent-dim); }
 .sc-count-btn.active { background: var(--accent-dim); color: var(--text-primary); border-color: var(--accent); }
+
+/* NUEVO: selector de modo (Escenas / Personajes-Criaturas-Props) y su
+   sub-selector de tipo de sujeto -- mismo estilo de "chip" que ya usan
+   los botones de cantidad, pero ocupando el ancho completo. */
+.sc-modo-row, .sc-tiposujeto-row { flex-wrap: wrap; margin-bottom: 6px; }
+.sc-modo-btn, .sc-tiposujeto-btn { flex: 1 1 auto; text-align: center; }
+.sc-tiposujeto-row { margin-top: 4px; }
 .sc-count-custom {
     width: 52px !important;
     padding: 4px 6px;
@@ -151,6 +158,9 @@
 .sc-check input { accent-color: var(--accent); cursor: pointer; }
 .sc-check span { transition: color .1s; }
 .sc-check:hover span { color: var(--text-primary); }
+/* NUEVO: sub-opción de "Paleta de color" (tamaño aleatorio) -- levemente
+   indentada para que se lea como dependiente de la de arriba. */
+.sc-check--sub { margin-left: 20px; font-size: .74rem; color: var(--text-muted); margin-top: -2px; }
 
 /* Botón generar */
 .sc-gen-btn {
@@ -418,6 +428,7 @@
 }
 .sc-hex-row {
     display: flex;
+    flex-wrap: wrap;
     gap: 6px;
     margin-top: 8px;
 }

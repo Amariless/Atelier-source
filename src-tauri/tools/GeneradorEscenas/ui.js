@@ -32,6 +32,13 @@ registerRenderer("scene", (() => {
     // manual.
     let _saved = [];
     let _activeView = "gen"; // "gen" | "saved"
+    // NUEVO (pedido del usuario -- "el de personajes, criaturas y props
+    // pueden ser una sola [herramienta], uno simplemente elige qué quiere
+    // generar"): un segundo modo de generación que comparte estética,
+    // fuerza, paleta e iluminación/enfoque con el de escenas, pero con su
+    // propio vocabulario (ver generarSujeto en engine.js).
+    let _modo = "escena"; // "escena" | "sujeto"
+    let _tipoSujeto = "personaje"; // "personaje" | "criatura" | "prop"
 
     function strToBytes(str) { return Array.from(new TextEncoder().encode(str)); }
     function bytesToStr(bytes) { return new TextDecoder().decode(new Uint8Array(bytes)); }
@@ -138,11 +145,14 @@ registerRenderer("scene", (() => {
         return {
             n:        parseInt($("sc-count")?.value || "5", 10),
             lugares:  lugarVal,
+            nombre:   lugarVal, // en modo sujeto, la misma caja se usa como nombre opcional
+            tipo:     _tipoSujeto,
             estetica: $("sc-estetica")?.value || "aleatoria",
             fuerza:   parseInt($("sc-fuerza")?.value || "75", 10),
             densidad: parseFloat($("sc-densidad")?.value || "0.7"),
             extras: {
                 paleta:      $("sc-paleta")?.checked ?? true,
+                paletaTamanoAleatorio: $("sc-paleta-rand")?.checked ?? false,
                 hora:        $("sc-hora")?.checked ?? true,
                 enfoque:     $("sc-enfoque")?.checked ?? true,
                 iluminacion: $("sc-iluminacion")?.checked ?? false,
@@ -157,7 +167,7 @@ registerRenderer("scene", (() => {
         const btn = $("sc-gen-btn");
         if (!btn) return;
         btn.disabled = loading;
-        btn.textContent = loading ? "Generando…" : "✦ Generar escenas";
+        btn.textContent = loading ? "Generando…" : (_modo === "sujeto" ? "✦ Generar sujetos" : "✦ Generar escenas");
     }
 
     function generar() {
@@ -167,7 +177,7 @@ registerRenderer("scene", (() => {
         requestAnimationFrame(() => {
             if (session !== _session || !alive()) return;
             try {
-                const data = generarEscena(buildOpts());
+                const data = _modo === "sujeto" ? generarSujeto(buildOpts()) : generarEscena(buildOpts());
                 _activeView = "gen";
                 $("sc-tab-gen")?.classList.add("active");
                 $("sc-tab-saved")?.classList.remove("active");
@@ -199,6 +209,7 @@ registerRenderer("scene", (() => {
     // Tags secundarios (la Estética se renderiza aparte, en su propio
     // banner por encima del prompt — ver .sc-estetica-banner en style.css).
     const TAG_META = {
+        tipoSujeto:      { icon: "🧬" },
         paleta:          { icon: "🖌" },
         hora:            { icon: "🕐" },
         enfoque:         { icon: "📷" },
@@ -450,6 +461,18 @@ registerRenderer("scene", (() => {
             <div class="sc-root">
               <div class="sc-left">
                 <div class="sc-ctrl-block">
+                  <div class="sc-ctrl-label">TIPO DE GENERACIÓN</div>
+                  <div class="sc-count-row sc-modo-row">
+                    <button type="button" class="sc-count-btn sc-modo-btn active" data-modo="escena">🏞 Escenas</button>
+                    <button type="button" class="sc-count-btn sc-modo-btn" data-modo="sujeto">🧬 Personajes / Criaturas / Props</button>
+                  </div>
+                  <div class="sc-count-row sc-tiposujeto-row hidden" id="sc-tiposujeto-row">
+                    <button type="button" class="sc-count-btn sc-tiposujeto-btn active" data-tiposujeto="personaje">🧑 Personaje</button>
+                    <button type="button" class="sc-count-btn sc-tiposujeto-btn" data-tiposujeto="criatura">🐉 Criatura</button>
+                    <button type="button" class="sc-count-btn sc-tiposujeto-btn" data-tiposujeto="prop">📦 Prop</button>
+                  </div>
+                </div>
+                <div class="sc-ctrl-block">
                   <div class="sc-ctrl-label">CANTIDAD</div>
                   <div class="sc-count-row">
                     ${[3, 5, 8, 10].map(n =>
@@ -459,7 +482,7 @@ registerRenderer("scene", (() => {
                            type="number" min="1" max="20" value="5"/>
                   </div>
                 </div>
-                <div class="sc-ctrl-block">
+                <div class="sc-ctrl-block" id="sc-densidad-block">
                   <div class="sc-ctrl-label">DENSIDAD</div>
                   <div class="sc-density-row">
                     <span class="sc-density-lbl">Simple</span>
@@ -469,7 +492,7 @@ registerRenderer("scene", (() => {
                   </div>
                 </div>
                 <div class="sc-ctrl-block">
-                  <div class="sc-ctrl-label">LUGAR — separa varios con ", " (opcional)</div>
+                  <div class="sc-ctrl-label" id="sc-lugar-label">LUGAR — separa varios con ", " (opcional)</div>
             <input class="sc-input" id="sc-lugar" type="text" autocomplete="off"
        name="sc-lugar-${Date.now()}"
        placeholder="catedral, selva oscura, nave espacial…"/>
@@ -501,6 +524,7 @@ registerRenderer("scene", (() => {
                   <div class="sc-ctrl-label">INCLUIR EN SUGERENCIA</div>
                   <div class="sc-checks">
                     <label class="sc-check"><input type="checkbox" id="sc-paleta" checked/><span>🖌 Paleta de color</span></label>
+                    <label class="sc-check sc-check--sub" title="Si está tildado, cada paleta generada trae una cantidad distinta de colores (3 a 7). Si no, siempre trae 5."><input type="checkbox" id="sc-paleta-rand"/><span>🎲 Tamaño aleatorio</span></label>
                     <label class="sc-check"><input type="checkbox" id="sc-hora" checked/><span>🕐 Hora del día</span></label>
                     <label class="sc-check"><input type="checkbox" id="sc-enfoque" checked/><span>📷 Enfoque de cámara</span></label>
                     <label class="sc-check"><input type="checkbox" id="sc-iluminacion"/><span>💡 Iluminación</span></label>
@@ -536,15 +560,38 @@ registerRenderer("scene", (() => {
               </div>
             </div>`;
 
-            area.querySelectorAll(".sc-count-btn").forEach(btn => {
+            area.querySelectorAll(".sc-count-btn[data-n]").forEach(btn => {
                 btn.onclick = () => {
-                    area.querySelectorAll(".sc-count-btn").forEach(b => b.classList.remove("active"));
+                    area.querySelectorAll(".sc-count-btn[data-n]").forEach(b => b.classList.remove("active"));
                     btn.classList.add("active");
                     $("sc-count").value = btn.dataset.n;
                 };
             });
             $("sc-count").oninput = () =>
-                area.querySelectorAll(".sc-count-btn").forEach(b => b.classList.remove("active"));
+                area.querySelectorAll(".sc-count-btn[data-n]").forEach(b => b.classList.remove("active"));
+
+            // NUEVO: alternar entre "Escenas" y "Personajes / Criaturas /
+            // Props" -- reajusta la etiqueta de LUGAR y oculta lo que no
+            // aplica al otro modo (densidad, sub-selector de tipo).
+            function applyModoUI() {
+                area.querySelectorAll(".sc-modo-btn").forEach(b => b.classList.toggle("active", b.dataset.modo === _modo));
+                $("sc-tiposujeto-row")?.classList.toggle("hidden", _modo !== "sujeto");
+                $("sc-densidad-block")?.classList.toggle("hidden", _modo === "sujeto");
+                const lbl = $("sc-lugar-label");
+                if (lbl) lbl.textContent = _modo === "sujeto" ? "NOMBRE (opcional)" : "LUGAR — separa varios con \", \" (opcional)";
+                const inp = $("sc-lugar");
+                if (inp) inp.placeholder = _modo === "sujeto" ? "dejalo vacío para que se invente uno…" : "catedral, selva oscura, nave espacial…";
+                setBtn(false);
+            }
+            area.querySelectorAll(".sc-modo-btn").forEach(btn => {
+                btn.onclick = () => { _modo = btn.dataset.modo; applyModoUI(); };
+            });
+            area.querySelectorAll(".sc-tiposujeto-btn").forEach(btn => {
+                btn.onclick = () => {
+                    _tipoSujeto = btn.dataset.tiposujeto;
+                    area.querySelectorAll(".sc-tiposujeto-btn").forEach(b => b.classList.toggle("active", b === btn));
+                };
+            });
 
             $("sc-lugar").oninput = () => {
                 const val  = $("sc-lugar").value.trim();

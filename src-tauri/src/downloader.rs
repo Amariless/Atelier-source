@@ -747,13 +747,42 @@ pub async fn dl_find_song_candidates(
     Ok(out)
 }
 
+// NUEVO (pedido del usuario -- "añade la función de descargar en más
+// formatos, mp4, m4a y todos los que sean fáciles de implementar"): hasta
+// acá TODO se bajaba re-codificado a mp3 sí o sí, sin importar qué eligiera
+// el usuario. "Fáciles de implementar" en la práctica son los que yt-dlp
+// ya sabe producir con un solo flag más, sin post-procesamiento propio:
+//   - mp3 (el de siempre, re-codificado, con control de bitrate)
+//   - m4a (AAC) -- YouTube casi siempre entrega el audio nativo YA en AAC,
+//     así que esto puede terminar siendo un simple remux sin recodificar,
+//     más rápido y sin pérdida extra
+//   - opus -- el formato nativo de audio de YouTube en sí (dentro de un
+//     contenedor WebM) -- la MEJOR calidad posible sin ninguna
+//     recompresión, cuando el reproductor de destino lo soporta
+//   - mp4 (video) -- un camino totalmente distinto: no se extrae audio,
+//     se pide el mejor video+audio y se mezclan a un .mp4 -- el control de
+//     bitrate de audio no aplica acá (por eso effective_quality se ignora
+//     en esta rama).
+fn audio_format_flag(format: &str) -> &'static str {
+    match format {
+        "m4a" => "m4a",
+        "opus" => "opus",
+        _ => "mp3",
+    }
+}
+
 async fn run_download(
     progress: Option<&ProgressCtx<'_>>,
     url: &str,
     quality: &str,
     known_abr: Option<f64>,
     out_tpl: &Path,
+    format: &str,
 ) -> Result<(), String> {
+    if format == "mp4" {
+        return run_download_video(progress, url, out_tpl).await;
+    }
+
     let requested: Option<u32> = if quality.is_empty() || quality == "0" {
         None
     } else {
@@ -777,7 +806,7 @@ async fn run_download(
     let mut args: Vec<String> = vec![
         "--no-playlist".into(),
         "-x".into(),
-        "--audio-format".into(), "mp3".into(),
+        "--audio-format".into(), audio_format_flag(format).into(),
     ];
     if progress.is_some() {
         // NUEVO (downloader #3): --progress-template imprime una línea por
@@ -809,15 +838,53 @@ async fn run_download(
         },
     ]);
     args.push(url.to_string());
+    run_ytdlp_with_retry(progress, args).await
+}
 
-    // NUEVO (downloader #2): --retries de yt-dlp solo cubre reintentos
-    // DENTRO de una misma invocación una vez que ya empezó a bajar el
-    // stream. Algunos fallos ocurren ANTES de eso (falla al extraer la
-    // info de la página, error puntual de la API de YouTube) y esos
-    // --retries no los cubren — de ahí que en la práctica siguiera
-    // fallando seguido pese a tener reintentos internos. Se agrega un
-    // reintento extra a nivel de la app completa, con una pequeña espera
-    // entre intentos.
+// NUEVO: video (mp4) -- nada de extracción de audio ni control de
+// bitrate, se pide el mejor video+audio disponibles y se mezclan a un
+// .mp4 con ffmpeg (el mismo que ya trae yt-dlp para el resto del
+// pipeline). "bestvideo+bestaudio/best" con fallback a "best" cubre el
+// caso de fuentes que ya entregan un único stream combinado (algunas
+// plataformas no separan video/audio).
+async fn run_download_video(
+    progress: Option<&ProgressCtx<'_>>,
+    url: &str,
+    out_tpl: &Path,
+) -> Result<(), String> {
+    let mut args: Vec<String> = vec![
+        "--no-playlist".into(),
+        "-f".into(), "bestvideo+bestaudio/best".into(),
+        "--merge-output-format".into(), "mp4".into(),
+    ];
+    if progress.is_some() {
+        args.push("--newline".into());
+        args.push("--progress-template".into());
+        args.push("download:PROGRESS|%(progress._percent_str)s|%(progress._eta_str)s".into());
+    } else {
+        args.push("--no-progress".into());
+    }
+    args.extend([
+        "--no-part".into(),
+        "--retries".into(), "6".into(),
+        "--fragment-retries".into(), "6".into(),
+        "--retry-sleep".into(), "3".into(),
+        "--output".into(), out_tpl.to_string_lossy().to_string(),
+    ]);
+    args.push(url.to_string());
+    run_ytdlp_with_retry(progress, args).await
+}
+
+// NUEVO (downloader #2): --retries de yt-dlp solo cubre reintentos DENTRO
+// de una misma invocación una vez que ya empezó a bajar el stream.
+// Algunos fallos ocurren ANTES de eso (falla al extraer la info de la
+// página, error puntual de la API de YouTube) y esos --retries no los
+// cubren — de ahí que en la práctica siguiera fallando seguido pese a
+// tener reintentos internos. Se agrega un reintento extra a nivel de la
+// app completa, con una pequeña espera entre intentos. Compartido por
+// audio (run_download) y video (run_download_video) -- misma lógica de
+// reintento/parseo de error para los dos.
+async fn run_ytdlp_with_retry(progress: Option<&ProgressCtx<'_>>, args: Vec<String>) -> Result<(), String> {
     let mut last_err = String::new();
     for attempt in 0..3 {
         if attempt > 0 {
@@ -849,8 +916,21 @@ async fn run_download(
 //  dl_fetch_info
 // ══════════════════════════════════════════════════════════════════════════
 
+// NUEVO (pedido del usuario -- "quiero poder desactivar la búsqueda que
+// busca la misma canción en otros sitios"): dos casos reales donde la
+// sustitución automática por find_best_candidate() (más abajo) trajo una
+// canción DISTINTA a la elegida -- "Manu Pilas - Bella Ciao" trajo otra
+// versión, y "Scatman John - Scatman" trajo un tema completamente ajeno.
+// El emparejado por artista+título+duración es heurístico, no perfecto --
+// cuando el usuario pegó o eligió puntualmente UN video, a veces lo mejor
+// es respetar exactamente esa fuente en vez de arriesgarse a que la
+// "mejora automática" adivine mal. `smart_search=Some(false)` apaga esa
+// sustitución para esta consulta puntual; None o Some(true) mantienen el
+// comportamiento de siempre (compatible con llamadas viejas sin el
+// parámetro).
 #[tauri::command]
-pub async fn dl_fetch_info(url: String) -> Result<serde_json::Value, String> {
+pub async fn dl_fetch_info(url: String, smart_search: Option<bool>) -> Result<serde_json::Value, String> {
+    let smart_search = smart_search.unwrap_or(true);
     let url = clean_url(&url);
     let plat = detect_platform(&url);
 
@@ -976,7 +1056,7 @@ pub async fn dl_fetch_info(url: String) -> Result<serde_json::Value, String> {
     let duration_secs: Option<u64> = duration.parse::<f64>().ok().filter(|d| *d > 0.0).map(|d| d.round() as u64);
     let mut final_url = url.clone();
     let mut final_platform = plat.clone();
-    if !artist_name.is_empty() {
+    if smart_search && !artist_name.is_empty() {
         if let Some((best_url, best_abr)) = find_best_candidate(&artist_name, &bare_title, duration_secs, None).await {
             final_url = best_url;
             final_platform = detect_platform(&final_url);
@@ -1039,26 +1119,105 @@ pub(crate) fn is_probably_video_url(url: &str) -> bool {
     url.contains("watch?v=") || url.contains("youtu.be/") || url.contains("/shorts/")
 }
 
+// NUEVO (velocidad del autocompletado): antes cada tecleo (pasado el
+// debounce del frontend) lanzaba un yt-dlp nuevo sin matar el anterior --
+// si el usuario escribía rápido, terminaban 2-3 procesos yt-dlp de
+// sugerencias corriendo A LA VEZ, compitiendo entre ellos por red/CPU, así
+// que el que de verdad importaba (el último, el único que el frontend
+// termina usando -- ver runSuggestSearch, que descarta resultados de
+// búsquedas viejas) tardaba MÁS por esa competencia en vez de menos. Ahora
+// se recuerda el PID de la búsqueda en vuelo y, antes de lanzar una nueva,
+// se mata la anterior si seguía corriendo -- nunca hay más de una búsqueda
+// de sugerencias viva.
+static SEARCH_SUGGEST_PID: Lazy<std::sync::Mutex<Option<u32>>> = Lazy::new(|| std::sync::Mutex::new(None));
+
+#[cfg(windows)]
+fn kill_pid_best_effort(pid: u32) {
+    let mut cmd = Command::new("taskkill");
+    cmd.args(["/PID", &pid.to_string(), "/F", "/T"]);
+    cmd.stdout(Stdio::null());
+    cmd.stderr(Stdio::null());
+    cmd.stdin(Stdio::null());
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    let _ = cmd.spawn(); // fire-and-forget -- no importa si taskkill tarda o falla
+}
+#[cfg(not(windows))]
+fn kill_pid_best_effort(_pid: u32) {}
+
 #[tauri::command]
 pub async fn dl_search_suggestions(query: String) -> Result<Vec<serde_json::Value>, String> {
     let q = query.trim();
     if q.is_empty() {
         return Ok(vec![]);
     }
-    let search_query = format!("ytsearch8:{q}");
-    let result = run_ytdlp(
-        &[
-            "--flat-playlist",
-            "--print",
-            "%(title)s|||%(duration)s|||%(channel)s|||%(webpage_url)s|||%(thumbnail)s",
-            &search_query,
-        ],
-        20,
-    )
-    .await;
-    let (code, out, _err) = match result {
-        Ok(v) => v,
+    // FIX: 8 candidatos tardaban notablemente más que 6 en resolver (más
+    // extracción de metadata por yt-dlp) para 2 filas extra que casi nunca
+    // se llegan a mirar en un desplegable que se re-arma en cada tecleo.
+    let search_query = format!("ytsearch6:{q}");
+
+    if let Ok(mut guard) = SEARCH_SUGGEST_PID.lock() {
+        if let Some(old_pid) = guard.take() {
+            kill_pid_best_effort(old_pid);
+        }
+    }
+
+    let mut cmd = Command::new("yt-dlp");
+    cmd.arg("--no-warnings").arg("--encoding").arg("utf-8");
+    // FIX (velocidad, ronda nueva): sin esto, yt-dlp usa sus reintentos por
+    // defecto (10, con backoff) ante cualquier hipo de red -- para un
+    // desplegable que se re-arma en cada tecleo eso es exactamente lo
+    // contrario de lo que hace falta: si esta búsqueda puntual falla o
+    // tarda, es mejor que falle rápido y deje que la siguiente tecla
+    // dispare una nueva (que además mata a esta si sigue viva, ver
+    // SEARCH_SUGGEST_PID más arriba) en vez de reintentar sola varias
+    // veces con esperas crecientes.
+    cmd.args([
+        "--flat-playlist",
+        "--socket-timeout", "5",
+        "--retries", "1",
+        "--extractor-retries", "1",
+        "--print",
+        "%(title)s|||%(duration)s|||%(channel)s|||%(webpage_url)s|||%(thumbnail)s",
+        &search_query,
+    ]);
+    cmd.stdout(Stdio::piped());
+    cmd.stderr(Stdio::piped());
+    cmd.stdin(Stdio::null());
+    cmd.env("PYTHONIOENCODING", "utf-8");
+    cmd.env("PYTHONUTF8", "1");
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+
+    let child = match cmd.spawn() {
+        Ok(c) => c,
         Err(_) => return Ok(vec![]),
+    };
+    let my_pid = child.id();
+    if let (Some(pid), Ok(mut guard)) = (my_pid, SEARCH_SUGGEST_PID.lock()) {
+        *guard = Some(pid);
+    }
+
+    let awaited = tokio::time::timeout(Duration::from_secs(15), child.wait_with_output()).await;
+
+    // Si nadie más ya lo reemplazó (una búsqueda más nueva empezó mientras
+    // esta esperaba), limpiar el PID guardado -- ya terminó, no hace falta
+    // que una futura búsqueda intente matar un proceso que ya no existe
+    // (kill_pid_best_effort no rompe nada si lo hiciera, pero así queda
+    // prolijo).
+    if let (Some(pid), Ok(mut guard)) = (my_pid, SEARCH_SUGGEST_PID.lock()) {
+        if *guard == Some(pid) { *guard = None; }
+    }
+
+    let (code, out, _err) = match awaited {
+        Ok(Ok(output)) => {
+            let code = output.status.code().unwrap_or(-1);
+            let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+            let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+            (code, stdout, stderr)
+        }
+        // Timeout, o el proceso murió porque lo mató una búsqueda más nueva
+        // -- en ambos casos no hay nada que mostrar, mejor esfuerzo.
+        _ => return Ok(vec![]),
     };
     if code != 0 {
         return Ok(vec![]);
@@ -1269,6 +1428,7 @@ async fn download_one(
     known_abr: Option<f64>,
     artist: &str,
     thumbnail_url: Option<&str>,
+    format: &str,
 ) -> Result<Option<String>, String> {
     let safe = sanitize_filename(title);
     let tpl = if !safe.is_empty() {
@@ -1276,10 +1436,17 @@ async fn download_one(
     } else {
         downloads.join("%(title)s.%(ext)s")
     };
-    run_download(progress, url, quality, known_abr, &tpl).await?;
+    run_download(progress, url, quality, known_abr, &tpl, format).await?;
     if !safe.is_empty() {
-        let final_path = downloads.join(format!("{safe}.mp3"));
-        embed_basic_tags(&final_path, artist, title, thumbnail_url).await;
+        let ext = if format == "mp4" { "mp4" } else { audio_format_flag(format) };
+        let final_path = downloads.join(format!("{safe}.{ext}"));
+        // NUEVO: las etiquetas ID3/MP4-atom (artista/título/portada) tienen
+        // sentido para audio -- para un .mp4 de video no aplica lo mismo
+        // (ni es lo que el usuario está pidiendo al elegir descargar el
+        // video), así que se salta.
+        if format != "mp4" {
+            embed_basic_tags(&final_path, artist, title, thumbnail_url).await;
+        }
         Ok(Some(final_path.to_string_lossy().to_string()))
     } else {
         Ok(None)
@@ -1310,10 +1477,15 @@ pub async fn dl_download(
     // emit_progress_tok. Las playlists no lo necesitan (track.idx ya es un
     // identificador real), así que se ignora en esa rama.
     token: Option<String>,
+    // NUEVO (pedido del usuario -- "descargar en más formatos"): "mp3"
+    // (de siempre) si no se manda nada, para que llamadas viejas del
+    // frontend sigan funcionando igual sin tocarlas.
+    format: Option<String>,
 ) -> Result<String, String> {
     let downloads = resolve_downloads_dir(&custom_folder)?;
     std::fs::create_dir_all(&downloads).map_err(|e| e.to_string())?;
     let artist = artist.unwrap_or_default();
+    let format = format.unwrap_or_else(|| "mp3".to_string());
 
     if tracks.is_empty() {
         let tok = token.unwrap_or_default();
@@ -1321,11 +1493,23 @@ pub async fn dl_download(
         let ctx = ProgressCtx { app: &app, idx: 0, token: &tok, title: &title_clean, current: 0, total: 1 };
         match download_one(
             Some(&ctx), &downloads, &clean_url(&url), &quality, &title_clean, source_abr,
-            &artist, thumbnail_url.as_deref(),
+            &artist, thumbnail_url.as_deref(), &format,
         ).await {
             Ok(final_path) => {
-                emit_progress_tok(&app, 0, &tok, &title_clean, "done", 1, 1, final_path, None, None, None, Some(url.clone()));
-                Ok(downloads.to_string_lossy().to_string())
+                emit_progress_tok(&app, 0, &tok, &title_clean, "done", 1, 1, final_path.clone(), None, None, None, Some(url.clone()));
+                // FIX (downloader, ronda nueva): antes esto devolvía la
+                // carpeta de descargas genérica en vez de la ruta real del
+                // archivo -- el frontend nunca usaba este valor de
+                // resuelto (confiaba 100% en el evento "dl-progress" de
+                // arriba para enterarse), pero eso significaba que si ESE
+                // evento se perdía por lo que sea, la card se quedaba
+                // pegada en "Analizando"/"Descargando" PARA SIEMPRE aunque
+                // el archivo ya estuviera bien descargado en disco (el
+                // usuario reportó justo esto). Ahora el resultado de
+                // invoke() mismo también trae la ruta real, así el
+                // frontend puede confirmar el estado sin depender
+                // exclusivamente de ese segundo canal.
+                Ok(final_path.unwrap_or_else(|| downloads.to_string_lossy().to_string()))
             }
             Err(e) => {
                 emit_progress_tok(&app, 0, &tok, &title_clean, "error", 0, 1, None, Some(e.clone()), None, None, None);
@@ -1351,6 +1535,7 @@ pub async fn dl_download(
             let downloads2 = downloads.clone();
             let url2 = url.clone();
             let done2 = done_counter.clone();
+            let format2 = format.clone();
 
             set.spawn(async move {
                 let _permit = permit;
@@ -1370,7 +1555,7 @@ pub async fn dl_download(
                 let ctx = ProgressCtx { app: &app2, idx: track.idx, token: "", title: &t_title, current: current_now, total };
                 match download_one(
                     Some(&ctx), &downloads2, &t_url, &quality2, &t_title, t_abr,
-                    &track.channel, None,
+                    &track.channel, None, &format2,
                 ).await {
                     Ok(final_path) => {
                         let n = done2.fetch_add(1, Ordering::SeqCst) + 1;
@@ -1636,7 +1821,11 @@ pub async fn dl_redownload_and_replace(
     let tmp_tpl = parent.join(format!("{tmp_stem}.%(ext)s"));
     let ctx = ProgressCtx { app: &app, idx: 0, token: &tok, title: &title, current: 0, total: 1 };
 
-    if let Err(e) = run_download(Some(&ctx), &source_url, &quality, source_abr.map(|v| v as f64), &tmp_tpl).await {
+    // NUEVO: la redescarga desde Music Metadata Updater reemplaza un
+    // archivo YA existente en la biblioteca -- siempre mp3, coherente con
+    // el resto de esa herramienta (no tiene sentido ofrecer elegir
+    // formato acá, es "arreglar este mp3", no "descargar de nuevo").
+    if let Err(e) = run_download(Some(&ctx), &source_url, &quality, source_abr.map(|v| v as f64), &tmp_tpl, "mp3").await {
         emit_progress_tok(&app, 0, &tok, &title, "error", 0, 1, None, Some(e.clone()), None, None, None);
         return Err(e);
     }

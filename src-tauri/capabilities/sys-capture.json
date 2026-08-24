@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "sys-capture",
+  "description": "Ventanas de selección libre de pantalla (captura/OCR/QR, herramienta Sistema) -- necesitan invocar cap_finish_region_capture/cap_cancel.",
+  "windows": ["sys-capture-*"],
+  "permissions": [
+    "core:default"
+  ]
+}

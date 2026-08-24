@@ -1,0 +1,7 @@
+{
+    "name": "Sistema",
+    "icon": "🖥️",
+    "description": "Recursos, brillo, pantallas y otros controles del sistema -- nada queda permanente",
+    "input": "sistema",
+    "persistent": true
+}

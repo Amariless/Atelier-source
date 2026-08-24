@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<!-- FIX (bug reportado -- "la á de arrastrá sale con virgulilla y un ¡
+     al frente"): sin esta etiqueta, el motor interpretaba el archivo
+     (guardado en UTF-8, como todo el proyecto) con otra página de
+     códigos por default -- cada tilde/ñ salía mojibake ("á" -> "Ã¡").
+     Con el charset declarado explícito, se lee bien. -->
+<title>Sistema — seleccionar región</title>
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; cursor: crosshair; -webkit-user-select: none; user-select: none; background: #000; }
+  #bg { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  #dim { position: fixed; inset: 0; background: rgba(0,0,0,.45); pointer-events: none; }
+  #sel {
+    position: fixed; border: 1.5px solid #f0a500;
+    box-shadow: 0 0 0 4000px rgba(0,0,0,.45);
+    display: none; pointer-events: none;
+  }
+  #win-highlight {
+    position: fixed; border: 2px solid #f0a500;
+    background: rgba(240,165,0,.12);
+    display: none; pointer-events: none;
+  }
+  /* FIX (bug reportado -- "el ícono para cambiar el modo de captura está
+     justo adentro del texto de arriba, no se sabe en qué se está haciendo
+     clic"): #hint y #mode-picker compartían las MISMAS coordenadas
+     (top:18px, centrado) -- quedaban literalmente uno encima del otro. El
+     selector de modo va arriba de todo (es lo primero que hay que elegir);
+     el texto de ayuda se corrió más abajo, con aire de sobra, para no
+     volver a pisarlo pase lo que pase con el largo del texto. */
+  #hint {
+    position: fixed; top: 64px; left: 50%; transform: translateX(-50%);
+    background: rgba(20,20,20,.85); color: #eee; padding: 8px 16px; border-radius: 8px;
+    font-family: 'Segoe UI', sans-serif; font-size: 13px; pointer-events: none;
+    border: 1px solid rgba(255,255,255,.15); white-space: nowrap;
+  }
+  #dims {
+    position: fixed; padding: 2px 7px; background: #f0a500; color: #111;
+    font-family: 'Consolas', monospace; font-size: 11px; font-weight: 700;
+    border-radius: 4px; display: none; pointer-events: none;
+  }
+  /* NUEVO (pedido del usuario -- elegir región o ventana sin volver a la
+     herramienta): mini caja fija arriba de todo, con dos botones. */
+  #mode-picker {
+    position: fixed; top: 18px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 4px; padding: 4px;
+    background: rgba(20,20,20,.9); border: 1px solid rgba(255,255,255,.15);
+    border-radius: 10px; font-family: 'Segoe UI', sans-serif;
+    pointer-events: auto; cursor: default;
+  }
+  #mode-picker button {
+    padding: 6px 14px; border-radius: 7px; border: none; cursor: pointer;
+    background: transparent; color: #ccc; font-size: 12px; font-weight: 600;
+  }
+  #mode-picker button.active { background: #f0a500; color: #111; }
+  #mode-picker button:hover:not(.active) { background: rgba(255,255,255,.08); }
+</style>
+</head>
+<body>
+<img id="bg">
+<div id="dim"></div>
+<div id="sel"></div>
+<div id="win-highlight"></div>
+<div id="dims"></div>
+<div id="mode-picker">
+  <button type="button" id="mode-region">Región</button>
+  <button type="button" id="mode-window">Ventana</button>
+</div>
+<div id="hint"></div>
+<script>
+(function () {
+  var bg = document.getElementById('bg');
+  var dim = document.getElementById('dim');
+  var sel = document.getElementById('sel');
+  var winHi = document.getElementById('win-highlight');
+  var dims = document.getElementById('dims');
+  var hint = document.getElementById('hint');
+  var modeRegionBtn = document.getElementById('mode-region');
+  var modeWindowBtn = document.getElementById('mode-window');
+
+  bg.src = window.__ALEJO_CAPTURE_BG__ || '';
+  var pos = window.__ALEJO_CAPTURE_POS__ || { x: 0, y: 0 };
+  var sf = window.__ALEJO_CAPTURE_SF__ || 1;
+  var captureMode = window.__ALEJO_CAPTURE_MODE__ || 'screenshot'; // screenshot|ocr|qr (QUÉ hacer con lo elegido)
+
+  // "pickMode" (región vs ventana) es distinto de "captureMode" (qué
+  // hacer con lo elegido) -- se comparte entre las ventanas de los
+  // distintos monitores vía localStorage + el evento "storage" nativo
+  // (dispara solo, y solo, en las OTRAS ventanas que lo escuchan -- mismo
+  // truco que ya usa Settings para sincronizar el tema entre ventanas).
+  var PICK_MODE_KEY = 'alejo-capture-pick-mode';
+  var pickMode = localStorage.getItem(PICK_MODE_KEY) || 'region';
+
+  var HINTS = {
+    screenshot: { region: 'Arrastrá para elegir la zona a copiar', window: 'Pasá el mouse sobre una ventana y hacé clic para copiarla' },
+    ocr: { region: 'Arrastrá sobre el texto a reconocer', window: 'Pasá el mouse sobre una ventana y hacé clic para leer su texto' },
+    qr: { region: 'Arrastrá sobre el código QR', window: 'Pasá el mouse sobre una ventana y hacé clic para leer su código' },
+  };
+  function updateHint() {
+    var h = HINTS[captureMode] || HINTS.screenshot;
+    hint.textContent = (pickMode === 'window' ? h.window : h.region) + ' -- Esc para cancelar';
+  }
+
+  function applyPickMode() {
+    modeRegionBtn.classList.toggle('active', pickMode === 'region');
+    modeWindowBtn.classList.toggle('active', pickMode === 'window');
+    sel.style.display = 'none';
+    dims.style.display = 'none';
+    winHi.style.display = 'none';
+    document.body.style.cursor = pickMode === 'window' ? 'pointer' : 'crosshair';
+    updateHint();
+  }
+  modeRegionBtn.onclick = function () { pickMode = 'region'; localStorage.setItem(PICK_MODE_KEY, pickMode); applyPickMode(); };
+  modeWindowBtn.onclick = function () { pickMode = 'window'; localStorage.setItem(PICK_MODE_KEY, pickMode); applyPickMode(); };
+  window.addEventListener('storage', function (e) {
+    if (e.key === PICK_MODE_KEY && e.newValue) { pickMode = e.newValue; applyPickMode(); }
+  });
+  applyPickMode();
+
+  var invoke = window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke;
+  function call(cmd, args) { try { return invoke(cmd, args || {}); } catch (e) { return Promise.resolve(); } }
+
+  // NOTA (bug reportado -- "se abre una pestaña en blanco por un segundo,
+  // como si se estuviera abriendo una app"): el arreglo real vive del lado
+  // de Rust (capture.rs, .background_color) -- fija el color de fondo
+  // NATIVO de la ventana antes de que cargue una sola línea de HTML, así
+  // el primer frame ya es negro en vez de blanco. No depende de JS ni de
+  // ningún permiso, así que no hace falta nada más acá.
+
+  // ── Modo "ventana" -- resaltar la que está bajo el mouse ──────────────
+  var windows = [];
+  function loadWindows() {
+    call('cap_list_windows').then(function (list) { windows = list || []; });
+  }
+  loadWindows();
+
+  function windowUnderCursor(cssX, cssY) {
+    var physX = pos.x + cssX * sf;
+    var physY = pos.y + cssY * sf;
+    for (var i = 0; i < windows.length; i++) {
+      var w = windows[i];
+      if (physX >= w.x && physX <= w.x + w.w && physY >= w.y && physY <= w.y + w.h) return w;
+    }
+    return null;
+  }
+
+  var hoveredWindow = null;
+  function updateWindowHighlight(cssX, cssY) {
+    var w = windowUnderCursor(cssX, cssY);
+    hoveredWindow = w;
+    if (!w) { winHi.style.display = 'none'; return; }
+    winHi.style.display = 'block';
+    winHi.style.left = ((w.x - pos.x) / sf) + 'px';
+    winHi.style.top = ((w.y - pos.y) / sf) + 'px';
+    winHi.style.width = (w.w / sf) + 'px';
+    winHi.style.height = (w.h / sf) + 'px';
+  }
+
+  // ── Modo "región" -- arrastrar un rectángulo ───────────────────────────
+  var dragging = false, startX = 0, startY = 0;
+
+  function updateSelRect(curX, curY) {
+    var x = Math.min(startX, curX), y = Math.min(startY, curY);
+    var w = Math.abs(curX - startX), h = Math.abs(curY - startY);
+    sel.style.left = x + 'px'; sel.style.top = y + 'px';
+    sel.style.width = w + 'px'; sel.style.height = h + 'px';
+    dims.textContent = Math.round(w * sf) + ' x ' + Math.round(h * sf);
+    dims.style.left = x + 'px';
+    dims.style.top = Math.max(0, y - 22) + 'px';
+  }
+
+  document.addEventListener('mousedown', function (e) {
+    if (e.button !== 0 || pickMode !== 'region') return;
+    if (e.target.closest('#mode-picker')) return;
+    dragging = true;
+    startX = e.clientX; startY = e.clientY;
+    sel.style.display = 'block';
+    dims.style.display = 'block';
+    updateSelRect(startX, startY);
+  });
+
+  document.addEventListener('mousemove', function (e) {
+    if (pickMode === 'window') {
+      updateWindowHighlight(e.clientX, e.clientY);
+      return;
+    }
+    if (!dragging) return;
+    updateSelRect(e.clientX, e.clientY);
+  });
+
+  document.addEventListener('mouseup', function (e) {
+    if (e.target.closest('#mode-picker')) return;
+
+    if (pickMode === 'window') {
+      if (!hoveredWindow) return;
+      hint.textContent = captureMode === 'ocr' ? 'Leyendo texto…' : captureMode === 'qr' ? 'Buscando código QR…' : 'Copiando…';
+      call('cap_finish_region_capture', { x: hoveredWindow.x, y: hoveredWindow.y, w: hoveredWindow.w, h: hoveredWindow.h });
+      return;
+    }
+
+    if (!dragging) return;
+    dragging = false;
+    var x = Math.min(startX, e.clientX), y = Math.min(startY, e.clientY);
+    var w = Math.abs(e.clientX - startX), h = Math.abs(e.clientY - startY);
+    if (w < 4 || h < 4) {
+      sel.style.display = 'none'; dims.style.display = 'none';
+      return;
+    }
+    var globalX = Math.round(pos.x + x * sf);
+    var globalY = Math.round(pos.y + y * sf);
+    var globalW = Math.round(w * sf);
+    var globalH = Math.round(h * sf);
+    hint.textContent = captureMode === 'ocr' ? 'Leyendo texto…' : captureMode === 'qr' ? 'Buscando código QR…' : 'Copiando…';
+    call('cap_finish_region_capture', { x: globalX, y: globalY, w: globalW, h: globalH });
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') call('cap_cancel');
+  });
+})();
+</script>
+</body>
+</html>

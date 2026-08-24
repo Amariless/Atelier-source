@@ -16,7 +16,8 @@
         "minWidth": 700,
         "minHeight": 500,
         "decorations": false,
-        "transparent": true
+        "transparent": true,
+        "visible": false
       }
     ],
     "security": {

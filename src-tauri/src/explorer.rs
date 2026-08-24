@@ -435,11 +435,39 @@ fn channel_looks_official(channel: &str, artist: &str) -> bool {
     c.contains("- topic") || c.contains("vevo") || c_compact == a || c_compact == format!("{a}vevo") || c_compact == format!("{a}official")
 }
 
-fn pick_best_track(candidates: Vec<YtTrack>, artist: &str) -> Option<YtTrack> {
-    let official_idx = candidates.iter().position(|t| channel_looks_official(&t.channel, artist));
+// FIX (explorer: "reiniciar sin filtros" daba "no se encontraron
+// recomendaciones"): antes esto siempre elegía EL candidato más "oficial"
+// (o el primero) de la búsqueda, y recién más tarde, en el llamador, se
+// descartaba si resultaba ser una canción que el usuario YA tenía en su
+// biblioteca -- sin ningún candidato de reemplazo. Con "cualquier
+// cantidad" (sin filtro real) esto fallaba sistemáticamente: la canción
+// más popular de un artista que ya está en tu biblioteca es, casi
+// siempre, una que ya tenés -- así que cada semilla se descartaba y, sin
+// API key de Last.fm/Spotify para expandir a similares, el lote entero
+// quedaba en cero pese a no tener ningún filtro activo. Ahora se
+// descartan acá mismo, ANTES de elegir, los candidatos que ya están en la
+// biblioteca, y se elige el mejor entre los que quedan (todavía
+// prefiriendo canal oficial) -- si los 5 candidatos ya los tenés todos,
+// recién ahí no hay nada que ofrecer de ese artista puntual.
+fn pick_best_track(
+    candidates: Vec<YtTrack>,
+    artist: &str,
+    existing_full: &HashSet<String>,
+    existing_title_dupe: &HashSet<String>,
+) -> Option<YtTrack> {
+    let not_owned: Vec<YtTrack> = candidates
+        .into_iter()
+        .filter(|t| {
+            let norm_full = normalize_compare(&format!("{artist} {}", t.title));
+            let norm_title_dupe = normalize_title_for_dupe(&t.title);
+            !existing_full.contains(&norm_full)
+                && !existing_title_dupe.iter().any(|e| titles_match(e, &norm_title_dupe))
+        })
+        .collect();
+    let official_idx = not_owned.iter().position(|t| channel_looks_official(&t.channel, artist));
     match official_idx {
-        Some(i) => candidates.into_iter().nth(i),
-        None => candidates.into_iter().next(),
+        Some(i) => not_owned.into_iter().nth(i),
+        None => not_owned.into_iter().next(),
     }
 }
 
@@ -495,7 +523,11 @@ const YT_FLAT_PRINT_TEMPLATE: &str = "%(title)s|||%(duration)s|||%(channel)s|||%
 // channel_looks_official) antes de quedarte con el primero de la lista --
 // así se evita bajar reuploads/fan videos cuando el audio real del
 // artista también aparece entre los primeros resultados.
-async fn yt_top_track_for_artist(artist: &str) -> Option<YtTrack> {
+async fn yt_top_track_for_artist(
+    artist: &str,
+    existing_full: &HashSet<String>,
+    existing_title_dupe: &HashSet<String>,
+) -> Option<YtTrack> {
     let query = format!("ytsearch5:{artist}");
     let (code, out, _err) = run_ytdlp(
         &["--flat-playlist", "--retries", "2", "--extractor-retries", "2", "--print", YT_FLAT_PRINT_TEMPLATE, &query],
@@ -507,7 +539,7 @@ async fn yt_top_track_for_artist(artist: &str) -> Option<YtTrack> {
         return None;
     }
     let candidates: Vec<YtTrack> = out.trim().lines().filter_map(parse_yt_flat_line).collect();
-    pick_best_track(candidates, artist)
+    pick_best_track(candidates, artist, existing_full, existing_title_dupe)
 }
 
 // NUEVO: artistas "de verdad" de un género según Last.fm en vez de
@@ -636,12 +668,27 @@ pub async fn expl_get_recommendations(
 
     let app2 = app.clone();
     let folder2 = folder.clone();
-    let (library_artists, existing_full, existing_title_dupe, genre_by_artist) =
+    let (library_artists, mut existing_full, mut existing_title_dupe, genre_by_artist) =
         tokio::task::spawn_blocking(move || scan_library_cached(&app2, &folder2, force))
             .await
             .map_err(|e| e.to_string())?;
 
+    // NUEVO ("no me interesa" -- ver expl_blacklist_song): se une al mismo
+    // set que ya usa "ya la tenés en tu biblioteca" -- así CUALQUIER rama
+    // de esta función (biblioteca/similares, género, búsqueda directa) que
+    // ya filtraba por existing_full/existing_title_dupe automáticamente
+    // también descarta lo que el usuario marcó como "no me interesa", sin
+    // duplicar el chequeo en cada rama por separado.
+    let (bl_full, bl_title) = blacklist_as_dupe_sets(&app);
+    existing_full.extend(bl_full);
+    existing_title_dupe.extend(bl_title);
+
     let count_by_artist: HashMap<String, u32> = library_artists.iter().cloned().collect();
+    // Arc porque se clona una vez por tarea spawneada (ver pick_best_track
+    // más abajo) -- son sets potencialmente grandes, no vale la pena
+    // clonarlos de verdad en cada una.
+    let existing_full = Arc::new(existing_full);
+    let existing_title_dupe = Arc::new(existing_title_dupe);
 
     let stored_keys = crate::api_keys::get_api_keys(app).unwrap_or_default();
     let lastfm_key = stored_keys.get("LASTFM_KEY").cloned().unwrap_or_default();
@@ -733,9 +780,11 @@ pub async fn expl_get_recommendations(
         let mut set = JoinSet::new();
         for artist in artists {
             let sem2 = sem.clone();
+            let existing_full2 = existing_full.clone();
+            let existing_title_dupe2 = existing_title_dupe.clone();
             set.spawn(async move {
                 let _permit = sem2.acquire_owned().await.ok();
-                let track = yt_top_track_for_artist(&artist).await;
+                let track = yt_top_track_for_artist(&artist, &existing_full2, &existing_title_dupe2).await;
                 (track, artist)
             });
         }
@@ -861,9 +910,11 @@ pub async fn expl_get_recommendations(
     let mut set = JoinSet::new();
     for (artist, seed, is_seed) in candidates {
         let sem2 = sem.clone();
+        let existing_full2 = existing_full.clone();
+        let existing_title_dupe2 = existing_title_dupe.clone();
         set.spawn(async move {
             let _permit = sem2.acquire_owned().await.ok();
-            let track = yt_top_track_for_artist(&artist).await;
+            let track = yt_top_track_for_artist(&artist, &existing_full2, &existing_title_dupe2).await;
             (track, artist, seed, is_seed)
         });
     }
@@ -918,6 +969,67 @@ pub async fn expl_get_recommendations(
     }
 
     Ok(out)
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+//  "No me interesa" — blacklist persistente de canciones descartadas
+//
+//  A diferencia de "ya la tengo" (que solo saca la card de la lista actual
+//  en el frontend, ver rememberShown/S_recentShown en ui-explorer.js), esto
+//  se guarda en disco (carpeta de config del usuario, sobrevive
+//  reinstalaciones -- mismo lugar que api_keys.json, ver api_keys.rs) y se
+//  consulta en TODA futura llamada a expl_get_recommendations, para
+//  siempre: la canción no vuelve a aparecer ni ahora ni en una sesión
+//  futura, sin importar qué carpeta de música esté configurada.
+// ══════════════════════════════════════════════════════════════════════════
+
+#[derive(Serialize, Deserialize, Clone)]
+struct BlacklistEntry {
+    artist: String,
+    title: String,
+}
+
+fn blacklist_path(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir.join("explorer_blacklist.json"))
+}
+
+fn load_blacklist_entries(app: &AppHandle) -> Vec<BlacklistEntry> {
+    let Ok(path) = blacklist_path(app) else { return Vec::new() };
+    let Ok(s) = std::fs::read_to_string(&path) else { return Vec::new() };
+    serde_json::from_str(&s).unwrap_or_default()
+}
+
+// Mismo formato que existing_full/existing_title_dupe de scan_library_cached
+// (ver comentario en expl_get_recommendations) -- así se pueden unir
+// directo con `.extend(...)` y reutilizar TODO el filtro de "ya la tenés"
+// que ya corre en cada rama de la función, sin duplicar el chequeo.
+fn blacklist_as_dupe_sets(app: &AppHandle) -> (HashSet<String>, HashSet<String>) {
+    let entries = load_blacklist_entries(app);
+    let mut full = HashSet::new();
+    let mut title_only = HashSet::new();
+    for e in entries {
+        full.insert(normalize_compare(&format!("{} {}", e.artist, e.title)));
+        title_only.insert(normalize_title_for_dupe(&e.title));
+    }
+    (full, title_only)
+}
+
+#[tauri::command]
+pub fn expl_blacklist_song(app: AppHandle, artist: String, title: String) -> Result<(), String> {
+    let path = blacklist_path(&app)?;
+    let mut entries = load_blacklist_entries(&app);
+    let norm_new = normalize_compare(&format!("{artist} {title}"));
+    let already_there = entries
+        .iter()
+        .any(|e| normalize_compare(&format!("{} {}", e.artist, e.title)) == norm_new);
+    if !already_there {
+        entries.push(BlacklistEntry { artist, title });
+        let s = serde_json::to_string_pretty(&entries).map_err(|e| e.to_string())?;
+        std::fs::write(&path, s).map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 // ══════════════════════════════════════════════════════════════════════════

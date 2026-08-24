@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<!-- suspend.html — pantalla negra de "Suspender pantallas" (herramienta
+     Sistema). Una copia de esta página se abre por cada monitor conectado
+     (ver sys_suspend_screens en systool.rs), sin bordes y siempre encima,
+     así que cualquier clic la toca a ELLA primero -- nada de lo que hubiera
+     abierto debajo puede recibirlo por error.
+
+     Espera un colchón breve antes de escuchar el clic real de cierre --
+     no por el clic que disparó "Suspender" en sí (esta ventana ni existe
+     todavía cuando eso pasa), sino como margen extra por si el mouse sigue
+     en movimiento justo cuando aparece.
+
+     FIX (mismo mojibake que se encontró en capture.html): sin
+     <meta charset="UTF-8">, cualquier tilde/ñ que se agregue acá se
+     rompería igual -- se declara explícito por las dudas, aunque el texto
+     actual ("Clic para continuar") no tenga acentos. -->
+<title>Sistema — pantallas suspendidas</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: #000; overflow: hidden;
+    cursor: pointer;
+    -webkit-user-select: none; user-select: none;
+  }
+  #hint {
+    position: fixed; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    color: rgba(255,255,255,.28);
+    font-family: 'Segoe UI', sans-serif;
+    font-size: 15px; letter-spacing: .03em;
+    opacity: 0; transition: opacity .6s ease;
+  }
+  #hint.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div id="hint">Clic para continuar</div>
+<script>
+  (function () {
+    let armed = false;
+    setTimeout(function () {
+      armed = true;
+      var h = document.getElementById('hint');
+      if (h) h.classList.add('show');
+    }, 500);
+
+    function dismiss() {
+      if (!armed) return;
+      try {
+        window.__TAURI__.core.invoke('sys_dismiss_suspend');
+      } catch (e) {}
+    }
+    document.addEventListener('click', dismiss);
+    document.addEventListener('keydown', dismiss);
+  })();
+</script>
+</body>
+</html>

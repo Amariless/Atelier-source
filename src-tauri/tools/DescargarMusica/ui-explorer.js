@@ -152,6 +152,61 @@ async function loadPoolCache() {
     } catch (e) { return null; }
 }
 
+// ── NUEVO: historial de "mostradas recientemente" — antes solo se evitaba
+// repetir una canción DENTRO del pool actual (S.pool, que se vacía por
+// completo cada vez que se hace "Actualizar"/reiniciar), así que apenas se
+// reiniciaba, las mismas canciones de siempre volvían a aparecer primero.
+// Ahora se guarda (en disco, como pool_cache.json) una lista corta de las
+// últimas URLs mostradas -- FIFO, con tope -- y se le suma a exclude_urls
+// en cada pedido de recomendaciones normales/por género. A propósito tiene
+// un tope chico (no una blacklist para siempre): si fuera ilimitada,
+// bibliotecas chicas se quedarían sin candidatos nuevos y volveríamos al
+// bug de "no se encontraron recomendaciones" que se acaba de arreglar.
+const RECENT_SHOWN_CAP = 90;
+let S_recentShown = [];
+let _recentShownPath = null;
+async function getRecentShownPath() {
+    if (!_recentShownPath) {
+        const toolsDir = await invoke("get_tools_dir");
+        _recentShownPath = `${toolsDir}/DescargarMusica/explorer_recent_shown.json`;
+    }
+    return _recentShownPath;
+}
+async function loadRecentShown() {
+    try {
+        const path = await getRecentShownPath();
+        const exists = await invoke("fs_exists", { path });
+        if (!exists) return;
+        const bytes = await invoke("fs_read_file", { path });
+        const data = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes)));
+        if (data && data.musicFolder === S.musicFolder && Array.isArray(data.urls)) {
+            S_recentShown = data.urls.slice(-RECENT_SHOWN_CAP);
+        }
+    } catch (e) { /* sin historial guardado todavía */ }
+}
+function saveRecentShown() {
+    // Fire-and-forget -- no bloquea el pintado, y una falla acá no importa
+    // (en el peor caso se repite alguna canción, nada roto).
+    getRecentShownPath().then(path => {
+        const json = JSON.stringify({ musicFolder: S.musicFolder, urls: S_recentShown });
+        const bytes = Array.from(new TextEncoder().encode(json));
+        return invoke("fs_write_file", { path, data: bytes });
+    }).catch(() => {});
+}
+function rememberShown(results) {
+    if (!results || !results.length) return;
+    for (const r of results) {
+        if (!r || !r.url) continue;
+        const i = S_recentShown.indexOf(r.url);
+        if (i !== -1) S_recentShown.splice(i, 1);
+        S_recentShown.push(r.url);
+    }
+    if (S_recentShown.length > RECENT_SHOWN_CAP) {
+        S_recentShown = S_recentShown.slice(-RECENT_SHOWN_CAP);
+    }
+    saveRecentShown();
+}
+
 // ── Config compartida con Audio Downloader (carpeta + calidad) ─────────
 async function loadSharedConfig() {
     try {
@@ -256,7 +311,21 @@ function wireSeekDrag(track, getAudio, isMine) {
     });
 }
 
-function playPreviewFromUrl(rowEl, btn, src, s) {
+// NUEVO: feedback visual cuando la preview no se puede cargar de ninguna
+// manera (ni con reintento) -- antes el botón volvía a "▶" en silencio,
+// que se sentía como "el clic se canceló solo" sin ninguna explicación.
+function flashPlayError(btn) {
+    if (!btn) return;
+    const prevTitle = btn.title;
+    btn.classList.add("play-error");
+    btn.title = "No se pudo cargar el audio -- probá de nuevo";
+    setTimeout(() => {
+        btn.classList.remove("play-error");
+        btn.title = prevTitle || "";
+    }, 1600);
+}
+
+function playPreviewFromUrl(rowEl, btn, src, s, isRetry) {
     stopPreview();
     _previewBtn = btn;
     _previewRow = rowEl;
@@ -280,7 +349,34 @@ function playPreviewFromUrl(rowEl, btn, src, s) {
         if (curEl) curEl.textContent = fmtTime(_previewAudio.currentTime);
     });
     _previewAudio.addEventListener("ended", () => { if (_previewBtn === btn) stopPreview(); });
-    _previewAudio.play().catch(() => { if (_previewBtn === btn) stopPreview(); });
+    // NUEVO: antes un error DESPUÉS de que play() ya había arrancado (el
+    // stream corta a mitad de golpe, la URL firmada vence) quedaba sin
+    // manejar -- el botón se quedaba trabado en "sonando" para siempre con
+    // el audio en realidad ya muerto.
+    _previewAudio.addEventListener("error", () => {
+        if (_previewBtn !== btn) return;
+        stopPreview();
+        flashPlayError(btn);
+    });
+    _previewAudio.play().catch(() => {
+        // NUEVO: si la URL venía de la caché de stream URLs, puede haber
+        // vencido (son firmadas, con expiración) -- antes esto cancelaba la
+        // reproducción a la primera sin avisar (lo reportado: "a veces no
+        // puede cargar la preview... el clic la cancela inmediatamente").
+        // Ahora se pide una URL fresca y se reintenta UNA vez antes de
+        // darse por vencido del todo.
+        if (!isRetry && s && s.url) {
+            _streamUrlCache.delete(s.url);
+            invoke("dl_get_stream_url", { url: s.url }).then(fresh => {
+                _streamUrlCache.set(s.url, fresh);
+                // Solo reintentar si el usuario no pasó a otra cosa mientras
+                // se pedía la URL fresca.
+                if (_previewBtn === btn) playPreviewFromUrl(rowEl, btn, fresh, s, true);
+            }).catch(() => { if (_previewBtn === btn) { stopPreview(); flashPlayError(btn); } });
+            return;
+        }
+        if (_previewBtn === btn) { stopPreview(); flashPlayError(btn); }
+    });
 }
 
 // FIX: clic en la que ya está sonando ahora pausa/reanuda en el mismo
@@ -332,7 +428,10 @@ async function onDownloadClick(btn, s) {
     btn.disabled = true;
     const idleLabel = btn.dataset.idleLabel || btn.textContent;
     btn.dataset.idleLabel = idleLabel;
-    btn.textContent = "…";
+    // NUEVO: spinner real en vez del "…" literal (ver .ex-btn-spinner en
+    // style.css) -- btn.textContent más abajo (done/error) lo reemplaza
+    // sin necesidad de limpiar nada acá.
+    btn.innerHTML = '<span class="ex-btn-spinner"></span>';
     const label = s.artist ? `${s.artist} - ${s.title}` : s.title;
     const notifId = window.AlejoNotify ? window.AlejoNotify.push(`Descargando ${label}`) : null;
     try {
@@ -399,6 +498,10 @@ async function fetchBatch(forceRescan) {
                 genreFilter: S.filters.genre,
                 genrePage: S.genrePage,
                 batchSize: 30,
+                // NUEVO: además de lo ya acumulado en este pool, se excluye
+                // el historial de "mostradas recientemente" (persiste entre
+                // reinicios) -- ver rememberShown/S_recentShown más arriba.
+                excludeUrls: S_recentShown,
                 forceRescan: !!forceRescan,
             });
             S.genrePage += 1;
@@ -410,6 +513,7 @@ async function fetchBatch(forceRescan) {
                 batchSize: 30,
                 minSeedCount: band.min,
                 maxSeedCount: band.max,
+                excludeUrls: S_recentShown,
                 forceRescan: !!forceRescan,
             });
             S.seedOffset += 6;
@@ -420,6 +524,7 @@ async function fetchBatch(forceRescan) {
         } else {
             S._emptyStreak = 0;
             S.pool.push(...results);
+            if (!S.searchMode) rememberShown(results);
             savePoolCache();
         }
     } catch (e) {
@@ -568,9 +673,84 @@ function wireRowEvents(list, pageItems) {
         if (track)   wireSeekDrag(track, () => _previewAudio, () => row === _previewRow);
         if (cover && s.thumbnail_url) {
             cover.title = "Clic derecho para ver en grande";
-            cover.addEventListener("contextmenu", e => { e.preventDefault(); openLightbox(s.thumbnail_url); });
+            // stopPropagation: sin esto, el clic derecho acá TAMBIÉN
+            // disparaba el menú de descartar de la fila entera (ver abajo)
+            // -- ahora clic derecho en la portada es solo "ver en grande".
+            cover.addEventListener("contextmenu", e => { e.preventDefault(); e.stopPropagation(); openLightbox(s.thumbnail_url); });
         }
+        // NUEVO: clic derecho en cualquier otra parte de la fila -- menú
+        // para descartar la sugerencia (ver openExContextMenu/discardSong).
+        row.addEventListener("contextmenu", e => {
+            e.preventDefault();
+            openExContextMenu(e.clientX, e.clientY, s);
+        });
     });
+}
+
+// ── NUEVO: descartar una sugerencia -- "ya la tengo" (blando, solo saca
+// esta card de la lista actual, para cuando el filtro de "ya está en tu
+// biblioteca" se le escapa una que en realidad ya tenés -- pasa seguido
+// con nombres ligeramente distintos) vs "no me interesa" (duro, además
+// manda la canción a una blacklist persistente en disco -- ver
+// expl_blacklist_song en explorer.rs -- para que el algoritmo nunca más
+// la vuelva a sugerir, ni en esta sesión ni en una futura). ─────────────
+function discardSong(s, hard) {
+    if (!s) return;
+    const idx = S.pool.findIndex(p => p && p.url === s.url);
+    if (idx !== -1) S.pool.splice(idx, 1);
+    // En los dos casos se recuerda para que tampoco reaparezca enseguida
+    // en un lote nuevo (para "no me interesa" el blacklist del backend ya
+    // alcanza por sí solo, pero no está de más).
+    rememberShown([s]);
+    if (hard) {
+        invoke("expl_blacklist_song", { artist: s.artist || "", title: s.title || "" }).catch(() => {});
+    }
+    if (S.mode === "radio") {
+        if (S.radioIndex >= currentList().length) S.radioIndex = Math.max(0, currentList().length - 1);
+        renderRadioTrack();
+    } else {
+        renderPage();
+    }
+}
+
+// ── NUEVO: menú contextual chico para las 2 acciones de arriba -- se abre
+// pegado al cursor, se cierra solo con un clic afuera.
+function closeExContextMenu() {
+    const m = document.getElementById("ex-ctxmenu");
+    if (m) m.remove();
+    document.removeEventListener("mousedown", onExContextMenuOutside, true);
+}
+function onExContextMenuOutside(e) {
+    const m = document.getElementById("ex-ctxmenu");
+    if (m && !m.contains(e.target)) closeExContextMenu();
+}
+function openExContextMenu(x, y, s) {
+    closeExContextMenu();
+    const menu = document.createElement("div");
+    menu.id = "ex-ctxmenu";
+    menu.className = "ex-ctxmenu";
+    menu.style.left = `${x}px`;
+    menu.style.top = `${y}px`;
+    menu.innerHTML = `
+        <button type="button" class="ex-ctxmenu-item" data-action="soft">
+          Ya la tengo <span class="ex-ctxmenu-hint">quitar de esta lista</span>
+        </button>
+        <button type="button" class="ex-ctxmenu-item ex-ctxmenu-item--danger" data-action="hard">
+          No me interesa <span class="ex-ctxmenu-hint">no volver a sugerirla</span>
+        </button>`;
+    document.body.appendChild(menu);
+    menu.querySelector('[data-action="soft"]').onclick = () => { discardSong(s, false); closeExContextMenu(); };
+    menu.querySelector('[data-action="hard"]').onclick = () => { discardSong(s, true); closeExContextMenu(); };
+    // No dejar que el menú se salga de la ventana en un borde.
+    requestAnimationFrame(() => {
+        const rect = menu.getBoundingClientRect();
+        if (rect.right > window.innerWidth) menu.style.left = `${Math.max(4, window.innerWidth - rect.width - 8)}px`;
+        if (rect.bottom > window.innerHeight) menu.style.top = `${Math.max(4, window.innerHeight - rect.height - 8)}px`;
+    });
+    // setTimeout(0): evita que el mismo clic derecho que abrió esto (que
+    // también dispara un "mousedown" en algunos navegadores) lo cierre de
+    // inmediato.
+    setTimeout(() => document.addEventListener("mousedown", onExContextMenuOutside, true), 0);
 }
 
 function updatePager(filteredTotal) {
@@ -768,9 +948,29 @@ async function renderRadioTrack(startAt) {
         if (cur) cur.textContent = fmtTime(_radioAudio.currentTime);
     });
     _radioAudio.addEventListener("ended", () => radioNext());
+    // NUEVO: un error DESPUÉS de que play() ya había arrancado (stream que
+    // corta a mitad, URL firmada que vence) antes se quedaba sin manejar --
+    // la radio se quedaba muda en esa canción para siempre, sin saltar.
+    _radioAudio.addEventListener("error", () => {
+        if (S.mode !== "radio" || currentList()[S.radioIndex] !== s) return;
+        const titleEl = q("ex-radio-title");
+        if (titleEl) titleEl.textContent = "El audio se cortó, pasando a la siguiente…";
+        setTimeout(() => { if (S.mode === "radio" && currentList()[S.radioIndex] === s) radioNext(); }, 900);
+    });
     _radioAudio.play()
         .then(() => { if (playBtn) { playBtn.disabled = false; playBtn.textContent = "‖"; } })
-        .catch(() => { if (playBtn) { playBtn.disabled = false; playBtn.textContent = "▶"; } });
+        .catch(() => {
+            // NUEVO: antes esto solo reactivaba el botón y se quedaba mudo
+            // ahí -- mismo problema que el catch de resolveStreamUrl más
+            // arriba, se salta sola a la siguiente en vez de dejar todo en
+            // silencio sin avisar.
+            if (playBtn) { playBtn.disabled = false; playBtn.textContent = "▶"; }
+            if (S.mode === "radio" && currentList()[S.radioIndex] === s) {
+                const titleEl = q("ex-radio-title");
+                if (titleEl) titleEl.textContent = "No se pudo reproducir, pasando a la siguiente…";
+                setTimeout(() => { if (S.mode === "radio" && currentList()[S.radioIndex] === s) radioNext(); }, 900);
+            }
+        });
 
     const nextTrack = list[S.radioIndex + 1];
     if (nextTrack && !_streamUrlCache.has(nextTrack.url)) {
@@ -919,6 +1119,13 @@ registerRenderer("explorer", {
   </div>
 
   <div class="ex-radio" id="ex-radio" style="display:none">
+    <!-- NUEVO: descartar canción -- ver discardSong(). En modo radio, a
+         diferencia de lista (menú contextual), son botones fijos a la
+         derecha porque acá no hay "fila" sobre la que hacer clic derecho. -->
+    <div class="ex-radio-discard-rail">
+      <button type="button" class="ex-radio-discard-btn" id="ex-radio-discard-soft" title="Ya la tengo — quitar de esta lista">✓</button>
+      <button type="button" class="ex-radio-discard-btn ex-radio-discard-btn--danger" id="ex-radio-discard-hard" title="No me interesa — no volver a sugerirla">✕</button>
+    </div>
     <div class="ex-radio-cover" id="ex-radio-cover" title="Clic para ver en grande">
       <img id="ex-radio-cover-img" alt="" style="display:none"/>
       <span class="ex-radio-cover-fallback" id="ex-radio-cover-fallback">♪</span>
@@ -988,6 +1195,14 @@ registerRenderer("explorer", {
             const s = currentList()[S.radioIndex];
             if (s) onDownloadClick(q("ex-radio-dl"), s);
         });
+        q("ex-radio-discard-soft").addEventListener("click", () => {
+            const s = currentList()[S.radioIndex];
+            if (s) discardSong(s, false);
+        });
+        q("ex-radio-discard-hard").addEventListener("click", () => {
+            const s = currentList()[S.radioIndex];
+            if (s) discardSong(s, true);
+        });
         wireSeekDrag(q("ex-radio-track"), () => _radioAudio, () => true);
         q("ex-radio-cover").addEventListener("click", () => {
             const img = q("ex-radio-cover-img");
@@ -997,7 +1212,7 @@ registerRenderer("explorer", {
 
         loadSharedConfig().then(() => {
             loadFacets();
-            initialLoad(false);
+            loadRecentShown().then(() => initialLoad(false));
         });
     },
 

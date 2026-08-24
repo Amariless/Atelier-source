@@ -12,11 +12,34 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
+# NUEVO (pedido del usuario -- "se demora demasiado en compilar/actualizar"):
+# el perfil "release" (el que usa "Compilar y actualizar", ver
+# build_and_restart en lib.rs) por default de Cargo prioriza el binario más
+# rápido posible (opt-level 3), no la compilación más rápida -- tiene
+# sentido para publicar un producto, pero para una app de uso personal que
+# se recompila seguido mientras se la sigue desarrollando, ese nivel de
+# optimización es un costo que no se nota en el uso diario (nada acá hace
+# cálculo pesado en un loop crítico) pero SÍ se nota, y mucho, en cada
+# "Compilar y actualizar". opt-level más bajo + más unidades de codegen
+# (más paralelismo) + incremental activado en release recortan bastante el
+# tiempo de compilación a cambio de un binario un poco menos optimizado --
+# imperceptible para esta app, con esta cantidad de dependencias (symphonia,
+# image, tauri con varios plugins, etc.) el ahorro es real.
+[profile.release]
+opt-level = 1
+codegen-units = 256
+incremental = true
+debug = false
+strip = true
+
 [dependencies]
 # NUEVO: se agrega el feature "devtools" — sin esto, WebviewWindow::open_devtools()
 # no compila en builds release (solo estaría disponible en debug por defecto).
 # Se usa para poder abrir el inspector con F12 (ver toggle_devtools en lib.rs).
-tauri = { version = "2", features = ["protocol-asset", "devtools"] }
+# NUEVO (ícono de bandeja del sistema): al cerrar con Sync o un
+# pomodoro/temporizador activos, la app se minimiza a la bandeja en vez de
+# cerrar de verdad -- ver tray.rs / on_window_event en lib.rs.
+tauri = { version = "2", features = ["protocol-asset", "devtools", "tray-icon"] }
 tauri-plugin-opener = "2"
 tauri-plugin-fs = "2"
 # NUEVO (Reloj — notificación de escritorio): antes solo sonaba un audio al
@@ -26,6 +49,23 @@ tauri-plugin-fs = "2"
 # el paquete npm -- consistente con que esta app nunca hizo npm install de
 # nada, todo se llama vía window.__TAURI__ / invoke().
 tauri-plugin-notification = "2"
+# NUEVO (Settings > Apariencia -- "Abrir con Windows"): registra/quita la
+# entrada de arranque automático de Alejo Tools en el registro de Windows
+# (HKCU\...\Run) -- ver get_autostart_enabled/set_autostart_enabled en
+# tray.rs. "primer plano" vs "segundo plano" es una preferencia nuestra
+# aparte (ver startupMode en tray.rs), el plugin solo sabe "¿arranca con
+# Windows o no?".
+tauri-plugin-autostart = "2"
+# NUEVO (bug encontrado depurando KDE Connect -- "muere y revive sin
+# ningún patrón que coincida con nada programado"): resultó que había DOS
+# copias de Alejo Tools corriendo a la vez -- cada una con su propio reloj
+# de fondo, su propio vigía, su propio "¿debería estar encendido?" en
+# memoria, peleando entre sí por los mismos procesos reales de KDE
+# Connect sin enterarse una de la otra. Este plugin hace que un segundo
+# intento de abrir la app (doble clic de nuevo, "Abrir con Windows" +
+# apertura manual, etc.) simplemente enfoque la ventana ya abierta en vez
+# de arrancar una instancia nueva por completo.
+tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["full"] }
@@ -61,6 +101,33 @@ url = "2"
 imagesize = "0.15.0"
 zip = { version = "8.6.0", default-features = false, features = ["deflate"] }
 qrcode = { version = "0.14.1", default-features = false }
+# NUEVO (herramienta Sistema -- monitor de recursos + administrador de
+# procesos): CPU/RAM/discos/procesos en vivo sin tener que shellear nada --
+# multiplataforma pero acá solo se usa en Windows, mismo trato que el resto
+# de la app. Ver systool.rs.
+sysinfo = "0.32"
+# NUEVO (herramienta Sistema -- capturas/OCR/QR): "image" decodifica el bitmap
+# capturado por GDI para poder pasárselo a rqrr (decodificador de códigos QR
+# puro Rust) o guardarlo como PNG antes de mandarlo al portapapeles.
+# NUEVO (bug reportado -- "abrir las capturas se demora y abre como
+# página negra, hazlo instantáneo"): el fondo de la superposición de
+# captura se mandaba como PNG -- comprimir con deflate una pantalla
+# entera (varios MB sin comprimir) es la parte más lenta de todo el
+# arranque de la ventana, y ese string base64 gigante viaja adentro del
+# script de inicialización, bloqueando el primer pintado. La captura
+# REAL (lo que termina guardándose/OCR/QR) sigue leyendo del buffer BGRA
+# crudo en memoria (ver FROZEN en capture.rs), nunca de esta imagen de
+# fondo -- así que no hace falta que sea sin pérdida: JPEG calidad 85
+# codifica un orden de magnitud más rápido que PNG para un screenshot y
+# pesa una fracción, sin ningún cambio visible a simple vista de fondo
+# nada más que para recortar encima.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+rqrr = "0.7"
+# NUEVO (herramienta Sistema -- capturas de pantalla por atajo de teclado):
+# atajo global configurable por el usuario (funciona aunque Alejo Tools no
+# tenga el foco) -- mismo patrón que autostart/notification, plugin oficial
+# en vez de pelear con RegisterHotKey + un message loop propio a mano.
+tauri-plugin-global-shortcut = "2"
 
 # NUEVO (general #1): el truco de HTML (autocomplete="new-password" +
 # quitar el atributo "name", ver main.js) no basta -- WebView2 sigue
@@ -72,4 +139,38 @@ qrcode = { version = "0.14.1", default-features = false }
 # disable_webview_autofill en lib.rs. Solo aplica en Windows.
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.38"
-windows = { version = "0.61", features = ["Win32_Foundation"] }
+# NUEVO (KDE Connect): "Win32_Globalization" agrega GetOEMCP/MultiByteToWideChar
+# -- kdeconnect-cli imprime en el codepage OEM activo de Windows (CP850 en
+# una instalación en español, no UTF-8), hace falta decodificarlo bien para
+# que nombres de dispositivo con tilde/ñ no lleguen rotos. Ver kdeconnect.rs.
+# NUEVO (herramienta Sistema): "Win32_Devices_Display" trae la API de
+# monitores físicos (Dxva2 -- GetPhysicalMonitorsFromHMONITOR/
+# SetMonitorBrightness, control de brillo DDC/CI de monitores externos) y
+# "Win32_System_Power" trae SetThreadExecutionState ("mantener despierta la
+# PC" -- ver systool.rs). El filtro de color de pantalla (escala de
+# grises/lectura) usa la API de Magnification, que no tiene bindings en
+# este crate -- se declara a mano contra Magnification.dll en systool.rs.
+# NUEVO (capturas de pantalla al portapapeles + selector de ventana):
+# "Win32_System_DataExchange"/"Win32_System_Memory" son el portapapeles de
+# Windows (Open/Empty/SetClipboardData + GlobalAlloc para el DIB);
+# "Win32_System_Threading" da acceso a OpenProcess/QueryFullProcessImageName
+# (ruta real de un proceso, para el administrador de procesos y el chequeo
+# de "¿este proceso está donde debería?").
+windows = { version = "0.61", features = [
+    "Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi",
+    "Win32_Globalization", "Win32_Devices_Display", "Win32_System_Power",
+    "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Threading",
+    # NUEVO (captura de una ventana puntual): PrintWindow vive, por una
+    # rareza de los metadatos de Win32 que usa este crate, bajo
+    # "Storage::Xps" en vez de "Graphics::Gdi" -- mismo PrintWindow de
+    # toda la vida (user32.dll), no tiene nada que ver con XPS de verdad.
+    "Win32_Storage_Xps",
+    # NUEVO (íconos reales para el desinstalador profundo): ExtractIconExW
+    # vive en shell32.dll, categorizado acá bajo "UI::Shell" -- GetIconInfo/
+    # DestroyIcon en cambio ya están cubiertos por Win32_UI_WindowsAndMessaging
+    # (arriba), que es donde vive el resto de la API de íconos "clásica".
+    "Win32_UI_Shell",
+    # NUEVO (chequear/relanzar elevado -- drivers y procesos protegidos
+    # necesitan admin): GetTokenInformation/OpenProcessToken/TOKEN_ELEVATION.
+    "Win32_Security",
+] }

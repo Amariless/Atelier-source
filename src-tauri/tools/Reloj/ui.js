@@ -11,6 +11,8 @@
 
 (function () {
 
+const { listen } = window.__TAURI__.event;
+
 // ════════════════════════════════════════════════════════════
 //  LISTA COMPLETA DE ZONAS HORARIAS (todos los países/ciudades)
 // ════════════════════════════════════════════════════════════
@@ -514,6 +516,48 @@ function fmt(s) {
 function q(sel)    { return document.querySelector(sel); }
 function qAll(sel) { return document.querySelectorAll(sel); }
 
+// NUEVO (notificaciones -- whitelist punto 5): saber si el usuario está
+// mirando esta herramienta ahora mismo, para no avisarle en el panel
+// lateral de algo que ya tiene delante (la notificación de escritorio de
+// abajo, sendDesktopNotification, es aparte -- esta es la nueva, para el
+// panel de notificaciones del sidebar). `ctx` (window._toolCtx) es un
+// parámetro que main.js le inyecta a todo ui.js -- ver loadToolUi.
+function isOnRelojTab() {
+    return !!(typeof ctx !== "undefined" && ctx && ctx.activeTool && ctx.activeTool.id === "Reloj");
+}
+
+// NUEVO (ícono de bandeja del sistema -- ver tray.rs): a diferencia de
+// Syncthing (que corre como proceso propio y Rust puede consultar solo),
+// el pomodoro/temporizador vive 100% acá en JS -- sin este puente, el
+// handler de cierre de ventana en Rust no tenía ninguna forma de saber
+// "hay un temporizador corriendo". Solo pomodoro/temporizador cuentan (no
+// cronómetro/reloj/clima -- el pedido fue explícitamente "un
+// pomodoro/temporizador corriendo").
+//
+// FIX (bug reportado -- el tray se quedaba mostrando el tiempo máximo o
+// lo último que vio): antes esto mandaba un STRING ya armado ("12:34
+// restantes") en cada tick, re-enviado cada ~15s. El problema es que
+// Chromium throttlea agresivamente los setInterval de páginas/ventanas
+// OCULTAS -- apenas la ventana se minimizaba a la bandeja, ese reenvío
+// periódico dejaba de dispararse de forma confiable, y el tooltip se
+// quedaba pegado en lo último que había llegado antes de ocultarse. Ahora
+// se manda la fecha/hora ABSOLUTA de fin (epoch en ms) UNA SOLA VEZ por
+// arranque/resume -- Rust recalcula "cuánto falta" él solo con su propio
+// ticker de fondo (ver start_background_ticker en tray.rs), sin depender
+// para nada de que este JS siga corriendo mientras está oculta.
+function pushTrayStatus(active) {
+    if (!active) {
+        invoke("reloj_set_active", { active: false, endEpochMs: null, label: null }).catch(() => {});
+        return;
+    }
+    if (_mode !== "pomodoro" && _mode !== "timer") return;
+    const label = _mode === "pomodoro"
+        ? `Pomodoro (${_phase === "work" ? "Trabajo" : _phase === "short" ? "Descanso corto" : "Descanso largo"})`
+        : "Temporizador";
+    const endEpochMs = Date.now() + _seconds * 1000;
+    invoke("reloj_set_active", { active: true, endEpochMs, label }).catch(() => {});
+}
+
 // NUEVO: notificación de escritorio — antes solo sonaba un audio al
 // terminar una fase de pomodoro/temporizador, así que si la app estaba
 // minimizada o en otra ventana no había forma de enterarse sin volver a
@@ -598,11 +642,35 @@ function _enhanceNumberInputs(root) {
 // ════════════════════════════════════════════════════════════
 //  RENDERER
 // ════════════════════════════════════════════════════════════
-registerRenderer("pomodoro", {
+// NUEVO (pedido del usuario -- "que cada herramienta tenga sus campos
+// personalizados en el ícono de bandeja"): el menú de la bandeja (ver
+// rebuild_menu en tray.rs) manda este evento cuando el usuario clickea
+// "Detener" ahí -- sin tener que abrir la ventana principal primero.
+// Wireado una sola vez (render() de una herramienta persistente solo
+// corre al primer montaje). NOTA: no hay "Pausar" desde la bandeja a
+// propósito -- pausar ya marca is_timer_active()=false del lado de Rust
+// (ver pushTrayStatus/reloj_set_active), así que el submenú entero
+// desaparecería apenas se pausara, dejando un "Reanudar" fantasma sin
+// nada que lo muestre.
+let _trayActionsWired = false;
+function wireTrayActions() {
+    if (_trayActionsWired) return;
+    _trayActionsWired = true;
+    listen("reloj-tray-action", (event) => {
+        const action = event.payload && event.payload.action;
+        if (_state !== "running" && _state !== "paused") return; // nada activo, nada que hacer
+        if (action === "stop") {
+            RelojRenderer._reset();
+        }
+    });
+}
+
+const RelojRenderer = {
 
   render(tool, area) {
     _toolId = tool.id;
     clearInterval(_alarmPollInterval);
+    wireTrayActions();
 
     toolOutput.style.display  = "none";
     toolOutput.style.cssText  = "display:none;flex:0;padding:0;";
@@ -963,6 +1031,7 @@ registerRenderer("pomodoro", {
     q("#pomo-start").disabled  = true;
     q("#pomo-start").textContent = "Corriendo";
     q("#pomo-pause").disabled  = false;
+    pushTrayStatus(true);
 
     if (_mode === "stopwatch") {
         _interval = setInterval(() => {
@@ -1029,6 +1098,7 @@ registerRenderer("pomodoro", {
   _pause() {
     if (_state !== "running" || _mode === "stopwatch") return;
     _state = "paused";
+    pushTrayStatus(false);
     clearInterval(_interval);
     q("#pomo-start").disabled   = false;
     q("#pomo-start").textContent = "Continuar";
@@ -1042,6 +1112,7 @@ registerRenderer("pomodoro", {
   },
 
   _reset() {
+    pushTrayStatus(false);
     clearInterval(_interval);
     clearInterval(_negInterval);
     clearInterval(_soundInterval);
@@ -1065,6 +1136,11 @@ registerRenderer("pomodoro", {
     const r = this;
     clearInterval(_interval);
     _state = "idle";
+    // NUEVO (bandeja): la fase terminó -- el pomodoro queda esperando un
+    // clic para la siguiente fase (_waitingClick), el temporizador queda
+    // en idle -- en los dos casos ya no hay una cuenta regresiva corriendo
+    // de verdad, así que ya no hace falta mantener la app viva por esto.
+    pushTrayStatus(false);
     r._updateFocusMode(); // vuelve a mostrar cfg/sublabel — la info de "sesión completa" ya la da el sublabel
 
     if (_mode === "pomodoro") {
@@ -1085,6 +1161,13 @@ registerRenderer("pomodoro", {
             endedPhase === "work" ? "¡Hora de descansar!" : "¡Hora de volver al trabajo!",
             `${label} de ${mins} min — tocá "${label}" en Alejo Tools para empezar.`
         );
+        // NUEVO (notificaciones -- whitelist punto 5): además del toast de
+        // escritorio de arriba (que no depende de qué pestaña estés
+        // mirando), esto avisa en el panel lateral -- pero solo si no
+        // estás ya mirando esta herramienta.
+        if (!isOnRelojTab()) {
+            window.AlejoNotify?.push(endedPhase === "work" ? "¡Hora de descansar! — pomodoro" : "¡Hora de volver al trabajo! — pomodoro");
+        }
 
         const d = q("#pomo-display");
         if (d) { d.textContent = fmt(_seconds); d.className = "pomo-display alert"; }
@@ -1103,6 +1186,10 @@ registerRenderer("pomodoro", {
         const sub = q("#pomo-sublabel");
         if (sub) sub.textContent = "¡Tiempo! Pulsa Reiniciar";
         sendDesktopNotification("¡Tiempo cumplido!", "El temporizador de Alejo Tools llegó a cero.");
+        // NUEVO (notificaciones -- whitelist punto 5): ídem pomodoro más
+        // arriba -- panel lateral aparte del toast de escritorio, solo si
+        // no estás mirando esta herramienta.
+        if (!isOnRelojTab()) window.AlejoNotify?.push("¡Tiempo cumplido! — temporizador");
         const d = q("#pomo-display");
         r._startNegCount(d);
         q("#pomo-start").disabled = true;
@@ -1627,6 +1714,7 @@ registerRenderer("pomodoro", {
   onOutput() {},
   onDone()   {}
 
-}); // registerRenderer
+}; // RelojRenderer
+registerRenderer("pomodoro", RelojRenderer);
 
 })(); // IIFE

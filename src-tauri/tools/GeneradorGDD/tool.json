@@ -1,6 +1,6 @@
 {
-  "name": "Generador de GDD",
+  "name": "Documentos de Diseño",
   "icon": "🗒️",
-  "description": "Genera un documento de diseño de juego",
+  "description": "Documento de diseño, guion, guion literario, diseño sonoro y storyboard -- para juegos, películas, o cualquier otro proyecto creativo",
   "input": "gdd"
 }

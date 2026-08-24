@@ -10,5 +10,7 @@
   "CortarCancion":        60,
   "Compresor":            70,
   "Traductor":            80,
-  "SyncManager":          90
+  "SyncManager":          90,
+  "KdeConnect":           100,
+  "Sistema":              110
 }

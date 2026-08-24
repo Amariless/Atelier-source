@@ -72,6 +72,16 @@ const S = {
 
 function q(sel)    { return document.querySelector(sel); }
 function qa(sel)   { return document.querySelectorAll(sel); }
+
+// NUEVO (notificaciones -- whitelist punto 3): saber si el usuario está
+// mirando esta herramienta Y su pestaña "Actualizar" ahora mismo, para no
+// avisarle de algo que ya tiene delante. `ctx` (window._toolCtx) es un
+// parámetro que main.js le inyecta a todo ui.js -- ver loadToolUi.
+function isOnActualizarTab() {
+    if (typeof ctx === "undefined" || !ctx || !ctx.activeTool || ctx.activeTool.id !== "MusicMetadataUpdater") return false;
+    const t = document.querySelector('.md-tab[data-tab="update"]');
+    return !!(t && t.classList.contains("active"));
+}
 function ce(t,c,x) { const e=document.createElement(t); if(c) e.className=c; if(x) e.textContent=x; return e; }
 function escAttrJs(s) { return (s||"").replace(/&/g,"&amp;").replace(/"/g,"&quot;"); }
 
@@ -151,6 +161,7 @@ function isFieldMissing(song, field) {
         case "year":   return !song.year;
         case "lyrics": return !song.has_lyrics;
         case "cover":  return !song.has_cover;
+        case "lyrics_sync": return !song.has_lyrics_sync;
         default:
             return !song.artist || !song.title || !song.album
                 || !(song.genre_canonical || song.genre) || !song.year
@@ -235,6 +246,7 @@ registerRenderer("metadata", {
       <label class="md-check-label"><input type="checkbox" class="md-force-chk" value="year"> Año</label>
       <label class="md-check-label"><input type="checkbox" class="md-force-chk" value="cover"> Portada</label>
       <label class="md-check-label"><input type="checkbox" class="md-force-chk" value="lyrics"> Letra</label>
+      <label class="md-check-label"><input type="checkbox" class="md-force-chk" value="lyrics_sync"> Letra sincronizada</label>
     </div>
 
     <div class="md-progress-wrap hidden" id="md-progress-wrap">
@@ -275,6 +287,7 @@ registerRenderer("metadata", {
         <option value="year">Año</option>
         <option value="lyrics">Letra</option>
         <option value="cover">Portada</option>
+        <option value="lyrics_sync">Letra sincronizada</option>
       </select>
       <label class="md-check-label">
         <input type="checkbox" id="md-missing-only"> Solo faltantes
@@ -289,6 +302,9 @@ registerRenderer("metadata", {
 
     <div class="md-scan-results hidden" id="md-scan-results">
       <div class="md-stat-cards" id="md-stat-cards"></div>
+      <div class="md-field-row" id="md-force-sync-row">
+        <button class="md-btn-secondary" id="md-force-sync-btn">🔁 Forzar rebúsqueda de letra sincronizada</button>
+      </div>
       <div class="md-detail-tabs">
         <button class="md-dtab active" data-view="songs">Canciones</button>
         <button class="md-dtab"        data-view="genre">Géneros</button>
@@ -311,7 +327,10 @@ registerRenderer("metadata", {
       <span id="md-modal-title">Letra</span>
       <button class="md-modal-close" id="md-modal-close">✕</button>
     </div>
-    <textarea class="md-lyrics-area" id="md-lyrics-text" placeholder="Pega la letra aquí…"></textarea>
+    <div class="md-lyrics-editor">
+      <div class="md-lyrics-gutter" id="md-lyrics-gutter"><div class="md-lyrics-gutter-line current">1</div></div>
+      <textarea class="md-lyrics-area" id="md-lyrics-text" placeholder="Pega la letra aquí…"></textarea>
+    </div>
     <div class="md-modal-footer">
       <span class="md-modal-hint">Clic derecho para buscar la letra</span>
       <button class="md-run-btn" id="md-lyrics-save" style="padding:8px 20px">Guardar</button>
@@ -419,6 +438,21 @@ registerRenderer("metadata", {
     const updateScanBtn = () => { q("#md-run-scan").disabled   = S.busy || !q("#md-scan-path").value.trim(); };
     updateRunBtn(); updateScanBtn();
 
+    // NUEVO (escáner -- botón "forzar rebúsqueda de letra sincronizada"):
+    // atajo para no tener que ir a mano a la pestaña Actualizar, marcar
+    // SOLO ese checkbox de "forzar" y tocar el botón -- hace las tres
+    // cosas por el usuario y lo deja viendo el progreso en Actualizar.
+    q("#md-force-sync-btn").onclick = () => {
+        if (S.busy) return;
+        const folder = q("#md-scan-path").value.trim();
+        if (!folder) { alert("Primero elegí/escaneá una carpeta."); return; }
+        q("#md-folder-path").value = folder;
+        qa(".md-force-chk").forEach(c => { c.checked = (c.value === "lyrics_sync"); });
+        document.querySelector('.md-tab[data-tab="update"]')?.click();
+        updateRunBtn();
+        q("#md-run-update").click();
+    };
+
     q("#md-scan-search").oninput   = function() { S.scanFilter.text = foldAccents(this.value); if (S.scanData) renderDetail(S.detailView); };
     q("#md-filter-field").onchange = function() { S.scanFilter.field = this.value; if (S.scanData) renderDetail(S.detailView); };
     q("#md-missing-only").onchange = function() { S.scanFilter.missingOnly = this.checked; if (S.scanData) renderDetail(S.detailView); };
@@ -473,10 +507,24 @@ registerRenderer("metadata", {
         q("#md-run-update").textContent = forceFields.length ? "Actualizando (forzando campos)…" : "Actualizando…";
         setProgress(0, 0);
 
+        let updateErr = null;
         try {
             await eng.updateFolder(folder, { mode: "online", workers: workersVal, forceFields }, (msg) => onEngineEvent(msg, { setProgress, setCounter, incCounter, logLine }));
         } catch(e) {
             logLine(`✗ Error: ${e.message || e}`, "error");
+            updateErr = e;
+        }
+
+        // NUEVO (notificaciones -- whitelist punto 3): solo avisa si el
+        // usuario no está mirando esta misma pestaña ahora mismo -- si ya
+        // está acá, el log y los contadores de arriba ya se lo muestran.
+        if (!isOnActualizarTab()) {
+            if (updateErr) {
+                window.AlejoNotify?.push(`Error actualizando metadatos: ${updateErr.message || updateErr}`);
+            } else {
+                const updated = q("#cnt-updated")?.textContent || "0";
+                window.AlejoNotify?.push(`Actualización de metadatos terminada — ${updated} actualizada(s)`);
+            }
         }
 
         S.busy = false;
@@ -565,6 +613,19 @@ registerRenderer("metadata", {
         const song = S.scanData?.songs.find(s => s.path === _lyricsPath);
         openLyricsSearch(song);
     };
+    // NUEVO (escáner #1): numeración de renglones a la izquierda de la
+    // caja de letra, con el renglón donde está el cursor resaltado --
+    // "input" cubre lo que se escribe/pega, "click"/"keyup" cubren mover
+    // el cursor con el mouse o las flechas (que no disparan "input"), y
+    // "scroll" mantiene la numeración alineada con el texto visible.
+    const lyricsTa = q("#md-lyrics-text");
+    lyricsTa.addEventListener("input", renderLyricsGutter);
+    lyricsTa.addEventListener("click", renderLyricsGutter);
+    lyricsTa.addEventListener("keyup", renderLyricsGutter);
+    lyricsTa.addEventListener("scroll", () => {
+        const gutter = q("#md-lyrics-gutter");
+        if (gutter) gutter.scrollTop = lyricsTa.scrollTop;
+    });
 
     q("#md-cover-modal-close").onclick = () => q("#md-cover-modal").classList.add("hidden");
     q("#md-cover-load-file").onclick   = () => q("#md-cover-file").click();
@@ -629,10 +690,18 @@ function onEngineEvent(msg, helpers) {
             if (d.year)   parts.push(`año: ${d.year}`);
             if (d.cover)  parts.push("portada");
             if (d.lyrics) parts.push("letra");
+            if (d.lyrics_sync) parts.push("letra sincronizada");
             logLine(`✓ ${msg.artist} — ${msg.title}` + (parts.length ? ` [${parts.join(", ")}]` : ""), "success");
             incCounter("cnt-updated");
             return;
         }
+        // NUEVO (letra sincronizada -- Musixmatch aislado en lyrics/): un
+        // aviso de "esta fuente parece rota" no es un error de la canción
+        // en sí (el resto de los campos se actualiza igual) -- se muestra
+        // aparte, sin contar como error ni interrumpir nada.
+        case "warning":
+            logLine(`⚠ ${msg.file ? msg.file+": " : ""}${msg.message}`, "dim");
+            return;
         case "skip":
             incCounter("cnt-skipped");
             return;
@@ -679,12 +748,14 @@ function renderStats(st) {
     const cy = T - (st.year?.missing||0);
     const cl = st.lyrics?.have||0;
     const cp = st.cover?.have||0;
+    const cs = st.lyrics_sync?.have||0;
     wrap.innerHTML =
         card("Canciones", T, null, "") +
         card("Con género",  cg, pct(cg,T), cg===T?"good":cg===0?"bad":"") +
         card("Con año",     cy, pct(cy,T), cy===T?"good":cy===0?"bad":"") +
         card("Con letra",   cl, pct(cl,T), cl===T?"good":cl===0?"bad":"") +
-        card("Con portada", cp, pct(cp,T), cp===T?"good":cp===0?"bad":"");
+        card("Con portada", cp, pct(cp,T), cp===T?"good":cp===0?"bad":"") +
+        card("Con letra sincronizada", cs, pct(cs,T), cs===T?"good":cs===0?"bad":"");
 }
 
 function renderDetail(view) {
@@ -968,7 +1039,7 @@ function renderSongs(body, songs, fText, fField, fMiss) {
             e.stopPropagation();
             clearTimeout(el._mdClickTimer);
             const song = S.scanData?.songs.find(s => s.path === el.dataset.path);
-            openGoogleForced(song, el.dataset.field);
+            openAlternateSource(song, el.dataset.field);
         };
     });
     body.querySelectorAll(".md-genre-pick").forEach(el => {
@@ -983,7 +1054,7 @@ function renderSongs(body, songs, fText, fField, fMiss) {
             e.preventDefault();
             e.stopPropagation();
             const song = S.scanData?.songs.find(s => s.path === el.dataset.path);
-            openGoogleForced(song, "genre");
+            openAlternateSource(song, "genre");
         };
     });
     body.querySelectorAll(".md-lyrics-btn").forEach(el => {
@@ -1001,7 +1072,7 @@ function renderSongs(body, songs, fText, fField, fMiss) {
             e.preventDefault();
             e.stopPropagation();
             const song = S.scanData?.songs.find(s => s.path === el.dataset.path);
-            openGoogleForced(song, "letra");
+            openAlternateSource(song, "letra");
         };
     });
     body.querySelectorAll(".md-cover-btn").forEach(el => {
@@ -1164,6 +1235,23 @@ async function doResearchSingle(path, starEl) {
     }
 }
 
+// NUEVO (escáner #1): numeración de renglones -- un <textarea> no expone
+// "en qué línea visual está esto" de forma nativa, así que se arma a mano:
+// un número por cada '\n' del texto (no cuenta el ajuste de línea visual
+// dentro de un mismo renglón largo, igual que cualquier editor simple de
+// este estilo), con el renglón donde está el cursor resaltado aparte.
+function renderLyricsGutter() {
+    const ta = q("#md-lyrics-text");
+    const gutter = q("#md-lyrics-gutter");
+    if (!ta || !gutter) return;
+    const lines = ta.value.split("\n");
+    const caretLine = ta.value.slice(0, ta.selectionStart).split("\n").length;
+    gutter.innerHTML = lines
+        .map((_, i) => `<div class="md-lyrics-gutter-line${(i + 1) === caretLine ? " current" : ""}">${i + 1}</div>`)
+        .join("");
+    gutter.scrollTop = ta.scrollTop;
+}
+
 let _lyricsPath = null;
 async function openLyricsModal(path) {
     _lyricsPath = path;
@@ -1176,6 +1264,7 @@ async function openLyricsModal(path) {
         const text = await Engine().getLyricsText(path);
         q("#md-lyrics-text").value = text || "";
     } catch(e) { q("#md-lyrics-text").value = ""; }
+    renderLyricsGutter();
     q("#md-lyrics-text").focus();
 }
 
@@ -1591,23 +1680,83 @@ async function openLyricsSearch(song) {
 // pasar por MusicBrainz/Wikipedia/Discogs/Genius/Letras.com primero --
 // clic derecho sigue siendo "la mejor fuente verificada", doble clic es
 // "quiero Google directo, sea lo que sea que haya en las otras fuentes".
-function fieldKeywordEs(field) {
+//
+// FIX (Escáner: mejores resultados de Google): esto mandaba las palabras
+// clave en español ("letra", "álbum", etc.) -- Google (sobre todo Google
+// Imágenes e Inglés-first sites como Genius) da resultados sensiblemente
+// mejores con términos en inglés. Se tradujo acá Y en el respaldo final del
+// lado del servidor (ver field_keyword_en en metadata.rs, misma lógica).
+function fieldKeywordEn(field) {
     switch (field) {
-        case "album": return "álbum";
-        case "year": return "año";
-        case "genre": return "género";
-        case "cover": return "portada";
-        case "title": return "título";
-        case "letra": case "lyrics": return "letra";
-        default: return "artista";
+        case "album": return "album";
+        case "year": return "year";
+        case "genre": return "genre";
+        case "cover": return "album cover";
+        case "title": return "title";
+        case "letra": case "lyrics": return "lyrics";
+        default: return "artist";
     }
 }
+// NUEVO (Escáner: doble/triple clic -> páginas alternativas): antes doble
+// clic siempre forzaba Google directo, saltándose la cadena de fuentes
+// verificadas por completo. Ahora doble clic abre la PRIMERA alternativa
+// real (no la mejor -- esa ya la tiene el clic derecho, ver
+// openMetadataSearch/openLyricsSearch); si volvés a hacer doble clic sobre
+// el mismo campo de la misma canción, pasa a la siguiente alternativa: y
+// si ya no quedan más, recién ahí cae a Google (mismo openGoogleForced de
+// siempre). La lista de alternativas se busca una sola vez por canción+
+// campo (caché en memoria, dura lo que dure la sesión de escaneo) -- los
+// doble clics siguientes solo avanzan el índice, sin volver a golpear la
+// red ni disparar una notificación nueva cada vez (ver #90/notificaciones:
+// esta secuencia entera solo debe mostrar UNA).
+const _altSourceCache = new Map(); // "path::field" -> { list: SourceLink[], idx: number }
+async function openAlternateSource(song, field) {
+    if (!song) return;
+    const key = `${song.path}::${field}`;
+    let entry = _altSourceCache.get(key);
+
+    if (!entry) {
+        const artist = song.artist || "";
+        const title = song.title || (song.file || "").replace(/\.[^.]+$/, "");
+        const label = artist ? `${artist} - ${title}` : title;
+        const notifId = window.AlejoNotify ? window.AlejoNotify.push(`Buscando páginas alternativas de "${label}"…`) : null;
+        try {
+            const list = (field === "letra" || field === "lyrics")
+                ? await invoke("find_lyrics_page_all", { artist, title })
+                : await invoke("find_metadata_page_all", { artist, title, field });
+            entry = { list: list || [], idx: -1 };
+            _altSourceCache.set(key, entry);
+            if (notifId && window.AlejoNotify) {
+                window.AlejoNotify.update(notifId, entry.list.length
+                    ? `${entry.list.length} página(s) alternativa(s) para "${label}"`
+                    : `Sin alternativas para "${label}" -- abriendo Google`, "success");
+            }
+        } catch (e) {
+            entry = { list: [], idx: -1 };
+            _altSourceCache.set(key, entry);
+            if (notifId && window.AlejoNotify) {
+                window.AlejoNotify.update(notifId, e?.message || e || `No se encontraron alternativas para "${label}"`, "error");
+            }
+        }
+    }
+
+    entry.idx++;
+    if (entry.idx < entry.list.length) {
+        const src = entry.list[entry.idx];
+        invoke("open_mini_browser", { url: src.url, title: `${src.source} — ${song.artist || song.title}` }).catch(() => {});
+    } else {
+        // Sin más alternativas -- Google, sin noti nueva (ya se avisó, si
+        // hacía falta, cuando se armó la lista más arriba).
+        openGoogleForced(song, field);
+    }
+}
+
 function openGoogleForced(song, field) {
     if (!song) return;
     const artist = song.artist || "";
     const title = song.title || (song.file || "").replace(/\.[^.]+$/, "");
     if (!artist && !title) return;
-    const q_ = `${artist} - ${title} ${fieldKeywordEs(field)}`.trim();
+    const q_ = `${artist} - ${title} ${fieldKeywordEn(field)}`.trim();
     const url = `https://www.google.com/search?q=${encodeURIComponent(q_)}`;
     invoke("open_mini_browser", { url, title: `Google — ${artist || title}` }).catch(() => {});
 }
@@ -1621,7 +1770,7 @@ function openGoogleImagesSearch(song) {
     const artist = song.artist || "";
     const title = song.title || (song.file || "").replace(/\.[^.]+$/, "");
     if (!artist && !title) return;
-    const q_ = `${artist} ${title} portada album cover`.trim();
+    const q_ = `${artist} ${title} album cover`.trim();
     const url = `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(q_)}`;
     invoke("open_mini_browser", { url, title: `Google Imágenes — ${artist || title}` }).catch(() => {});
 }
@@ -1902,8 +2051,13 @@ async function toggleSongPreview(idx) {
         streamUrl = await invoke("dl_get_stream_url", { url: candidate.url });
     } catch(e) {
         btn.disabled = false;
-        btn.textContent = "▶";
-        window.AlejoNotify?.push("No se pudo obtener el audio de esa fuente.");
+        // NUEVO (notificaciones -- ronda de curado): esto no es "buscar"
+        // (whitelist punto 4), es una preview que falló -- no entra en la
+        // lista curada de notificaciones del panel lateral. Se avisa en el
+        // botón mismo (mismo lugar donde se clickeó) en vez de un toast.
+        btn.textContent = "✕";
+        btn.title = "No se pudo obtener el audio de esa fuente";
+        setTimeout(() => { btn.textContent = "▶"; btn.title = ""; }, 1600);
         return;
     }
     btn.disabled = false;

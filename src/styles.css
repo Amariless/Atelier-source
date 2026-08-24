@@ -32,6 +32,27 @@ html, body {
   user-select: none;
 }
 
+/* NUEVO: hasta ahora ningún tema tocaba la scrollbar -- quedaba con el gris
+   default de Chromium (WebView2) sin importar el tema activo. Regla global
+   de base (cualquier scrollbar que no tenga ya su propia regla más
+   específica, como #tool-list o .yd-singles-list, hereda esto), usando las
+   mismas variables de tema que ya usa el resto de la UI -- así el thumb
+   sigue el tema activo Y el color de acento personalizado (ver Settings →
+   Apariencia → Color de acento) automáticamente, sin tocar nada más. */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 6px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--theme-accent, var(--accent));
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-corner { background: transparent; }
+
 #app { display: flex; height: 100vh; }
 
 /* ── Sidebar ── */
@@ -41,7 +62,81 @@ html, body {
   background: var(--bg-sidebar);
   border-right: 1px solid var(--border);
   display: flex; flex-direction: column; overflow: hidden;
+  /* NUEVO: mini-animación al abrir/cerrar -- antes era un display:none
+     instantáneo (display no se puede animar). Colapsa el ancho (o el alto,
+     en modo arriba/abajo -- ver más abajo) a 0 en vez de ocultarla del
+     todo -- el contenido de adentro se recorta solo por el
+     overflow:hidden que ya tenía, sin necesitar tocar nada más. */
+  transition: width .22s ease, min-width .22s ease, height .22s ease,
+              min-height .22s ease, opacity .16s ease, border-color .22s ease;
+  opacity: 1;
 }
+#sidebar.collapsed {
+  width: 0; min-width: 0; opacity: 0;
+  border-right-color: transparent;
+  pointer-events: none;
+}
+
+/* ── NUEVO (Apariencia -- posición del panel lateral) ────────────────────
+   #app recibe data-sidebar-pos="left|right|top|bottom" (ver
+   _applySidebarPosition en main.js, elegido desde Settings > Apariencia).
+   "left" es el de siempre -- no necesita ninguna regla propia. */
+
+/* Derecha: mismo panel vertical, solo cambia de lado. */
+#app[data-sidebar-pos="right"] { flex-direction: row-reverse; }
+#app[data-sidebar-pos="right"] #sidebar { border-right: none; border-left: 1px solid var(--border); }
+#app[data-sidebar-pos="right"] #sidebar.collapsed { border-left-color: transparent; }
+
+/* Arriba/abajo: el panel pasa a ser una franja horizontal -- ver más abajo
+   la reconversión de #tool-list en tiras de pestañas tipo navegador. */
+#app[data-sidebar-pos="top"],
+#app[data-sidebar-pos="bottom"] { flex-direction: column; }
+#app[data-sidebar-pos="bottom"] { flex-direction: column-reverse; }
+
+#app[data-sidebar-pos="top"] #sidebar,
+#app[data-sidebar-pos="bottom"] #sidebar {
+  width: 100%; min-width: 0; height: 52px; min-height: 52px; flex-shrink: 0;
+  flex-direction: row; align-items: center;
+  border-right: none;
+}
+#app[data-sidebar-pos="top"] #sidebar { border-bottom: 1px solid var(--border); }
+#app[data-sidebar-pos="bottom"] #sidebar { border-top: 1px solid var(--border); }
+#app[data-sidebar-pos="top"] #sidebar.collapsed,
+#app[data-sidebar-pos="bottom"] #sidebar.collapsed {
+  height: 0; min-height: 0; width: 100%; min-width: 100%;
+  border-color: transparent;
+}
+
+#app[data-sidebar-pos="top"] #sidebar-header,
+#app[data-sidebar-pos="bottom"] #sidebar-header {
+  border-bottom: none; border-right: 1px solid var(--border);
+  height: 100%; flex-shrink: 0; padding: 0 12px;
+}
+
+/* #tool-list deja de ser una lista vertical y pasa a ser una tira
+   horizontal desplazable de pestañas -- mismo patrón visual que las
+   pestañas de un navegador, según lo pedido. */
+#app[data-sidebar-pos="top"] #tool-list,
+#app[data-sidebar-pos="bottom"] #tool-list {
+  flex: 1; height: 100%; overflow-x: auto; overflow-y: hidden;
+  display: flex; flex-direction: row; align-items: stretch;
+  padding: 0 4px;
+}
+#app[data-sidebar-pos="top"] #tool-list::-webkit-scrollbar,
+#app[data-sidebar-pos="bottom"] #tool-list::-webkit-scrollbar { height: 3px; width: auto; }
+
+#app[data-sidebar-pos="top"] .tool-item,
+#app[data-sidebar-pos="bottom"] .tool-item {
+  flex-shrink: 0; white-space: nowrap;
+  border-left: none;
+  border-bottom: 2px solid transparent;
+}
+#app[data-sidebar-pos="bottom"] .tool-item {
+  border-bottom: none;
+  border-top: 2px solid transparent;
+}
+#app[data-sidebar-pos="top"] .tool-item.active { border-left-color: transparent; border-bottom-color: var(--accent); }
+#app[data-sidebar-pos="bottom"] .tool-item.active { border-left-color: transparent; border-top-color: var(--accent); }
 #sidebar-header {
   padding: clamp(12px,1.4vh,20px) clamp(10px,1vw,16px) clamp(8px,1vh,12px);
   border-bottom: 1px solid var(--border);
@@ -167,12 +262,52 @@ html, body {
   display: flex; align-items: center;
   gap: clamp(8px,1vw,14px);
   padding: clamp(12px,1.5vh,20px) clamp(14px,2vw,24px) clamp(10px,1.2vh,16px);
+  padding-right: 88px; /* reserva espacio para #tool-header-btns, que ahora es position:fixed */
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
 }
 #tool-icon { font-size: clamp(18px,2vw,26px); opacity: .8; }
 #tool-name { font-size: clamp(13px,1.2vw,17px); font-weight: 500; letter-spacing: .01em; }
 #tool-desc { font-size: .72rem; color: var(--text-secondary); margin-top: 2px; }
+
+/* FIX (bug reportado -- "el botón ahora mismo se está yendo hacia la
+   izquierda cuando se presiona, debería mantener su posición
+   horizontal"): antes vivía adentro del flujo normal de #tool-header con
+   margin-left:auto -- al colapsar la barra lateral, #tool-header (que es
+   hijo de #content, no de #sidebar) cambia de ancho disponible, y ese
+   auto-margin recalculaba la posición del botón cada vez. NUEVO (pedido
+   del usuario -- "el botón para esconder las pestañas debería estar
+   arriba junto al que esconde la barra izquierda"): ambos botones ahora
+   viven en un contenedor con position:fixed anclado al viewport -- ni
+   se mueven al colapsar el sidebar, ni dependen del layout de ningún
+   ancestro, y el de pestañas (que main.js muestra/oculta según si la
+   herramienta activa tiene pestañas) queda justo al lado. */
+#tool-header-btns {
+  position: fixed; top: 14px; right: 18px; z-index: 50;
+  display: flex; gap: 6px;
+}
+#immersive-btn, #tabs-hide-btn {
+  flex-shrink: 0;
+  width: 30px; height: 30px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--bg-base); border: 1px solid var(--border);
+  border-radius: var(--radius, 6px);
+  color: var(--text-secondary); font-size: 15px; line-height: 1;
+  cursor: pointer; transition: color .15s, border-color .15s;
+}
+#immersive-btn:hover, #tabs-hide-btn:hover { color: var(--accent); border-color: var(--accent-dim, var(--accent)); }
+#tabs-hide-btn.hidden { display: none; }
+/* NUEVO: la regla real de "colapsada" ahora vive junto a la definición de
+   #sidebar más arriba (con transición) -- esta quedó duplicada acá desde
+   antes de esa animación, con display:none (instantáneo, sin poder
+   animarse). */
+
+/* NUEVO (Apariencia): pantalla completa (F11/Escape) -- oculta la barra de
+   título propia (la ventana no tiene decoraciones nativas, "titlebar" ES
+   el chrome). #app es flex:1 dentro de body (flex column), así que al
+   sacar #titlebar del flujo con display:none, #app crece solo para llenar
+   ese espacio -- no hace falta tocar ninguna otra medida a mano. */
+body.fs-active #titlebar { display: none; }
 
 /* ── Input area ── */
 #tool-input-area {

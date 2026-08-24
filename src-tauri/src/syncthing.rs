@@ -46,7 +46,27 @@ fn our_syncthing_dir(app: &AppHandle) -> PathBuf {
         .join("syncthing")
 }
 
+// NUEVO (empaquetado nativo, por pedido del usuario -- mismo trato que
+// KDE Connect, ver kdeconnect.rs): antes SIEMPRE dependía de haber
+// descargado Syncthing en tiempo de ejecución (our_syncthing_dir, la
+// carpeta de config de la app) la primera vez que se abría esta
+// herramienta. Ahora se prioriza una copia vendorizada dentro del propio
+// build (tools/SyncManager/vendor/syncthing.exe -- afuera de git, ver
+// .gitignore, pero SÍ se empaqueta en el bundle final vía el mismo
+// mecanismo de "resources" que ya sirve tools/) -- si está, se usa esa
+// directo, sin ninguna descarga. Si no está (build viejo, o se corrió
+// antes de vendorizar esto), cae al comportamiento de siempre: la copia ya
+// descargada en la carpeta de datos del usuario, o (si tampoco existe)
+// nada -- st_ensure_binary la descarga recién ahí.
+fn vendored_syncthing_path(app: &AppHandle) -> PathBuf {
+    crate::tools_dir(app).join("SyncManager").join("vendor").join("syncthing.exe")
+}
+
 fn syncthing_exe_path(app: &AppHandle) -> Option<PathBuf> {
+    let vendored = vendored_syncthing_path(app);
+    if vendored.exists() {
+        return Some(vendored);
+    }
     let ours = our_syncthing_dir(app).join("syncthing.exe");
     if ours.exists() { Some(ours) } else { None }
 }
@@ -122,6 +142,20 @@ async fn st_delete(path: &str) -> Result<(), String> {
     let key = read_api_key().ok_or("Syncthing no está corriendo (sin api key todavía)")?;
     let resp = HTTP_ST
         .delete(format!("{ST_BASE}{path}"))
+        .header("X-API-Key", key)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        return Err(format!("Syncthing respondió {}", resp.status()));
+    }
+    Ok(())
+}
+
+async fn st_post(path: &str) -> Result<(), String> {
+    let key = read_api_key().ok_or("Syncthing no está corriendo (sin api key todavía)")?;
+    let resp = HTTP_ST
+        .post(format!("{ST_BASE}{path}"))
         .header("X-API-Key", key)
         .send()
         .await
@@ -209,6 +243,16 @@ pub async fn st_ensure_binary(app: AppHandle) -> Result<(), String> {
 // ══════════════════════════════════════════════════════════════════════════
 //  ARRANCAR / PARAR / ESTADO
 // ══════════════════════════════════════════════════════════════════════════
+
+// NUEVO (ícono de bandeja): chequeo SINCRÓNICO de "¿lo prendimos nosotros y
+// seguimos sin haberlo apagado?" -- a diferencia de st_status (que hace un
+// ping HTTP real, async), esto solo mira si seguimos con el Child
+// guardado. Lo usa el handler de cierre de ventana (ver on_window_event en
+// lib.rs), que no puede ser async -- no hace falta 100% de precisión ahí,
+// solo saber "¿lo prendió esta sesión de la app y no lo apagó?".
+pub fn is_running() -> bool {
+    SYNCTHING_CHILD.lock().map(|g| g.is_some()).unwrap_or(false)
+}
 
 #[tauri::command]
 pub async fn st_start(app: AppHandle) -> Result<(), String> {
@@ -533,4 +577,369 @@ pub async fn st_set_folder_icon(app: AppHandle, id: String, icon: String) -> Res
     map.insert(id, icon);
     let s = serde_json::to_string_pretty(&map).map_err(|e| e.to_string())?;
     std::fs::write(&path, s).map_err(|e| e.to_string())
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+//  CONFLICTOS DE SINCRONIZACIÓN
+// ══════════════════════════════════════════════════════════════════════════
+// Cuando Syncthing no puede resolver solo un cambio (el mismo archivo se
+// editó en dos dispositivos a la vez), NO pisa nada -- deja el archivo
+// original tal cual (con la versión que le haya tocado localmente) y crea
+// una copia aparte por cada otra versión en conflicto, con este patrón de
+// nombre: "archivo.sync-conflict-20240101-120000-ABCDEFG.ext" (fecha+hora
+// del cambio, y los primeros 7 caracteres del ID del dispositivo que la
+// generó). Syncthing en sí NO tiene ningún endpoint que liste esto ni
+// ninguna UI para resolverlo -- el usuario tiene que ir a buscar los
+// archivos a mano. Esto arma esa lista (recorriendo el disco de cada
+// carpeta sincronizada, agrupando por archivo original) y deja elegir con
+// qué versión quedarse con un clic.
+static CONFLICT_RE: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| {
+    regex::Regex::new(r"^(.+)\.sync-conflict-\d{8}-\d{6}-([A-Za-z0-9]{7})(\.[^./\\]*)?$").unwrap()
+});
+
+/// Reconstruye el nombre del archivo ORIGINAL (sin el sufijo
+/// ".sync-conflict-...") y el ID corto del dispositivo que generó esta
+/// copia, a partir del nombre de un archivo en conflicto.
+fn parse_conflict_name(file_name: &str) -> Option<(String, String)> {
+    let caps = CONFLICT_RE.captures(file_name)?;
+    let base = caps.get(1)?.as_str();
+    let short_id = caps.get(2)?.as_str().to_string();
+    let ext = caps.get(3).map(|m| m.as_str()).unwrap_or("");
+    Some((format!("{base}{ext}"), short_id))
+}
+
+// Ignora las carpetas internas de Syncthing (marcador de carpeta y
+// versionado) -- nunca van a tener archivos en conflicto de verdad, y
+// .stversions en particular puede tener MUCHOS archivos viejos que solo
+// harían más lento el recorrido sin ningún beneficio.
+fn should_skip_dir(name: &str) -> bool {
+    name == ".stfolder" || name == ".stversions" || name.starts_with(".git")
+}
+
+fn scan_dir_for_conflicts(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name();
+        let name_str = name.to_string_lossy();
+        if path.is_dir() {
+            if !should_skip_dir(&name_str) {
+                scan_dir_for_conflicts(&path, out);
+            }
+        } else if name_str.contains(".sync-conflict-") {
+            out.push(path);
+        }
+    }
+}
+
+fn file_meta(path: &Path) -> (u64, u64) {
+    match std::fs::metadata(path) {
+        Ok(m) => {
+            let modified = m
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            (modified, m.len())
+        }
+        Err(_) => (0, 0),
+    }
+}
+
+#[derive(Serialize, Clone)]
+pub struct ConflictVariant {
+    pub path: String,
+    /// true = es el archivo tal cual está en la carpeta hoy (sin el sufijo
+    /// de conflicto); false = una de las copias ".sync-conflict-...".
+    pub is_original: bool,
+    pub device_short_id: Option<String>,
+    pub device_name: Option<String>,
+    pub modified_secs: u64,
+    pub size_bytes: u64,
+}
+
+#[derive(Serialize)]
+pub struct ConflictGroup {
+    pub folder_id: String,
+    pub folder_label: String,
+    pub base_path: String,
+    pub file_name: String,
+    // Ordenadas de más reciente a más vieja (ver modified_secs) -- el
+    // frontend marca la primera como "más reciente" directamente por
+    // posición, sin tener que volver a comparar fechas.
+    pub variants: Vec<ConflictVariant>,
+}
+
+#[tauri::command]
+pub async fn st_list_conflicts() -> Result<Vec<ConflictGroup>, String> {
+    let folders = st_get("/rest/config/folders").await?;
+    let devices = st_get("/rest/config/devices")
+        .await
+        .unwrap_or(serde_json::Value::Array(vec![]));
+
+    // ID completo -> nombre configurado, para poder mostrar "iPhone de
+    // Juan" en vez del ID corto crudo cuando se conoce el dispositivo.
+    let device_names: HashMap<String, String> = devices
+        .as_array()
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|d| {
+                    let id = d.get("deviceID")?.as_str()?.to_string();
+                    let name = d.get("name")?.as_str()?.to_string();
+                    if name.is_empty() { None } else { Some((id, name)) }
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let mut out: Vec<ConflictGroup> = Vec::new();
+
+    for f in folders.as_array().cloned().unwrap_or_default() {
+        let folder_id = f.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        if folder_id.is_empty() {
+            continue;
+        }
+        let folder_label = f
+            .get("label")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&folder_id)
+            .to_string();
+        let folder_path = f.get("path").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        if folder_path.is_empty() {
+            continue;
+        }
+        let root = PathBuf::from(&folder_path);
+        if !root.is_dir() {
+            continue;
+        }
+
+        let mut conflict_files = Vec::new();
+        scan_dir_for_conflicts(&root, &mut conflict_files);
+        if conflict_files.is_empty() {
+            continue;
+        }
+
+        // Agrupa las copias en conflicto por su archivo original -- puede
+        // haber más de una copia por original si más de un OTRO
+        // dispositivo tenía una versión distinta al mismo tiempo.
+        let mut by_base: HashMap<PathBuf, Vec<(PathBuf, String)>> = HashMap::new();
+        for cf in conflict_files {
+            let Some(file_name) = cf.file_name().and_then(|n| n.to_str()) else { continue };
+            let Some((orig_name, short_id)) = parse_conflict_name(file_name) else { continue };
+            let base_path = cf.with_file_name(orig_name);
+            by_base.entry(base_path).or_default().push((cf, short_id));
+        }
+
+        for (base_path, conflicts) in by_base {
+            let mut variants = Vec::new();
+            if base_path.is_file() {
+                let (modified_secs, size_bytes) = file_meta(&base_path);
+                variants.push(ConflictVariant {
+                    path: base_path.to_string_lossy().to_string(),
+                    is_original: true,
+                    device_short_id: None,
+                    device_name: None,
+                    modified_secs,
+                    size_bytes,
+                });
+            }
+            for (cf, short_id) in &conflicts {
+                let (modified_secs, size_bytes) = file_meta(cf);
+                let device_name = device_names
+                    .iter()
+                    .find(|(id, _)| id.starts_with(short_id.as_str()))
+                    .map(|(_, name)| name.clone());
+                variants.push(ConflictVariant {
+                    path: cf.to_string_lossy().to_string(),
+                    is_original: false,
+                    device_short_id: Some(short_id.clone()),
+                    device_name,
+                    modified_secs,
+                    size_bytes,
+                });
+            }
+            if variants.len() < 2 {
+                // El original ya no existe y solo queda una copia sola --
+                // no hay nada que "elegir" de verdad, se omite.
+                continue;
+            }
+            variants.sort_by(|a, b| b.modified_secs.cmp(&a.modified_secs));
+            let file_name = base_path
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default();
+            out.push(ConflictGroup {
+                folder_id: folder_id.clone(),
+                folder_label: folder_label.clone(),
+                base_path: base_path.to_string_lossy().to_string(),
+                file_name,
+                variants,
+            });
+        }
+    }
+
+    out.sort_by(|a, b| a.file_name.to_lowercase().cmp(&b.file_name.to_lowercase()));
+    Ok(out)
+}
+
+// Aplica la versión elegida (si no es ya la original, copia su contenido
+// encima del archivo original) y borra TODAS las copias ".sync-conflict-"
+// del grupo -- la elegida ya quedó copiada, y las demás simplemente ya no
+// hacen falta. Le pide a Syncthing que re-escanee la carpeta al final para
+// que el resultado se sincronice al resto de los dispositivos de una, sin
+// esperar al próximo ciclo de escaneo automático.
+#[tauri::command]
+pub async fn st_resolve_conflict(
+    folder_id: String,
+    base_path: String,
+    keep_path: String,
+    all_paths: Vec<String>,
+) -> Result<(), String> {
+    let base = PathBuf::from(&base_path);
+    let keep = PathBuf::from(&keep_path);
+    if keep != base {
+        std::fs::copy(&keep, &base)
+            .map_err(|e| format!("No se pudo aplicar la versión elegida: {e}"))?;
+    }
+    for p in &all_paths {
+        let pb = PathBuf::from(p);
+        if pb != base {
+            let _ = std::fs::remove_file(&pb);
+        }
+    }
+    let _ = st_post(&format!("/rest/db/scan?folder={folder_id}")).await;
+    Ok(())
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+//  Archivos duplicados — protección extra pedida por el usuario, separada
+//  de los conflictos de sincronización: acá no hay ningún ".sync-conflict-"
+//  de por medio, son archivos con contenido IDÉNTICO que quedaron
+//  duplicados dentro de la misma carpeta sincronizada (copiados a mano dos
+//  veces, guardados con otro nombre sin darse cuenta, etc.) -- Syncthing no
+//  avisa nada de esto por su cuenta, solo replica lo que ya está.
+// ══════════════════════════════════════════════════════════════════════════
+
+fn scan_dir_for_files(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name();
+        let name_str = name.to_string_lossy();
+        if path.is_dir() {
+            if !should_skip_dir(&name_str) {
+                scan_dir_for_files(&path, out);
+            }
+        } else if !name_str.contains(".sync-conflict-") {
+            // Las copias en conflicto ya tienen su propia sección -- acá
+            // solo interesan archivos "normales" que resultaron ser
+            // idénticos entre sí.
+            out.push(path);
+        }
+    }
+}
+
+fn hash_file(path: &Path) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    let bytes = std::fs::read(path).ok()?;
+    let mut hasher = Sha256::new();
+    hasher.update(&bytes);
+    Some(format!("{:x}", hasher.finalize()))
+}
+
+#[derive(Serialize)]
+pub struct DuplicateGroup {
+    pub folder_id: String,
+    pub folder_label: String,
+    pub size_bytes: u64,
+    // Todas las rutas con exactamente el mismo contenido (mismo tamaño Y
+    // mismo hash, ver find_duplicates_in_folder).
+    pub paths: Vec<String>,
+}
+
+fn find_duplicates_in_folder(root: &Path, folder_id: &str, folder_label: &str) -> Vec<DuplicateGroup> {
+    let mut files = Vec::new();
+    scan_dir_for_files(root, &mut files);
+
+    // Paso 1: agrupar por tamaño -- comparar el contenido de TODO contra
+    // TODO sería carísimo en una carpeta grande; el tamaño exacto es un
+    // filtro casi gratis (un stat, no una lectura completa) que descarta la
+    // enorme mayoría de archivos sin abrir ni un byte de más.
+    let mut by_size: std::collections::HashMap<u64, Vec<PathBuf>> = std::collections::HashMap::new();
+    for p in files {
+        if let Ok(meta) = std::fs::metadata(&p) {
+            let len = meta.len();
+            if len == 0 {
+                continue; // archivos vacíos no cuentan como "duplicado" útil
+            }
+            by_size.entry(len).or_default().push(p);
+        }
+    }
+
+    let mut out = Vec::new();
+    for (size, paths) in by_size {
+        if paths.len() < 2 {
+            continue;
+        }
+        // Paso 2: recién para estos pocos candidatos (mismo tamaño exacto)
+        // se hashea el contenido completo para confirmar que son
+        // realmente idénticos byte a byte, no solo del mismo largo.
+        let mut by_hash: std::collections::HashMap<String, Vec<PathBuf>> = std::collections::HashMap::new();
+        for p in paths {
+            if let Some(h) = hash_file(&p) {
+                by_hash.entry(h).or_default().push(p);
+            }
+        }
+        for group in by_hash.into_values() {
+            if group.len() < 2 {
+                continue;
+            }
+            out.push(DuplicateGroup {
+                folder_id: folder_id.to_string(),
+                folder_label: folder_label.to_string(),
+                size_bytes: size,
+                paths: group.iter().map(|p| p.to_string_lossy().to_string()).collect(),
+            });
+        }
+    }
+    out
+}
+
+#[tauri::command]
+pub async fn st_find_duplicate_files() -> Result<Vec<DuplicateGroup>, String> {
+    let folders = st_get("/rest/config/folders").await?;
+    let mut out: Vec<DuplicateGroup> = Vec::new();
+
+    for f in folders.as_array().cloned().unwrap_or_default() {
+        let folder_id = f.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        if folder_id.is_empty() {
+            continue;
+        }
+        let folder_label = f
+            .get("label")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&folder_id)
+            .to_string();
+        let folder_path = f.get("path").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        if folder_path.is_empty() {
+            continue;
+        }
+        let root = PathBuf::from(&folder_path);
+        if !root.is_dir() {
+            continue;
+        }
+
+        let groups = tokio::task::spawn_blocking(move || find_duplicates_in_folder(&root, &folder_id, &folder_label))
+            .await
+            .unwrap_or_default();
+        out.extend(groups);
+    }
+
+    // Los que más espacio desperdician primero -- son los que más vale la
+    // pena que el usuario revise.
+    out.sort_by(|a, b| (b.size_bytes * b.paths.len() as u64).cmp(&(a.size_bytes * a.paths.len() as u64)));
+    Ok(out)
 }

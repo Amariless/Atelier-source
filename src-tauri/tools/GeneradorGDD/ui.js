@@ -1,5 +1,346 @@
 // ui.js — Generador GDD (100% JavaScript)
 
+// NUEVO (pedido del usuario -- pestañas de más documentos de diseño):
+// registro global y genérico -- cada documento nuevo (guion.js,
+// guion-literario.js, diseno-sonoro.js, storyboard.js) se anota acá con
+// su propio módulo self-contained ({ mount(container), unmount() }) sin
+// que este archivo (ya bastante grande de por sí) necesite saber nada de
+// su contenido interno. `window` (no una variable local) porque cada
+// archivo se concatena y ejecuta como su propio scope de nivel superior
+// -- ver get_tool_ui en lib.rs.
+window.GDD_DOCS = window.GDD_DOCS || {
+    modules: {},
+    register(id, mod) { this.modules[id] = mod; },
+    // NUEVO: utilidades chicas compartidas por los 4 documentos nuevos --
+    // evita repetir lo mismo 4 veces en 4 archivos separados. Nada de
+    // esto es específico del GDD -- son las mismas 4-5 líneas que ya
+    // tenía ui.js para sí mismo (ver slugFrom/strToBytes/bytesToStr más
+    // abajo, IIFE-scoped, no accesibles desde afuera).
+    utils: {
+        // NUEVO (bug reportado -- "el panel izquierdo con título/autor se
+        // va acumulando en cada pestaña"): antes CADA documento (guion,
+        // guion literario, diseño sonoro, storyboard) tenía su PROPIA caja
+        // de Título/Autor, independiente de la del Documento de Diseño --
+        // cuatro copias redundantes del mismo dato, una por pestaña, que
+        // es justo lo que se sentía como "acumulándose" al ir cambiando de
+        // pestaña. Los 4 documentos nuevos ya no tienen su propia caja
+        // editable -- leen el título/autor DE ACÁ (el panel del Documento
+        // de Diseño, la pestaña "de siempre", que sigue siendo la única
+        // fuente editable) y lo muestran de solo lectura. El panel del
+        // Documento de Diseño en sí NO se tocó -- sigue siendo el mismo
+        // código de siempre, con su misma caja editable de toda la vida.
+        getProyectoMeta() {
+            const t = document.getElementById("gdd-titulo");
+            const a = document.getElementById("gdd-autor");
+            return { titulo: (t && t.value) || "", autor: (a && a.value) || "" };
+        },
+        esc(s) { return (s == null ? "" : String(s)).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); },
+        escAttr(s) { return window.GDD_DOCS.utils.esc(s).replace(/"/g, "&quot;"); },
+        strToBytes(str) { return Array.from(new TextEncoder().encode(str)); },
+        bytesToStr(bytes) { return new TextDecoder().decode(new Uint8Array(bytes)); },
+        slugFrom(str) {
+            const stripped = (str || "sin-titulo").toLowerCase().normalize("NFD").replace(/[\u0300-\u036F]/g, "");
+            return stripped.replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "sin-titulo";
+        },
+        // Misma carpeta base configurable que ya usa el GDD (Settings >
+        // Generador de GDD > "Carpeta de guardado") -- cada documento
+        // nuevo agrega su PROPIA subcarpeta adentro (Guiones/, etc.), así
+        // quedan todos organizados juntos si el usuario configuró una
+        // carpeta fuera de Alejo Tools, pero nunca mezclados entre sí.
+        async getBaseDir(subfolder) {
+            let base = null;
+            try {
+                const toolsDir = await invoke("get_tools_dir");
+                const cfgPath = `${toolsDir}/gdd/config.json`;
+                if (await invoke("fs_exists", { path: cfgPath })) {
+                    const bytes = await invoke("fs_read_file", { path: cfgPath });
+                    const cfg = JSON.parse(window.GDD_DOCS.utils.bytesToStr(bytes));
+                    if (cfg.save_folder) base = cfg.save_folder.replace(/[\\/]+$/, "");
+                }
+                if (!base) base = `${toolsDir.replace(/[\\/]+$/, "")}/gdd`;
+            } catch (e) {
+                base = "GDD";
+            }
+            return `${base}/${subfolder}`;
+        },
+        // NUEVO (pedido del usuario -- "no uses ningún emoji, solo íconos
+        // reales"): mismo patrón que ya usa Sistema/KdeConnect -- SVG
+        // reales (Material Symbols, Apache 2.0) leídos una sola vez desde
+        // tools/GeneradorGDD/icons/ y cacheados en memoria. icon() es
+        // síncrono (lee de la caché ya cargada) para poder usarse directo
+        // adentro de un template string; preloadIcons() hay que esperarlo
+        // ANTES de armar el HTML que los usa, o el primer render sale sin
+        // ícono hasta el próximo repintado.
+        _iconCache: {},
+        _toolsDirCache: null,
+        async loadIcon(name) {
+            if (this._iconCache[name]) return this._iconCache[name];
+            try {
+                if (!this._toolsDirCache) this._toolsDirCache = await invoke("get_tools_dir");
+                const path = `${this._toolsDirCache}/GeneradorGDD/icons/${name}.svg`;
+                const bytes = await invoke("fs_read_file", { path });
+                const svg = new TextDecoder().decode(new Uint8Array(bytes));
+                this._iconCache[name] = svg;
+                return svg;
+            } catch (e) { return ""; }
+        },
+        async preloadIcons(names) {
+            await Promise.all(names.map(n => window.GDD_DOCS.utils.loadIcon(n)));
+        },
+        icon(name, cls) {
+            return `<span class="gdd-icon${cls ? " " + cls : ""}">${window.GDD_DOCS.utils._iconCache[name] || ""}</span>`;
+        },
+        // NUEVO (pedido del usuario -- "crea una notificación en la app
+        // cuando se descarga [...] y que diga la ruta (si es descargas que
+        // solo diga descargas). Esto va para todas las herramientas que
+        // tengan esto también"): mini sistema de notificaciones flotantes
+        // compartido -- vive en document.body (no en el panel de la
+        // herramienta) para que sobreviva a cualquier re-render y quede
+        // siempre visible arriba de todo, apilable si hay varias seguidas.
+        _toastStack: null,
+        ensureToastStack() {
+            if (this._toastStack && document.body.contains(this._toastStack)) return this._toastStack;
+            const stack = document.createElement("div");
+            stack.className = "gdd-toast-stack";
+            document.body.appendChild(stack);
+            this._toastStack = stack;
+            return stack;
+        },
+        toast(message, kind) {
+            const stack = window.GDD_DOCS.utils.ensureToastStack();
+            const el = document.createElement("div");
+            el.className = `gdd-toast${kind ? " gdd-toast--" + kind : ""}`;
+            el.textContent = message;
+            stack.appendChild(el);
+            requestAnimationFrame(() => el.classList.add("show"));
+            setTimeout(() => { el.classList.remove("show"); setTimeout(() => el.remove(), 250); }, 3600);
+        },
+        // Las descargas de esta herramienta usan <a download>, que guarda
+        // en la carpeta de descargas configurada del navegador/WebView --
+        // no hay forma de leer la ruta ya resuelta desde JS, así que se
+        // muestra el caso general (pedido explícitamente por el usuario:
+        // "si es descargas que solo diga descargas").
+        notifyDownload(filename) {
+            window.GDD_DOCS.utils.toast(`Se descargó "${filename}" a tu carpeta de Descargas`, "download");
+        },
+
+        // ════════════════════════════════════════════════════════════
+        // NUEVO (pedido del usuario -- "añade la opción a la hora de
+        // guardar cualquier proyecto, de convertirlo en un proyecto
+        // 'general' que incluya 2 o más de las herramientas de diseño
+        // aquí... y podrán compartir información relevante entre ellos
+        // como personajes/escenarios... permite elegir si quiero añadir
+        // un archivo de guardado independiente al proyecto"):
+        //
+        // Un "proyecto combinado" es un manifiesto chico
+        // (ProyectosCombinados/<id>.combo.json) que solo GUARDA
+        // REFERENCIAS (tipo de documento + nombre de archivo) a guiones/
+        // guiones literarios/documentos de diseño sonoro/storyboards que
+        // YA existen como archivos independientes en sus propias
+        // carpetas -- nunca los duplica ni los mueve. Cada una de las 4
+        // herramientas (guion/guion-literario/diseno-sonoro/storyboard)
+        // llama a openCombinedModal() desde su propio botón "Proyecto
+        // combinado" -- toda la lógica vive acá UNA sola vez en vez de
+        // reimplementarse 4 veces.
+        // ════════════════════════════════════════════════════════════
+        DOC_TYPE_META: {
+            guion:              { label: "Guion",            subfolder: "Guiones",           ext: "guion",     icon: "movie" },
+            "guion-literario":  { label: "Guion Literario",   subfolder: "GuionesLiterarios",  ext: "litscript", icon: "menu_book" },
+            "diseno-sonoro":    { label: "Diseño Sonoro",     subfolder: "DisenoSonoro",       ext: "sound",     icon: "music_note" },
+            storyboard:         { label: "Storyboard",        subfolder: "Storyboards",        ext: "storyboard", icon: "image" },
+        },
+        async combinedProjectsDir() {
+            return window.GDD_DOCS.utils.getBaseDir("ProyectosCombinados");
+        },
+        async listCombinedProjects() {
+            const U = window.GDD_DOCS.utils;
+            try {
+                const dir = await U.combinedProjectsDir();
+                await invoke("fs_mkdir", { path: dir }).catch(() => {});
+                const entries = await invoke("fs_read_dir", { path: dir });
+                const files = entries.filter(e => e.isFile && e.name.endsWith(".combo.json"));
+                const out = [];
+                for (const f of files) {
+                    try {
+                        const bytes = await invoke("fs_read_file", { path: `${dir}/${f.name}` });
+                        const data = JSON.parse(U.bytesToStr(bytes));
+                        out.push({ documentos: {}, personajes: [], escenarios: [], ...data, id: f.name.replace(/\.combo\.json$/, "") });
+                    } catch (e) {}
+                }
+                return out.sort((a, b) => (b.actualizado || 0) - (a.actualizado || 0));
+            } catch (e) { return []; }
+        },
+        async saveCombinedProjectManifest(proj) {
+            const U = window.GDD_DOCS.utils;
+            const dir = await U.combinedProjectsDir();
+            await invoke("fs_mkdir", { path: dir }).catch(() => {});
+            proj.actualizado = Date.now();
+            await invoke("fs_write_file", { path: `${dir}/${proj.id}.combo.json`, data: U.strToBytes(JSON.stringify(proj, null, 2)) });
+            return proj;
+        },
+        async createCombinedProject(nombre) {
+            const U = window.GDD_DOCS.utils;
+            const id = `${U.slugFrom(nombre)}-${Date.now().toString(36)}`;
+            const proj = { id, nombre: nombre || "Proyecto combinado", documentos: {}, personajes: [], escenarios: [], creado: Date.now() };
+            await U.saveCombinedProjectManifest(proj);
+            return proj;
+        },
+        async linkDocToProject(id, tipo, filename) {
+            const U = window.GDD_DOCS.utils;
+            const projects = await U.listCombinedProjects();
+            const proj = projects.find(p => p.id === id);
+            if (!proj) return null;
+            proj.documentos[tipo] = filename;
+            await U.saveCombinedProjectManifest(proj);
+            return proj;
+        },
+        async unlinkDocFromProject(id, tipo) {
+            const U = window.GDD_DOCS.utils;
+            const projects = await U.listCombinedProjects();
+            const proj = projects.find(p => p.id === id);
+            if (!proj) return null;
+            delete proj.documentos[tipo];
+            await U.saveCombinedProjectManifest(proj);
+            return proj;
+        },
+        async deleteCombinedProject(id, alsoDeleteMembers) {
+            const U = window.GDD_DOCS.utils;
+            const dir = await U.combinedProjectsDir();
+            if (alsoDeleteMembers) {
+                const projects = await U.listCombinedProjects();
+                const proj = projects.find(p => p.id === id);
+                if (proj) {
+                    for (const [tipo, filename] of Object.entries(proj.documentos || {})) {
+                        if (!filename) continue;
+                        const meta = U.DOC_TYPE_META[tipo];
+                        if (!meta) continue;
+                        try {
+                            const docDir = await U.getBaseDir(meta.subfolder);
+                            await invoke("fs_remove", { path: `${docDir}/${filename}.${meta.ext}.json` });
+                        } catch (e) {}
+                    }
+                }
+            }
+            try { await invoke("fs_remove", { path: `${dir}/${id}.combo.json` }); } catch (e) {}
+        },
+        // Fusión de personajes SIN pérdida en ninguna dirección -- agrega
+        // (por nombre) lo que falte de cada lado, nunca borra ni pisa.
+        // Pensado para el botón "Sincronizar personajes" de guion.js.
+        mergeRosterWithProject(localPersonajes, proj) {
+            const U = window.GDD_DOCS.utils;
+            const byName = new Map();
+            (proj.personajes || []).forEach(p => { if (p.nombre && p.nombre.trim()) byName.set(p.nombre.trim().toLowerCase(), p); });
+            (localPersonajes || []).forEach(p => { if (p.nombre && p.nombre.trim()) byName.set(p.nombre.trim().toLowerCase(), p); });
+            const merged = [...byName.values()];
+            proj.personajes = merged;
+            return merged;
+        },
+        // Renderiza + engancha el modal compartido de "Proyectos
+        // combinados". `opts.tipo` es el tipo de documento de la
+        // herramienta que llama (guion/guion-literario/diseno-sonoro/
+        // storyboard); `opts.getCurrent()` devuelve { filename, titulo }
+        // del documento ABIERTO en ese momento (filename null si todavía
+        // no se guardó nunca); `opts.onChange(proj)` se llama después de
+        // cualquier vínculo/desvínculo para que la herramienta pueda
+        // refrescar su propio estado si hace falta (ej. releer personajes
+        // compartidos).
+        async openCombinedModal(opts) {
+            const U = window.GDD_DOCS.utils;
+            const tipo = opts.tipo;
+            const meta = U.DOC_TYPE_META[tipo];
+            let overlay = document.getElementById("gdd-combo-modal");
+            if (overlay) overlay.remove();
+            overlay = document.createElement("div");
+            overlay.className = "gdd-modal-overlay";
+            overlay.id = "gdd-combo-modal";
+            overlay.innerHTML = `
+                <div class="gdd-modal gdd-combo-modal">
+                    <div class="gdd-modal-header"><span>${U.icon("apps")} Proyectos combinados</span><button type="button" class="gdd-modal-close" id="gdd-combo-close">${U.icon("close")}</button></div>
+                    <div class="gdd-modal-body" id="gdd-combo-body">Cargando…</div>
+                </div>`;
+            document.body.appendChild(overlay);
+            overlay.querySelector("#gdd-combo-close").onclick = () => overlay.remove();
+            overlay.onclick = ev => { if (ev.target === overlay) overlay.remove(); };
+
+            await U.preloadIcons(["apps", "close", "add", "delete", ...Object.values(U.DOC_TYPE_META).map(m => m.icon)]);
+
+            async function refresh() {
+                const projects = await U.listCombinedProjects();
+                const body = document.getElementById("gdd-combo-body");
+                if (!body) return;
+                const current = opts.getCurrent();
+                body.innerHTML = `
+                    <div class="gdd-combo-current">${current.filename
+                        ? `Documento actual acá: <b>${U.esc(current.titulo || current.filename)}</b> (${meta.label})`
+                        : `Este documento todavía no está guardado -- guardalo primero (botón "Guardar") para poder vincularlo a un proyecto combinado.`}</div>
+                    <div class="gdd-combo-new-row">
+                        <input class="gdd-input" id="gdd-combo-new-name" placeholder="Nombre de un proyecto combinado nuevo…"/>
+                        <button type="button" class="gdd-generate-btn" id="gdd-combo-create" ${current.filename ? "" : "disabled"}>${U.icon("add")} Crear y vincular</button>
+                    </div>
+                    <div class="gdd-combo-list">
+                        ${projects.length ? projects.map(p => renderProject(p)).join("") : `<div class="gdd-placeholder-sm">Todavía no hay proyectos combinados -- creá uno arriba desde un documento ya guardado.</div>`}
+                    </div>`;
+
+                function renderProject(p) {
+                    const slots = Object.entries(U.DOC_TYPE_META).map(([slotTipo, slotMeta]) => {
+                        const linked = p.documentos && p.documentos[slotTipo];
+                        const isHere = slotTipo === tipo;
+                        let action;
+                        if (linked) {
+                            action = `<span class="gdd-combo-slot-file" title="${U.escAttr(linked)}">${U.esc(linked)}</span><button type="button" class="gdd-mini-btn gdd-combo-unlink" data-id="${p.id}" data-tipo="${slotTipo}">Desvincular</button>`;
+                        } else if (isHere && current.filename) {
+                            action = `<button type="button" class="gdd-mini-btn gdd-combo-link" data-id="${p.id}" data-tipo="${slotTipo}" data-filename="${U.escAttr(current.filename)}">${U.icon("add")} Vincular el actual</button>`;
+                        } else {
+                            action = `<span class="gdd-combo-slot-empty">${isHere ? "guardá este documento para vincularlo" : `sin vincular -- abrí ${slotMeta.label} para agregarlo`}</span>`;
+                        }
+                        return `<div class="gdd-combo-slot${linked ? " linked" : ""}${isHere ? " here" : ""}">
+                            <span class="gdd-combo-slot-icon">${U.icon(slotMeta.icon)}</span>
+                            <span class="gdd-combo-slot-label">${slotMeta.label}</span>
+                            ${action}
+                        </div>`;
+                    }).join("");
+                    return `<div class="gdd-combo-project" data-id="${p.id}">
+                        <div class="gdd-combo-project-head">
+                            <span class="gdd-combo-project-name">${U.esc(p.nombre)}</span>
+                            <span class="gdd-combo-project-count">${Object.keys(p.documentos || {}).length} documento${Object.keys(p.documentos || {}).length === 1 ? "" : "s"}${p.personajes && p.personajes.length ? ` · ${p.personajes.length} personaje${p.personajes.length === 1 ? "" : "s"} compartidos` : ""}</span>
+                            <button type="button" class="gdd-mini-btn gdd-tpl-delete-btn gdd-combo-del" data-id="${p.id}" title="Eliminar proyecto combinado">${U.icon("delete")}</button>
+                        </div>
+                        <div class="gdd-combo-slots">${slots}</div>
+                    </div>`;
+                }
+
+                const $b = id => body.querySelector(`#${id}`);
+                $b("gdd-combo-create") && ($b("gdd-combo-create").onclick = async () => {
+                    const nameInp = $b("gdd-combo-new-name");
+                    const nombre = (nameInp.value || "").trim() || (current.titulo || current.filename);
+                    const proj = await U.createCombinedProject(nombre);
+                    await U.linkDocToProject(proj.id, tipo, current.filename);
+                    if (opts.onChange) opts.onChange(proj);
+                    refresh();
+                });
+                body.querySelectorAll(".gdd-combo-link").forEach(btn => btn.onclick = async () => {
+                    const proj = await U.linkDocToProject(btn.dataset.id, btn.dataset.tipo, btn.dataset.filename);
+                    if (opts.onChange) opts.onChange(proj);
+                    refresh();
+                });
+                body.querySelectorAll(".gdd-combo-unlink").forEach(btn => btn.onclick = async () => {
+                    const proj = await U.unlinkDocFromProject(btn.dataset.id, btn.dataset.tipo);
+                    if (opts.onChange) opts.onChange(proj);
+                    refresh();
+                });
+                body.querySelectorAll(".gdd-combo-del").forEach(btn => btn.onclick = async () => {
+                    if (!confirm("¿Eliminar este proyecto combinado?")) return;
+                    const alsoAll = confirm("¿Eliminar TAMBIÉN los documentos vinculados (guion, storyboard, etc.)? Esto los borra de forma permanente.\n\nCancelar = solo desvincularlos, sin borrar ningún archivo.");
+                    await U.deleteCombinedProject(btn.dataset.id, alsoAll);
+                    if (opts.onChange) opts.onChange(null);
+                    refresh();
+                });
+            }
+            refresh();
+        },
+    },
+};
+
 registerRenderer("gdd", (() => {
 
     const AUTOSAVE_KEY  = "alejo-gdd-autosave";
@@ -1457,10 +1798,71 @@ registerRenderer("gdd", (() => {
         }, true);
     }
 
+    // NUEVO (pestañas de más documentos de diseño): switchea entre los 5
+    // paneles (mostrar/ocultar, nunca destruir -- mismo espíritu que las
+    // herramientas "persistentes" del resto de la app, pero acá interno a
+    // esta sola herramienta) y monta el módulo externo correspondiente la
+    // PRIMERA vez que se abre su pestaña (guion.js/etc. -- ver GDD_DOCS
+    // arriba). El GDD de siempre (id "gdd") no pasa por acá -- ya está
+    // montado de una en su propio panel apenas render() termina de armar
+    // el HTML.
+    // FIX: esta herramienta NO es "persistente" (ver tool.json) -- cada
+    // vez que el usuario vuelve a abrirla, render() reconstruye TODO el
+    // HTML de cero (el de antes se destruyó al salir). El propio archivo
+    // .js, en cambio, solo se carga y ejecuta UNA vez por sesión de la
+    // app entera (ver _loadedUiScripts en main.js) -- así que si este Set
+    // se declarara una sola vez acá afuera, una segunda visita a la
+    // herramienta lo encontraría con pestañas "ya montadas" que en
+    // realidad son paneles vacíos recién creados. Se resetea al principio
+    // de cada render() (ver más abajo) en vez de una sola vez acá.
+    let _mountedDocs = new Set(["gdd"]);
+    // NUEVO (pedido del usuario -- "que cuando cambio de herramienta, al
+    // volver, me ponga donde estaba"): esta herramienta no es
+    // "persistente" (ver tool.json) -- cada visita reconstruye TODO de
+    // cero, así que sin esto siempre se volvía a la primera pestaña
+    // (Documento de Diseño) sin importar en cuál se había quedado.
+    const LAST_TAB_KEY = "alejo-gdd-last-tab";
+    // NUEVO (pedido del usuario -- "además del ícono para ocultar el panel
+    // a la izquierda, pon otro ícono para ocultar las pestañas arriba"):
+    // colapsa la tira de pestañas (Documento de Diseño/Guion/.../
+    // Storyboard) para ganar espacio vertical -- el botón para volver a
+    // mostrarla queda siempre visible.
+    const TABS_COLLAPSED_KEY = "alejo-gdd-tabs-collapsed";
+    function wireDocTabs() {
+        document.querySelectorAll(".gdd-doctab").forEach(btn => {
+            btn.onclick = () => {
+                const id = btn.dataset.doc;
+                try { localStorage.setItem(LAST_TAB_KEY, id); } catch (e) {}
+                document.querySelectorAll(".gdd-doctab").forEach(b => b.classList.toggle("active", b === btn));
+                document.querySelectorAll(".gdd-doc-panel").forEach(p => p.classList.remove("active"));
+                const panel = $(`gdd-doc-panel-${id}`);
+                if (!panel) return;
+                panel.classList.add("active");
+                const mod = window.GDD_DOCS.modules[id];
+                if (!_mountedDocs.has(id)) {
+                    _mountedDocs.add(id);
+                    if (mod && typeof mod.mount === "function") {
+                        try { mod.mount(panel); }
+                        catch (e) { console.error(`GDD: no se pudo montar el documento "${id}"`, e); panel.innerHTML = `<div class="gdd-doc-error">No se pudo cargar esta pestaña.</div>`; }
+                    } else {
+                        panel.innerHTML = `<div class="gdd-doc-error">Esta pestaña no está disponible (falta ${id}.js).</div>`;
+                    }
+                } else if (mod && typeof mod.onShow === "function") {
+                    // NUEVO: ya estaba montada -- solo resincroniza el
+                    // título/autor (de solo lectura, ver getProyectoMeta)
+                    // por si se editó en "Documento de Diseño" mientras
+                    // esta pestaña no estaba a la vista.
+                    try { mod.onShow(); } catch (e) { /* no crítico */ }
+                }
+            };
+        });
+    }
+
     return {
 
         render(tool, area, out) {
             _session++;
+            _mountedDocs = new Set(["gdd"]);
             TOOL_ID = tool.id || "gdd";
             out.style.display = "none";
             area.style.cssText = "padding:0;border:none;flex:1;display:flex;flex-direction:column;min-height:0;overflow:hidden;";
@@ -1468,8 +1870,32 @@ registerRenderer("gdd", (() => {
             initCatalog();
             loadCustomTemplates();
 
+            // NUEVO (pedido del usuario -- "añade pestañas con más
+            // documentos de diseño posible: guion, guion literario,
+            // diseño sonoro, storyboard"): esta herramienta pasó de ser
+            // UN documento (el GDD de siempre, más abajo) a una barra de
+            // pestañas con varios tipos de documento -- cada uno vive en
+            // su propio archivo (guion.js, guion-literario.js,
+            // diseno-sonoro.js, storyboard.js -- ver GDD_DOCS más abajo y
+            // get_tool_ui en lib.rs, que ahora también los carga) con su
+            // propio guardado/carga/exportado, completamente separados
+            // entre sí y del GDD. El GDD de toda la vida ES la primera
+            // pestaña -- su markup/lógica de acá abajo no cambió en nada,
+            // solo quedó adentro de su propio panel (#gdd-doc-panel-gdd)
+            // en vez de ser directo el body entero.
             area.innerHTML = `
-            <div class="gdd-root" id="gdd-root">
+            <div class="gdd-tabs-root${localStorage.getItem(TABS_COLLAPSED_KEY) === "1" ? " tabs-collapsed" : ""}" id="gdd-tabs-root">
+              <div class="gdd-doctabs-row">
+                <div class="gdd-doctabs" id="gdd-doctabs">
+                  <button type="button" class="gdd-doctab active" data-doc="gdd"><span data-icon-slot="description"></span> Documento de Diseño</button>
+                  <button type="button" class="gdd-doctab" data-doc="guion"><span data-icon-slot="movie"></span> Guion</button>
+                  <button type="button" class="gdd-doctab" data-doc="guion-literario"><span data-icon-slot="menu_book"></span> Guion Literario</button>
+                  <button type="button" class="gdd-doctab" data-doc="diseno-sonoro"><span data-icon-slot="music_note"></span> Diseño Sonoro</button>
+                  <button type="button" class="gdd-doctab" data-doc="storyboard"><span data-icon-slot="image"></span> Storyboard</button>
+                </div>
+              </div>
+              <div class="gdd-doc-panel active" id="gdd-doc-panel-gdd">
+              <div class="gdd-root" id="gdd-root">
               <div class="gdd-left">
                 <div class="gdd-left-scroll">
                   <div class="gdd-config-inline">
@@ -1583,13 +2009,49 @@ registerRenderer("gdd", (() => {
                 </div>
               </div>
             </div>
+              </div>
+
+              <div class="gdd-doc-panel" id="gdd-doc-panel-guion"></div>
+              <div class="gdd-doc-panel" id="gdd-doc-panel-guion-literario"></div>
+              <div class="gdd-doc-panel" id="gdd-doc-panel-diseno-sonoro"></div>
+              <div class="gdd-doc-panel" id="gdd-doc-panel-storyboard"></div>
+            </div>
 
             <div class="gdd-modal-overlay" id="gdd-modal-proyectos" style="display:none">
               <div class="gdd-modal">
-                <div class="gdd-modal-header"><span>📂 Mis GDDs guardados</span><button type="button" class="gdd-modal-close" id="gdd-proyectos-close">✕</button></div>
+                <div class="gdd-modal-header"><span><span data-icon-slot="folder"></span> Mis GDDs guardados</span><button type="button" class="gdd-modal-close" id="gdd-proyectos-close"><span data-icon-slot="close"></span></button></div>
                 <div class="gdd-modal-body" id="gdd-modal-proyectos-body"></div>
               </div>
             </div>`;
+
+            // NUEVO: íconos reales (nunca emoji) en la barra de pestañas y
+            // en este modal -- se completan async porque render() es
+            // síncrono y el icon() de GDD_DOCS.utils necesita el SVG ya
+            // cacheado (ver preloadIcons en GDD_DOCS.utils).
+            window.GDD_DOCS.utils.preloadIcons(["description", "movie", "menu_book", "music_note", "image", "folder", "close"]).then(() => {
+                area.querySelectorAll("[data-icon-slot]").forEach(el => { el.outerHTML = window.GDD_DOCS.utils.icon(el.dataset.iconSlot); });
+            });
+
+            // NUEVO: el botón que oculta/muestra esta tira de pestañas ya
+            // no vive acá adentro -- se movió al header genérico de la app
+            // (#tabs-hide-btn en main.js, "arriba junto al que esconde la
+            // barra izquierda", pedido del usuario), que manipula
+            // #gdd-tabs-root directamente y guarda el mismo
+            // TABS_COLLAPSED_KEY. Acá ya no hace falta wiring propio.
+
+            wireDocTabs();
+
+            // NUEVO: restaura la pestaña donde estabas -- reusa el mismo
+            // click() que dispara el usuario, así se monta/sincroniza
+            // exactamente igual que si lo hubieras elegido a mano, sin
+            // duplicar esa lógica acá.
+            try {
+                const lastTab = localStorage.getItem(LAST_TAB_KEY);
+                if (lastTab && lastTab !== "gdd") {
+                    const btn = document.querySelector(`.gdd-doctab[data-doc="${lastTab}"]`);
+                    if (btn) btn.click();
+                }
+            } catch (e) {}
 
             const saved = loadAutosave();
             if (saved) aplicarPayload(saved);
@@ -1714,7 +2176,18 @@ registerRenderer("gdd", (() => {
 
         onOutput() {},
         onDone()   {},
-        onLeave()  { _session++; S.loading = false; clearTimeout(_autosaveTimer); clearTimeout(_inputDebounce); document.removeEventListener("mousemove", onDragMove); document.removeEventListener("mouseup", onDragEnd); },
+        onLeave()  {
+            _session++; S.loading = false; clearTimeout(_autosaveTimer); clearTimeout(_inputDebounce);
+            document.removeEventListener("mousemove", onDragMove); document.removeEventListener("mouseup", onDragEnd);
+            // NUEVO: le avisa a cada documento externo que se montó
+            // (guion/guion-literario/diseno-sonoro/storyboard) que hay que
+            // soltar sus propios timers/listeners -- el panel entero se va
+            // a destruir junto con el resto de esta herramienta.
+            _mountedDocs.forEach(id => {
+                const mod = window.GDD_DOCS.modules[id];
+                if (mod && typeof mod.unmount === "function") { try { mod.unmount(); } catch (e) {} }
+            });
+        },
     };
 
 })());

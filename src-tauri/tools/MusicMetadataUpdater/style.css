@@ -532,12 +532,31 @@
 .md-modal-body::-webkit-scrollbar { width: 3px; }
 .md-modal-body::-webkit-scrollbar-thumb { background: var(--border,#2a2a2a); }
 
+/* ── Editor de letra con numeración de renglones (escáner #1) ──
+   El <textarea> y la columna de números tienen que compartir EXACTAMENTE
+   la misma font-family/font-size/line-height/padding vertical para que
+   cada número quede a la altura de su renglón -- cualquier diferencia ahí
+   los desalinea. */
+.md-lyrics-editor {
+    flex: 1; display: flex; min-height: 200px; max-height: 400px;
+    overflow: hidden;
+}
+.md-lyrics-gutter {
+    flex-shrink: 0; width: 34px; padding: 14px 8px 14px 0;
+    background: var(--bg-base,#0a0a0a);
+    border-right: 1px solid var(--border,#2a2a2a);
+    font-family: var(--font-mono,'JetBrains Mono',monospace);
+    font-size: 12px; line-height: 1.7;
+    text-align: right; overflow: hidden; user-select: none;
+}
+.md-lyrics-gutter-line { color: var(--text-muted,#555); }
+.md-lyrics-gutter-line.current { color: var(--theme-accent,#f0a500); font-weight: 700; }
 .md-lyrics-area {
     flex: 1; padding: 14px 16px; resize: none; outline: none;
     background: var(--bg-base,#0a0a0a); border: none;
     color: var(--text-primary,#e0e0e0);
     font-family: var(--font-mono,'JetBrains Mono',monospace);
-    font-size: 12px; line-height: 1.7; min-height: 200px; max-height: 400px;
+    font-size: 12px; line-height: 1.7;
     overflow-y: auto;
 }
 .md-lyrics-area::-webkit-scrollbar { width: 3px; }

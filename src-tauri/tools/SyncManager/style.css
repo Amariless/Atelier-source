@@ -36,6 +36,19 @@
 }
 .sm-status-sub { font-size: 10px; color: var(--text-muted,#666); }
 
+/* NUEVO: con Syncthing apagado, todo lo que no sea la barra de estado
+   (pendientes, conflictos, mi dispositivo, carpetas, dispositivos) queda
+   mostrando la última info conocida -- se grisa y se desactiva para que
+   quede claro que no está actualizado ni se puede tocar hasta prender de
+   nuevo. Selector por hijos directos de #sm-main-content salvo
+   .sm-status-bar -- ver toggle en renderStatusBar() (ui.js). */
+#sm-main-content.sm-off > *:not(.sm-status-bar) {
+    opacity: .4;
+    filter: grayscale(70%);
+    pointer-events: none;
+    transition: opacity .2s, filter .2s;
+}
+
 .sm-btn {
     padding: 7px 14px; background: transparent;
     border: 1px solid var(--border,#444);
@@ -216,6 +229,33 @@
 }
 .sm-hint {
     font-size: 11px; color: var(--text-muted,#777); line-height: 1.5;
+}
+/* NUEVO: .sm-hint colgando directo de .sm-section (ayuda de conflictos,
+   duplicados) en vez de dentro de un wrapper con su propio padding -- le
+   hace falta el suyo para no quedar pegado a los bordes de la sección. */
+.sm-section > .sm-hint { padding: 0 12px; }
+
+/* ── Conflictos de sincronización (Syncthing no resolvió algo solo) ── */
+.sm-conflict-group {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--bg-surface,#1a1a1a);
+    display: flex; flex-direction: column; gap: 6px;
+}
+.sm-conflict-group:last-child { border-bottom: none; }
+.sm-conflict-group-header { display: flex; align-items: center; gap: 10px; }
+.sm-conflict-variants {
+    display: flex; flex-direction: column; gap: 4px;
+    padding-left: 30px;
+}
+.sm-conflict-variant {
+    display: flex; align-items: center; gap: 10px;
+    padding: 6px 10px;
+    border: 1px solid var(--border,#2a2a2a);
+    background: var(--bg-base,#0a0a0a);
+}
+.sm-conflict-variant--recent {
+    border-color: var(--theme-accent,#f0a500);
+    background: rgba(240,165,0,.06);
 }
 
 .sm-download-prompt {

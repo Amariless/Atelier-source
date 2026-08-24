@@ -68,6 +68,12 @@ pub struct SongTag {
     pub track: Option<String>,
     pub has_lyrics: bool,
     pub has_cover: bool,
+    // NUEVO (letra sincronizada -- ver lyrics/): true si el mp3 ya tiene un
+    // frame SYLT (letra con timestamp por línea). Solo se detecta/escribe
+    // en mp3 -- ID3v2 es el único de los formatos soportados acá que tiene
+    // un concepto de "letra sincronizada" real (SYLT); flac/m4a/ogg no
+    // tienen un equivalente estándar, así que se quedan siempre en false.
+    pub has_lyrics_sync: bool,
 }
 
 #[derive(Serialize, Clone)]
@@ -83,6 +89,7 @@ pub struct SongEntry {
     pub track: Option<String>,
     pub has_lyrics: bool,
     pub has_cover: bool,
+    pub has_lyrics_sync: bool,
     pub size_kb: u64,
     pub bitrate_kbps: Option<u32>,
     pub quality_flag: bool,
@@ -114,6 +121,7 @@ pub struct ScanStats {
     pub year: FieldStats,
     pub lyrics: HaveMissing,
     pub cover: HaveMissing,
+    pub lyrics_sync: HaveMissing,
 }
 
 #[derive(Serialize)]
@@ -150,6 +158,11 @@ pub struct TagUpdates {
     pub year: Option<String>,
     pub tracknumber: Option<String>,
     pub lyrics: Option<String>,
+    // NUEVO: letra SINCRONIZADA -- (timestamp en ms, texto) por línea. Solo
+    // se escribe en mp3 (frame ID3v2 SYLT, ver write_mp3_synced_lyrics) --
+    // en cualquier otro formato este campo se ignora en silencio, igual
+    // que ya pasa con "lyrics" para el caso mp3-especial de más abajo.
+    pub lyrics_sync: Option<Vec<(u64, String)>>,
     pub cover: Option<CoverInput>,
 }
 
@@ -234,6 +247,7 @@ fn read_song_tag(path: &Path) -> SongTag {
     if ext_of(path) == "mp3" {
         let lyrics = read_mp3_lyrics(path);
         song_tag.has_lyrics = lyrics.map(|s| !s.trim().is_empty()).unwrap_or(false);
+        song_tag.has_lyrics_sync = read_mp3_has_synced_lyrics(path);
     }
     song_tag
 }
@@ -260,6 +274,7 @@ fn read_song_full(path: &Path) -> (SongTag, Option<u32>, Option<u64>) {
     if ext_of(path) == "mp3" {
         let lyrics = read_mp3_lyrics(path);
         song_tag.has_lyrics = lyrics.map(|s| !s.trim().is_empty()).unwrap_or(false);
+        song_tag.has_lyrics_sync = read_mp3_has_synced_lyrics(path);
     }
     (song_tag, bitrate, duration_secs)
 }
@@ -298,6 +313,44 @@ fn write_mp3_lyrics(path: &Path, value: &str) -> Result<(), String> {
         .map_err(|e| format!("No se pudo guardar letra ID3v2 en {}: {e}", path.display()))
 }
 
+// NUEVO (letra sincronizada -- "Actualizar" ahora también la busca/guarda,
+// ver process_file/md_update_single más abajo). El frame ID3v2 pensado
+// exactamente para esto es SYLT (SYnchronised LyrTics) -- a diferencia de
+// USLT (letra plana, ver read/write_mp3_lyrics arriba), SYLT guarda una
+// lista de (timestamp, texto) por línea. Solo existe en ID3v2, así que
+// esto es 100% exclusivo de mp3 -- flac/m4a/ogg no tienen un frame
+// equivalente estandarizado.
+fn read_mp3_has_synced_lyrics(path: &Path) -> bool {
+    id3::Tag::read_from_path(path)
+        .map(|t| t.synchronised_lyrics().next().is_some())
+        .unwrap_or(false)
+}
+
+fn write_mp3_synced_lyrics(path: &Path, lines: &[(u64, String)]) -> Result<(), String> {
+    use id3::TagLike;
+    let mut tag = match id3::Tag::read_from_path(path) {
+        Ok(t) => t,
+        Err(id3::Error { kind: id3::ErrorKind::NoTag, .. }) => id3::Tag::new(),
+        Err(e) => return Err(format!("No se pudo leer ID3v2 de {}: {e}", path.display())),
+    };
+    tag.remove_all_synchronised_lyrics();
+    if !lines.is_empty() {
+        let content: Vec<(u32, String)> = lines
+            .iter()
+            .map(|(ms, text)| (u32::try_from(*ms).unwrap_or(u32::MAX), text.clone()))
+            .collect();
+        tag.add_frame(id3::frame::SynchronisedLyrics {
+            lang: "und".to_string(),
+            timestamp_format: id3::frame::TimestampFormat::Ms,
+            content_type: id3::frame::SynchronisedLyricsType::Lyrics,
+            description: String::new(),
+            content,
+        });
+    }
+    tag.write_to_path(path, id3::Version::Id3v24)
+        .map_err(|e| format!("No se pudo guardar letra sincronizada ID3v2 en {}: {e}", path.display()))
+}
+
 fn tag_to_song_tag(tag: &Tag) -> SongTag {
     let lyrics = find_lyrics(tag);
     SongTag {
@@ -309,6 +362,9 @@ fn tag_to_song_tag(tag: &Tag) -> SongTag {
         track: tag.track().map(|t| t.to_string()),
         has_lyrics: lyrics.map(|s| !s.trim().is_empty()).unwrap_or(false),
         has_cover: !tag.pictures().is_empty(),
+        // Se completa aparte para mp3 (ver read_song_tag/read_song_full) --
+        // lofty no expone SYLT, así que acá siempre arranca en false.
+        has_lyrics_sync: false,
     }
 }
 
@@ -395,6 +451,9 @@ pub(crate) fn write_song_tags(path: &Path, updates: &TagUpdates) -> Result<(), S
     if is_mp3 {
         if let Some(v) = &updates.lyrics {
             write_mp3_lyrics(path, v)?;
+        }
+        if let Some(lines) = &updates.lyrics_sync {
+            write_mp3_synced_lyrics(path, lines)?;
         }
     }
 
@@ -652,6 +711,77 @@ pub struct CacheEntry {
     pub cover_hash: Option<String>,
     pub lyrics: Option<String>,
     pub lyrics_ok: bool,
+    // NUEVO (letra sincronizada): a diferencia de lyrics/álbum/género/año,
+    // el contenido en sí NUNCA se cachea acá -- una vez encontrada se
+    // escribe directo al frame SYLT del mp3, que pasa a ser la única
+    // fuente de verdad (ver has_lyrics_sync). Este flag solo evita
+    // reintentar la búsqueda en cada corrida cuando YA se intentó y
+    // ninguna fuente tenía sincronía real.
+    //
+    // FIX (bug real: "sigue sin actualizar nada" con una biblioteca que ya
+    // tenía caché de antes de este campo): esto es Option<bool>, NO bool, a
+    // propósito. Con bool, cualquier entrada de caché escrita ANTES de que
+    // este campo existiera deserializaba con el default de bool (false) --
+    // indistinguible de "se intentó de verdad y no se encontró nada real".
+    // El código de amortiguación (ver process_file) leía ese false y
+    // apagaba la búsqueda para SIEMPRE en cada canción ya cacheada, sin
+    // haberla intentado ni una vez -- confirmado con una biblioteca real de
+    // 960 canciones, las 960 con lyrics_sync_ok en false sin haberse
+    // buscado. None = "todavía no se intentó" (el estado real de cualquier
+    // caché viejo, y de una entrada nueva antes del primer intento);
+    // Some(true)/Some(false) = "se intentó, se encontró/no se encontró".
+    // Solo Some(false) debe frenar reintentos.
+    #[serde(default)]
+    pub lyrics_sync_ok: Option<bool>,
+}
+
+// NUEVO (velocidad de "saltar canciones ya correctas"): antes de esto, CADA
+// corrida volvía a leer y parsear los tags de TODOS los archivos con
+// lofty, tengan o no tengan ya todo correcto -- para una biblioteca grande
+// eso es I/O + parseo real por cada canción, cada vez, aunque nada haya
+// cambiado desde la corrida anterior. Ahora se guarda, por archivo, la
+// fecha de modificación + tamaño en el momento en que se confirmó "está
+// completo" (ver mark_file_complete) -- si en la próxima corrida el
+// archivo tiene EXACTAMENTE esa misma fecha+tamaño, se salta ANTES de
+// siquiera abrirlo (is_file_verified_complete), sin gastar nada de I/O. Si
+// el archivo cambió (se re-tageó a mano, se reemplazó, etc.) la marca ya
+// no coincide y vuelve a pasar por la verificación completa como siempre.
+// FIX (bug real, segunda vuelta -- "solo 185/942 con letra sincronizada"
+// tras una corrida entera): esta marca es COMPLETAMENTE aparte de
+// CacheEntry/lyrics_sync_ok (vive en file_state.json, no en cache.json) y
+// se revisa ANTES que nada -- si el mtime+tamaño de un archivo coincide
+// con lo que ya se había marcado "completo" en una corrida anterior, la
+// canción se salta de una, sin abrir el archivo, sin leer tags, sin
+// siquiera llegar a los checks de needs_lyrics_sync/enabled.lyrics_sync
+// más abajo. Una biblioteca que ya se había pasado por "Actualizar" antes
+// de que existiera la letra sincronizada tiene esta marca puesta para
+// casi todas sus canciones (mtime/tamaño no cambian solos) -- resultado:
+// esas canciones nunca llegaban ni siquiera a intentarse, sin importar
+// cuántas veces se corriera "Actualizar" después de agregar la función.
+// `version` resuelve esto de raíz (y para cualquier campo nuevo que se
+// agregue en el futuro): una marca vieja, sin este campo, deserializa con
+// version=0 (default) -- como PartialEq compara TODOS los campos, ya no
+// coincide con la marca actual (version=COMPLETE_MARK_VERSION) y deja de
+// contar como "verificado", forzando una re-evaluación real una única vez.
+const COMPLETE_MARK_VERSION: u32 = 1;
+
+#[derive(Serialize, Deserialize, Clone, Copy, Default, PartialEq)]
+struct FileCompleteMark {
+    mtime_secs: u64,
+    size_bytes: u64,
+    #[serde(default)]
+    version: u32,
+}
+
+fn file_mark(path: &Path) -> Option<FileCompleteMark> {
+    let meta = std::fs::metadata(path).ok()?;
+    let mtime_secs = meta
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_secs();
+    Some(FileCompleteMark { mtime_secs, size_bytes: meta.len(), version: COMPLETE_MARK_VERSION })
 }
 
 pub struct Cache {
@@ -659,6 +789,8 @@ pub struct Cache {
     covers_dir: PathBuf,
     file: PathBuf,
     data: HashMap<String, CacheEntry>,
+    complete_file: PathBuf,
+    complete: HashMap<String, FileCompleteMark>,
 }
 
 fn sha256_hex(input: &str) -> String {
@@ -672,7 +804,8 @@ impl Cache {
         let dir = root.join(".alejo_metadata_cache");
         let covers_dir = dir.join("covers");
         let file = dir.join("cache.json");
-        Cache { dir, covers_dir, file, data: HashMap::new() }
+        let complete_file = dir.join("file_state.json");
+        Cache { dir, covers_dir, file, data: HashMap::new(), complete_file, complete: HashMap::new() }
     }
 
     fn load(&mut self) -> std::io::Result<()> {
@@ -685,12 +818,38 @@ impl Cache {
                 }
             }
         }
+        if self.complete_file.exists() {
+            if let Ok(s) = std::fs::read_to_string(&self.complete_file) {
+                if let Ok(parsed) = serde_json::from_str(&s) {
+                    self.complete = parsed;
+                }
+            }
+        }
         Ok(())
     }
 
     fn save(&self) -> std::io::Result<()> {
         let s = serde_json::to_string(&self.data).unwrap_or_default();
-        std::fs::write(&self.file, s)
+        std::fs::write(&self.file, s)?;
+        let s2 = serde_json::to_string(&self.complete).unwrap_or_default();
+        std::fs::write(&self.complete_file, s2)
+    }
+
+    // Path completo (no artista/título -- esto es sobre el ARCHIVO en sí,
+    // no sobre una búsqueda) -- ver comentario grande junto a
+    // FileCompleteMark más arriba.
+    fn is_file_verified_complete(&self, path: &Path) -> bool {
+        let Some(mark) = file_mark(path) else { return false };
+        self.complete
+            .get(&path.to_string_lossy().to_string())
+            .map(|m| *m == mark)
+            .unwrap_or(false)
+    }
+
+    fn mark_file_complete(&mut self, path: &Path) {
+        if let Some(mark) = file_mark(path) {
+            self.complete.insert(path.to_string_lossy().to_string(), mark);
+        }
     }
 
     fn key(artist: &str, title: &str) -> String {
@@ -1098,22 +1257,25 @@ async fn find_letras_com_url(artist: &str, title: &str) -> Option<String> {
 // vez de solo avisar "no se encontró nada" se abre una búsqueda de Google
 // con "{artista} - {título} {campo}" -- así el usuario nunca se queda sin
 // nada que abrir, aunque sea una búsqueda genérica en vez de una página
-// verificada. "campo" es una palabra en español que depende de qué se
-// clickeó (año, género, álbum, portada, etc.).
-fn field_keyword_es(field: &str) -> &'static str {
+// verificada.
+//
+// FIX (Escáner: mejores resultados de Google): esto mandaba la palabra
+// clave en español -- Google da resultados sensiblemente mejores en inglés
+// (mismo cambio hecho en el frontend, ver fieldKeywordEn en ui.js).
+fn field_keyword_en(field: &str) -> &'static str {
     match field {
-        "album" => "álbum",
-        "year" => "año",
-        "genre" => "género",
-        "cover" => "portada",
-        "title" => "título",
-        "letra" | "lyrics" => "letra",
-        _ => "artista",
+        "album" => "album",
+        "year" => "year",
+        "genre" => "genre",
+        "cover" => "album cover",
+        "title" => "title",
+        "letra" | "lyrics" => "lyrics",
+        _ => "artist",
     }
 }
 
 fn google_fallback_link(artist: &str, title: &str, field: &str) -> SourceLink {
-    let q = format!("{artist} - {title} {}", field_keyword_es(field)).trim().to_string();
+    let q = format!("{artist} - {title} {}", field_keyword_en(field)).trim().to_string();
     let url = format!("https://www.google.com/search?q={}", urlencoding_component(&q));
     SourceLink { url, source: "Google (búsqueda)".to_string() }
 }
@@ -1135,6 +1297,24 @@ pub async fn find_lyrics_page(artist: String, title: String) -> Result<SourceLin
         return Ok(SourceLink { url, source: "Letras.com".to_string() });
     }
     Ok(google_fallback_link(&artist, &query_title, "letra"))
+}
+
+// NUEVO (Escáner: doble/triple clic -> páginas alternativas): a diferencia
+// de find_lyrics_page (que se queda con la PRIMERA fuente que tenga algo),
+// esto consulta la cadena entera y devuelve TODAS las que encontraron algo,
+// en el mismo orden -- el frontend va abriendo una por doble clic (ver
+// openAlternateSource en ui.js) y recién cuando se acaban cae a Google.
+#[tauri::command]
+pub async fn find_lyrics_page_all(artist: String, title: String) -> Result<Vec<SourceLink>, String> {
+    let query_title = strip_title_decorations(&title);
+    let mut out = Vec::new();
+    if let Some(url) = find_genius_url(&artist, &query_title).await {
+        out.push(SourceLink { url, source: "Genius".to_string() });
+    }
+    if let Some(url) = find_letras_com_url(&artist, &query_title).await {
+        out.push(SourceLink { url, source: "Letras.com".to_string() });
+    }
+    Ok(out)
 }
 
 // -- Artista / título / álbum / año / género -----------------------------
@@ -1239,6 +1419,40 @@ pub async fn find_metadata_page(app: AppHandle, artist: String, title: String, f
     }
 
     Ok(google_fallback_link(&artist, &query_title, &field))
+}
+
+// NUEVO (Escáner: doble/triple clic -> páginas alternativas): igual que
+// find_lyrics_page_all, pero para artista/título/álbum/año/género --
+// consulta la cadena entera (sin parar en la primera) y devuelve todas las
+// que encontraron algo, en el mismo orden que ya usa find_metadata_page.
+#[tauri::command]
+pub async fn find_metadata_page_all(app: AppHandle, artist: String, title: String, field: String) -> Result<Vec<SourceLink>, String> {
+    let query_title = strip_title_decorations(&title);
+    let is_album_field = field == "album" || field == "year";
+    let mut out = Vec::new();
+
+    if let Ok(mb) = mb_lookup_urls(artist.clone(), query_title.clone()).await {
+        let url = if is_album_field {
+            mb.release_url.or(mb.recording_url)
+        } else {
+            mb.recording_url.or(mb.release_url)
+        };
+        if let Some(url) = url {
+            out.push(SourceLink { url, source: "MusicBrainz".to_string() });
+        }
+    }
+
+    if let Some(url) = find_wikipedia_url(&artist, &query_title).await {
+        out.push(SourceLink { url, source: "Wikipedia".to_string() });
+    }
+
+    let stored_keys = crate::api_keys::get_api_keys(app).unwrap_or_default();
+    let discogs_token = stored_keys.get("DISCOGS_TOKEN").cloned().unwrap_or_default();
+    if let Some(url) = find_discogs_url(&artist, &query_title, &discogs_token).await {
+        out.push(SourceLink { url, source: "Discogs".to_string() });
+    }
+
+    Ok(out)
 }
 
 // NUEVO (punto 3 del usuario): clic derecho en la portada -- en vez de
@@ -2071,6 +2285,14 @@ async fn search_all(artist: &str, title: &str, cache: Arc<Mutex<Cache>>, force: 
 
     {
         let mut c = cache.lock().await;
+        // NUEVO (letra sincronizada): search_all() no sabe nada de esto --
+        // se busca por una vía totalmente aparte (ver process_file, DESPUÉS
+        // de este await). Para no perder lo que esa otra búsqueda ya haya
+        // confirmado, se preserva el valor cacheado anterior en vez de
+        // resetearlo a "false" cada vez que search_all vuelve a escribir
+        // esta misma entrada (lo cual pasa en CADA corrida que necesite
+        // cualquier otro campo, no solo letra sincronizada).
+        let prev_sync_ok = c.get(artist, title).and_then(|e| e.lyrics_sync_ok);
         c.set(artist, title, CacheEntry {
             artist: Some(artist.to_string()),
             title: Some(title.to_string()),
@@ -2079,6 +2301,7 @@ async fn search_all(artist: &str, title: &str, cache: Arc<Mutex<Cache>>, force: 
             cover_hash,
             lyrics: ly.clone(),
             lyrics_ok: ly.is_some(),
+            lyrics_sync_ok: prev_sync_ok,
         });
         let _ = c.save();
     }
@@ -2141,7 +2364,7 @@ pub async fn md_scan_folder(app: AppHandle, folder: String) -> Result<ScanResult
                 path: path.to_string_lossy().to_string(),
                 artist: tag.artist, album: tag.album, title: tag.title,
                 genre: tag.genre, genre_canonical, year: tag.year, track: tag.track,
-                has_lyrics: tag.has_lyrics, has_cover: tag.has_cover,
+                has_lyrics: tag.has_lyrics, has_cover: tag.has_cover, has_lyrics_sync: tag.has_lyrics_sync,
                 size_kb,
                 bitrate_kbps: bitrate,
                 quality_flag: bitrate.map(|b| !bitrate_is_standard(b)).unwrap_or(false),
@@ -2190,12 +2413,14 @@ fn compute_stats(songs: &[SongEntry]) -> ScanStats {
 
     let lyrics_have = songs.iter().filter(|s| s.has_lyrics).count();
     let cover_have = songs.iter().filter(|s| s.has_cover).count();
+    let lyrics_sync_have = songs.iter().filter(|s| s.has_lyrics_sync).count();
 
     ScanStats {
         total: songs.len(),
         artist, album, genre, year,
         lyrics: HaveMissing { have: lyrics_have, missing: songs.len() - lyrics_have },
         cover: HaveMissing { have: cover_have, missing: songs.len() - cover_have },
+        lyrics_sync: HaveMissing { have: lyrics_sync_have, missing: songs.len() - lyrics_sync_have },
     }
 }
 
@@ -2213,6 +2438,42 @@ pub fn md_clear_cache(folder: String) -> Result<(), String> {
 //  ACTUALIZAR CARPETA
 // ══════════════════════════════════════════════════════════════════════════
 
+// NUEVO (Settings > Metadata Editor -- "qué metadatos quiero"): antes la
+// búsqueda/actualización online SIEMPRE intentaba los siete campos
+// (álbum/año/género/pista/portada/letra), sin forma de apagar ninguno. Se
+// lee UNA vez por corrida desde MusicMetadataUpdater/config.json (mismo
+// archivo que ya usa Settings para todo lo demás de esta herramienta) --
+// si el archivo no existe o el campo no está presente, el default es
+// "activado" (comportamiento idéntico al de siempre) para no romper
+// configuraciones guardadas antes de este cambio. "lyrics_sync" vive acá
+// también (mismo config.json) aunque hoy no lo usa esta canalización --
+// lo consume get_synced_lyrics en lyrics/mod.rs, ver el comentario ahí.
+#[derive(Deserialize, Clone, Copy)]
+#[serde(default)]
+pub(crate) struct EnabledFields {
+    pub album: bool,
+    pub year: bool,
+    pub genre: bool,
+    pub track: bool,
+    pub cover: bool,
+    pub lyrics: bool,
+    pub lyrics_sync: bool,
+}
+
+impl Default for EnabledFields {
+    fn default() -> Self {
+        EnabledFields { album: true, year: true, genre: true, track: true, cover: true, lyrics: true, lyrics_sync: true }
+    }
+}
+
+pub(crate) fn read_enabled_fields(app: &AppHandle) -> EnabledFields {
+    let path = crate::tools_dir(app).join("MusicMetadataUpdater").join("config.json");
+    let Ok(s) = std::fs::read_to_string(&path) else { return EnabledFields::default() };
+    let Ok(json) = serde_json::from_str::<serde_json::Value>(&s) else { return EnabledFields::default() };
+    let Some(obj) = json.get("enabled_fields") else { return EnabledFields::default() };
+    serde_json::from_value(obj.clone()).unwrap_or_default()
+}
+
 fn emit_update(app: &AppHandle, payload: serde_json::Value) {
     let _ = app.emit("md-update-event", payload);
 }
@@ -2225,6 +2486,7 @@ async fn process_file(
     counters: Arc<Mutex<UpdateCounters>>,
     force_fields: &HashSet<String>,
     keys: &ApiKeys,
+    enabled: &EnabledFields,
 ) {
     let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
     let stem = Path::new(&file_name)
@@ -2241,9 +2503,32 @@ async fn process_file(
     let new_artist = stem[..idx].trim().to_string();
     let new_title = stem[idx + 3..].trim().to_string();
 
+    // FIX (velocidad de "saltar canciones ya correctas"): antes de tocar
+    // el archivo para nada, si ya se había confirmado "completo" en una
+    // corrida anterior Y no cambió desde entonces (mismo mtime+tamaño
+    // exactos, ver is_file_verified_complete), se salta acá mismo -- sin
+    // leer ni parsear tags con lofty. Solo aplica en modo online sin
+    // forzar ningún campo (offline reescribe artista/título siempre que
+    // haga falta, y forzar un campo implica que SÍ hay que revisar de
+    // nuevo pase lo que pase).
+    if online && force_fields.is_empty() {
+        let verified = { cache.lock().await.is_file_verified_complete(path) };
+        if verified {
+            emit_update(app, serde_json::json!({"type": "skip", "file": file_name, "reason": "completo (sin cambios)"}));
+            counters.lock().await.skipped += 1;
+            return;
+        }
+    }
+
+    let is_mp3 = ext_of(path) == "mp3";
     let p2 = path.to_path_buf();
-    let tag = match tokio::task::spawn_blocking(move || read_song_tag(&p2)).await {
-        Ok(t) => t, Err(_) => SongTag::default(),
+    // FIX (letra sincronizada): antes se usaba read_song_tag (sin
+    // duración) -- se cambia a read_song_full para tener duration_secs
+    // disponible acá mismo, sin abrir el archivo una tercera vez más
+    // abajo (get_synced_lyrics lo usa para desambiguar candidatos y para
+    // el reparto sintético de último recurso).
+    let (tag, _bitrate, duration_secs) = match tokio::task::spawn_blocking(move || read_song_full(&p2)).await {
+        Ok(t) => t, Err(_) => (SongTag::default(), None, None),
     };
 
     if !online {
@@ -2272,11 +2557,21 @@ async fn process_file(
     let cur_genre_valid = genero_es_valido(tag.genre.as_deref(), Some(&new_artist));
     let cur_album_valid = album_valido(tag.album.as_deref(), Some(&new_artist), Some(&new_title));
 
+    // NUEVO (letra sincronizada): si el toggle está activo y el archivo es
+    // mp3 pero todavía no tiene SYLT, esto YA NO cuenta como "completo" --
+    // sin este chequeo, cualquier canción que ya tuviera el resto de los
+    // campos (caso muy común en una biblioteca que ya se había pasado por
+    // esta herramienta antes) se marcaba "completo" en la primerísima
+    // línea de este bloque y la letra sincronizada nunca se llegaba ni
+    // siquiera a intentar buscar, ni ahora ni en ninguna corrida futura.
+    let sync_satisfied = !enabled.lyrics_sync || !is_mp3 || tag.has_lyrics_sync;
+
     if force_fields.is_empty()
         && tag.artist.as_deref() == Some(new_artist.as_str())
         && tag.title.as_deref() == Some(new_title.as_str())
         && cur_album_valid && cur_genre_valid
         && tag.year.is_some() && tag.has_lyrics && tag.has_cover
+        && sync_satisfied
     {
         {
             let mut c = cache.lock().await;
@@ -2287,9 +2582,13 @@ async fn process_file(
                     year: tag.year.as_deref().and_then(|y| y.parse().ok()),
                     genre: tag.genre.clone(),
                     track: tag.track.as_deref().and_then(|t| t.parse().ok()),
-                    cover_hash: None, lyrics: None, lyrics_ok: true,
+                    cover_hash: None, lyrics: None, lyrics_ok: true, lyrics_sync_ok: Some(true),
                 });
             }
+            // NUEVO: marca este archivo puntual como "verificado completo
+            // ahora mismo" -- la próxima corrida lo salta de una si sigue
+            // con el mismo mtime+tamaño, ver is_file_verified_complete.
+            c.mark_file_complete(path);
         }
         emit_update(app, serde_json::json!({"type": "skip", "file": file_name, "reason": "completo"}));
         counters.lock().await.skipped += 1;
@@ -2303,21 +2602,55 @@ async fn process_file(
     let mut needs_year = tag.year.is_none() || force_fields.contains("year");
     let mut needs_cover = !tag.has_cover || force_fields.contains("cover");
     let mut needs_lyrics = !tag.has_lyrics || force_fields.contains("lyrics");
+    // NUEVO (letra sincronizada): mismo patrón que needs_lyrics -- "hace
+    // falta" si el mp3 todavía no tiene SYLT (o si se fuerza a mano). Nunca
+    // se activa en formatos que no sean mp3 (SYLT no existe ahí).
+    let mut needs_lyrics_sync = is_mp3 && (!tag.has_lyrics_sync || force_fields.contains("lyrics_sync"));
 
+    // NUEVO (Settings > Metadata Editor -- "poder desactivar la letra o lo
+    // que sea si quiero"): un campo desactivado en Configuración se
+    // respeta SIEMPRE, incluso si el usuario lo marcó en "forzar campos"
+    // para esta corrida puntual -- desactivarlo en Configuración es la
+    // señal más explícita ("nunca busques esto"), así que gana.
+    if !enabled.album { needs_album = false; }
+    if !enabled.genre { needs_genre = false; }
+    if !enabled.year { needs_year = false; }
+    if !enabled.cover { needs_cover = false; }
+    if !enabled.lyrics { needs_lyrics = false; }
+    if !enabled.lyrics_sync { needs_lyrics_sync = false; }
+
+    // FIX (metadata #1, ronda nueva): "sigue diciendo sin encontrar los
+    // mismos en cada ronda, como si no se guardara el cache" -- pasaba de
+    // verdad. search_all() SIEMPRE escribe su resultado en el cache, tenga
+    // lo que tenga (ver más abajo, c.set(...) con album/genre/year en None
+    // si de verdad no se encontró nada) -- pero álbum/género/año solo
+    // apagaban su "needs_X" cuando el campo cacheado tenía VALOR
+    // (c.album.is_some()). Si una búsqueda anterior ya había confirmado
+    // que esa canción no tiene álbum/género/año en ninguna fuente, el
+    // campo seguía en None para siempre, "needs_X" nunca se apagaba, y
+    // cada ronda volvía a llamar a search_all() de cero para la MISMA
+    // canción -- mismo resultado, mismo "sin encontrar", sin parar nunca.
+    // lyrics y portada YA evitaban esto bien (lyrics_ok / cover_hash como
+    // señal de "esto ya se intentó", sin importar si encontró algo) --
+    // álbum/género/año ahora usan la misma idea: CUALQUIER entrada de
+    // cache para este artista+título ya significa "esto se buscó de
+    // verdad", así que no hace falta repetirlo salvo que el usuario fuerce
+    // ese campo a mano (forceFields).
     let cached = { cache.lock().await.get(&new_artist, &new_title).cloned() };
     if let Some(c) = &cached {
         if needs_lyrics && !force_fields.contains("lyrics") && !c.lyrics_ok { needs_lyrics = false; }
         if needs_cover && !force_fields.contains("cover") && c.cover_hash.is_none() { needs_cover = false; }
-        if needs_album && !force_fields.contains("album") && c.album.is_some() { needs_album = false; }
-        if needs_genre && !force_fields.contains("genre") && c.genre.is_some() { needs_genre = false; }
-        if needs_year && !force_fields.contains("year") && c.year.is_some() { needs_year = false; }
+        if needs_album && !force_fields.contains("album") { needs_album = false; }
+        if needs_genre && !force_fields.contains("genre") { needs_genre = false; }
+        if needs_year && !force_fields.contains("year") { needs_year = false; }
+        if needs_lyrics_sync && !force_fields.contains("lyrics_sync") && c.lyrics_sync_ok == Some(false) { needs_lyrics_sync = false; }
     }
 
-    let nothing_to_do = !(needs_artist || needs_title || needs_album || needs_genre || needs_year || needs_cover || needs_lyrics);
+    let nothing_to_do = !(needs_artist || needs_title || needs_album || needs_genre || needs_year || needs_cover || needs_lyrics || needs_lyrics_sync);
     if nothing_to_do {
-        let better_album = cached.as_ref().and_then(|c| c.album.clone());
-        let better_genre = cached.as_ref().and_then(|c| c.genre.clone());
-        let better_year = cached.as_ref().and_then(|c| c.year);
+        let better_album = if enabled.album { cached.as_ref().and_then(|c| c.album.clone()) } else { None };
+        let better_genre = if enabled.genre { cached.as_ref().and_then(|c| c.genre.clone()) } else { None };
+        let better_year = if enabled.year { cached.as_ref().and_then(|c| c.year) } else { None };
         let will_write = (better_album.is_some() && tag.album != better_album)
             || (better_genre.is_some() && !cur_genre_valid)
             || (better_year.is_some() && tag.year.is_none());
@@ -2352,17 +2685,71 @@ async fn process_file(
     }
 
     emit_update(app, serde_json::json!({"type": "processing", "file": file_name}));
-    let info = search_all(&new_artist, &new_title, cache.clone(), !force_fields.is_empty(), keys).await;
+    // NUEVO (letra sincronizada): no depende de search_all (fuentes
+    // totalmente distintas -- ver lyrics/) así que se lanza en paralelo con
+    // ella en vez de en cadena, para no sumar su latencia a la de las
+    // otras ocho fuentes que ya corre search_all.
+    let (info, sync_resp) = tokio::join!(
+        search_all(&new_artist, &new_title, cache.clone(), !force_fields.is_empty(), keys),
+        async {
+            if !needs_lyrics_sync {
+                return None;
+            }
+            Some(
+                crate::lyrics::get_synced_lyrics(
+                    app.clone(),
+                    new_artist.clone(),
+                    new_title.clone(),
+                    tag.album.clone(),
+                    duration_secs,
+                )
+                .await,
+            )
+        }
+    );
 
     let apply_album = if needs_album { info.album.clone() } else { None };
     let apply_genre = if needs_genre { info.genre.clone() } else { None };
     let apply_year = if needs_year { info.year } else { None };
-    let apply_track = if needs_album { info.track } else { None };
+    let apply_track = if needs_album && enabled.track { info.track } else { None };
     let apply_cover = if needs_cover { info.cover.clone() } else { None };
     let apply_lyrics = if needs_lyrics { info.lyrics.clone() } else { None };
 
+    // Solo se escribe sincronía REAL en el archivo -- si únicamente hay
+    // reparto sintético (o nada), no se persiste nada acá (ver el
+    // comentario de diseño en lyrics/mod.rs sobre por qué eso nunca debe
+    // tratarse igual que sincronía real).
+    let mut apply_lyrics_sync: Option<Vec<(u64, String)>> = None;
+    if needs_lyrics_sync {
+        let mut found_real = false;
+        if let Some(Ok(resp)) = &sync_resp {
+            for w in &resp.warnings {
+                emit_update(app, serde_json::json!({"type": "warning", "file": file_name, "message": w}));
+            }
+            if let Some(r) = &resp.result {
+                if r.is_real_sync && !r.lines.is_empty() {
+                    found_real = true;
+                    apply_lyrics_sync = Some(r.lines.iter().map(|l| (l.time_ms, l.text.clone())).collect());
+                }
+            }
+        }
+        // Se marca como "ya intentado" en el caché tanto si se encontró
+        // como si no -- así una canción sin sincronía real disponible en
+        // ninguna fuente no se vuelve a intentar en cada corrida (mismo
+        // trato que lyrics_ok). Se hace DESPUÉS del join de arriba a
+        // propósito, para no pisar lo que search_all() ya haya guardado en
+        // esta misma entrada de caché (ver el comentario junto a
+        // prev_sync_ok dentro de search_all).
+        let mut c = cache.lock().await;
+        if let Some(mut entry) = c.get(&new_artist, &new_title).cloned() {
+            entry.lyrics_sync_ok = Some(found_real);
+            c.set(&new_artist, &new_title, entry);
+            let _ = c.save();
+        }
+    }
+
     let changed = needs_artist || needs_title || apply_album.is_some() || apply_genre.is_some()
-        || apply_year.is_some() || apply_cover.is_some() || apply_lyrics.is_some();
+        || apply_year.is_some() || apply_cover.is_some() || apply_lyrics.is_some() || apply_lyrics_sync.is_some();
     if !changed {
         // FIX (actualizador #3): esta rama solo se alcanza DESPUÉS de haber
         // llamado a search_all (líneas arriba) — es decir, sí se buscó en
@@ -2388,6 +2775,7 @@ async fn process_file(
         year: apply_year.map(|y| y.to_string()).or(tag.year.clone()),
         tracknumber: apply_track.map(|t| t.to_string()).or(tag.track.clone()),
         lyrics: apply_lyrics.clone(),
+        lyrics_sync: apply_lyrics_sync.clone(),
         cover: cover_b64.map(|data| CoverInput { mime: "image/jpeg".to_string(), data }),
     };
 
@@ -2401,6 +2789,7 @@ async fn process_file(
             if let Some(y) = apply_year { details.insert("year".into(), serde_json::json!(y)); }
             if apply_cover.is_some() { details.insert("cover".into(), serde_json::json!(true)); }
             if apply_lyrics.is_some() { details.insert("lyrics".into(), serde_json::json!(true)); }
+            if apply_lyrics_sync.is_some() { details.insert("lyrics_sync".into(), serde_json::json!(true)); }
             emit_update(app, serde_json::json!({
                 "type": "updated", "file": file_name, "artist": new_artist, "title": new_title,
                 "details": details, "from_cache": info.from_cache
@@ -2436,6 +2825,7 @@ pub async fn md_update_folder(
     let online = mode == "online";
     let workers = workers.clamp(1, 12) as usize;
     let force: Arc<HashSet<String>> = Arc::new(force_fields.unwrap_or_default().into_iter().collect());
+    let enabled: Arc<EnabledFields> = Arc::new(read_enabled_fields(&app));
     let counters = Arc::new(Mutex::new(UpdateCounters::default()));
     let done = Arc::new(AtomicUsize::new(0));
 
@@ -2462,12 +2852,22 @@ pub async fn md_update_folder(
         let done2 = done.clone();
         let force2 = force.clone();
         let keys2 = keys.clone();
+        let enabled2 = enabled.clone();
         set.spawn(async move {
             let _permit = permit;
-            process_file(&app2, &path, online, cache2.clone(), counters2, &force2, &keys2).await;
+            process_file(&app2, &path, online, cache2.clone(), counters2, &force2, &keys2, &enabled2).await;
             let n = done2.fetch_add(1, Ordering::SeqCst) + 1;
             emit_update(&app2, serde_json::json!({"type": "progress", "done": n, "total": total}));
-            let _ = cache2.lock().await.save();
+            // FIX (velocidad): esto guardaba el cache ENTERO (que solo
+            // crece) después de CADA archivo -- para una biblioteca grande
+            // son miles de reescrituras completas del mismo JSON, la mayor
+            // parte del tiempo total se iba en esto y no en trabajo real.
+            // Ahora se guarda cada 25 canciones (más el guardado final de
+            // siempre) -- suficiente para no perder demasiado si el
+            // proceso se corta a mitad, sin pagar el costo en cada una.
+            if n % 25 == 0 {
+                let _ = cache2.lock().await.save();
+            }
         });
     }
     while set.join_next().await.is_some() {}
@@ -2643,21 +3043,57 @@ pub async fn md_update_single(app: AppHandle, path: String) -> Result<SongEntry,
         spotify_token,
     };
 
-    let info = search_all(&artist, &title, cache.clone(), true, &keys).await;
+    let enabled = read_enabled_fields(&app);
+    let is_mp3 = ext_of(&p) == "mp3";
+    let (pre_tag, _pre_bitrate, duration_secs) = read_song_full(&p);
+    let want_sync = enabled.lyrics_sync && is_mp3;
 
-    let cover_b64 = info.cover.as_ref().map(|bytes| {
-        use base64::Engine as _;
-        base64::engine::general_purpose::STANDARD.encode(bytes)
-    });
+    let (info, sync_resp) = tokio::join!(
+        search_all(&artist, &title, cache.clone(), true, &keys),
+        async {
+            if !want_sync {
+                return None;
+            }
+            Some(
+                crate::lyrics::get_synced_lyrics(app.clone(), artist.clone(), title.clone(), pre_tag.album.clone(), duration_secs)
+                    .await,
+            )
+        }
+    );
+
+    // Mismo criterio que en process_file: solo se escribe sincronía REAL.
+    let mut apply_lyrics_sync: Option<Vec<(u64, String)>> = None;
+    if want_sync {
+        if let Some(Ok(resp)) = &sync_resp {
+            for w in &resp.warnings {
+                let _ = app.emit("md-update-event", serde_json::json!({"type": "warning", "file": file_name, "message": w}));
+            }
+            if let Some(r) = &resp.result {
+                if r.is_real_sync && !r.lines.is_empty() {
+                    apply_lyrics_sync = Some(r.lines.iter().map(|l| (l.time_ms, l.text.clone())).collect());
+                }
+            }
+        }
+    }
+
+    let cover_b64 = if enabled.cover {
+        info.cover.as_ref().map(|bytes| {
+            use base64::Engine as _;
+            base64::engine::general_purpose::STANDARD.encode(bytes)
+        })
+    } else {
+        None
+    };
 
     let updates = TagUpdates {
         artist: Some(artist.clone()),
         title: Some(title.clone()),
-        album: info.album.clone(),
-        genre: info.genre.clone(),
-        year: info.year.map(|y| y.to_string()),
-        tracknumber: info.track.map(|t| t.to_string()),
-        lyrics: info.lyrics.clone(),
+        album: if enabled.album { info.album.clone() } else { None },
+        genre: if enabled.genre { info.genre.clone() } else { None },
+        year: if enabled.year { info.year.map(|y| y.to_string()) } else { None },
+        tracknumber: if enabled.track { info.track.map(|t| t.to_string()) } else { None },
+        lyrics: if enabled.lyrics { info.lyrics.clone() } else { None },
+        lyrics_sync: apply_lyrics_sync,
         cover: cover_b64.map(|data| CoverInput {
             mime: "image/jpeg".to_string(),
             data,
@@ -2688,6 +3124,7 @@ pub async fn md_update_single(app: AppHandle, path: String) -> Result<SongEntry,
         track: tag.track,
         has_lyrics: tag.has_lyrics,
         has_cover: tag.has_cover,
+        has_lyrics_sync: tag.has_lyrics_sync,
         size_kb,
         bitrate_kbps: bitrate,
         quality_flag: bitrate.map(|b| !bitrate_is_standard(b)).unwrap_or(false),

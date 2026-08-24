@@ -16,6 +16,13 @@ mod downloader;
 mod genre_taxonomy;
 mod explorer;
 mod syncthing;
+mod kdeconnect;
+mod lyrics;
+#[cfg(windows)]
+mod fullscreen;
+mod tray;
+mod systool;
+mod capture;
 
 /// Contador para darle un label único a cada mini-ventana de búsqueda que
 /// se abre (ver open_mini_browser) — Tauri exige labels únicos por ventana.
@@ -157,7 +164,11 @@ fn remove_tool_icon(app: AppHandle, tool_id: String) -> Result<(), String> {
 //  HELPERS
 // ══════════════════════════════════════════════════════
 
-fn tools_dir(app: &AppHandle) -> PathBuf {
+// NUEVO (KDE Connect empaquetado): pub(crate) -- kdeconnect.rs (y en el
+// futuro syncthing.rs) necesitan resolver esta misma ruta para encontrar
+// sus binarios vendorizados en tools/<Herramienta>/vendor/, sin duplicar
+// la lógica de dev vs. release acá.
+pub(crate) fn tools_dir(app: &AppHandle) -> PathBuf {
     if cfg!(dev) {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tools")
     } else {
@@ -299,7 +310,16 @@ fn get_tool_ui(app: AppHandle, tool_id: String) -> String {
     // sola herramienta con pestañas -- si el archivo no existe (cualquier
     // otra herramienta) simplemente no se agrega nada, igual que ya pasa
     // con engine.js hoy.
-    for name in ["engine.js", "ui.js", "ui-explorer.js", "ui-shell.js"] {
+    // NUEVO (Generador de GDD -- pestañas de más documentos de diseño):
+    // guion/guion-literario/diseno-sonoro/storyboard.js son opcionales
+    // (como todo lo de esta lista) -- cada documento nuevo vive en su
+    // propio archivo en vez de amontonar todo en ui.js, que ya era grande
+    // de por sí. Se cargan DESPUÉS de ui.js porque cada uno registra su
+    // propio módulo dentro de window.GDD_DOCS (definido en ui.js).
+    for name in [
+        "engine.js", "ui.js", "ui-explorer.js", "ui-shell.js",
+        "guion.js", "guion-literario.js", "diseno-sonoro.js", "storyboard.js",
+    ] {
         let path = dir.join(name);
         if path.exists() {
             if let Ok(s) = std::fs::read_to_string(&path) {
@@ -865,6 +885,134 @@ fn disable_webview_autofill(win: &tauri::WebviewWindow) {
 #[cfg(not(windows))]
 fn disable_webview_autofill(_win: &tauri::WebviewWindow) {}
 
+// NUEVO (escáner #2): la mini-ventana de búsqueda (letras/portada/info)
+// abre sitios de terceros que suelen venir cargados de publicidad y
+// "también te puede interesar" -- al seleccionar/copiar la letra, todo eso
+// terminaba pegado en el medio del texto. Dos cosas, inyectadas en CADA
+// carga de página de esta ventana (persiste a través de .navigate(), no
+// solo la primera carga):
+//   1. Oculta con CSS los patrones de publicidad/pop-ups MÁS conocidos --
+//      a propósito una lista chica y concreta (dominios/nombres reales de
+//      ad networks), no "cualquier clase que contenga la palabra ad" --
+//      eso rompería media página por accidente (ej. "header", "gradient",
+//      "loader" contienen "ad" como substring).
+//   2. Agrega un botón flotante "Copiar texto limpio" que, en vez de
+//      confiar en que el usuario seleccione a mano y evite los anuncios,
+//      busca el bloque de texto más probable (primero patrones típicos de
+//      sitios de letras -- Genius usa data-lyrics-container, AZLyrics
+//      #lyrics-body-text, etc. -- si no encuentra nada así, el bloque con
+//      más texto y menos links de la página) y copia SOLO eso al
+//      portapapeles.
+const MINI_BROWSER_INIT_SCRIPT: &str = r#"
+(function() {
+  if (window.__alejoMiniBrowserInit) return;
+  window.__alejoMiniBrowserInit = true;
+
+  function addStyle(css) {
+    try {
+      var s = document.createElement('style');
+      s.textContent = css;
+      (document.head || document.documentElement).appendChild(s);
+    } catch (e) {}
+  }
+
+  addStyle(
+    'iframe[src*="doubleclick.net"], iframe[src*="googlesyndication.com"],' +
+    'iframe[src*="adservice."], iframe[src*="/ads/"],' +
+    '.adsbygoogle, ins.adsbygoogle,' +
+    '[id^="google_ads"], [id^="div-gpt-ad"], [class^="ad-container"],' +
+    '.advertisement, #advertisement,' +
+    '[class*="cookie-consent" i], [id*="cookie-consent" i],' +
+    '[class*="newsletter-popup" i], [class*="subscribe-popup" i]' +
+    '{ display: none !important; }'
+  );
+
+  function collectLyricsLike() {
+    var selectors = [
+      '[data-lyrics-container]', '.lyrics', '#lyrics', '[class*="lyrics" i]',
+      '[id*="lyrics" i]', '#lyrics-body-text', 'pre.lyrics', 'article'
+    ];
+    for (var i = 0; i < selectors.length; i++) {
+      try {
+        var els = document.querySelectorAll(selectors[i]);
+        if (els.length) {
+          var text = Array.prototype.map.call(els, function (e) { return e.innerText || ''; }).join('\n\n').trim();
+          if (text.length > 40) return text;
+        }
+      } catch (e) {}
+    }
+    return null;
+  }
+
+  function densestBlock() {
+    var best = null, bestScore = 0;
+    var candidates = document.querySelectorAll('div, article, section, main, td');
+    candidates.forEach(function (el) {
+      var text = (el.innerText || '').trim();
+      if (text.length < 60) return;
+      var links = el.querySelectorAll('a').length;
+      var score = text.length - links * 20;
+      if (score > bestScore) { bestScore = score; best = el; }
+    });
+    return best ? (best.innerText || '').trim() : null;
+  }
+
+  function fallbackCopy(text) {
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function smartCopy(btn) {
+    var text = collectLyricsLike() || densestBlock() || (document.body.innerText || '').trim();
+    text = text.replace(/\n{3,}/g, '\n\n').trim();
+    var mark = function (ok) {
+      if (!btn) return;
+      var orig = btn.dataset.origLabel || btn.textContent;
+      btn.dataset.origLabel = orig;
+      btn.textContent = ok ? 'Copiado ✓' : 'No se pudo copiar';
+      setTimeout(function () { btn.textContent = orig; }, 1500);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { mark(true); }).catch(function () { mark(fallbackCopy(text)); });
+    } else {
+      mark(fallbackCopy(text));
+    }
+  }
+
+  function addCopyButton() {
+    if (document.getElementById('__alejo_copy_btn')) return;
+    if (!document.body) return;
+    var btn = document.createElement('button');
+    btn.id = '__alejo_copy_btn';
+    btn.type = 'button';
+    btn.textContent = 'Copiar texto limpio';
+    btn.style.cssText = 'position:fixed;bottom:14px;right:14px;z-index:2147483647;'
+      + 'background:#f0a500;color:#111;border:none;border-radius:6px;'
+      + 'padding:10px 16px;font-family:sans-serif;font-size:13px;font-weight:700;'
+      + 'cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35);';
+    btn.onclick = function () { smartCopy(btn); };
+    document.body.appendChild(btn);
+  }
+
+  function init() { addCopyButton(); }
+  if (document.readyState === 'complete' || document.readyState === 'interactive') {
+    init();
+  } else {
+    document.addEventListener('DOMContentLoaded', init);
+  }
+  window.addEventListener('load', init);
+})();
+"#;
+
 // NUEVO (reconstrucción completa, 2da vuelta): abre una ventanita propia de
 // la app apuntando a una URL externa (letra, info de MusicBrainz/Wikipedia/
 // Google/etc.) en vez de mandar al navegador del sistema — así se siente
@@ -921,6 +1069,12 @@ async fn open_mini_browser(app: AppHandle, url: String, title: Option<String>) -
         .position(x as f64, y as f64)
         .min_inner_size(320.0, 420.0)
         .focused(true)
+        // NUEVO (escáner #2): ocultar publicidad conocida + botón de
+        // "Copiar texto limpio" -- ver MINI_BROWSER_INIT_SCRIPT arriba.
+        // initialization_script corre en CADA carga de página de esta
+        // ventana, no solo la primera, así que sigue funcionando aunque
+        // se reuse la misma ventana para varias búsquedas (.navigate()).
+        .initialization_script(MINI_BROWSER_INIT_SCRIPT)
         .build()
         .map_err(|e| format!("No se pudo abrir la ventana: {e}"))?;
 
@@ -975,6 +1129,57 @@ fn toggle_devtools(webview_window: tauri::WebviewWindow) -> Result<(), String> {
     Ok(())
 }
 
+// NUEVO (Apariencia): pantalla completa nativa (F11 y el botón de modo
+// inmersivo junto al encabezado de la herramienta) -- ver fullscreen.rs
+// para el por qué de no usar window.setFullscreen() de Tauri directo.
+#[cfg(windows)]
+#[tauri::command]
+fn toggle_fullscreen(window: tauri::WebviewWindow) -> Result<bool, String> {
+    fullscreen::toggle(&window)
+}
+
+#[cfg(not(windows))]
+#[tauri::command]
+fn toggle_fullscreen(window: tauri::WebviewWindow) -> Result<bool, String> {
+    let currently = window.is_fullscreen().unwrap_or(false);
+    window.set_fullscreen(!currently).map_err(|e| e.to_string())?;
+    Ok(!currently)
+}
+
+#[tauri::command]
+fn is_fullscreen_state() -> bool {
+    #[cfg(windows)]
+    { fullscreen::is_fullscreen() }
+    #[cfg(not(windows))]
+    { false }
+}
+
+// ══════════════════════════════════════════════════════
+//  ATAJO GLOBAL DE CAPTURA (herramienta Sistema)
+// ══════════════════════════════════════════════════════
+fn apply_screenshot_hotkey_at_startup(app: &AppHandle) {
+    use tauri_plugin_global_shortcut::GlobalShortcutExt;
+    let hotkey = tray::get_screenshot_hotkey(app);
+    let gs = app.global_shortcut();
+    if gs.register(hotkey.as_str()).is_err() {
+        // El guardado puede haber quedado inválido (versión vieja,
+        // edición a mano, etc.) -- se cae al default en vez de dejar el
+        // atajo sin registrar en silencio.
+        let _ = gs.register(tray::DEFAULT_SCREENSHOT_HOTKEY);
+    }
+}
+
+#[tauri::command]
+fn set_screenshot_hotkey(app: AppHandle, hotkey: String) -> Result<(), String> {
+    use tauri_plugin_global_shortcut::GlobalShortcutExt;
+    let gs = app.global_shortcut();
+    let _ = gs.unregister_all();
+    gs.register(hotkey.as_str())
+        .map_err(|e| format!("No se pudo registrar ese atajo (¿ya lo usa otra app?): {e}"))?;
+    tray::save_screenshot_hotkey(&app, &hotkey)?;
+    Ok(())
+}
+
 // ══════════════════════════════════════════════════════
 //  ENTRY POINT
 // ══════════════════════════════════════════════════════
@@ -985,19 +1190,132 @@ pub fn run() {
 
     tauri::Builder::default()
         .manage(process_map)
+        // NUEVO (bug encontrado depurando KDE Connect -- ver el comentario
+        // grande junto a la dependencia en Cargo.toml): sin esto, abrir
+        // Alejo Tools una segunda vez (doble clic de nuevo, un acceso
+        // directo, "Abrir con Windows" mientras ya está corriendo, etc.)
+        // arrancaba una instancia SEPARADA por completo -- con su propio
+        // reloj de fondo, su propio ícono de bandeja, su propio vigía de
+        // KDE Connect -- todas peleando entre sí sin enterarse una de la
+        // otra. Debe registrarse ANTES que el resto de los plugins (así lo
+        // pide tauri-plugin-single-instance). El callback corre en la
+        // instancia YA abierta cuando alguien intenta abrir una segunda --
+        // en vez de dejarla arrancar, se limita a mostrar/enfocar la
+        // ventana que ya existe.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(win) = app.get_webview_window("main") {
+                let _ = win.show();
+                let _ = win.unminimize();
+                let _ = win.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_notification::init())
+        // NUEVO (Settings > Apariencia -- "Abrir con Windows"): el arranque
+        // automático en sí (agregar/sacar a Alejo Tools del arranque de la
+        // sesión de Windows) lo maneja este plugin -- ver
+        // tray::get_autostart_enabled/set_autostart_enabled. Se registra
+        // SIEMPRE con el mismo argumento fijo "--autostart"; qué hacer con
+        // ese arranque (ventana visible o directo a la bandeja) es una
+        // preferencia nuestra aparte, leída más abajo en setup() (ver
+        // tray::get_startup_mode) -- así cambiarla no requiere volver a
+        // tocar el registro de Windows, solo reescribir nuestro propio
+        // JSON.
+        .plugin(tauri_plugin_autostart::Builder::new().args(["--autostart"]).build())
+        // NUEVO (herramienta Sistema -- captura de pantalla al portapapeles):
+        // atajo global configurable (funciona aunque Alejo Tools no tenga
+        // el foco) -- el handler dispara la MISMA selección libre que el
+        // botón de la herramienta, en modo "screenshot". Se registra un
+        // handler fijo acá (Builder time); el atajo EN SÍ (qué combinación
+        // de teclas) se registra/cambia en runtime -- ver
+        // apply_screenshot_hotkey_at_startup y set_screenshot_hotkey.
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _shortcut, event| {
+                    if event.state() == tauri_plugin_global_shortcut::ShortcutState::Pressed {
+                        let app2 = app.clone();
+                        tauri::async_runtime::spawn(async move {
+                            let _ = capture::cap_start_region_capture(app2, "screenshot".to_string()).await;
+                        });
+                    }
+                })
+                .build(),
+        )
         .setup(|app| {
+            // NUEVO (ícono de bandeja): restaura el modo de cierre elegido
+            // en una sesión anterior (Settings > Apariencia, ver
+            // tray::set_close_mode) y arranca el ticker de fondo que
+            // mantiene el ícono (si existe) y su tooltip al día -- ver
+            // tray.rs para el detalle completo.
+            tray::load_close_mode(app.handle());
+            // NUEVO (pedido del usuario -- "que el tray icon nunca se
+            // cierre pase lo que pase, a menos que el usuario lo haga a
+            // mano"): antes el ícono se creaba recién cuando Sync/KDE
+            // Connect/un temporizador se activaban -- ahora existe SIEMPRE,
+            // desde el arranque mismo, sin importar qué esté corriendo.
+            tray::create_tray(app.handle());
+            tray::start_background_ticker(app.handle().clone());
+            systool::start_keep_awake_ticker();
+            apply_screenshot_hotkey_at_startup(app.handle());
+            // FIX (bug grave reportado -- "cada vez que enciendo el PC se
+            // abre sola una carpeta"): instalaciones de antes de este fix
+            // pueden tener la carpeta de "apps de inicio deshabilitadas"
+            // mal ubicada DENTRO de la carpeta real de Inicio de Windows
+            // (ver el comentario grande junto a STARTUP_DISABLED_PREFIX en
+            // systool.rs) -- Windows la "ejecuta" (la abre en el
+            // Explorador) en cada inicio de sesión. Se corrige una sola
+            // vez acá, al arrancar, moviendo lo que haya a la ubicación
+            // nueva y correcta.
+            systool::migrate_legacy_disabled_startup_folder(app.handle());
+
+            // NUEVO (Settings > Apariencia -- "Abrir con Windows"): si
+            // Windows lanzó la app con el argumento "--autostart" (ver el
+            // plugin de arriba) Y el usuario eligió "segundo plano" para
+            // ese arranque, la ventana principal arranca oculta -- solo
+            // ícono de bandeja, sin el parpadeo de mostrarla y esconderla
+            // de una. Cualquier otro arranque (doble clic normal, o
+            // "--autostart" con "primer plano") se muestra como siempre.
+            let launched_via_autostart = std::env::args().any(|a| a == "--autostart");
+            let start_hidden = launched_via_autostart && tray::get_startup_mode(app.handle()) == "background";
+
             if let Some(win) = app.get_webview_window("main") {
                 disable_webview_autofill(&win);
-                // NUEVO (punto 6): si la ventana principal se cierra
-                // mientras la mini-ventana de búsqueda (escáner) sigue
-                // abierta, esa mini-ventana quedaba viva de fondo -- ahora
-                // se cierra ella también apenas la principal recibe la
-                // orden de cerrarse, así "cerrar Alejo Tools" siempre cierra
-                // TODO, sin procesos ni ventanas sueltas.
-                win.on_window_event(|event| {
+                if start_hidden {
+                    tray::ensure_tray(app.handle());
+                } else {
+                    let _ = win.show();
+                    let _ = win.set_focus();
+                }
+                // NUEVO (ícono de bandeja): si al cerrar hay Syncthing o
+                // KDE Connect corriendo, un pomodoro/temporizador activo, o
+                // el usuario pidió "siempre minimizar a bandeja" (ver
+                // tray::should_always_background), la ventana se OCULTA en
+                // vez de cerrarse de verdad (prevent_close) y la app pasa a
+                // vivir como ícono de bandeja -- ver tray.rs. Si ninguna
+                // aplica, se deja seguir el cierre normal (mismo
+                // comportamiento de siempre, incluida la limpieza de la
+                // mini-ventana de búsqueda de más abajo).
+                let app_handle = app.handle().clone();
+                let win_for_event = win.clone();
+                win.on_window_event(move |event| {
+                    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                        let sync_active = syncthing::is_running();
+                        let kdeconnect_active = kdeconnect::is_running();
+                        let timer_active = tray::is_timer_active();
+                        let always_bg = tray::should_always_background();
+                        if sync_active || kdeconnect_active || timer_active || always_bg {
+                            api.prevent_close();
+                            let _ = win_for_event.hide();
+                            tray::ensure_tray(&app_handle);
+                            return;
+                        }
+                    }
+                    // NUEVO (punto 6, ya existente): si la ventana principal
+                    // se cierra DE VERDAD (o la mini-ventana de búsqueda del
+                    // escáner sigue abierta), esa mini-ventana no debe
+                    // quedar viva de fondo -- "cerrar Alejo Tools" siempre
+                    // cierra TODO, sin procesos ni ventanas sueltas.
                     if matches!(
                         event,
                         tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed
@@ -1007,6 +1325,13 @@ pub fn run() {
                                 let _ = mb.close();
                             }
                         }
+                        // NUEVO (herramienta Sistema): filtro de color de
+                        // pantalla, "mantener despierta", y cualquier
+                        // pantalla "suspendida" (negra) no deben sobrevivir
+                        // al cierre real de la app -- ver
+                        // systool::cleanup_on_exit.
+                        systool::cleanup_on_exit(&app_handle);
+                        capture::cleanup_on_exit(&app_handle);
                     }
                 });
             }
@@ -1050,6 +1375,8 @@ pub fn run() {
             metadata::md_clear_cache,
             metadata::find_lyrics_page,
             metadata::find_metadata_page,
+            metadata::find_lyrics_page_all,
+            metadata::find_metadata_page_all,
             metadata::find_cover_candidates,
             // downloader (audio downloader — motor Rust)
             downloader::dl_fetch_info,
@@ -1065,6 +1392,9 @@ pub fn run() {
             // explorador de canciones (recomendaciones — motor Rust)
             explorer::expl_get_recommendations,
             explorer::expl_get_library_facets,
+            explorer::expl_blacklist_song,
+            // letras sincronizadas (LRCLIB / NetEase / Musixmatch)
+            lyrics::get_synced_lyrics,
             // syncthing (panel de sincronización de carpetas)
             syncthing::st_binary_installed,
             syncthing::st_ensure_binary,
@@ -1088,12 +1418,87 @@ pub fn run() {
             syncthing::st_my_id_qr,
             syncthing::st_get_folder_icons,
             syncthing::st_set_folder_icon,
+            syncthing::st_list_conflicts,
+            syncthing::st_resolve_conflict,
+            syncthing::st_find_duplicate_files,
+            // kde connect (kdeconnect-cli como superficie de control -- ver
+            // kdeconnect.rs para por qué no hay una API HTTP local como con
+            // Syncthing)
+            kdeconnect::kc_binary_installed,
+            kdeconnect::kc_my_id,
+            kdeconnect::kc_list_devices,
+            kdeconnect::kc_refresh,
+            kdeconnect::kc_pair,
+            kdeconnect::kc_unpair,
+            kdeconnect::kc_ring,
+            kdeconnect::kc_lock,
+            kdeconnect::kc_unlock,
+            kdeconnect::kc_send_clipboard,
+            kdeconnect::kc_ping,
+            kdeconnect::kc_share_text,
+            kdeconnect::kc_share_file,
+            kdeconnect::kc_send_sms,
+            kdeconnect::kc_encryption_info,
+            kdeconnect::kc_list_notifications,
+            kdeconnect::kc_status,
+            kdeconnect::kc_start,
+            kdeconnect::kc_stop,
+            // sistema (monitor de recursos, brillo, suspender pantallas,
+            // filtros de color, mantener despierta, buscar drivers -- ver
+            // systool.rs)
+            systool::sys_snapshot,
+            systool::sys_list_monitors,
+            systool::sys_set_brightness,
+            systool::sys_suspend_screens,
+            systool::sys_dismiss_suspend,
+            systool::sys_set_color_mode,
+            systool::sys_get_color_mode,
+            systool::sys_set_keep_awake,
+            systool::sys_get_keep_awake,
+            systool::sys_search_driver_updates,
+            systool::sys_install_driver_update,
+            systool::sys_open_windows_update,
+            systool::sys_is_elevated,
+            systool::sys_restart_elevated,
+            systool::sys_program_icon,
+            systool::sys_specs_text,
+            systool::sys_list_processes,
+            systool::sys_kill_process,
+            systool::sys_scan_temp,
+            systool::sys_clean_temp,
+            systool::sys_list_startup_apps,
+            systool::sys_set_startup_app_enabled,
+            systool::sys_health_check,
+            systool::sys_list_installed_programs,
+            systool::sys_launch_uninstaller,
+            systool::sys_find_leftovers,
+            systool::sys_delete_leftover,
+            systool::sys_revert_all,
+            systool::sys_gpu_per_process,
+            systool::sys_process_file_hash,
+            systool::sys_open_file_location,
+            capture::cap_list_windows,
+            capture::cap_capture_window_to_clipboard,
+            capture::cap_start_region_capture,
+            capture::cap_finish_region_capture,
+            capture::cap_cancel,
+            tray::get_screenshot_hotkey_cmd,
+            set_screenshot_hotkey,
             // llaves de API compartidas (Settings)
             api_keys::get_api_keys,
             api_keys::set_api_keys,
             open_url,
             open_mini_browser,
             toggle_devtools,
+            toggle_fullscreen,
+            is_fullscreen_state,
+            tray::reloj_set_active,
+            tray::set_close_mode,
+            tray::get_close_mode,
+            tray::get_startup_mode_cmd,
+            tray::set_startup_mode,
+            tray::get_autostart_enabled,
+            tray::set_autostart_enabled,
             // ventana
             minimize_window,
             maximize_window,

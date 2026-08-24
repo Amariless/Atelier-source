@@ -60,12 +60,21 @@ registerRenderer("musichub", {
             // de este archivo).
         }
 
+        // NUEVO (notificaciones): cuál de las 2 pestañas está activa ahora
+        // mismo -- ui.js (Descargar) lo lee para decidir si avisa en el
+        // panel lateral cuando termina una descarga (solo si el usuario NO
+        // está mirando "Descargar" en este momento, ver isOnDescargarTab()
+        // en ui.js). No hay ningún estado compartido entre estos 3
+        // archivos aparte de esto -- se expone en window a propósito.
+        window._mhActiveSubtab = "downloader";
+
         area.querySelectorAll(".mh-tab").forEach(t => {
             t.onclick = () => {
                 area.querySelectorAll(".mh-tab").forEach(x => x.classList.toggle("active", x === t));
                 if (t.dataset.tab === "explorer") mountExplorerIfNeeded();
                 dlPanel.style.display = t.dataset.tab === "downloader" ? "flex" : "none";
                 exPanel.style.display = t.dataset.tab === "explorer"   ? "flex" : "none";
+                window._mhActiveSubtab = t.dataset.tab;
             };
         });
         exPanel.style.display = "none";

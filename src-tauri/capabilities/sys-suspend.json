@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "sys-suspend",
+  "description": "Ventanas negras de 'Suspender pantallas' (herramienta Sistema) -- solo necesitan poder invocar sys_dismiss_suspend para cerrarse solas al primer clic/tecla.",
+  "windows": ["sys-suspend-*"],
+  "permissions": [
+    "core:default"
+  ]
+}

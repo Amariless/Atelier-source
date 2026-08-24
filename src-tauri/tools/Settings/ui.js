@@ -96,6 +96,137 @@
     }
 
     // ═══════════════════════════════════════════════════════
+    //  APARIENCIA -- tamaño de la interfaz y color de acento
+    //  (mismo patrón que applyTheme: guarda en localStorage + un
+    //  StorageEvent sintético, porque el evento "storage" nativo del
+    //  navegador NO se dispara en la MISMA ventana que hizo el cambio --
+    //  main.js lo escucha para mantenerse al día en vivo sin recargar.
+    //  document.documentElement acá es el <html> real de TODA la app --
+    //  Configuración corre en el mismo documento que el resto, no en un
+    //  iframe -- así que tocarlo de acá ya alcanza para que se vea al
+    //  toque en cualquier herramienta, sin esperar a nada más.)
+    // ═══════════════════════════════════════════════════════
+    const UI_SCALE_KEY = "alejo-tools-ui-scale";
+    function applyUiScale(pct) {
+        localStorage.setItem(UI_SCALE_KEY, String(pct));
+        document.documentElement.style.zoom = pct + "%";
+        window.dispatchEvent(new StorageEvent("storage", { key: UI_SCALE_KEY, newValue: String(pct) }));
+    }
+    function loadSavedUiScale() {
+        return localStorage.getItem(UI_SCALE_KEY) || "100";
+    }
+
+    const ACCENT_KEY = "alejo-tools-accent-override";
+    function applyAccentOverride(color) {
+        if (color) {
+            localStorage.setItem(ACCENT_KEY, color);
+            document.documentElement.style.setProperty("--accent", color);
+            document.documentElement.style.setProperty("--theme-accent", color);
+        } else {
+            localStorage.removeItem(ACCENT_KEY);
+            document.documentElement.style.removeProperty("--accent");
+            document.documentElement.style.removeProperty("--theme-accent");
+        }
+        window.dispatchEvent(new StorageEvent("storage", { key: ACCENT_KEY, newValue: color || "" }));
+    }
+    function loadSavedAccentOverride() {
+        return localStorage.getItem(ACCENT_KEY) || "";
+    }
+
+    // NUEVO (Apariencia): posición del panel lateral -- mismo patrón que
+    // ACCENT_KEY/UI_SCALE_KEY de arriba (localStorage + StorageEvent
+    // manual para que main.js, que corre en el mismo documento, se entere
+    // sin tener que recargar nada). El trabajo visual real (incluida la
+    // reconversión en pestañas horizontales para arriba/abajo) vive en
+    // styles.css, ver [data-sidebar-pos=...].
+    const SIDEBAR_POS_KEY = "alejo-tools-sidebar-pos";
+    function applySidebarPosition(pos) {
+        localStorage.setItem(SIDEBAR_POS_KEY, pos);
+        const app = document.getElementById("app");
+        if (app) app.setAttribute("data-sidebar-pos", pos);
+        window.dispatchEvent(new StorageEvent("storage", { key: SIDEBAR_POS_KEY, newValue: pos }));
+    }
+    function loadSavedSidebarPosition() {
+        return localStorage.getItem(SIDEBAR_POS_KEY) || "left";
+    }
+
+    // NUEVO: control numérico estilo Blender -- una caja que a la vez es
+    // slider (arrastrar horizontal cambia el valor, en vivo) y campo de
+    // texto (un clic SIN arrastre entra en modo edición y deja escribir el
+    // número a mano). El wrapper intercepta el mousedown y decide recién
+    // en el mouseup si fue clic (< 3px de movimiento) o arrastre -- si fue
+    // arrastre nunca le pasa el foco al <input>, así no queda un cursor de
+    // texto parpadeando en medio de un arrastre.
+    // Markup esperado: <div class="stg-num-slider" id="{wrapId}">
+    //   <div class="stg-num-slider-fill"></div>
+    //   <input class="stg-num-slider-input" id="{inputId}">
+    //   <span class="stg-num-slider-suffix">{suffix}</span>
+    // </div>
+    function wireNumberSlider(wrapId, inputId, opts) {
+        const wrap = document.getElementById(wrapId);
+        const input = document.getElementById(inputId);
+        if (!wrap || !input) return;
+        const { min, max, step, suffix, onChange } = opts;
+        let current = opts.value;
+
+        function render() {
+            const pct = Math.max(0, Math.min(100, ((current - min) / (max - min)) * 100));
+            const fill = wrap.querySelector(".stg-num-slider-fill");
+            if (fill) fill.style.width = pct + "%";
+            input.value = current + (suffix || "");
+        }
+        render();
+
+        wrap.addEventListener("mousedown", e => {
+            if (input.classList.contains("editing")) return;
+            e.preventDefault();
+            let moved = false;
+            const startX = e.clientX;
+            const startVal = current;
+            const onMove = ev => {
+                const dx = ev.clientX - startX;
+                if (Math.abs(dx) > 3) moved = true;
+                if (!moved) return;
+                const sensitivity = (max - min) / 200; // 200px de recorrido = todo el rango
+                let next = startVal + dx * sensitivity;
+                next = Math.round(next / step) * step;
+                next = Math.max(min, Math.min(max, next));
+                if (next !== current) { current = next; render(); onChange(current); }
+            };
+            const onUp = () => {
+                document.removeEventListener("mousemove", onMove);
+                document.removeEventListener("mouseup", onUp);
+                if (!moved) {
+                    input.classList.add("editing");
+                    input.value = String(current);
+                    input.focus();
+                    input.select();
+                }
+            };
+            document.addEventListener("mousemove", onMove);
+            document.addEventListener("mouseup", onUp);
+        });
+
+        input.addEventListener("blur", () => {
+            input.classList.remove("editing");
+            const v = parseFloat(input.value);
+            if (isFinite(v)) {
+                current = Math.max(min, Math.min(max, Math.round(v / step) * step));
+                onChange(current);
+            }
+            render();
+        });
+        input.addEventListener("keydown", e => {
+            if (e.key === "Enter") { e.preventDefault(); input.blur(); }
+            // NUEVO: sin esto, Escape acá también burbujeaba hasta el
+            // listener global de "volver a la sección anterior" (ver
+            // wireEscBack) -- revertía el número Y encima navegaba fuera de
+            // la vista, dos efectos por una sola tecla.
+            else if (e.key === "Escape") { e.stopPropagation(); render(); input.blur(); }
+        });
+    }
+
+    // ═══════════════════════════════════════════════════════
     //  HELPERS FS — config.json por herramienta
     // ═══════════════════════════════════════════════════════
     let _toolsDirCache = null;
@@ -242,10 +373,61 @@
         { id: "metadata",   icon: "🏷️", name: "Metadata Editor",     desc: "Carpeta predeterminada y claves de API" },
         { id: "reloj",      icon: "⏱️", name: "Reloj",               desc: "Duraciones predeterminadas y ciudad del clima" },
         { id: "scene",      icon: "🎬", name: "Generador de Escenas",desc: "Cantidad, densidad y sugerencias predeterminadas" },
-        { id: "gdd",        icon: "📋", name: "Generador de GDD",    desc: "Autor, formato y carpeta de guardado predeterminados" },
+        { id: "gdd",        icon: "📋", name: "Documentos de Diseño",desc: "Autor, formato y carpeta de guardado predeterminados" },
     ];
 
     let _area = null;
+    let _onLanding = true;   // NUEVO: ver wireEscBack más abajo
+    let _toolId = null;
+
+    // NUEVO: Escape navega hacia atrás -- de una subvista (Apariencia, un
+    // panel de una herramienta puntual, etc.) vuelve a la lista de
+    // secciones, igual que tocar "← Volver". No hace nada si ya estás en la
+    // lista (nada de qué "volver"), y no hace nada si Settings no es la
+    // herramienta activa en este momento (el listener queda wireado una
+    // sola vez a nivel documento, así que tiene que autodescartarse cuando
+    // el usuario está en otra herramienta). Wireado una sola vez (guardia
+    // `_escWired`) porque render() se vuelve a llamar cada vez que se abre
+    // esta herramienta -- sin la guardia se apilaría un listener nuevo por
+    // cada apertura.
+    let _escWired = false;
+    function wireEscBack() {
+        if (_escWired) return;
+        _escWired = true;
+        document.addEventListener("keydown", e => {
+            if (e.key !== "Escape") return;
+            if (!ctx || !ctx.activeTool || ctx.activeTool.id !== _toolId) return;
+            if (_onLanding) return;
+            renderLanding();
+        });
+    }
+
+    // NUEVO (general #3, ronda nueva): usar el ícono propio (si el usuario
+    // le puso uno desde Apariencia) en vez del emoji fijo, tanto en la
+    // grilla de secciones como en el encabezado "← Volver" de cada una.
+    // Cada sección con un config.json real (ver SECTION_CONFIG_PATH más
+    // abajo) tiene una herramienta de tools/ detrás -- "temas" y
+    // "apariencia" son construcciones propias de Configuración sin ninguna
+    // carpeta de herramienta real, así que esas dos siempre muestran su
+    // emoji de toda la vida.
+    const SECTION_TOOL_ID = {
+        downloader: "DescargarMusica",
+        metadata:   "MusicMetadataUpdater",
+        reloj:      "Reloj",
+        scene:      "GeneradorEscenas",
+        gdd:        "GeneradorGDD",
+    };
+    let _iconOverrides = {};
+    async function loadIconOverrides() {
+        try { _iconOverrides = await invoke("get_tool_icon_overrides") || {}; }
+        catch (e) { _iconOverrides = {}; }
+    }
+    function sectionIconHtml(sectionId, emoji) {
+        const toolId = SECTION_TOOL_ID[sectionId];
+        const custom = toolId && _iconOverrides[toolId];
+        if (custom) return `<img class="stg-icon-img" src="${escAttr(convertFileSrc(custom))}" alt="">`;
+        return emoji;
+    }
 
     // NUEVO: indicador de "personalizado" — si el config.json de esa
     // herramienta ya existe en disco, es porque el usuario guardó algo ahí
@@ -277,14 +459,28 @@
         } catch (e) { return false; }
     }
 
+    // NUEVO (rework visual -- panel de navegación persistente tipo
+    // "Configuración" de una app de escritorio real): marca cuál ítem del
+    // riel de la izquierda está activo -- "__overview" es el resumen
+    // (antes la única "landing"), cualquier otro id es una sección real.
+    function selectNavItem(id) {
+        document.querySelectorAll("#stg-nav .stg-nav-item").forEach(el => {
+            el.classList.toggle("active", el.dataset.nav === id);
+        });
+    }
+
     function renderLanding() {
+        _onLanding = true;
+        try { localStorage.setItem(LAST_SECTION_KEY, "__overview"); } catch (e) {}
+        selectNavItem("__overview");
         _area.innerHTML = `
             <div class="stg-landing">
-                <div class="cfg-section-title" style="margin-bottom:16px;">⚙️ Configuración</div>
+                <div class="stg-landing-title">Resumen</div>
+                <div class="stg-landing-sub">Elegí una sección del panel de la izquierda, o entrá directo desde acá.</div>
                 <div class="stg-grid">
                     ${SECTIONS.map(s => `
                         <div class="stg-card" data-id="${s.id}">
-                            <div class="stg-card-icon">${s.icon}</div>
+                            <div class="stg-card-icon">${sectionIconHtml(s.id, s.icon)}</div>
                             <div class="stg-card-body">
                                 <div class="stg-card-title">${s.name}<span class="stg-card-badge hidden" data-badge="${s.id}" title="Ya tenés esta sección personalizada">●</span></div>
                                 <div class="stg-card-desc">${s.desc}</div>
@@ -305,10 +501,17 @@
         });
     }
 
-    function backHeader(title) {
+    // NUEVO: con el riel de navegación siempre visible a la izquierda, un
+    // botón "← Volver" adentro del contenido es redundante (ninguna app de
+    // configuración "de verdad" lo tiene cuando ya hay un nav persistente)
+    // -- el encabezado de cada sección ahora es solo ícono + título.
+    // wireBack() se deja como no-op seguro (ya no hay #stg-back en el DOM)
+    // en vez de tocar cada una de las render*View que todavía la llaman.
+    function backHeader(sectionId, title) {
+        const section = SECTIONS.find(s => s.id === sectionId);
+        const icon = sectionIconHtml(sectionId, section ? section.icon : "");
         return `<div class="stg-subview-header">
-            <button type="button" class="stg-back-btn" id="stg-back">← Volver</button>
-            <span class="stg-subview-title">${title}</span>
+            <span class="stg-subview-title">${icon} ${title}</span>
         </div>`;
     }
     function wireBack() {
@@ -316,7 +519,16 @@
         if (b) b.onclick = () => renderLanding();
     }
 
+    // NUEVO (pedido del usuario -- "que al volver a una herramienta me
+    // ponga donde estaba"): Configuración tampoco es "persistente" -- cada
+    // visita reconstruye todo de cero y volvía siempre al Resumen, sin
+    // importar qué sección tenías abierta antes de irte a otra
+    // herramienta.
+    const LAST_SECTION_KEY = "alejo-settings-last-section";
     function openSection(id) {
+        _onLanding = false;
+        try { localStorage.setItem(LAST_SECTION_KEY, id); } catch (e) {}
+        selectNavItem(id);
         if (id === "temas")       return renderTemasView();
         if (id === "apariencia")  return renderAparienciaView();
         if (id === "downloader")  return renderDownloaderView();
@@ -404,7 +616,7 @@
 
         _area.innerHTML = `
             <div class="stg-subview">
-                ${backHeader("🎨 Temas")}
+                ${backHeader("temas", "Temas")}
                 <div class="themes-groups-container">${groupsHtml || '<div class="stg-empty">No se encontraron temas.</div>'}</div>
                 <div class="stg-footer" style="margin-top:14px;">
                     <button type="button" class="stg-btn" id="stg-th-reset">Restablecer al tema predeterminado</button>
@@ -451,19 +663,139 @@
             : `<span class="stg-tool-icon-emoji">${tool.icon}</span>`;
     }
     async function renderAparienciaView() {
-        _area.innerHTML = `<div class="stg-subview">${backHeader("🖼️ Apariencia")}<div class="stg-loading">Cargando…</div></div>`;
+        _area.innerHTML = `<div class="stg-subview">${backHeader("apariencia", "Apariencia")}<div class="stg-loading">Cargando…</div></div>`;
         let allTools = [];
         try { allTools = await invoke("list_tools"); } catch (e) { allTools = []; }
+        const curScale = loadSavedUiScale();
+        const curAccent = loadSavedAccentOverride();
+        // NUEVO: modo de cierre de la ventana -- ver tray.rs (set_close_mode/
+        // get_close_mode). "auto" es el de siempre (minimiza a bandeja solo
+        // si Sync o un pomodoro/temporizador están activos); "always_background"
+        // lo hace siempre, pase lo que pase, hasta "Cerrar" desde la bandeja.
+        let curCloseMode = "auto";
+        try { curCloseMode = await invoke("get_close_mode"); } catch (e) {}
+        // NUEVO: "Abrir con Windows" -- el ENCENDIDO en sí (¿arranca con
+        // Windows o no?) lo maneja tauri-plugin-autostart (registro de
+        // Windows, ver get_autostart_enabled/set_autostart_enabled en
+        // tray.rs); "primer plano" vs "segundo plano" es una preferencia
+        // aparte, guardada en nuestro propio config (ver get_startup_mode_cmd/
+        // set_startup_mode). Se leen los dos en paralelo -- son
+        // independientes entre sí.
+        let curAutostart = false;
+        let curStartupMode = "foreground";
+        try { curAutostart = await invoke("get_autostart_enabled"); } catch (e) {}
+        try { curStartupMode = await invoke("get_startup_mode_cmd"); } catch (e) {}
+        const curSidebarPos = loadSavedSidebarPosition();
+        const SIDEBAR_POS_LABELS = { left: "Izquierda", right: "Derecha", top: "Arriba", bottom: "Abajo" };
         _area.innerHTML = `
-            <div class="stg-subview">
-                ${backHeader("🖼️ Apariencia")}
-                <div class="stg-vocab-hint" style="margin-bottom:14px;">
+            <div class="stg-subview stg-subview-wide">
+                ${backHeader("apariencia", "Apariencia")}
+
+                <div class="cfg-section-title">Ajustes generales</div>
+                <div class="stg-field-row">
+                    <div class="stg-field">
+                        <label class="stg-label">Tamaño de la interfaz</label>
+                        <div class="stg-num-slider" id="stg-ap-scale-wrap">
+                            <div class="stg-num-slider-fill"></div>
+                            <input type="text" class="stg-num-slider-input" id="stg-ap-scale" inputmode="numeric" autocomplete="off">
+                        </div>
+                        <span class="stg-vocab-hint">Arrastrá para cambiarlo, o hacé clic para escribir el número -- escala toda la interfaz (íconos, botones, texto), no solo la letra.</span>
+                    </div>
+                    <div class="stg-field">
+                        <label class="stg-label">Color de acento</label>
+                        <div class="stg-row">
+                            <input type="color" class="stg-color-inp" id="stg-ap-accent" value="${escAttr(curAccent || "#f0a500")}">
+                            <button type="button" class="stg-btn" id="stg-ap-accent-reset" ${curAccent ? "" : "disabled"}>Restablecer acento</button>
+                        </div>
+                        <span class="stg-vocab-hint">Pisa el color de acento del tema activo, sin cambiar el resto de sus colores. Los colores base de cada tema siguen viviendo en "Temas".</span>
+                    </div>
+                </div>
+
+                <div class="stg-field-row">
+                    <div class="stg-field">
+                        <label class="stg-label">Posición del panel lateral</label>
+                        <div class="stg-row" id="stg-ap-sidebar-pos">
+                            ${["left", "top", "bottom", "right"].map(pos => `
+                                <button type="button" class="stg-btn stg-btn-toggle${pos === curSidebarPos ? " active" : ""}" data-pos="${pos}">${SIDEBAR_POS_LABELS[pos]}</button>
+                            `).join("")}
+                        </div>
+                        <span class="stg-vocab-hint">Arriba o abajo, la lista de herramientas pasa a ser una tira de pestañas horizontal en vez de cajas apiladas.</span>
+                    </div>
+                </div>
+
+                <div class="stg-field-row">
+                    <div class="stg-field">
+                        <label class="stg-label">Al cerrar la ventana</label>
+                        <select class="stg-select" id="stg-ap-close-mode">
+                            <option value="auto" ${curCloseMode === "auto" ? "selected" : ""}>Cerrar normal -- salvo con Sync o un pomodoro/temporizador activo</option>
+                            <option value="always_background" ${curCloseMode === "always_background" ? "selected" : ""}>Siempre minimizar a la bandeja (nunca cerrar solo)</option>
+                        </select>
+                        <span class="stg-vocab-hint">"Cerrar normal" es el comportamiento de siempre: solo se minimiza a la bandeja del sistema si Syncthing, KDE Connect o un pomodoro/temporizador siguen activos. La otra opción lo hace siempre -- la única forma de cerrar de verdad pasa a ser "Cerrar" desde el ícono de la bandeja.</span>
+                    </div>
+                </div>
+
+                <div class="stg-field-row">
+                    <div class="stg-field">
+                        <label class="stg-check">
+                            <input type="checkbox" id="stg-ap-autostart" ${curAutostart ? "checked" : ""}>
+                            <span>Abrir Alejo Tools al iniciar sesión en Windows</span>
+                        </label>
+                        <div class="stg-row" id="stg-ap-startup-mode-wrap" style="margin-top:8px;${curAutostart ? "" : "display:none;"}">
+                            <select class="stg-select" id="stg-ap-startup-mode">
+                                <option value="foreground" ${curStartupMode === "foreground" ? "selected" : ""}>En primer plano -- la ventana se abre visible</option>
+                                <option value="background" ${curStartupMode === "background" ? "selected" : ""}>En segundo plano -- solo el ícono de la bandeja</option>
+                            </select>
+                        </div>
+                        <span class="stg-vocab-hint">Si tenés Syncthing o KDE Connect corriendo seguido, esto los deja disponibles apenas prende la PC sin que tengas que acordarte de abrir la app a mano.</span>
+                    </div>
+                </div>
+
+                <div class="cfg-section-title" style="margin-top:22px;">Íconos de herramientas</div>
+                <div class="stg-vocab-hint" style="margin-bottom:10px;">
                     Reemplazá el ícono de cualquier herramienta por una imagen propia (.ico, .png, .jpg, .webp, .svg, .bmp).
-                    Los ajustes de color de la interfaz viven aparte, en "Temas".
                 </div>
                 <div class="stg-tool-icon-list" id="stg-tool-icon-list"></div>
             </div>`;
         wireBack();
+
+        wireNumberSlider("stg-ap-scale-wrap", "stg-ap-scale", {
+            min: 50, max: 200, step: 5, value: parseInt(curScale, 10) || 100, suffix: "%",
+            onChange: applyUiScale,
+        });
+        document.getElementById("stg-ap-accent").oninput = function () {
+            applyAccentOverride(this.value);
+            document.getElementById("stg-ap-accent-reset").disabled = false;
+        };
+        document.getElementById("stg-ap-accent-reset").onclick = function () {
+            applyAccentOverride(null);
+            document.getElementById("stg-ap-accent").value = "#f0a500";
+            this.disabled = true;
+        };
+        document.getElementById("stg-ap-close-mode").onchange = async function () {
+            try { await invoke("set_close_mode", { mode: this.value }); }
+            catch (e) { alert("No se pudo guardar: " + (e.message || e)); }
+        };
+        document.getElementById("stg-ap-autostart").onchange = async function () {
+            const enabled = this.checked;
+            const wrap = document.getElementById("stg-ap-startup-mode-wrap");
+            try {
+                await invoke("set_autostart_enabled", { enabled });
+                if (wrap) wrap.style.display = enabled ? "" : "none";
+            } catch (e) {
+                this.checked = !enabled; // revertir el check si falló de verdad
+                alert("No se pudo guardar: " + (e.message || e));
+            }
+        };
+        document.getElementById("stg-ap-startup-mode").onchange = async function () {
+            try { await invoke("set_startup_mode", { mode: this.value }); }
+            catch (e) { alert("No se pudo guardar: " + (e.message || e)); }
+        };
+        document.querySelectorAll("#stg-ap-sidebar-pos [data-pos]").forEach(btn => {
+            btn.onclick = () => {
+                applySidebarPosition(btn.dataset.pos);
+                document.querySelectorAll("#stg-ap-sidebar-pos [data-pos]").forEach(b => b.classList.toggle("active", b === btn));
+            };
+        });
 
         const list = document.getElementById("stg-tool-icon-list");
         allTools.forEach(tool => {
@@ -503,11 +835,11 @@
 
     // ── Audio Downloader ──
     async function renderDownloaderView() {
-        _area.innerHTML = `<div class="stg-subview">${backHeader("🎵 Audio Downloader")}<div class="stg-loading">Cargando…</div></div>`;
+        _area.innerHTML = `<div class="stg-subview">${backHeader("downloader", "Audio Downloader")}<div class="stg-loading">Cargando…</div></div>`;
         const cfg = await loadJson("DescargarMusica/config.json", { download_folder: "", default_quality: "192", music_folder: "" });
         _area.innerHTML = `
             <div class="stg-subview">
-                ${backHeader("🎵 Audio Downloader")}
+                ${backHeader("downloader", "Audio Downloader")}
                 <div class="stg-field">
                     <label class="stg-label">Carpeta de descarga</label>
                     <div class="stg-row">
@@ -565,15 +897,48 @@
     }
 
     // ── Metadata Editor ──
+    // NUEVO: qué metadatos se buscan/actualizan automáticamente (uno puede
+    // desactivar, por ejemplo, la letra si no le interesa) -- lo lee
+    // metadata.rs (ver EnabledFields/read_enabled_fields) antes de cada
+    // corrida de "Actualizar" y también lo consulta get_synced_lyrics
+    // (lyrics_sync) antes de salir a buscar nada en línea.
+    const ENABLED_FIELDS_DEFAULT = {
+        album: true, year: true, genre: true, track: true,
+        cover: true, lyrics: true, lyrics_sync: true,
+    };
+    const ENABLED_FIELDS_LABELS = [
+        ["album", "Álbum"], ["year", "Año"], ["genre", "Género"], ["track", "N.º de pista"],
+        ["cover", "Portada"], ["lyrics", "Letra"], ["lyrics_sync", "Letra sincronizada (reproductor)"],
+    ];
+    // NUEVO: metadatos extra que un mp3 puede llegar a guardar, aparte de
+    // los de siempre -- apagados por defecto (son un universo grande y la
+    // mayoría de la gente no los necesita). Por ahora esto solo GUARDA cuáles
+    // te interesan; todavía no hay una fila propia para cada uno en la tabla
+    // de Metadata Editor -- eso queda para cuando se pida esa vista.
+    const EXTRA_FIELDS_LIST = [
+        ["composer", "Compositor"], ["conductor", "Director/Conductor"], ["lyricist", "Letrista"],
+        ["remixer", "Remixer"], ["publisher", "Editorial / sello"], ["copyright", "Copyright"],
+        ["comment", "Comentario"], ["isrc", "Código ISRC"], ["bpm", "BPM / tempo"],
+        ["initial_key", "Tonalidad inicial"], ["mood", "Estado de ánimo"], ["language", "Idioma"],
+        ["disc_number", "N.º de disco"], ["compilation", "Marca de recopilación"],
+        ["original_artist", "Artista original"], ["original_album", "Álbum original"],
+        ["original_year", "Año original"], ["grouping", "Agrupación"],
+        ["encoded_by", "Codificado por"], ["rating", "Calificación"],
+    ];
+
     async function renderMetadataView() {
-        _area.innerHTML = `<div class="stg-subview">${backHeader("🏷️ Metadata Editor")}<div class="stg-loading">Cargando…</div></div>`;
+        _area.innerHTML = `<div class="stg-subview">${backHeader("metadata", "Metadata Editor")}<div class="stg-loading">Cargando…</div></div>`;
         const cfg = await loadJson("MusicMetadataUpdater/config.json", {
             default_folder: "C:\\Users\\User\\Music",
             redownload_quality: "320",
+            enabled_fields: ENABLED_FIELDS_DEFAULT,
+            extra_fields: [],
         });
+        const enabled = { ...ENABLED_FIELDS_DEFAULT, ...(cfg.enabled_fields || {}) };
+        const extra = Array.isArray(cfg.extra_fields) ? cfg.extra_fields : [];
         _area.innerHTML = `
             <div class="stg-subview">
-                ${backHeader("🏷️ Metadata Editor")}
+                ${backHeader("metadata", "Metadata Editor")}
                 <div class="stg-field">
                     <label class="stg-label">Carpeta predeterminada</label>
                     <div class="stg-row">
@@ -587,9 +952,23 @@
                         ${["320","256","192","128","96"].map(q => `<option value="${q}" ${q===String(cfg.redownload_quality)?"selected":""}>${q} kbps</option>`).join("")}
                     </select>
                 </div>
+                <div class="stg-field">
+                    <label class="stg-label">Qué metadatos buscar/actualizar automáticamente</label>
+                    <div class="stg-checks">
+                        ${ENABLED_FIELDS_LABELS.map(([k,l]) => `<label class="stg-check"><input type="checkbox" id="stg-md-ef-${k}" ${enabled[k]?"checked":""}><span>${l}</span></label>`).join("")}
+                    </div>
+                    <p class="stg-hint">Artista y título siempre se usan (son la clave de búsqueda) -- lo que desmarques acá nunca se busca ni se sobreescribe, ni siquiera si lo "forzás" al actualizar una carpeta.</p>
+                </div>
+                <div class="stg-field">
+                    <label class="stg-label">Metadatos extra disponibles (desactivados por defecto)</label>
+                    <select class="stg-select stg-select-multi" id="stg-md-extra" multiple size="8">
+                        ${EXTRA_FIELDS_LIST.map(([k,l]) => `<option value="${k}" ${extra.includes(k)?"selected":""}>${l}</option>`).join("")}
+                    </select>
+                    <p class="stg-hint">Ctrl/Cmd + clic para elegir varios. Un mp3 puede guardar muchos más campos que los de arriba -- esto solo marca cuáles te interesan para más adelante, todavía no aparecen como columnas editables en Metadata Editor.</p>
+                </div>
                 <div class="stg-footer">
                     <button type="button" class="stg-save-btn" id="stg-md-save">Guardar</button>
-                    <button type="button" class="stg-btn" id="stg-md-reset" title="Solo restablece carpeta/calidad — no borra tus claves de API">Restablecer</button>
+                    <button type="button" class="stg-btn" id="stg-md-reset" title="Solo restablece carpeta/calidad/campos — no borra tus claves de API">Restablecer</button>
                     <span class="stg-save-msg" id="stg-md-msg"></span>
                 </div>
                 <div id="stg-apikeys-mount"></div>
@@ -604,23 +983,27 @@
             // borrando cualquier otro campo (como redownload_quality) que
             // ya estuviera guardado ahí.
             const merged = await loadJson("MusicMetadataUpdater/config.json", cfg);
+            const extraSel = Array.from(document.getElementById("stg-md-extra").selectedOptions).map(o => o.value);
             const data = {
                 ...merged,
                 default_folder: document.getElementById("stg-md-folder").value.trim() || "C:\\Users\\User\\Music",
                 redownload_quality: document.getElementById("stg-md-quality").value,
+                enabled_fields: Object.fromEntries(ENABLED_FIELDS_LABELS.map(([k]) => [k, document.getElementById(`stg-md-ef-${k}`).checked])),
+                extra_fields: extraSel,
             };
             const msg = document.getElementById("stg-md-msg");
             try { await saveJson("MusicMetadataUpdater/config.json", data); flashMsg(msg, true); }
             catch (e) { flashMsg(msg, false); }
         };
         wireResetButton("stg-md-reset", "stg-md-msg", "MusicMetadataUpdater/config.json",
-            { default_folder: "C:\\Users\\User\\Music", redownload_quality: "320" }, renderMetadataView);
+            { default_folder: "C:\\Users\\User\\Music", redownload_quality: "320", enabled_fields: ENABLED_FIELDS_DEFAULT, extra_fields: [] },
+            renderMetadataView);
         renderApiKeysSection(document.getElementById("stg-apikeys-mount"));
     }
 
     // ── Reloj ──
     async function renderRelojView() {
-        _area.innerHTML = `<div class="stg-subview">${backHeader("⏱️ Reloj")}<div class="stg-loading">Cargando…</div></div>`;
+        _area.innerHTML = `<div class="stg-subview">${backHeader("reloj", "Reloj")}<div class="stg-loading">Cargando…</div></div>`;
         const cfg = await loadJson("Reloj/pomodoro_config.json", {
             pomodoro_duration: 25, short_break: 5, long_break: 15, long_break_interval: 4, timer_minutes: 10,
             weather_city_name: "Medellín, Colombia", weather_lat: 6.2518, weather_lon: -75.5636,
@@ -628,7 +1011,7 @@
         });
         _area.innerHTML = `
             <div class="stg-subview">
-                ${backHeader("⏱️ Reloj")}
+                ${backHeader("reloj", "Reloj")}
                 <div class="cfg-section-title">Duraciones predeterminadas</div>
                 <div class="stg-field-row">
                     <div class="stg-field"><label class="stg-label">Trabajo (min)</label><input type="number" class="stg-input" id="stg-rl-pomo" value="${cfg.pomodoro_duration}" min="1" max="90"></div>
@@ -738,7 +1121,7 @@
     ];
 
     async function renderSceneView() {
-        _area.innerHTML = `<div class="stg-subview">${backHeader("🎬 Generador de Escenas")}<div class="stg-loading">Cargando…</div></div>`;
+        _area.innerHTML = `<div class="stg-subview">${backHeader("scene", "Generador de Escenas")}<div class="stg-loading">Cargando…</div></div>`;
         const cfg = await loadJson("GeneradorEscenas/config.json", {
             default_count: 5, default_density: 0.7,
             suggestions: { paleta:true, hora:true, enfoque:true, iluminacion:false, prop:false, clima:false, estiloVisual:false },
@@ -753,7 +1136,7 @@
         ];
         _area.innerHTML = `
             <div class="stg-subview">
-                ${backHeader("🎬 Generador de Escenas")}
+                ${backHeader("scene", "Generador de Escenas")}
                 <div class="stg-field-row">
                     <div class="stg-field"><label class="stg-label">Cantidad predeterminada</label><input type="number" class="stg-input" id="stg-sc-count" value="${cfg.default_count}" min="1" max="20"></div>
                     <div class="stg-field"><label class="stg-label">Densidad predeterminada (${cfg.default_density})</label><input type="range" id="stg-sc-density" min="0" max="1" step="0.1" value="${cfg.default_density}"></div>
@@ -807,16 +1190,32 @@
         }, renderSceneView);
     }
 
+    // NUEVO (pedido del usuario -- "añade los típicos atajos de teclado
+    // para cada herramienta [del Storyboard], y permite configurarlas
+    // desde config"): un atajo por herramienta de dibujo, una sola letra
+    // cada uno -- se guardan en el mismo config.json de Documentos de
+    // Diseño (storyboard.js los lee al montar).
+    const STORYBOARD_SHORTCUTS_DEFAULT = {
+        "brush-soft": "b", "brush-hard": "h", smudge: "m", eraser: "e",
+        bucket: "g", lasso: "l", rect: "r", ellipse: "o", line: "v",
+    };
+    const STORYBOARD_SHORTCUTS_LABELS = [
+        ["brush-soft", "Pincel suave"], ["brush-hard", "Pincel duro"], ["smudge", "Mezclar"], ["eraser", "Goma"],
+        ["bucket", "Relleno"], ["lasso", "Lazo"], ["rect", "Rectángulo"], ["ellipse", "Elipse"], ["line", "Línea"],
+    ];
+
     // ── Generador de GDD ──
     async function renderGddView() {
-        _area.innerHTML = `<div class="stg-subview">${backHeader("📋 Generador de GDD")}<div class="stg-loading">Cargando…</div></div>`;
+        _area.innerHTML = `<div class="stg-subview">${backHeader("gdd", "Documentos de Diseño")}<div class="stg-loading">Cargando…</div></div>`;
         const cfg = await loadJson("GeneradorGDD/config.json", {
             default_author: "", default_format: "notion", save_folder: "",
+            storyboard_shortcuts: STORYBOARD_SHORTCUTS_DEFAULT,
         });
+        const shortcuts = { ...STORYBOARD_SHORTCUTS_DEFAULT, ...(cfg.storyboard_shortcuts || {}) };
         const FORMATOS = [["notion","Notion"], ["obsidian","Obsidian"], ["txt","Texto plano"]];
         _area.innerHTML = `
             <div class="stg-subview">
-                ${backHeader("📋 Generador de GDD")}
+                ${backHeader("gdd", "Documentos de Diseño")}
                 <div class="stg-field">
                     <label class="stg-label">Autor predeterminado</label>
                     <input type="text" class="stg-input" id="stg-gdd-author" value="${escAttr(cfg.default_author)}" placeholder="Tu nombre">
@@ -834,6 +1233,15 @@
                         <button type="button" class="stg-btn" id="stg-gdd-pick">Elegir</button>
                     </div>
                 </div>
+                <div class="cfg-section-title">Atajos de teclado del Storyboard</div>
+                <div class="stg-field" style="font-size:.74rem;color:var(--text-muted);margin-top:-6px;">Una letra por herramienta -- Ctrl+Z (deshacer), Espacio (mover), Alt (gotero) y F (tamaño de pincel) no son configurables.</div>
+                <div class="stg-shortcuts-grid">
+                    ${STORYBOARD_SHORTCUTS_LABELS.map(([k, label]) => `
+                        <div class="stg-shortcut-field">
+                            <label class="stg-label">${label}</label>
+                            <input type="text" maxlength="1" class="stg-input stg-shortcut-input" data-key="${k}" value="${escAttr(shortcuts[k] || "")}">
+                        </div>`).join("")}
+                </div>
                 <div class="stg-footer">
                     <button type="button" class="stg-save-btn" id="stg-gdd-save">Guardar</button>
                     <button type="button" class="stg-btn" id="stg-gdd-reset">Restablecer</button>
@@ -841,36 +1249,130 @@
                 </div>
             </div>`;
         wireBack();
+        document.querySelectorAll(".stg-shortcut-input").forEach(inp => {
+            inp.oninput = () => { inp.value = inp.value.slice(-1).toLowerCase(); };
+        });
         document.getElementById("stg-gdd-pick").onclick = async () => {
             const p = await pickFolder();
             if (p) document.getElementById("stg-gdd-folder").value = p;
         };
         document.getElementById("stg-gdd-save").onclick = async () => {
             const merged = await loadJson("GeneradorGDD/config.json", cfg);
+            const newShortcuts = {};
+            document.querySelectorAll(".stg-shortcut-input").forEach(inp => {
+                newShortcuts[inp.dataset.key] = (inp.value || STORYBOARD_SHORTCUTS_DEFAULT[inp.dataset.key]).toLowerCase();
+            });
             const data = {
                 ...merged,
                 default_author: document.getElementById("stg-gdd-author").value.trim(),
                 default_format: document.getElementById("stg-gdd-format").value,
                 save_folder: document.getElementById("stg-gdd-folder").value.trim(),
+                storyboard_shortcuts: newShortcuts,
             };
             const msg = document.getElementById("stg-gdd-msg");
             try { await saveJson("GeneradorGDD/config.json", data); flashMsg(msg, true); }
             catch (e) { flashMsg(msg, false); }
         };
         wireResetButton("stg-gdd-reset", "stg-gdd-msg", "GeneradorGDD/config.json",
-            { default_author: "", default_format: "notion", save_folder: "" }, renderGddView);
+            { default_author: "", default_format: "notion", save_folder: "", storyboard_shortcuts: STORYBOARD_SHORTCUTS_DEFAULT }, renderGddView);
     }
 
     // ═══════════════════════════════════════════════════════
     //  RENDERER
     // ═══════════════════════════════════════════════════════
     registerRenderer("settings", {
-        render(tool, area) {
+        async render(tool, area) {
             const _out = document.getElementById('tool-output');
             if (_out) _out.style.display = "none";
-            area.style.cssText = "flex:1;min-height:0;overflow-y:auto;padding:16px;";
-            _area = area;
-            renderLanding();
+            // NUEVO (rework visual -- ronda nueva): antes esto era una sola
+            // columna que se reemplazaba entera por cada sección (landing
+            // O subvista, nunca las dos a la vez). Ahora es un panel de
+            // navegación fijo a la izquierda (como el de cualquier app de
+            // escritorio "de verdad" -- Configuración de Windows, Ajustes
+            // del Sistema de macOS, etc.) + un panel de contenido a la
+            // derecha que es lo único que cambia -- _area pasa a apuntar a
+            // ESE panel de contenido en vez de a toda el área, así que
+            // ninguna de las render*View de abajo necesitó tocarse: siguen
+            // haciendo _area.innerHTML = ... como siempre, solo que ahora
+            // eso cae adentro del panel de contenido, no de la pantalla
+            // entera.
+            // FIX (bug reportado -- riel de navegación empujando el
+            // contenido real a una fracción del espacio): "overflow:hidden"
+            // a secas RECORTABA en silencio cualquier exceso horizontal en
+            // vez de dejarlo accesible -- con .stg-content ahora protegido
+            // por un min-width (ver style.css), una ventana genuinamente
+            // angosta necesita poder hacer scroll horizontal en vez de que
+            // ese contenido quede inalcanzable.
+            // FIX (bug reportado varias veces -- "hay una barra rara que
+            // empuja el contenido"/"la ui de config sigue dañada", ahora
+            // confirmado con una captura real): el CSS genérico de
+            // #tool-input-area (styles.css, el que usa CUALQUIER
+            // herramienta simple) le pone flex-direction:column de fondo.
+            // area.style.cssText REEMPLAZA el atributo style ENTERO --
+            // pero solo pisa las propiedades que efectivamente lista acá;
+            // "flex-direction" nunca estuvo entre ellas, así que sin
+            // querer se dejaba colar el "column" de la hoja de estilos
+            // genérica. Resultado: el riel de navegación y el panel de
+            // contenido, en vez de ir lado a lado (fila), se apilaban uno
+            // debajo del otro (columna) -- el riel angosto arriba con un
+            // hueco vacío a su derecha, y el contenido real más abajo
+            // ocupando todo el ancho. "flex-direction: row" explícito acá
+            // es lo único que faltaba.
+            area.style.cssText = "flex:1;min-height:0;overflow-y:hidden;overflow-x:auto;padding:0;display:flex;flex-direction:row;";
+            // NUEVO (general #3, ronda nueva): ícono propio por herramienta
+            // (ver Apariencia) -- se carga una sola vez acá antes de pintar
+            // nada, así tanto el riel de navegación como el resumen ya lo
+            // pueden usar sin tener que volver a pedirlo.
+            await loadIconOverrides();
+            _toolId = tool && tool.id;
+
+            area.innerHTML = `
+                <nav class="stg-nav" id="stg-nav">
+                    <div class="stg-nav-title">⚙️ Configuración</div>
+                    <div class="stg-nav-item stg-nav-item--overview active" data-nav="__overview">
+                        <span class="stg-nav-item-icon">🏠</span>
+                        <span class="stg-nav-item-label">Resumen</span>
+                    </div>
+                    <div class="stg-nav-sep"></div>
+                    ${SECTIONS.map(s => `
+                        <div class="stg-nav-item" data-nav="${s.id}">
+                            <span class="stg-nav-item-icon">${sectionIconHtml(s.id, s.icon)}</span>
+                            <span class="stg-nav-item-label">${s.name}</span>
+                            <span class="stg-nav-item-badge hidden" data-navbadge="${s.id}" title="Ya tenés esta sección personalizada"></span>
+                        </div>`).join("")}
+                </nav>
+                <div class="stg-content" id="stg-content"></div>`;
+
+            document.querySelectorAll("#stg-nav .stg-nav-item").forEach(el => {
+                el.onclick = () => {
+                    if (el.dataset.nav === "__overview") renderLanding();
+                    else openSection(el.dataset.nav);
+                };
+            });
+            // Mismo puntito de "ya lo personalizaste" que antes solo vivía
+            // en la tarjeta del resumen -- ahora también en el riel, para
+            // que se vea sin tener que volver al resumen primero.
+            SECTIONS.forEach(s => {
+                isCustomized(s.id).then(yes => {
+                    if (!yes) return;
+                    const el = document.querySelector(`#stg-nav [data-navbadge="${s.id}"]`);
+                    if (el) el.classList.remove("hidden");
+                });
+            });
+
+            _area = document.getElementById("stg-content");
+            wireEscBack();
+            // NUEVO: restaura la sección donde estabas -- ver
+            // LAST_SECTION_KEY junto a openSection().
+            let restored = false;
+            try {
+                const lastSection = localStorage.getItem(LAST_SECTION_KEY);
+                if (lastSection && lastSection !== "__overview" && SECTIONS.some(s => s.id === lastSection)) {
+                    openSection(lastSection);
+                    restored = true;
+                }
+            } catch (e) {}
+            if (!restored) renderLanding();
         },
         onOutput() {},
         onDone() {}

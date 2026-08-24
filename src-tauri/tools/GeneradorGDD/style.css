@@ -1,9 +1,86 @@
 /* GDD Generator */
 
+/* NUEVO: íconos SVG reales (ver GDD_DOCS.utils.icon en ui.js) -- toman el
+   color de texto del elemento que los contiene (currentColor), así se ven
+   bien en cualquier tema sin tener que mantener una versión por tema. */
+.gdd-icon { display: inline-flex; align-items: center; justify-content: center; width: 1em; height: 1em; flex-shrink: 0; }
+.gdd-icon svg { width: 100%; height: 100%; fill: currentColor; }
+
+/* NUEVO: campo de texto "rico" (contenteditable) compartido -- permite
+   Enter para pasar a un segundo renglón (a diferencia de un <input>) y
+   soporta listas: escribir "- " o "1. " al principio de un renglón las
+   convierte en una lista con viñeta/numerada de verdad (ver wireRichField
+   en diseno-sonoro.js). */
+.gdd-rich {
+    min-height: 32px; width: 100%; box-sizing: border-box;
+    background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius);
+    color: var(--text-primary); font-family: var(--font); font-size: .8rem; padding: 6px 9px; outline: none; line-height: 1.45;
+}
+.gdd-rich:focus { border-color: var(--accent-dim); }
+.gdd-rich:empty:before { content: attr(data-placeholder); color: var(--text-muted); pointer-events: none; }
+.gdd-rich ul, .gdd-rich ol { margin: 2px 0 2px 1.15em; padding: 0; }
+.gdd-rich li { margin: 1px 0; }
+
+/* NUEVO: notificaciones flotantes compartidas (ver GDD_DOCS.utils.toast
+   en ui.js) -- pedido del usuario para avisar cuándo/dónde se guardó una
+   descarga, pensado para reusarse en cualquier herramienta de este grupo. */
+.gdd-toast-stack {
+    position: fixed; right: 18px; bottom: 18px; z-index: 9999;
+    display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+}
+.gdd-toast {
+    pointer-events: auto; max-width: 340px; padding: 10px 14px; border-radius: var(--radius-lg, 10px);
+    background: var(--bg-surface); border: 1px solid var(--border); color: var(--text-primary);
+    font-size: .8rem; box-shadow: 0 8px 24px rgba(0,0,0,.35);
+    opacity: 0; transform: translateY(8px); transition: opacity .2s, transform .2s;
+}
+.gdd-toast.show { opacity: 1; transform: translateY(0); }
+.gdd-toast--download { border-left: 3px solid var(--accent); }
+.gdd-toast--warn { border-left: 3px solid #f59e0b; }
+
+/* ══════════════════════════════════════════════════════════════════════
+   NUEVO (pedido del usuario -- pestañas de más documentos de diseño):
+   barra de pestañas de nivel superior (Documento de Diseño / Guion /
+   Guion Literario / Diseño Sonoro / Storyboard) + los 5 paneles que
+   contiene, uno visible a la vez.
+   ══════════════════════════════════════════════════════════════════════ */
+.gdd-tabs-root { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; }
+/* FIX (bug reportado -- "las pestañas se ven extrañas, con un espacio
+   arriba y a la izquierda al principio"): el padding de arriba (6px) y de
+   la izquierda (8px) dejaban un margen visible antes de la primera
+   pestaña y antes del borde superior del panel -- quitado del todo, la
+   tira de pestañas ahora queda al ras contra el borde del panel como el
+   resto de la app (ver .stg-nav en Configuración, mismo criterio). */
+.gdd-doctabs-row { display: flex; align-items: stretch; flex-shrink: 0; background: var(--bg-surface); border-bottom: 1px solid var(--border); }
+.gdd-doctabs {
+    display: flex; gap: 2px; flex-shrink: 0; flex: 1; min-width: 0; overflow-x: auto;
+    padding: 0; margin: 0; background: var(--bg-surface);
+}
+/* NUEVO: ícono para ocultar/mostrar la tira de pestañas -- ahora vive en
+   el header genérico de la app (#tabs-hide-btn, junto al que oculta el
+   panel lateral), ver main.js. Acá solo queda la regla que de verdad
+   oculta la tira cuando ese botón le agrega "tabs-collapsed". */
+.gdd-tabs-root.tabs-collapsed .gdd-doctabs { display: none; }
+.gdd-doctab {
+    margin: 0; padding: 10px 14px; border: none; background: transparent; color: var(--text-muted);
+    font-size: .82rem; font-weight: 600; cursor: pointer; white-space: nowrap;
+    border-radius: 0;
+    border-bottom: 2px solid transparent;
+    transition: background .12s, color .12s;
+    display: inline-flex; align-items: center; gap: 6px;
+}
+.gdd-doctab .gdd-icon { width: 15px; height: 15px; }
+.gdd-doctab:hover { background: var(--bg-hover); color: var(--text-primary); }
+.gdd-doctab.active { color: var(--accent); border-bottom-color: var(--accent); }
+.gdd-doc-panel { display: none; flex: 1; min-height: 0; overflow: hidden; }
+.gdd-doc-panel.active { display: flex; flex-direction: column; }
+.gdd-doc-error { padding: 40px; text-align: center; color: var(--text-muted); font-size: .9rem; }
+
 .gdd-root {
     display: flex;
     flex-direction: row;
-    height: 100%;
+    flex: 1;
+    min-height: 0;
     overflow: hidden;
 }
 .gdd-root.fullscreen .gdd-left { display: none; }
@@ -108,6 +185,7 @@
 #gdd-clear-btn:hover { color: var(--error); background: rgba(248,113,113,.08); }
 #gdd-projects-btn:hover { color: var(--text-primary); background: var(--bg-hover); }
 .gdd-generate-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
     margin: 0; padding: 11px 16px; background: var(--accent); color: #0c0c0c; border: none;
     border-radius: 0; font-family: var(--font); font-size: .82rem; font-weight: 600;
     cursor: pointer; transition: opacity .15s, transform .1s; flex: 1;
@@ -190,7 +268,14 @@
 .gdd-sub-select { flex: 1; font-size: .76rem; padding: 4px 6px; min-width: 0; }
 .gdd-sub-input  { flex: 1; font-size: .76rem; padding: 4px 7px; min-width: 80px; }
 
+/* FIX (bug reportado -- "en los botones de las otras pestañas el texto
+   está desalineado al ícono"): un <span class="gdd-icon"> (inline-flex,
+   con su propia caja) no comparte automáticamente la línea base de un
+   nodo de texto vecino como sí lo hace un emoji suelto -- centrando todo
+   el botón con flexbox se soluciona para cualquier combinación de
+   ícono+texto, sin depender de la métrica del font. */
 .gdd-mini-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
     background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius);
     color: var(--text-secondary); font-family: var(--font); font-size: .75rem; padding: 4px 10px;
     cursor: pointer; transition: all .15s; white-space: nowrap; flex-shrink: 0;
@@ -304,6 +389,7 @@
 .gdd-toggle-btn.active { background: var(--accent); color: #0c0c0c; }
 
 .gdd-copy-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
     background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius);
     color: var(--text-secondary); font-family: var(--font); font-size: .75rem; font-weight: 600;
     padding: 5px 12px; cursor: pointer; transition: all .15s; flex-shrink: 0; margin-left: auto;
@@ -499,7 +585,34 @@
 .gdd-std-row:hover { background: var(--bg-hover); }
 .gdd-std-row.already { opacity: .45; }
 .gdd-std-info { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
-.gdd-std-name { font-size: .82rem; font-weight: 600; color: var(--text-primary); }
+.gdd-std-name { font-size: .82rem; font-weight: 600; color: var(--text-primary); flex: 1; min-width: 0; }
+
+/* NUEVO: modal de "Proyectos combinados" -- pedido del usuario ("añade la
+   opción de convertir un proyecto en uno 'general' que incluya 2 o más
+   herramientas... comparten personajes/escenarios... permite elegir si
+   agregar un documento independiente al proyecto"). Compartido entre las
+   4 herramientas (guion/guion-literario/diseño-sonoro/storyboard) -- ver
+   GDD_DOCS.utils.openCombinedModal en ui.js. */
+.gdd-combo-modal { width: 560px; max-height: 78vh; }
+.gdd-combo-current { font-size: .78rem; color: var(--text-secondary); background: var(--bg-hover); border-radius: var(--radius); padding: 8px 10px; }
+.gdd-combo-new-row { display: flex; gap: 8px; flex-shrink: 0; }
+.gdd-combo-new-row input { flex: 1; min-width: 0; }
+.gdd-combo-list { display: flex; flex-direction: column; gap: 10px; }
+.gdd-combo-project { border: 1px solid var(--border); border-radius: var(--radius-lg, 10px); padding: 10px; background: var(--bg-surface); }
+.gdd-combo-project-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.gdd-combo-project-name { font-weight: 700; font-size: .84rem; flex-shrink: 0; }
+.gdd-combo-project-count { font-size: .68rem; color: var(--text-muted); flex: 1; min-width: 0; }
+.gdd-combo-slots { display: flex; flex-direction: column; gap: 4px; }
+.gdd-combo-slot { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: var(--radius); font-size: .76rem; }
+.gdd-combo-slot.here { background: var(--accent-dim, var(--bg-active)); }
+.gdd-combo-slot.linked { color: var(--text-primary); }
+.gdd-combo-slot:not(.linked) { color: var(--text-muted); }
+.gdd-combo-slot-icon { display: flex; flex-shrink: 0; width: 16px; height: 16px; }
+.gdd-combo-slot-icon .gdd-icon { width: 16px; height: 16px; }
+.gdd-combo-slot-label { flex-shrink: 0; width: 108px; font-weight: 600; }
+.gdd-combo-slot-file { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono, monospace); font-size: .72rem; }
+.gdd-combo-slot-empty { flex: 1; min-width: 0; font-style: italic; font-size: .72rem; opacity: .8; }
+.gn-sync-btn { display: block; width: 100%; margin: 8px 0; text-align: center; }
 .gdd-std-desc { font-size: .72rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .gdd-custom-subs {
@@ -508,4 +621,574 @@
     outline: none; resize: vertical; min-height: 90px; width: 100%; box-sizing: border-box;
     margin-top: 4px; user-select: text;
 }
+
+/* ══════════════════════════════════════════════════════════════════════
+   NUEVO (pedido del usuario -- pestañas de más documentos de diseño):
+   layout compartido por Guion / Guion Literario / Diseño Sonoro -- mismo
+   patrón de dos columnas (lista a la izquierda, editor a la derecha) que
+   ya usaba el GDD, reutilizado para no reinventar la rueda 3 veces.
+   ══════════════════════════════════════════════════════════════════════ */
+/* FIX (bug reportado -- "se van apilando/acumulando al cambiar entre
+   documentos"): la causa real -- mount() de cada documento nuevo le agrega
+   esta clase al MISMO div que ya es ".gdd-doc-panel" (ver wireDocTabs en
+   ui.js), y esta regla traía su propio "display: flex". Dos clases con la
+   misma especificidad (una sola clase cada una) peleando por la misma
+   propiedad "display" en el MISMO elemento las gana la que esté más abajo
+   en la hoja de estilos -- que era esta, no ".gdd-doc-panel { display:
+   none }". En la práctica eso significaba: la PRIMERA vez que se visita
+   una pestaña (mount() corre una sola vez, ver _mountedDocs), esa pestaña
+   queda con "display: flex" para siempre, pase lo que pase con la clase
+   "active" -- nunca más se puede volver a ocultar. Visitar varias pestañas
+   las iba dejando todas visibles a la vez, apiladas una debajo de la otra.
+   El arreglo: esta regla ya NO toca "display" -- deja que sea
+   ".gdd-doc-panel"/".gdd-doc-panel.active" quien decida eso en exclusiva
+   (que además ya pone "display: flex; flex-direction: column" cuando está
+   activo, exactamente lo mismo que esta regla quería agregar de más). */
+.gn-container { flex: 1; min-height: 0; flex-direction: column; overflow: hidden; }
+.gn-root { display: flex; flex-direction: row; flex: 1; min-height: 0; overflow: hidden; }
+.gn-left {
+    width: min(300px, 34vw); min-width: 220px; max-width: 340px; flex-shrink: 0;
+    display: flex; flex-direction: column; border-right: 1px solid var(--border); overflow: hidden; min-height: 0;
+}
+.gn-left-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; }
+/* NUEVO (bug reportado -- "el panel izquierdo con título/autor se va
+   acumulando en cada pestaña"): reemplaza la caja editable que tenía cada
+   documento por esta etiqueta de solo lectura -- el título/autor real se
+   edita una sola vez, en "Documento de Diseño". */
+.gn-proyecto-label {
+    font-size: .74rem; color: var(--text-muted); padding: 6px 8px; margin-bottom: 10px;
+    background: var(--bg-hover); border-radius: var(--radius, 6px);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    cursor: default;
+}
+/* FIX (bug reportado -- "el botón de guardar queda comido por la ventana
+   donde está el canvas"): con 3 botones de texto completo (Reproducir /
+   Mis storyboards / Guardar) en una columna angosta de min 220px, sin
+   flex-wrap se desbordaban en una sola fila y el padre (.gn-left, que
+   tiene overflow:hidden) directamente los recortaba -- el de "Guardar"
+   quedaba invisible más allá del borde. Con flex-wrap pasan a una
+   segunda fila en vez de recortarse. */
+.gn-left-footer { flex-shrink: 0; display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--border); }
+.gn-left-footer > button { flex: 1 1 auto; min-width: 0; }
+/* NUEVO (pedido del usuario -- "haz que sean más fáciles de leer con 3
+   botones (eliminar / mis [herramienta] / guardar), y que dentro de
+   guardar uno elija..."): "Eliminar" es un botón chico solo-ícono (no
+   estira como los otros dos), y "Guardar" pasa a ser un menú desplegable
+   en vez de una acción única. */
+.gn-footer-del { flex: 0 0 auto !important; padding-left: 9px; padding-right: 9px; }
+.gn-footer-del:hover { color: var(--error, #f87171); border-color: var(--error, #f87171); }
+.gn-save-menu-wrap { position: relative; flex: 1 1 auto; min-width: 0; }
+.gn-save-menu-wrap .gdd-generate-btn { width: 100%; }
+.gn-save-menu {
+    position: absolute; bottom: calc(100% + 6px); left: 0; right: 0; z-index: 30;
+    display: flex; flex-direction: column; gap: 2px; padding: 5px;
+    background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-lg, 10px);
+    box-shadow: 0 8px 24px rgba(0,0,0,.35);
+}
+.gn-save-menu.hidden { display: none; }
+.gn-save-menu button {
+    display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
+    background: none; border: none; border-radius: var(--radius); padding: 8px 9px;
+    color: var(--text-secondary); font-family: var(--font); font-size: .78rem; cursor: pointer;
+}
+.gn-save-menu button:hover { background: var(--bg-hover); color: var(--text-primary); }
+.gn-right { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; padding: 14px; gap: 10px; }
+.gn-esc-list-title { display: flex; align-items: center; justify-content: space-between; font-size: .78rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; margin: 14px 0 8px; }
+.gn-esc-list { display: flex; flex-direction: column; gap: 3px; }
+.gn-esc-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 7px 9px; border-radius: var(--radius); cursor: pointer; font-size: .8rem; color: var(--text-secondary);
+    transition: background .1s, color .1s; border-left: 3px solid transparent;
+}
+.gn-esc-item-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+.gn-esc-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+.gn-esc-item.active { background: var(--accent-dim, var(--bg-active)); color: var(--text-primary); font-weight: 600; }
+.gn-esc-item.dragging { opacity: .4; }
+.gn-esc-item.drag-over { outline: 2px dashed var(--accent); outline-offset: -2px; }
+.gn-esc-del { background: none; border: none; color: var(--text-muted); cursor: pointer; padding: 2px 4px; opacity: .6; flex-shrink: 0; }
+.gn-esc-del:hover { opacity: 1; color: var(--warning, #f87171); }
+.gn-esc-del .gdd-icon, .gn-bloque-del .gdd-icon { width: 12px; height: 12px; }
+.gn-export-bar { flex-shrink: 0; flex-wrap: wrap; }
+
+/* NUEVO: alternar Escenas/Personajes + roster de personajes + metadata de
+   escena (estado/color/notas) + estimación de páginas/minutos -- pedido
+   del usuario ("mira las funciones avanzadas que tienen herramientas como
+   Story Architect"). */
+.gn-view-toggle { margin-bottom: 10px; width: 100%; }
+.gn-view-toggle .gdd-toggle-btn { flex: 1; }
+.gn-esc-badge {
+    flex-shrink: 0; font-size: .6rem; font-weight: 700; letter-spacing: .03em; padding: 2px 5px; border-radius: 4px;
+    background: var(--bg-hover); color: var(--text-muted);
+}
+.gn-esc-badge--revision { background: color-mix(in srgb, #f59e0b 25%, transparent); color: #f59e0b; }
+.gn-esc-badge--final { background: color-mix(in srgb, #22c55e 25%, transparent); color: #22c55e; }
+.gn-esc-meta-row { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+.gn-color-swatches { display: flex; gap: 4px; }
+.gn-color-swatch {
+    width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--border); padding: 0; cursor: pointer;
+}
+.gn-color-swatch.active { border-color: var(--text-primary); transform: scale(1.12); }
+.gn-dup-btn { margin-left: auto; }
+.gn-esc-notas {
+    width: 100%; box-sizing: border-box; min-height: 44px; resize: vertical;
+    background: var(--bg-surface); border: 1px dashed var(--border); border-radius: var(--radius);
+    color: var(--text-secondary); font-family: var(--font); font-size: .78rem; font-style: italic; padding: 7px 9px; outline: none;
+}
+.gn-stats { font-size: .7rem; color: var(--text-muted); white-space: nowrap; }
+.gn-personajes-list { display: flex; flex-direction: column; gap: 8px; }
+.gn-personaje-card { padding: 8px; border-radius: var(--radius); background: var(--bg-surface); border: 1px solid var(--border); }
+.gn-personaje-card-head { display: flex; gap: 6px; margin-bottom: 6px; }
+.gn-personaje-card-head input { font-weight: 700; }
+.gn-personaje-desc {
+    width: 100%; box-sizing: border-box; min-height: 44px; resize: vertical;
+    background: transparent; border: none; outline: none; color: var(--text-secondary); font-family: var(--font); font-size: .78rem;
+}
+
+/* ── Guion (escenas/bloques) ── */
+.gn-esc-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; gap: 10px; }
+.gn-bloques { display: flex; flex-direction: column; gap: 8px; }
+.gn-bloque { position: relative; padding: 8px 30px 8px 10px; border-radius: var(--radius); background: var(--bg-surface); border: 1px solid var(--border); }
+.gn-bloque--dialogo { border-left: 3px solid var(--accent); }
+.gn-bloque-dlg-head { display: flex; gap: 6px; margin-bottom: 6px; }
+.gn-bloque-dlg-head .gn-personaje { flex: 0 0 40%; font-weight: 700; text-transform: uppercase; font-size: .76rem; }
+.gn-bloque-dlg-head .gn-acotacion { flex: 1; font-size: .74rem; font-style: italic; }
+/* NUEVO: bloque de "Elección" (rama de diálogo estilo Twine/ink) --
+   pedido del usuario ("guion parece muy cuadriculada... se supone que es
+   guion general"), para guiones de juego con decisiones del jugador. */
+.gn-bloque--eleccion { border-left: 3px solid #a855f7; }
+.gn-bloque-elc-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.gn-bloque-elc-tag {
+    flex-shrink: 0; font-size: .66rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em;
+    color: #a855f7; background: color-mix(in srgb, #a855f7 18%, transparent); border-radius: 4px; padding: 2px 6px;
+}
+.gn-eleccion-destino { flex: 1; font-size: .74rem; font-style: italic; }
+/* NUEVO: alternar entre formato de cine y formato libre. */
+.gn-formato-toggle { margin: 8px 0 12px; width: 100%; }
+.gn-formato-toggle .gdd-toggle-btn { flex: 1; }
+/* NUEVO: popup obligatorio de elegir formato al crear la primera escena
+   (pedido del usuario -- "esto se define al crear el proyecto"). */
+.gn-formato-modal { width: 460px; }
+.gn-formato-modal-hint { font-size: .76rem; color: var(--text-muted); margin: 0 0 12px; }
+.gn-formato-opt {
+    display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: left;
+    background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-lg, 10px);
+    padding: 12px 14px; margin-bottom: 10px; cursor: pointer; color: var(--text-primary); font-family: var(--font);
+}
+.gn-formato-opt:last-child { margin-bottom: 0; }
+.gn-formato-opt:hover { border-color: var(--accent); background: var(--bg-hover); }
+.gn-formato-opt strong { font-size: .88rem; }
+.gn-formato-opt span { font-size: .76rem; color: var(--text-muted); }
+.gn-bloque-txt {
+    width: 100%; box-sizing: border-box; background: transparent; border: none; outline: none;
+    color: var(--text-primary); font-family: var(--font); font-size: .82rem; resize: vertical; min-height: 40px;
+}
+.gn-bloque-del { position: absolute; top: 6px; right: 6px; background: none; border: none; color: var(--text-muted); cursor: pointer; opacity: .5; }
+.gn-bloque-del:hover { opacity: 1; color: var(--warning, #f87171); }
+.gn-add-row { display: flex; gap: 8px; flex-shrink: 0; }
+
+/* ── Guion Literario (prosa) ── */
+.gl-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.gl-cap-title { font-weight: 700; font-size: .95rem; }
+.gl-cap-body {
+    flex: 1; min-height: 0; width: 100%; box-sizing: border-box; resize: none;
+    background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius);
+    color: var(--text-primary); font-family: var(--font); font-size: .86rem; line-height: 1.6; padding: 14px; outline: none;
+}
+.gl-wordcount { flex-shrink: 0; font-size: .72rem; color: var(--text-muted); }
+.gl-cap-notas {
+    flex-shrink: 0; width: 100%; box-sizing: border-box;
+    background: var(--bg-surface); border: 1px dashed var(--border); border-radius: var(--radius);
+    color: var(--text-secondary); font-family: var(--font); font-size: .78rem; font-style: italic; padding: 7px 9px; outline: none;
+}
+.gl-progress-row { flex-shrink: 0; }
+
+/* NUEVO (pedido del usuario -- "el botón de modo enfoque no debería
+   moverse cuando se usa, antes debería volverse semitransparente y solo
+   verse bien al acercar el mouse"): flotante en posición FIJA, afuera del
+   flujo normal -- nunca se desplaza aunque otros elementos se
+   oculten/aparezcan a su alrededor. */
+.gl-foco-fab {
+    position: absolute; top: 10px; right: 10px; z-index: 10; width: 32px; height: 32px;
+    display: flex; align-items: center; justify-content: center; border-radius: 50%;
+    background: var(--bg-surface); border: 1px solid var(--border); color: var(--text-secondary); cursor: pointer;
+    opacity: .35; transition: opacity .15s;
+}
+.gl-foco-fab:hover { opacity: 1; color: var(--text-primary); }
+.gl-foco-fab .gdd-icon { width: 16px; height: 16px; }
+.gn-root.gl-foco .gn-left { display: none; }
+.gn-root.gl-foco ~ .gn-export-bar { display: none; }
+.gn-root.gl-foco .gl-cap-title, .gn-root.gl-foco .gl-cap-notas,
+.gn-root.gl-foco #gl-cap-estado, .gn-root.gl-foco #gl-lectura-btn { display: none; }
+.gn-root.gl-foco .gn-right { align-items: center; padding: 32px 0; }
+.gn-root.gl-foco .gl-editor { max-width: 720px; width: 100%; }
+.gn-root.gl-foco .gl-cap-body {
+    font-size: 1.05rem; line-height: 1.9; padding: 8px 4px; background: transparent; border: none;
+}
+.gn-root.gl-foco .gdd-field-row--2 { justify-content: flex-end; }
+
+.gl-lectura-overlay {
+    position: fixed; inset: 0; z-index: 500; background: var(--bg-base); display: flex; flex-direction: column;
+}
+.gl-lectura-toolbar {
+    flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 10px 18px; border-bottom: 1px solid var(--border); background: var(--bg-surface);
+}
+.gl-lectura-title { font-weight: 700; font-size: .88rem; }
+.gl-lectura-body { flex: 1; min-height: 0; overflow-y: auto; padding: 40px 20px 80px; }
+.gl-lectura-cap { max-width: 700px; margin: 0 auto 48px; }
+.gl-lectura-cap h2 { font-size: 1.3rem; margin: 0 0 16px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.gl-lectura-cap p { font-size: 1.02rem; line-height: 1.85; color: var(--text-primary); white-space: pre-wrap; }
+
+/* NUEVO: fichas de personajes ricas (imagen + secciones a elección) +
+   mapa de relaciones -- pedido del usuario ("mejorá el apartado de
+   personajes... como en Story Architect"). */
+.gn-right { position: relative; }
+.gl-pj-thumb { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; flex-shrink: 0; background: var(--bg-hover); }
+.gl-pj-thumb--empty { display: flex; align-items: center; justify-content: center; color: var(--text-muted); }
+.gl-pj-thumb--empty .gdd-icon { width: 13px; height: 13px; }
+.gl-pj-wrap { flex: 1; min-height: 0; overflow-y: auto; padding-right: 4px; }
+.gl-pj-editor { display: flex; flex-direction: column; gap: 10px; }
+.gl-pj-head { display: flex; align-items: center; gap: 12px; }
+.gl-pj-img-picker {
+    flex-shrink: 0; width: 64px; height: 64px; border-radius: 50%; overflow: hidden; cursor: pointer;
+    background: var(--bg-hover); border: 1px dashed var(--border); display: flex; align-items: center; justify-content: center;
+    color: var(--text-muted); font-size: .6rem; text-align: center; line-height: 1.3;
+}
+.gl-pj-img-picker img { width: 100%; height: 100%; object-fit: cover; }
+.gl-pj-img-picker .gdd-icon { width: 18px; height: 18px; }
+.gl-pj-nombre { flex: 1; font-weight: 700; font-size: .95rem; }
+.gl-pj-sec-add-wrap select { font-size: .72rem; padding: 4px 6px; }
+.gl-pj-secciones { display: flex; flex-direction: column; gap: 10px; }
+.gl-pj-sec { border: 1px solid var(--border); border-radius: var(--radius-lg, 10px); padding: 10px; background: var(--bg-surface); }
+.gl-pj-sec-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.gl-pj-sec-head input { flex: 1; font-weight: 700; font-size: .8rem; border: none; background: none; padding: 2px 0; }
+.gl-pj-sec-body { min-height: 50px; font-size: .82rem; line-height: 1.5; }
+.gl-rel-panel { flex-shrink: 0; border-top: 1px solid var(--border); padding-top: 12px; margin-top: 12px; max-height: 46%; overflow-y: auto; }
+.gl-rel-svg { width: 100%; max-width: 440px; height: auto; display: block; margin: 0 auto 10px; }
+.gl-rel-add-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.gl-rel-add-row select, .gl-rel-add-row input { flex: 1 1 120px; min-width: 0; }
+.gl-rel-list { display: flex; flex-direction: column; gap: 4px; }
+
+/* ── Diseño Sonoro (categorías + tabla de cues estilo planilla) ── */
+.ds-cue-count { font-size: .68rem; color: var(--text-muted); }
+.ds-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+.ds-right { overflow: hidden; }
+.ds-editor-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; flex-shrink: 0; }
+.ds-cat-title { font-weight: 700; font-size: .95rem; flex: 1; min-width: 160px; }
+.ds-lineal-tag { font-size: .72rem; color: var(--text-muted); font-style: italic; padding: 8px 2px; }
+.ds-cues-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: .78rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; flex-shrink: 0; }
+.ds-cues-hint { flex: 1; min-width: 160px; font-size: .68rem; font-weight: 400; text-transform: none; letter-spacing: 0; opacity: .75; }
+.ds-rich-label { display: flex; flex-direction: column; gap: 3px; font-size: .68rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: .03em; flex-shrink: 0; }
+.ds-cat-notas { min-height: 44px; }
+
+/* NUEVO (pedido del usuario -- "hazlo más estilo Excel para que cada
+   sonido solo ocupe una línea, con el título arriba y que siempre se vea
+   aunque se haga scroll"): tabla real con encabezado sticky, una fila
+   compacta por cue en vez de una ficha larga -- las celdas de texto largo
+   siguen siendo "ricas" (Enter para multilínea, listas con "-"/"1.") pero
+   se ven recortadas a una línea en reposo y se expanden por encima de la
+   tabla al enfocarlas, sin romper la altura de la fila. */
+.ds-table-wrap { flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-lg, 10px); }
+.ds-table { border-collapse: collapse; width: 100%; font-size: .78rem; }
+.ds-table th, .ds-table td { border-bottom: 1px solid var(--border); padding: 0; }
+.ds-table thead th {
+    position: sticky; top: 0; z-index: 3; background: var(--bg-surface); text-align: left;
+    padding: 7px 8px; font-size: .68rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase;
+    letter-spacing: .03em; white-space: nowrap; border-bottom: 1px solid var(--border); cursor: help;
+}
+.ds-th-add, .ds-th-del, .ds-td-add, .ds-td-del { width: 26px; }
+.ds-row:hover { background: var(--bg-hover); }
+.ds-td-add { position: relative; }
+/* FIX (pedido del usuario -- "el botón de X choca con la caja de paneo"):
+   cada campo ahora vive en su propia celda de tabla -- ya no hay dos
+   elementos peleando por el mismo espacio horizontal. El borrar-fila
+   también se movió a su propia columna fija al final. */
+.ds-row-add {
+    width: 20px; height: 20px; display: flex; align-items: center; justify-content: center;
+    background: var(--accent-dim, var(--bg-active)); border: 1px solid var(--border); border-radius: 50%;
+    color: var(--accent); cursor: pointer; opacity: 0; transform: scale(.8); transition: opacity .12s, transform .12s; padding: 0; margin: 0 auto;
+}
+.ds-row:hover .ds-row-add { opacity: 1; transform: scale(1); }
+.ds-row-add .gdd-icon { width: 12px; height: 12px; }
+.ds-td-check { text-align: center; vertical-align: middle; }
+.ds-cell-input {
+    width: 100%; min-width: 76px; box-sizing: border-box; background: none; border: none; outline: none;
+    color: var(--text-primary); font-family: var(--font); font-size: .78rem; padding: 6px 7px;
+}
+.ds-cell-input:focus { background: var(--bg-hover); }
+.ds-td-rich { position: relative; min-width: 140px; }
+.ds-cell-rich {
+    max-width: 220px; min-height: unset; border: none; border-radius: 0; padding: 6px 7px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: none;
+}
+.ds-cell-rich:focus {
+    position: absolute; inset: 0 auto auto 0; z-index: 6; width: max-content; min-width: 220px; max-width: 340px;
+    white-space: normal; overflow: visible; background: var(--bg-surface); box-shadow: 0 8px 24px rgba(0,0,0,.35);
+    border-radius: var(--radius); border: 1px solid var(--accent-dim);
+}
+.ds-td-del .gn-bloque-del {
+    position: static; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; margin: 0 auto;
+}
+.ds-td-del .gn-bloque-del .gdd-icon { width: 13px; height: 13px; }
+.ds-cell-nombre { font-weight: 600; min-width: 110px; }
+.ds-cell-select, .ds-cell-select-multi {
+    width: 100%; min-width: 90px; box-sizing: border-box; background: none; border: none; outline: none;
+    color: var(--text-primary); font-family: var(--font); font-size: .76rem; padding: 6px 7px; cursor: pointer;
+}
+.ds-cell-select-multi { min-height: 30px; }
+.ds-cell-select:focus, .ds-cell-select-multi:focus { background: var(--bg-hover); }
+
+/* NUEVO (pedido del usuario -- "permite añadir/eliminar subcategorías a
+   cada una... elegir el tipo de input que reciben"): panel para armar los
+   campos de esta categoría/lista a medida, en vez de columnas fijas. */
+.ds-campos-modal-inner { width: 520px; }
+.ds-campos-panel { display: flex; flex-direction: column; gap: 8px; }
+.ds-campo-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius); }
+.ds-campo-row input.gdd-input { flex: 1 1 160px; min-width: 0; }
+.ds-campo-row select.gdd-select { flex: 1 1 200px; min-width: 0; }
+.ds-campo-opciones {
+    flex-basis: 100%; box-sizing: border-box; min-height: 54px; resize: vertical;
+    background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius);
+    color: var(--text-primary); font-family: var(--font); font-size: .78rem; padding: 6px 8px; outline: none;
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   NUEVO: Storyboard -- lista de paneles con miniatura + editor de dibujo
+   por capas (pinceles, goma, relleno, lazo, formas, rueda de colores,
+   paleta guardada, variaciones de luz/sombra) con un panel lateral
+   derecho fijo (pero ocultable) para las herramientas/capas/color, al
+   estilo de cualquier programa de dibujo profesional.
+   ══════════════════════════════════════════════════════════════════════ */
+.sb-root { display: flex; flex-direction: row; flex: 1; min-height: 0; overflow: hidden; }
+.sb-panel-list { display: flex; flex-direction: column; gap: 4px; }
+.sb-panel-item {
+    display: flex; align-items: center; gap: 8px; padding: 5px; border-radius: var(--radius);
+    cursor: pointer; transition: background .1s;
+}
+.sb-panel-item:hover { background: var(--bg-hover); }
+.sb-panel-item.active { background: var(--accent-dim, var(--bg-active)); }
+.sb-panel-item.dragging { opacity: .4; }
+.sb-panel-item.drag-over { outline: 2px dashed var(--accent); outline-offset: -2px; }
+.sb-panel-item img { width: 52px; height: 30px; object-fit: cover; border-radius: 3px; flex-shrink: 0; background: #fff; }
+.sb-panel-item-txt { flex: 1; min-width: 0; font-size: .74rem; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-right { gap: 10px; position: relative; padding-right: 14px; }
+.sb-tool-group { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.sb-tool-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
+/* FIX (pedido del usuario -- "haz más grande el icono de cada botón, no
+   se pueden leer bien"): botones de 30px con ícono de 16px pasan a 38px
+   con ícono de 21px. */
+.sb-tool-btn {
+    width: 100%; height: 38px; display: flex; align-items: center; justify-content: center;
+    background: var(--bg-hover); border: 1px solid var(--border); border-radius: var(--radius);
+    cursor: pointer; padding: 0; color: var(--text-primary);
+}
+.sb-tool-btn .gdd-icon { width: 21px; height: 21px; }
+.gdd-mini-btn .gdd-icon, .sb-zoom-btn .gdd-icon, .sb-dock-mini-btn .gdd-icon { width: 16px; height: 16px; }
+.sb-tool-btn.active { border-color: var(--accent); background: var(--accent-dim, var(--bg-active)); }
+.sb-size-label { display: flex; align-items: center; gap: 6px; font-size: .74rem; color: var(--text-muted); width: 100%; }
+.sb-size-label input[type="range"] { flex: 1; min-width: 0; }
+/* NUEVO (pedido del usuario -- "mejora estéticamente la barra de tamaño de
+   brocha y de opacidad de capa, muy predeterminada"): slider temático en
+   vez del control gris sin estilo del navegador -- mismo criterio en
+   WebKit/Blink y Firefox. */
+.sb-dock input[type="range"], .sb-wheel-pop input[type="range"] {
+    -webkit-appearance: none; appearance: none; height: 4px; border-radius: 2px;
+    background: var(--bg-hover); outline: none; cursor: pointer; margin: 0;
+}
+.sb-dock input[type="range"]::-webkit-slider-thumb, .sb-wheel-pop input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%;
+    background: var(--accent); border: 2px solid var(--bg-surface); box-shadow: 0 1px 3px rgba(0,0,0,.4); cursor: pointer;
+    transition: transform .1s;
+}
+.sb-dock input[type="range"]::-webkit-slider-thumb:hover, .sb-wheel-pop input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.15); }
+.sb-dock input[type="range"]::-moz-range-thumb, .sb-wheel-pop input[type="range"]::-moz-range-thumb {
+    width: 14px; height: 14px; border-radius: 50%; background: var(--accent); border: 2px solid var(--bg-surface);
+    box-shadow: 0 1px 3px rgba(0,0,0,.4); cursor: pointer;
+}
+.sb-dock input[type="range"]::-moz-range-track, .sb-wheel-pop input[type="range"]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--bg-hover); }
+.sb-color-current { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--border); display: inline-block; flex-shrink: 0; }
+#sb-color-hex { width: 30px; height: 26px; padding: 0; border: 1px solid var(--border); border-radius: 4px; background: none; cursor: pointer; }
+.sb-wheel-pop {
+    position: absolute; top: 0; right: calc(100% + 8px); z-index: 20;
+    background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-lg, 10px);
+    padding: 12px; display: flex; flex-direction: column; align-items: center; gap: 8px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.35);
+}
+.sb-wheel-pop.hidden { display: none; }
+.sb-wheel-canvas-wrap { position: relative; }
+.sb-wheel-pop canvas { border-radius: 50%; cursor: crosshair; display: block; }
+/* NUEVO: marcador del punto exacto elegido en la rueda de colores. */
+.sb-wheel-marker {
+    position: absolute; top: 0; left: 0; width: 12px; height: 12px; margin: -6px 0 0 -6px;
+    border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1.5px rgba(0,0,0,.6), 0 1px 4px rgba(0,0,0,.4);
+    pointer-events: none;
+}
+.sb-wheel-current-row { display: flex; align-items: center; gap: 8px; font-size: .74rem; color: var(--text-muted); }
+.sb-wheel-current-row .sb-color-current { width: 26px; height: 26px; }
+#sb-wheel-current-hex { font-family: var(--font-mono, monospace); text-transform: uppercase; color: var(--text-secondary); }
+.sb-canvas-wrap { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: repeating-conic-gradient(#00000010 0% 25%, transparent 0% 50%) 50% / 16px 16px; border-radius: var(--radius-lg, 10px); overflow: hidden; }
+.sb-canvas-wrap canvas { max-width: 100%; max-height: 100%; width: auto; height: auto; aspect-ratio: 16/9; cursor: crosshair; background: #fff; box-shadow: 0 2px 12px rgba(0,0,0,.3); touch-action: none; }
+.sb-zoom-bar {
+    position: absolute; bottom: 8px; right: 8px; z-index: 5; display: flex; align-items: center; gap: 4px;
+    background: color-mix(in srgb, var(--bg-surface) 88%, transparent); border: 1px solid var(--border);
+    border-radius: var(--radius-lg, 10px); padding: 3px 4px; box-shadow: 0 2px 10px rgba(0,0,0,.25);
+}
+.sb-zoom-btn {
+    width: 24px; height: 24px; display: flex; align-items: center; justify-content: center;
+    background: none; border: none; border-radius: var(--radius); cursor: pointer; color: var(--text-secondary);
+}
+.sb-zoom-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+#sb-zoom-label { min-width: 40px; text-align: center; font-size: .72rem; color: var(--text-muted); user-select: none; }
+.sb-zoom-hint { position: absolute; bottom: 8px; left: 8px; z-index: 5; font-size: .68rem; color: var(--text-muted); background: color-mix(in srgb, var(--bg-surface) 80%, transparent); border: 1px solid var(--border); border-radius: var(--radius); padding: 3px 7px; pointer-events: none; opacity: .85; }
+/* NUEVO: fila compacta de metadata (escena/plano/duración) + Acción/Voz
+   off como campos separados -- pedido del usuario ("añade la posibilidad
+   de poner el # de la escena, plano y demás cosas... como acción,
+   voiceover, etc"). */
+.sb-fields-grid { flex-shrink: 0; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+.sb-dur-field input { width: 100%; }
+/* FIX (bug reportado -- "el botón de duración, al poner el mouse encima
+   salen esas flechas... quita eso, además la caja no muestra todo el
+   número, lo corta"): oculta el stepper nativo (que tapaba el valor en
+   una caja angosta) -- el valor sigue siendo editable escribiendo o con
+   las flechas del teclado. */
+.sb-no-spin::-webkit-outer-spin-button, .sb-no-spin::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.sb-no-spin { -moz-appearance: textfield; }
+.sb-caption {
+    flex-shrink: 0; width: 100%; box-sizing: border-box; min-height: 44px; resize: vertical;
+    background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius);
+    color: var(--text-primary); font-family: var(--font); font-size: .82rem; padding: 8px 10px; outline: none;
+}
+
+/* NUEVO: panel lateral derecho fijo (pero ocultable) con herramientas,
+   color y capas -- pedido del usuario ("un panel lateral derecho
+   permanente donde se pongan este tipo de cosas + capas + paleta"). */
+.sb-dock {
+    width: 236px; flex-shrink: 0; display: flex; border-left: 1px solid var(--border);
+    background: var(--bg-surface); position: relative; transition: width .15s;
+}
+.sb-dock.collapsed { width: 34px; }
+.sb-dock.collapsed .sb-dock-body { display: none; }
+.sb-dock-toggle {
+    position: absolute; top: 8px; left: -14px; width: 28px; height: 28px; z-index: 6;
+    display: flex; align-items: center; justify-content: center; border-radius: 50%;
+    background: var(--bg-surface); border: 1px solid var(--border); color: var(--text-secondary); cursor: pointer;
+    box-shadow: 0 2px 8px rgba(0,0,0,.25);
+}
+.sb-dock-toggle:hover { color: var(--text-primary); }
+.sb-dock-toggle .gdd-icon { width: 15px; height: 15px; }
+.sb-dock-body { flex: 1; min-width: 0; overflow-y: auto; padding: 14px 12px 12px; display: flex; flex-direction: column; gap: 16px; }
+.sb-dock-section { position: relative; }
+.sb-dock-title, .sb-dock-subtitle {
+    display: flex; align-items: center; justify-content: space-between; font-size: .72rem; font-weight: 700;
+    color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 8px;
+}
+.sb-dock-subtitle { margin-top: 10px; }
+.sb-dock-mini-btn {
+    background: none; border: 1px solid var(--border); border-radius: 5px; color: var(--text-secondary);
+    cursor: pointer; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center;
+}
+.sb-dock-mini-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+
+/* Paleta guardada estilo Aseprite. */
+.sb-res-row { margin-bottom: 6px; }
+.sb-res-custom-row { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.sb-res-custom-row input { width: 0; flex: 1; min-width: 0; }
+.sb-res-custom-row span { color: var(--text-muted); font-size: .78rem; }
+.sb-palette-select-row { display: flex; gap: 4px; margin-bottom: 8px; }
+.sb-palette-select-row select { flex: 1; min-width: 0; font-size: .72rem; }
+.sb-palette-list { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+.sb-palette-swatch { width: 20px; height: 20px; border-radius: 4px; border: 1px solid var(--border); padding: 0; cursor: pointer; }
+.sb-palette-swatch:hover { transform: scale(1.12); }
+.sb-palette-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 12px; }
+.sb-palette-actions .gdd-mini-btn { flex: 1 1 auto; font-size: .68rem; padding: 4px 6px; }
+
+/* Variaciones de luz/sombra a partir del color actual. */
+.sb-shades-btn { width: 100%; }
+.sb-shades-pop {
+    position: absolute; top: 100%; right: 0; z-index: 20; margin-top: 6px; display: flex; gap: 4px;
+    background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-lg, 10px);
+    padding: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.35);
+}
+.sb-shades-pop.hidden { display: none; }
+.sb-shade-swatch { width: 26px; height: 26px; border-radius: 5px; border: 1px solid var(--border); padding: 0; cursor: pointer; }
+.sb-shade-swatch:hover { transform: scale(1.1); }
+
+/* Panel de capas. */
+.sb-layer-list { display: flex; flex-direction: column; gap: 4px; }
+.sb-layer-row {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    border-radius: var(--radius); padding: 6px; cursor: pointer; border: 1px solid transparent;
+}
+.sb-layer-row:hover { background: var(--bg-hover); }
+.sb-layer-row.active { background: var(--accent-dim, var(--bg-active)); border-color: var(--accent); }
+.sb-layer-row.dragging { opacity: .4; }
+.sb-layer-row.drag-over { outline: 2px dashed var(--accent); outline-offset: -2px; }
+.sb-layer-drag { display: flex; flex-shrink: 0; color: var(--text-muted); cursor: grab; opacity: .5; }
+.sb-layer-row:hover .sb-layer-drag { opacity: 1; }
+.sb-layer-drag .gdd-icon { width: 14px; height: 14px; }
+.sb-layer-blend-badge {
+    flex-shrink: 0; font-size: .6rem; font-weight: 700; text-transform: uppercase; letter-spacing: .02em;
+    color: var(--accent); background: var(--accent-dim, var(--bg-active)); border-radius: 4px; padding: 2px 5px; white-space: nowrap;
+}
+.sb-layer-blend-label { display: flex; align-items: center; gap: 6px; font-size: .74rem; color: var(--text-muted); flex-shrink: 0; }
+.sb-layer-vis { background: none; border: none; color: var(--text-secondary); cursor: pointer; padding: 2px; flex-shrink: 0; }
+.sb-layer-vis .gdd-icon { width: 16px; height: 16px; }
+.sb-layer-name {
+    flex: 1; min-width: 0; background: transparent; border: none; color: var(--text-primary);
+    font-family: var(--font); font-size: .78rem; padding: 2px 4px; outline: none;
+}
+.sb-layer-actions { display: flex; gap: 2px; flex-shrink: 0; }
+.sb-layer-actions button {
+    background: none; border: none; color: var(--text-muted); cursor: pointer; padding: 2px; border-radius: 4px;
+}
+.sb-layer-actions button .gdd-icon { width: 14px; height: 14px; }
+.sb-layer-actions button:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-primary); }
+.sb-layer-actions button:disabled { opacity: .3; cursor: default; }
+.sb-layer-detail { flex-basis: 100%; display: flex; align-items: center; gap: 8px; margin-top: 4px; padding-top: 6px; border-top: 1px dashed var(--border); }
+.sb-layer-detail .sb-size-label { flex: 1; }
+.sb-layer-detail select { flex-shrink: 0; font-size: .7rem; padding: 3px 4px; }
+
+/* NUEVO: previsualización del tamaño del pincel al mantener F apretado. */
+.sb-resize-preview {
+    position: fixed; z-index: 200; border: 2px solid #fff; border-radius: 50%;
+    box-shadow: 0 0 0 1.5px rgba(0,0,0,.7); transform: translate(-50%, -50%); pointer-events: none;
+    background: rgba(255,255,255,.15);
+}
+.sb-resize-preview.hidden { display: none; }
+
+/* NUEVO: reproducción del storyboard como animación (inspirado en
+   Storyboarder) -- overlay a pantalla completa dentro del panel de la
+   herramienta, con controles de transporte y una barra de progreso por
+   panel según su "duracion" en segundos. */
+.sb-anim-overlay {
+    position: absolute; inset: 0; z-index: 40; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 14px; background: color-mix(in srgb, var(--bg-base) 94%, transparent);
+    border-radius: var(--radius-lg, 10px);
+}
+/* FIX (pedido del usuario -- "haz que la caja que sale para reproducir la
+   preview de mi storyboard se adapte a la resolución de la ventana"):
+   más margen aprovechado (era 88%/68%, dejaba mucho espacio muerto) +
+   aspect-ratio explícito en el <img> (ver renderAnimOverlay en
+   storyboard.js) para que ocupe el máximo posible sin depender de que la
+   imagen ya haya terminado de cargar para calcular su tamaño. */
+.sb-anim-stage { position: relative; display: flex; align-items: center; justify-content: center; max-width: 95%; max-height: 80%; flex: 1; min-height: 0; }
+.sb-anim-stage img { max-width: 100%; max-height: 100%; width: auto; height: auto; box-shadow: 0 4px 24px rgba(0,0,0,.4); background: #fff; border-radius: 4px; object-fit: contain; }
+.sb-anim-caption { max-width: 70%; text-align: center; font-size: .82rem; color: var(--text-secondary); min-height: 1.2em; }
+.sb-anim-controls { display: flex; align-items: center; gap: 8px; }
+.sb-anim-btn {
+    width: 36px; height: 36px; display: flex; align-items: center; justify-content: center;
+    background: var(--bg-surface); border: 1px solid var(--border); border-radius: 50%; cursor: pointer; color: var(--text-primary);
+}
+.sb-anim-btn:hover { background: var(--bg-hover); }
+.sb-anim-btn.sb-anim-play { width: 44px; height: 44px; background: var(--accent); color: #fff; border-color: var(--accent); }
+.sb-anim-btn .gdd-icon { width: 18px; height: 18px; }
+.sb-anim-btn.sb-anim-play .gdd-icon { width: 22px; height: 22px; }
+.sb-anim-progress { display: flex; align-items: center; gap: 5px; width: min(60%, 420px); }
+.sb-anim-dur { display: flex; align-items: center; gap: 6px; font-size: .72rem; color: var(--text-muted); }
+.sb-anim-dur input { width: 46px; }
+.sb-anim-bar { flex: 1; height: 4px; border-radius: 2px; background: var(--bg-hover); overflow: hidden; display: flex; gap: 2px; }
+.sb-anim-bar-seg { flex: 1; height: 100%; background: var(--border); border-radius: 2px; overflow: hidden; position: relative; }
+.sb-anim-bar-seg.done { background: var(--accent); }
+.sb-anim-bar-seg.current i { display: block; height: 100%; width: 0%; background: var(--accent); }
+#sb-anim-close { position: absolute; top: 10px; right: 10px; }
 .gdd-custom-subs:focus { border-color: var(--accent-dim); }
