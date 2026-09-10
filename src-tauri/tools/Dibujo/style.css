@@ -67,6 +67,20 @@
 }
 .dib-brush-cursor.hidden { display: none; }
 
+/* NUEVO (herramienta "Texto" -- pedido del usuario "lo mas profesional
+   posible"): mismo criterio que el anillo del pincel de arriba -- vive
+   DENTRO de #dib-canvas-inner, en coordenadas de LIENZO, así que el
+   transform de zoom/paneo del padre lo escala y mueve solo, sin cuentas
+   manuales. line-height 1.2 tiene que calzar con el mismo factor que usa
+   ui.js (measureTextBounds/renderVectorLayer) para que el cuadro de
+   edición mida igual que el texto ya confirmado. */
+.dib-text-edit {
+    position: absolute; z-index: 31; margin: 0; padding: 0;
+    background: rgba(0,0,0,.15); border: 1px dashed #4da3ff; outline: none;
+    font-family: sans-serif; line-height: 1.2; white-space: pre;
+    resize: none; overflow: hidden; min-width: 40px; min-height: 1.2em;
+}
+
 .dib-status {
     position: absolute; bottom: 10px; left: 12px; z-index: 5;
     font-size: .72rem; color: var(--text-secondary);

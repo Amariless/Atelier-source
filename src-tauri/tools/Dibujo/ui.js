@@ -39,7 +39,7 @@
         "zoom_in", "fit_screen", "add", "content_copy", "expand_less", "expand_more",
         "delete", "visibility", "visibility_off", "folder", "save", "download",
         "close", "check", "description", "palette", "call_merge", "image",
-        "contrast", "invert_colors", "tune", "gradient", "gesture", "transform", "crop_free",
+        "contrast", "invert_colors", "tune", "gradient", "gesture", "transform", "crop_free", "text_fields",
     ];
     const _iconCache = {};
     let _toolsDirCache = null;
@@ -71,7 +71,7 @@
         width: 1280, height: 720,
         layers: [],       // { id, name, canvas (offscreen), visible, opacity }
         activeLayer: 0,
-        tool: "brush",    // brush | eraser | select | lasso | move | eyedropper | bucket | rect | ellipse | line | object | crop
+        tool: "brush",    // brush | eraser | select | lasso | move | eyedropper | bucket | rect | ellipse | line | object | crop | text
         brush: { size: 18, opacity: 1, hardness: 0.75, color: "#1a1a1a" },
         zoom: 1, panX: 0, panY: 0,
         selection: null,  // { x, y, w, h } en espacio del lienzo, o null
@@ -168,6 +168,20 @@
             ctx.globalAlpha = obj.opacity ?? 1;
             ctx.fillStyle = obj.color; ctx.strokeStyle = obj.color;
             ctx.lineWidth = obj.lineWidth || 4;
+            // NUEVO (herramienta "Texto" -- pedido del usuario "lo mas
+            // profesional posible"): un objeto de texto no es un path
+            // relleno como el resto -- se dibuja línea por línea con
+            // fillText, mismo criterio de "objects = fuente de verdad,
+            // el canvas es un caché derivado" que ya tenían rect/ellipse/
+            // línea.
+            if (obj.kind === "text") {
+                ctx.font = `${obj.fontSize}px sans-serif`;
+                ctx.textBaseline = "top";
+                const lineHeight = obj.fontSize * 1.2;
+                (obj.text || "").split("\n").forEach((line, i) => ctx.fillText(line, obj.x, obj.y + i * lineHeight));
+                ctx.restore();
+                return;
+            }
             drawShapePath(ctx, obj.kind, { x: obj.x, y: obj.y }, { x: obj.x + obj.w, y: obj.y + obj.h });
             if (obj.kind === "line") ctx.stroke(); else ctx.fill();
             ctx.restore();
@@ -835,6 +849,134 @@
         redrawAll();
     }
 
+    // ── Texto -- NUEVO (pedido del usuario -- "lo mas profesional
+    // posible... Affinity/Photoshop... y demas"): a diferencia de las
+    // otras herramientas, escribir texto no es un gesto de arrastre --
+    // hace falta un cuadro de edición de verdad (con cursor, selección,
+    // pegar, etc.) que el navegador ya sabe hacer solo. Se usa un
+    // <textarea> flotante DENTRO de #dib-canvas-inner (el mismo padre
+    // que ya tiene el transform CSS de zoom/paneo) -- posicionarlo con
+    // coordenadas de LIENZO en vez de pantalla hace que el zoom/paneo lo
+    // mueva/escale solo, gratis, sin cuentas manuales de conversión. En
+    // una capa raster el texto se estampa una sola vez (como rect/
+    // ellipse/línea); en una vectorial queda como objeto `kind:"text"`
+    // editable después (doble clic con "Seleccionar objeto" -- ver el
+    // listener de dblclick en wire()).
+    let _textEdit = null; // { el, layerIdx, objId (null si es nuevo), fontSize, color, x, y }
+    let _textMeasureCtx = null;
+    function measureTextBounds(lines, fontSize) {
+        if (!_textMeasureCtx) _textMeasureCtx = document.createElement("canvas").getContext("2d");
+        _textMeasureCtx.font = `${fontSize}px sans-serif`;
+        const lineHeight = fontSize * 1.2;
+        let w = 0;
+        lines.forEach(l => { w = Math.max(w, _textMeasureCtx.measureText(l || " ").width); });
+        return { w: Math.max(4, w), h: Math.max(4, lines.length * lineHeight) };
+    }
+    function autosizeTextEdit(ta) {
+        ta.style.height = "auto"; ta.style.width = "auto";
+        ta.style.height = ta.scrollHeight + "px";
+        ta.style.width = Math.max(40, ta.scrollWidth) + "px";
+    }
+    // pt = punto de lienzo donde empieza el texto NUEVO; para reabrir uno
+    // YA existente (doble clic) se pasa existingObj y pt no se usa.
+    function beginTextEdit(pt, existingObj) {
+        if (_textEdit) commitTextEdit(false); // confirma lo anterior antes de abrir uno nuevo -- nunca dos a la vez
+        const layer = S.layers[S.activeLayer];
+        if (!layer || !layer.visible) return;
+        if (existingObj && layer.type !== "vector") return;
+        const fontSize = existingObj ? existingObj.fontSize : Math.max(10, Math.round(S.brush.size * 1.8));
+        const color = existingObj ? existingObj.color : S.brush.color;
+        const x = existingObj ? existingObj.x : pt.x;
+        const y = existingObj ? existingObj.y : pt.y;
+        const wrap = document.getElementById("dib-canvas-inner");
+        if (!wrap) return;
+        const ta = document.createElement("textarea");
+        ta.className = "dib-text-edit";
+        ta.value = existingObj ? existingObj.text : "";
+        ta.spellcheck = false;
+        ta.style.left = x + "px";
+        ta.style.top = y + "px";
+        ta.style.fontSize = fontSize + "px";
+        ta.style.color = color;
+        wrap.appendChild(ta);
+        _textEdit = { el: ta, layerIdx: S.activeLayer, objId: existingObj ? existingObj.id : null, fontSize, color, x, y };
+        autosizeTextEdit(ta);
+        // FIX (encontrado en pruebas -- el cuadro se cerraba solo apenas
+        // aparecía): el clic que llega hasta acá viene de un pointerdown
+        // con displayCanvas.setPointerCapture() ya activo (ver el
+        // principio de onPointerDown, es así para CUALQUIER herramienta).
+        // Eso hace que el mouseup/click de ESE MISMO clic se retargetee
+        // al canvas -- no foco-able -- así que la acción por defecto del
+        // navegador para ese clic termina sacándole el foco a este
+        // textarea apenas se lo dimos con foco() síncrono (perdía contra
+        // el propio manejo nativo del clic que todavía no terminó).
+        // Difiriendo el foco() a la próxima vuelta del loop de eventos
+        // corre DESPUÉS de que el navegador ya terminó de procesar ese
+        // clic -- ahí sí se queda.
+        setTimeout(() => { ta.focus(); if (existingObj) ta.select(); }, 0);
+        ta.oninput = () => autosizeTextEdit(ta);
+        // NUEVO: el listener global de atajos (wire()) ya ignora los
+        // eventos con foco en un <textarea> -- alcanza con Escape acá,
+        // que ese listener global nunca llega a ver.
+        ta.addEventListener("keydown", e => { if (e.key === "Escape") { e.preventDefault(); commitTextEdit(true); } });
+        ta.addEventListener("blur", () => commitTextEdit(false));
+    }
+    // cancel=true descarta sin tocar el documento (Escape); false confirma
+    // -- crea/actualiza el objeto (vectorial) o estampa los píxeles
+    // (raster). Texto vacío no crea nada (mismo criterio que "clic sin
+    // arrastrar" en las formas), y editar uno existente a vacío tampoco
+    // lo borra solo -- mejor pedir "Eliminar objeto" a propósito que
+    // perder texto por error.
+    function commitTextEdit(cancel) {
+        if (!_textEdit) return;
+        const editing = _textEdit;
+        _textEdit = null;
+        const text = editing.el.value;
+        // FIX (encontrado en pruebas): sacar el <textarea> con un
+        // reemplazo de innerHTML más arriba en el árbol (p.ej. render()
+        // al refrescar el dock por otra razón) YA dispara su blur solo --
+        // eso llama a esta misma función de nuevo, que intentaría
+        // sacarlo una SEGUNDA vez de un padre del que ya no cuelga
+        // (NotFoundError). parentNode de por medio lo hace un no-op
+        // seguro en vez de reventar.
+        if (editing.el.parentNode) editing.el.remove();
+        if (cancel) return;
+        if (!text.trim()) return;
+        const layer = S.layers[editing.layerIdx];
+        if (!layer) return;
+        const lines = text.split("\n");
+        const fontSize = editing.fontSize;
+        const bounds = measureTextBounds(lines, fontSize);
+        if (layer.type === "vector") {
+            pushVectorHistory(editing.layerIdx);
+            if (editing.objId) {
+                const obj = layer.objects.find(o => o.id === editing.objId);
+                if (obj) { obj.text = text; obj.w = bounds.w; obj.h = bounds.h; }
+            } else {
+                layer.objects.push({
+                    id: "o" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+                    kind: "text", x: editing.x, y: editing.y, w: bounds.w, h: bounds.h,
+                    text, color: editing.color, fontSize, opacity: S.brush.opacity,
+                });
+            }
+            renderVectorLayer(layer);
+            redrawAll(); renderLayers();
+        } else {
+            pushLayerHistory();
+            const ctx = layer.canvas.getContext("2d");
+            ctx.save();
+            clampToSelection(ctx);
+            ctx.globalAlpha = S.brush.opacity;
+            ctx.fillStyle = editing.color;
+            ctx.font = `${fontSize}px sans-serif`;
+            ctx.textBaseline = "top";
+            const lineHeight = fontSize * 1.2;
+            lines.forEach((line, i) => ctx.fillText(line, editing.x, editing.y + i * lineHeight));
+            ctx.restore();
+            redrawAll();
+        }
+    }
+
     let _drawing = false, _lastPt = null, _panning = false, _panStart = null, _selecting = false, _selStart = null;
     let _lassoing = false, _lassoPoints = null;
     let _shaping = false, _shapeStart = null;
@@ -919,6 +1061,15 @@
             _cropping = true; _cropDragMode = "new"; _cropStart = pt;
             _cropRect = { x: pt.x, y: pt.y, w: 0, h: 0 };
             drawCropOverlay();
+            return;
+        }
+        // NUEVO (pedido del usuario -- "lo mas profesional posible...
+        // Affinity/Photoshop"): Texto -- clic abre el cuadro flotante de
+        // edición ahí mismo (ver beginTextEdit); no hay nada que hacer en
+        // pointermove/pointerup para esta herramienta, todo el gesto es
+        // un solo clic.
+        if (S.tool === "text") {
+            beginTextEdit(pt);
             return;
         }
         // NUEVO (herramienta "Seleccionar objeto" -- capas vectoriales,
@@ -1016,6 +1167,22 @@
                 if (_objDragMode === "move") {
                     obj.x = _objDragStart.obj.x + (pt.x - _objDragStart.pt.x);
                     obj.y = _objDragStart.obj.y + (pt.y - _objDragStart.pt.y);
+                } else if (obj.kind === "text") {
+                    // NUEVO (herramienta "Texto"): una manija de un objeto
+                    // de texto no estira el recuadro como una forma
+                    // cualquiera -- cambia el TAMAÑO DE FUENTE (según qué
+                    // tan lejos del borde superior original se arrastró) y
+                    // el recuadro se vuelve a medir desde ahí, siempre
+                    // anclado a la esquina superior-izquierda ORIGINAL, así
+                    // nunca "salta" de lugar mientras se arrastra.
+                    const origB = objectBounds(_objDragStart.obj);
+                    const newH = Math.max(10, Math.abs(pt.y - origB.y));
+                    const lines = (obj.text || "").split("\n");
+                    const fontSize = Math.max(6, newH / (lines.length * 1.2));
+                    const mb = measureTextBounds(lines, fontSize);
+                    obj.fontSize = fontSize;
+                    obj.x = origB.x; obj.y = origB.y;
+                    obj.w = mb.w; obj.h = mb.h;
                 } else {
                     applyHandleDrag(obj, _objDragStart.obj, _objDragMode, pt);
                 }
@@ -1545,6 +1712,10 @@
         // confirmar -- mismo criterio que deselectObject() de arriba
         // (nunca queda una marca "fantasma" de una herramienta vieja).
         if (S.tool === "crop" && t !== "crop") _cropRect = null;
+        // NUEVO (herramienta "Texto"): cambiar de herramienta con un
+        // cuadro de edición todavía abierto lo confirma -- mismo criterio
+        // que perder el foco (blur), nunca queda flotando "fantasma".
+        if (_textEdit) commitTextEdit(false);
         S.tool = t;
         root.querySelectorAll("[data-tool]").forEach(b => b.classList.toggle("active", b.dataset.tool === t));
         updateCanvasCursor();
@@ -1559,7 +1730,7 @@
         if (!displayCanvas) return;
         if (_panning) { displayCanvas.style.cursor = "grabbing"; return; }
         if (_spaceHeld || S.tool === "move") { displayCanvas.style.cursor = "grab"; return; }
-        if (S.tool === "eyedropper" || S.tool === "select" || S.tool === "lasso" || S.tool === "bucket" || S.tool === "object" || S.tool === "crop" || SHAPE_TOOLS.includes(S.tool)) { displayCanvas.style.cursor = "crosshair"; return; }
+        if (S.tool === "eyedropper" || S.tool === "select" || S.tool === "lasso" || S.tool === "bucket" || S.tool === "object" || S.tool === "crop" || S.tool === "text" || SHAPE_TOOLS.includes(S.tool)) { displayCanvas.style.cursor = "crosshair"; return; }
         displayCanvas.style.cursor = "none";
     }
 
@@ -1935,6 +2106,7 @@
             <button type="button" class="dib-tbtn" data-tool="ellipse" title="Elipse rellena (O)">${icon("circle")}</button>
             <button type="button" class="dib-tbtn" data-tool="line" title="Línea recta (N)">${icon("horizontal_rule")}</button>
             <button type="button" class="dib-tbtn" data-tool="object" title="Seleccionar objeto -- mover/redimensionar formas de una capa vectorial (T)">${icon("transform")}</button>
+            <button type="button" class="dib-tbtn" data-tool="text" title="Texto -- clic para escribir; doble clic con \"Seleccionar objeto\" reedita uno ya puesto (X)">${icon("text_fields")}</button>
             <button type="button" class="dib-tbtn" data-tool="crop" title="Recortar lienzo (C)">${icon("crop_free")}</button>
             <div class="dib-tsep"></div>
             <button type="button" class="dib-tbtn" id="dib-undo" title="Deshacer (Ctrl+Z)">${icon("undo")}</button>
@@ -2283,6 +2455,18 @@
         };
 
         displayCanvas.addEventListener("pointerdown", onPointerDown);
+        // NUEVO (herramienta "Texto"): doble clic sobre un objeto de
+        // texto YA existente (con "Seleccionar objeto" activa) reabre el
+        // mismo cuadro flotante de edición para cambiar el contenido --
+        // mismo gesto que cualquier editor con texto editable.
+        displayCanvas.addEventListener("dblclick", e => {
+            if (S.tool !== "object") return;
+            const layer = S.layers[S.activeLayer];
+            if (!layer || layer.type !== "vector") return;
+            const pt = canvasPointFromEvent(e);
+            const hit = hitTestObject(layer, pt);
+            if (hit && hit.kind === "text") beginTextEdit(pt, hit);
+        });
         // NUEVO (optimización -- "se siente lento desde que se abre la
         // app"): estos 3 listeners viven en `window` (hacen falta ahí --
         // el trazo sigue aunque el mouse se salga del canvas a mitad de
@@ -2377,7 +2561,7 @@
                     return;
                 }
                 if (e.ctrlKey || e.metaKey || e.altKey) return;
-                const map = { b: "brush", e: "eraser", m: "select", l: "lasso", v: "move", g: "bucket", r: "rect", o: "ellipse", n: "line", t: "object", c: "crop" };
+                const map = { b: "brush", e: "eraser", m: "select", l: "lasso", v: "move", g: "bucket", r: "rect", o: "ellipse", n: "line", t: "object", c: "crop", x: "text" };
                 if (map[e.key.toLowerCase()]) setTool(map[e.key.toLowerCase()]);
             });
             document.addEventListener("keyup", e => {
