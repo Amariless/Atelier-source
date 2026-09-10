@@ -36,11 +36,27 @@
 // recomendaciones" prematuro.
 (function () {
 
+// FIX (pedido del usuario -- "el explorador siempre recomienda la misma
+// pestaña al abrir, mostrando las mismas canciones... haz que sea más
+// variado con un algoritmo complejo de verdad"): seedOffset arrancaba
+// SIEMPRE en 0 -- Rust elige las 6 semillas ciclando tu biblioteca desde
+// ese offset (ver expl_get_recommendations en explorer.rs), así que "0"
+// significa literalmente "los mismos primeros artistas de siempre", cada
+// vez que abrís la herramienta. excludeUrls (S_recentShown, ver más abajo)
+// evita repetir una CANCIÓN puntual ya mostrada, pero nunca cambiaba DE
+// QUÉ ARTISTAS se parte -- por eso "ya la tengo"/"no me interesa" en una
+// canción puntual no movía la aguja: la próxima tanda seguía viniendo de
+// las mismas semillas. Arrancar desde un punto al azar del ciclo (en vez
+// de siempre 0) hace que cada apertura explore una porción distinta de tu
+// biblioteca como semilla real -- sin tocar la lógica de "cargar más"
+// (que sigue avanzando de a 6 en orden, secuencial, desde donde arrancó).
+function randomSeedOffset() { return Math.floor(Math.random() * 100000); }
+
 const S = {
     tool:        null,
     loading:     false,
     pool:        [],
-    seedOffset:  0,
+    seedOffset:  randomSeedOffset(),
     genrePage:   1,       // paginado propio para el modo género -- no comparte el de seedOffset (ver fetchBatch)
     exhausted:   false,
     page:        0,
@@ -273,10 +289,13 @@ let _previewAudio = null;
 let _previewBtn   = null;
 let _previewRow   = null;
 let _previewSuggestion = null; // para poder continuar la misma canción al pasar a Modo Radio (ver setMode)
+let _previewStallTimer = null; // ver playPreviewFromUrl -- aviso si nunca llega a cargar
 
 // Corte completo -- se usa al cambiar de canción/página/modo, NO al
 // pausar (ver onPlayClick, que pausa/reanuda sin perder la posición).
 function stopPreview() {
+    clearTimeout(_previewStallTimer);
+    _previewStallTimer = null;
     if (_previewAudio) { try { _previewAudio.pause(); } catch (e) {} _previewAudio.src = ""; }
     if (_previewBtn) { _previewBtn.textContent = "▶"; _previewBtn.classList.remove("playing"); _previewBtn.disabled = false; }
     if (_previewRow) {
@@ -340,8 +359,26 @@ function playPreviewFromUrl(rowEl, btn, src, s, isRetry) {
     if (curEl) curEl.textContent = "0:00";
     if (fillEl) fillEl.style.width = "0%";
 
+    // NUEVO (bug reportado -- "intenté reproducir una preview y el programa
+    // quedó congelado"): en Linux, si al sistema le falta algún plugin de
+    // GStreamer (ej. "gst-plugins-good", que trae souphttpsrc -- la fuente
+    // que WebKitGTK necesita para reproducir audio en red por https) el
+    // <audio> puede quedarse esperando para siempre SIN disparar "error" ni
+    // rechazar play() -- simplemente nunca llega a "loadedmetadata". Sin
+    // ningún límite de tiempo, el botón (y a veces la ventana entera, si el
+    // hilo de GStreamer bloquea al del WebView) se quedaba trabado sin
+    // ninguna forma de salir. Este aviso de 8s le da una salida: si para
+    // entonces no hay metadata todavía, se lo trata como error de carga
+    // igual que cualquier otro (mismo flashPlayError de siempre).
+    _previewStallTimer = setTimeout(() => {
+        if (_previewBtn === btn) { stopPreview(); flashPlayError(btn); }
+    }, 8000);
+
     _previewAudio = new Audio(src);
-    _previewAudio.addEventListener("loadedmetadata", () => { if (totEl) totEl.textContent = fmtTime(_previewAudio.duration); });
+    _previewAudio.addEventListener("loadedmetadata", () => {
+        clearTimeout(_previewStallTimer);
+        if (totEl) totEl.textContent = fmtTime(_previewAudio.duration);
+    });
     _previewAudio.addEventListener("timeupdate", () => {
         if (!_previewAudio.duration) return;
         const ratio = _previewAudio.currentTime / _previewAudio.duration;
@@ -838,7 +875,7 @@ async function onHardFiltersChanged(forceRescan) {
     updateSearchChip();
     stopPreview();
     S.pool = [];
-    S.seedOffset = 0;
+    S.seedOffset = randomSeedOffset();
     S.genrePage = 1;
     S.exhausted = false;
     S._emptyStreak = 0;
@@ -1034,7 +1071,7 @@ async function initialLoad(force) {
     stopPreview();
     stopRadioAudio();
     S.searchMode = null;
-    S.seedOffset = 0;
+    S.seedOffset = randomSeedOffset();
     S.genrePage = 1;
     S.exhausted = false;
     S._emptyStreak = 0;

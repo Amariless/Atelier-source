@@ -7,21 +7,40 @@
 // una selección libre de pantalla.
 
 use serde::Serialize;
+#[cfg(windows)]
 use std::process::Stdio;
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+#[cfg(windows)]
+use tauri::{Emitter, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager};
+#[cfg(windows)]
 use tokio::process::Command;
 
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 
+// FIX (auditoría -- nombres de archivo temporal predecibles): antes cada
+// llamador armaba su propio nombre con SOLO el pid (ej.
+// "alejo-ocr-{pid}.png") -- predecible de punta a punta, así que en un
+// sistema multiusuario cualquier otro proceso podía adelantarse a crear
+// (o symlinkear) ese mismo nombre antes de que esta app llegara a
+// escribirlo. Mismo patrón que ya usa downloader.rs (temp_suffix, nanosegundos
+// del reloj en hexa) -- sin sumar una dependencia nueva (tempfile/rand)
+// solo para esto -- combinado con el pid para que dos llamados en el mismo
+// nanosegundo (improbable pero gratis de cubrir) tampoco choquen.
+fn temp_capture_path(prefix: &str) -> std::path::PathBuf {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    std::env::temp_dir().join(format!("{prefix}-{}-{:x}.png", std::process::id(), nanos))
+}
+
+#[cfg(windows)]
 async fn run_powershell(script: &str) -> Result<String, String> {
     let mut cmd = Command::new("powershell");
     cmd.args(["-NoProfile", "-NonInteractive", "-Command", script]);
     cmd.stdout(Stdio::piped());
     cmd.stderr(Stdio::piped());
     cmd.stdin(Stdio::null());
-    #[cfg(windows)]
     cmd.creation_flags(CREATE_NO_WINDOW);
     let out = cmd.output().await.map_err(|e| format!("No se pudo ejecutar PowerShell: {e}"))?;
     Ok(String::from_utf8_lossy(&out.stdout).to_string())
@@ -77,8 +96,24 @@ mod gdi {
             if hdc_screen.is_invalid() {
                 return Err("GetDC falló".to_string());
             }
+            // FIX (auditoría -- robustez, no memory-unsafe pero silencioso):
+            // antes se seguía de largo con hdc_mem/hbitmap sin chequear si
+            // GDI de verdad los pudo crear -- en el caso normal siempre los
+            // crea, pero si alguna vez fallan (memoria agotada, límite de
+            // handles GDI del proceso...) esto seguía intentando dibujar
+            // sobre un handle inválido en vez de cortar acá con un error
+            // claro.
             let hdc_mem = CreateCompatibleDC(Some(hdc_screen));
+            if hdc_mem.is_invalid() {
+                ReleaseDC(None, hdc_screen);
+                return Err("CreateCompatibleDC falló".to_string());
+            }
             let hbitmap = CreateCompatibleBitmap(hdc_screen, w, h);
+            if hbitmap.is_invalid() {
+                let _ = DeleteDC(hdc_mem);
+                ReleaseDC(None, hdc_screen);
+                return Err("CreateCompatibleBitmap falló".to_string());
+            }
             let old = SelectObject(hdc_mem, hbitmap.into());
             let ok = BitBlt(hdc_mem, 0, 0, w, h, Some(hdc_screen), x, y, SRCCOPY);
             let mut bmi = dib_header(w, -h);
@@ -145,8 +180,20 @@ mod gdi {
                 return Err("La ventana no tiene un tamaño válido".to_string());
             }
             let hdc_window = GetWindowDC(Some(hwnd));
+            if hdc_window.is_invalid() {
+                return Err("GetWindowDC falló".to_string());
+            }
             let hdc_mem = CreateCompatibleDC(Some(hdc_window));
+            if hdc_mem.is_invalid() {
+                ReleaseDC(Some(hwnd), hdc_window);
+                return Err("CreateCompatibleDC falló".to_string());
+            }
             let hbitmap = CreateCompatibleBitmap(hdc_window, w, h);
+            if hbitmap.is_invalid() {
+                let _ = DeleteDC(hdc_mem);
+                ReleaseDC(Some(hwnd), hdc_window);
+                return Err("CreateCompatibleBitmap falló".to_string());
+            }
             let old = SelectObject(hdc_mem, hbitmap.into());
             // PW_RENDERFULLCONTENT (2) -- captura el contenido real aunque
             // la ventana esté tapada por otra, a diferencia de un BitBlt
@@ -295,8 +342,8 @@ pub fn cap_capture_window_to_clipboard(hwnd: i64) -> Result<(), String> {
 //  de mostrar cualquier overlay, para no terminar fotografiando nuestras
 //  propias ventanas negras/de selección por error).
 // ══════════════════════════════════════════════════════════════════════════
+#[cfg(windows)]
 struct FrozenCapture {
-    #[cfg(windows)]
     raw: Vec<u8>, // BGRA top-down de TODA la pantalla virtual
     origin_x: i32,
     origin_y: i32,
@@ -305,11 +352,25 @@ struct FrozenCapture {
     mode: String, // "screenshot" | "ocr" | "qr"
 }
 
+#[cfg(windows)]
 static FROZEN: Mutex<Option<FrozenCapture>> = Mutex::new(None);
+// NUEVO: sigue siendo genérico (no gateado a Windows) -- cap_close_windows
+// (llamada desde cap_cancel y cleanup_on_exit, ambas corren en cualquier
+// plataforma) la usa para saber qué ventanas cerrar. En Linux esta lista
+// simplemente nunca se llena (linux_capture::start no usa ventanas propias,
+// ver el módulo más abajo), así que cerrarla no hace nada -- inofensivo.
 static CAPTURE_WINDOWS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 #[cfg(windows)]
-fn png_data_url(bgra_topdown: &[u8], w: i32, h: i32) -> String {
+// FIX (auditoría -- fallaba en silencio): esto devolvía un String siempre,
+// incluso cuando from_raw()/write_to() fallaban -- el resultado era una
+// data-URL con el payload VACÍO, sin ningún indicio de que la codificación
+// en sí había fallado. Como esto alimenta directo al OCR (ver
+// ocr_recognize, el único llamador), un fallo silencioso acá terminaba en
+// un PNG vacío escrito a disco y OCR devolviendo "no se reconoció ningún
+// texto" -- un mensaje que no tiene nada que ver con la causa real. Ahora
+// devuelve Result<String, String> y el llamador ve el error de verdad.
+fn png_data_url(bgra_topdown: &[u8], w: i32, h: i32) -> Result<String, String> {
     use base64::Engine as _;
     let mut rgba = vec![0u8; bgra_topdown.len()];
     for px in 0..(w as usize * h as usize) {
@@ -319,13 +380,14 @@ fn png_data_url(bgra_topdown: &[u8], w: i32, h: i32) -> String {
         rgba[i + 2] = bgra_topdown[i];
         rgba[i + 3] = 255;
     }
+    let img = image::RgbaImage::from_raw(w as u32, h as u32, rgba)
+        .ok_or_else(|| "El buffer capturado no tiene el tamaño esperado para este ancho/alto".to_string())?;
     let mut png_bytes: Vec<u8> = Vec::new();
-    let img = image::RgbaImage::from_raw(w as u32, h as u32, rgba);
-    if let Some(img) = img {
-        let _ = image::DynamicImage::ImageRgba8(img).write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png);
-    }
+    image::DynamicImage::ImageRgba8(img)
+        .write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+        .map_err(|e| format!("No se pudo codificar el PNG: {e}"))?;
     let b64 = base64::engine::general_purpose::STANDARD.encode(&png_bytes);
-    format!("data:image/png;base64,{b64}")
+    Ok(format!("data:image/png;base64,{b64}"))
 }
 
 // NUEVO (bug reportado -- "abrir las capturas se demora y abre como
@@ -338,6 +400,14 @@ fn png_data_url(bgra_topdown: &[u8], w: i32, h: i32) -> String {
 // (va adentro del script de inicialización), así que cuanto más chico y
 // más rápido de generar, antes se ve algo que no sea negro liso.
 #[cfg(windows)]
+// FIX (auditoría -- fallaba en silencio): a diferencia de png_data_url
+// (arriba), esto solo alimenta el fondo cosmético de la superposición de
+// selección -- no vale la pena propagar un Result por toda la cadena de
+// creación de esa ventana solo por esto. Se deja el mismo "mejor esfuerzo"
+// de siempre (una data-URL vacía en el peor caso no rompe nada, la
+// superposición simplemente se ve negra en vez de mostrar la captura de
+// fondo), pero ahora al menos queda un rastro en la consola en vez de
+// desaparecer sin dejar ninguna pista de qué falló.
 fn jpeg_data_url(bgra_topdown: &[u8], w: i32, h: i32) -> String {
     use base64::Engine as _;
     let mut rgb = vec![0u8; w as usize * h as usize * 3];
@@ -349,9 +419,16 @@ fn jpeg_data_url(bgra_topdown: &[u8], w: i32, h: i32) -> String {
         rgb[di + 2] = bgra_topdown[si];
     }
     let mut jpeg_bytes: Vec<u8> = Vec::new();
-    if let Some(img) = image::RgbImage::from_raw(w as u32, h as u32, rgb) {
-        let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg_bytes, 85);
-        let _ = encoder.encode_image(&img);
+    match image::RgbImage::from_raw(w as u32, h as u32, rgb) {
+        Some(img) => {
+            let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg_bytes, 85);
+            if let Err(e) = encoder.encode_image(&img) {
+                eprintln!("capture: no se pudo codificar el JPEG de fondo de la superposición: {e}");
+            }
+        }
+        None => {
+            eprintln!("capture: el buffer capturado no tiene el tamaño esperado para el fondo JPEG de la superposición ({w}x{h})");
+        }
     }
     let b64 = base64::engine::general_purpose::STANDARD.encode(&jpeg_bytes);
     format!("data:image/jpeg;base64,{b64}")
@@ -430,8 +507,213 @@ pub async fn cap_start_region_capture(app: AppHandle, mode: String) -> Result<()
     }
     #[cfg(not(windows))]
     {
-        Err("No soportado en esta plataforma".to_string())
+        linux_capture::start(app, mode).await
     }
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+//  Capturas en Linux -- a diferencia de Windows (overlay propio dibujado a
+//  mano sobre un buffer BitBlt congelado, ver gdi/FROZEN arriba), acá se
+//  delega la SELECCIÓN en sí a `spectacle` (siempre presente en KDE, que es
+//  el entorno de este usuario -- reimplementar un selector de región propio
+//  encima de X11/Wayland desde cero sería reinventar exactamente lo que
+//  spectacle ya resuelve bien, con overlay nativo por monitor incluido).
+//  Esta llamada queda corriendo hasta que el usuario termina de arrastrar
+//  (o cancela con Escape) -- no hace falta ninguna ventana propia ni el
+//  comando aparte cap_finish_region_capture que sí necesita Windows: el
+//  resultado se arma completo acá mismo y se manda por el mismo evento
+//  "sys-capture-result" que el frontend ya escucha (ver wireCaptureResultListener,
+//  Sistema/ui.js) sin importarle si vino de una ventana de selección o de acá.
+#[cfg(not(windows))]
+mod linux_capture {
+    use std::process::Stdio;
+    use tauri::{AppHandle, Emitter};
+    use tokio::process::Command;
+
+    async fn which(bin: &str) -> bool {
+        Command::new("which")
+            .arg(bin)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .await
+            .map(|s| s.success())
+            .unwrap_or(false)
+    }
+
+    fn emit_result(app: &AppHandle, ok: bool, mode: &str, text: Option<String>, error: Option<String>) {
+        let _ = app.emit(
+            "sys-capture-result",
+            serde_json::json!({ "ok": ok, "mode": mode, "text": text, "error": error }),
+        );
+    }
+
+    pub async fn start(app: AppHandle, mode: String) -> Result<(), String> {
+        // FIX (auditoría -- `mode` sin validar antes de usarlo para armar
+        // una ruta de archivo): el frontend siempre manda uno de estos tres
+        // valores (ver doCapture, Sistema/ui.js), pero cualquier comando
+        // Tauri es superficie de IPC -- nada obliga a que solo llegue lo
+        // que el frontend actual manda. Antes `mode` se pegaba tal cual en
+        // el nombre del archivo temporal; ahora se valida acá, antes de
+        // tocar nada, y ya ni siquiera se usa para el nombre (ver
+        // temp_capture_path, arriba) -- doble cierre del mismo hueco.
+        if !matches!(mode.as_str(), "screenshot" | "ocr" | "qr") {
+            return Err(format!("Modo de captura desconocido: {mode}"));
+        }
+        if !which("spectacle").await {
+            let err = "No se encontró \"spectacle\" -- instalalo con tu gestor de paquetes (ej. sudo pacman -S spectacle, sudo apt install kde-spectacle) para poder capturar pantalla".to_string();
+            emit_result(&app, false, &mode, None, Some(err.clone()));
+            return Err(err);
+        }
+
+        if mode == "screenshot" {
+            // -c: copiar directo al portapapeles, sin pasar por archivo.
+            let status = Command::new("spectacle")
+                .args(["-b", "-n", "-r", "-c"])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .stdin(Stdio::null())
+                .status()
+                .await;
+            let ok = status.map(|s| s.success()).unwrap_or(false);
+            // NUEVO: si se canceló (Escape), no hay "error" real que mostrar
+            // -- mismo criterio que ya usa el frontend para Windows (ver
+            // wireCaptureResultListener: mode=="screenshot" sin error no
+            // alerta nada).
+            emit_result(&app, ok, "screenshot", None, None);
+            return Ok(());
+        }
+
+        // ocr / qr -- necesitan el archivo de verdad, no solo el portapapeles
+        // (-o en vez de -c -- spectacle ignora -c si también se pasa -o).
+        let tmp_path = super::temp_capture_path("alejo-cap");
+        let status = Command::new("spectacle")
+            .args(["-b", "-n", "-r", "-o"])
+            .arg(&tmp_path)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .stdin(Stdio::null())
+            .status()
+            .await;
+        let spawned_ok = status.map(|s| s.success()).unwrap_or(false);
+        if !spawned_ok || !tmp_path.exists() {
+            let _ = std::fs::remove_file(&tmp_path);
+            emit_result(&app, false, &mode, None, Some("Se canceló la selección".to_string()));
+            return Ok(());
+        }
+
+        let result: Result<String, String> =
+            if mode == "qr" { decode_qr_file(&tmp_path) } else { ocr_file(&tmp_path).await };
+        let _ = std::fs::remove_file(&tmp_path);
+
+        match result {
+            Ok(text) => {
+                use tauri_plugin_clipboard_manager::ClipboardExt;
+                let _ = app.clipboard().write_text(text.clone());
+                emit_result(&app, true, &mode, Some(text), None);
+            }
+            Err(e) => emit_result(&app, false, &mode, None, Some(e)),
+        }
+        Ok(())
+    }
+
+    fn decode_qr_file(path: &std::path::Path) -> Result<String, String> {
+        let img = image::open(path).map_err(|e| format!("No se pudo leer la captura: {e}"))?.to_luma8();
+        let mut prepared = rqrr::PreparedImage::prepare(img);
+        for grid in prepared.detect_grids() {
+            if let Ok((_, content)) = grid.decode() {
+                return Ok(content);
+            }
+        }
+        Err("No se encontró ningún código QR en la selección".to_string())
+    }
+
+    async fn ocr_file(path: &std::path::Path) -> Result<String, String> {
+        if !which("tesseract").await {
+            return Err("No se encontró \"tesseract\" -- instalalo con tu gestor de paquetes (ej. sudo pacman -S tesseract tesseract-data-spa) para poder escanear texto".to_string());
+        }
+        let out = Command::new("tesseract")
+            .arg(path)
+            .arg("stdout")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .stdin(Stdio::null())
+            .output()
+            .await
+            .map_err(|e| format!("No se pudo ejecutar tesseract: {e}"))?;
+        let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if text.is_empty() {
+            return Err("No se reconoció ningún texto en la selección".to_string());
+        }
+        Ok(text)
+    }
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+//  Selector de color de pantalla en Linux -- reemplazo de `window.EyeDropper`
+//  (API nativa del navegador que SOLO existe en Chromium/WebView2, ver el
+//  bug reportado "tu WebView no soporta el selector de color de pantalla"
+//  en GeneradorGDD/storyboard.js). WebKitGTK (el motor real detrás del
+//  WebView en Linux) no la implementa y no tiene fecha para hacerlo.
+// ══════════════════════════════════════════════════════════════════════════
+#[cfg(not(windows))]
+#[tauri::command]
+pub async fn cap_pick_screen_color() -> Result<String, String> {
+    use std::process::Stdio;
+    use tokio::process::Command;
+
+    let which_ok = Command::new("which")
+        .arg("spectacle")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .await
+        .map(|s| s.success())
+        .unwrap_or(false);
+    if !which_ok {
+        return Err("No se encontró \"spectacle\" -- instalalo con tu gestor de paquetes para poder elegir un color de la pantalla".to_string());
+    }
+
+    // Reutiliza el mismo mecanismo que OCR/QR (ver linux_capture::start) --
+    // el usuario arrastra un recuadro CHIQUITO sobre el color que quiere
+    // (no hace falta un clic de un solo píxel exacto, ver por qué abajo).
+    let tmp_path = temp_capture_path("alejo-colorpick");
+    let status = Command::new("spectacle")
+        .args(["-b", "-n", "-r", "-o"])
+        .arg(&tmp_path)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .stdin(Stdio::null())
+        .status()
+        .await;
+    let spawned_ok = status.map(|s| s.success()).unwrap_or(false);
+    if !spawned_ok || !tmp_path.exists() {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err("Se canceló la selección".to_string());
+    }
+
+    // Promedio de TODOS los píxeles del recuadro elegido, no un único
+    // píxel -- a diferencia de un EyeDropper de verdad (que sigue al mouse
+    // en vivo hasta el clic), acá lo único que se puede pedirle a
+    // spectacle en modo de fondo es un recuadro arrastrado -- promediar es
+    // más tolerante a que el recuadro no haya quedado perfecto que exigir
+    // un arrastre de un solo píxel exacto.
+    let result = (|| -> Result<String, String> {
+        let img = image::open(&tmp_path).map_err(|e| format!("No se pudo leer la captura: {e}"))?.to_rgb8();
+        let (mut r, mut g, mut b, mut n) = (0u64, 0u64, 0u64, 0u64);
+        for px in img.pixels() {
+            r += px[0] as u64;
+            g += px[1] as u64;
+            b += px[2] as u64;
+            n += 1;
+        }
+        if n == 0 {
+            return Err("La selección quedó vacía".to_string());
+        }
+        Ok(format!("#{:02x}{:02x}{:02x}", (r / n) as u8, (g / n) as u8, (b / n) as u8))
+    })();
+    let _ = std::fs::remove_file(&tmp_path);
+    result
 }
 
 #[cfg(windows)]
@@ -527,6 +809,7 @@ pub async fn cap_finish_region_capture(app: AppHandle, x: i32, y: i32, w: i32, h
 
 #[tauri::command]
 pub async fn cap_cancel(app: AppHandle) -> Result<(), String> {
+    #[cfg(windows)]
     if let Ok(mut g) = FROZEN.lock() {
         *g = None;
     }
@@ -583,13 +866,13 @@ fn decode_qr(bgra_topdown: &[u8], w: i32, h: i32) -> Option<String> {
 // ══════════════════════════════════════════════════════════════════════════
 #[cfg(windows)]
 async fn ocr_recognize(bgra_topdown: &[u8], w: i32, h: i32) -> Result<String, String> {
-    let data_url = png_data_url(bgra_topdown, w, h);
+    let data_url = png_data_url(bgra_topdown, w, h)?;
     let b64 = data_url.trim_start_matches("data:image/png;base64,");
     let png_bytes = {
         use base64::Engine as _;
         base64::engine::general_purpose::STANDARD.decode(b64).map_err(|e| e.to_string())?
     };
-    let tmp_path = std::env::temp_dir().join(format!("alejo-ocr-{}.png", std::process::id()));
+    let tmp_path = temp_capture_path("alejo-ocr");
     std::fs::write(&tmp_path, &png_bytes).map_err(|e| e.to_string())?;
     let path_str = tmp_path.to_string_lossy().replace('\'', "''");
 

@@ -75,13 +75,20 @@
     }
 
     // ── Popup inicial: lineal vs listas + preset de campos ──────────────
+    // FIX (bug reportado -- "el pop up tampoco se cierra"): igual que en
+    // guion.js -- X, Escape o clic en el fondo cierran el popup SIN elegir
+    // nada (no toca S.tipoProyecto), en cualquiera de los 2 pasos.
     function abrirModalInicial(onDone) {
         const overlay = document.createElement("div");
         overlay.className = "gdd-modal-overlay";
+        const close = () => { overlay.remove(); document.removeEventListener("keydown", onKeydown); };
+        function onKeydown(ev) { if (ev.key === "Escape") close(); }
+        document.addEventListener("keydown", onKeydown);
+        overlay.addEventListener("click", ev => { if (ev.target === overlay) close(); });
         function pasoUno() {
             overlay.innerHTML = `
                 <div class="gdd-modal gn-formato-modal">
-                    <div class="gdd-modal-header"><span>¿Cómo querés organizar este diseño sonoro?</span></div>
+                    <div class="gdd-modal-header"><span>¿Cómo querés organizar este diseño sonoro?</span><button type="button" class="gdd-modal-close" id="ds-formato-close">${U.icon("close")}</button></div>
                     <div class="gdd-modal-body">
                         <button type="button" class="gn-formato-opt" data-tipo="lineal">
                             <strong>Lineal</strong>
@@ -93,12 +100,13 @@
                         </button>
                     </div>
                 </div>`;
+            overlay.querySelector("#ds-formato-close").onclick = close;
             overlay.querySelectorAll("[data-tipo]").forEach(btn => btn.onclick = () => pasoDos(btn.dataset.tipo));
         }
         function pasoDos(tipo) {
             overlay.innerHTML = `
                 <div class="gdd-modal gn-formato-modal">
-                    <div class="gdd-modal-header"><span>¿Con qué campos empezamos?</span></div>
+                    <div class="gdd-modal-header"><span>¿Con qué campos empezamos?</span><button type="button" class="gdd-modal-close" id="ds-formato-close">${U.icon("close")}</button></div>
                     <div class="gdd-modal-body">
                         <p class="gn-formato-modal-hint">Es solo el punto de partida -- después podés agregar, editar o borrar campos cuando quieras, y hasta tener campos distintos en cada categoría.</p>
                         <button type="button" class="gn-formato-opt" data-preset="tiempo">
@@ -115,6 +123,7 @@
                         </button>
                     </div>
                 </div>`;
+            overlay.querySelector("#ds-formato-close").onclick = close;
             overlay.querySelectorAll("[data-preset]").forEach(btn => btn.onclick = () => {
                 const campos = btn.dataset.preset === "tiempo" ? PRESET_TIEMPO() : (btn.dataset.preset === "libreria" ? PRESET_LIBRERIA() : []);
                 S.tipoProyecto = tipo;
@@ -124,7 +133,7 @@
                     S.categorias = CATS_POR_DEFECTO.map(n => nuevaCategoria(n, campos.map(f => ({ ...f, id: "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) }))));
                 }
                 S.activaIdx = 0;
-                overlay.remove();
+                close();
                 onDone();
             });
         }
@@ -360,8 +369,31 @@
         </div>`;
     }
 
+    // NUEVO (bug reportado -- "el diseño sonoro se queda trabado en el
+    // botón gigante de 'Empezar', no pasa a ningún lado"): si algo dentro
+    // de renderImpl() tira una excepción (un campo con datos corruptos de
+    // una carga vieja, lo que sea) a mitad de armar el HTML nuevo,
+    // root.innerHTML nunca llega a reasignarse -- lo que queda en pantalla
+    // es lo último que SÍ se pintó bien, que la primera vez es
+    // exactamente ese botón de "Empezar" (root.innerHTML del branch de
+    // arriba, que si SE reasigna bien porque es HTML fijo sin nada
+    // dinámico que pueda fallar) -- y como el error queda solo en la
+    // consola de DevTools, se ve como si el botón "no hiciera nada" en vez
+    // de como el error real que es. Esta envoltura garantiza que CUALQUIER
+    // falla de acá en más se vea en pantalla (con un botón para
+    // reintentar) en vez de quedar en silencio.
     function render() {
         if (!root) return;
+        try {
+            renderImpl();
+        } catch (e) {
+            console.error("Diseño Sonoro: error al renderizar", e);
+            root.innerHTML = `<div class="gdd-doc-error">No se pudo mostrar este documento (${U.esc(String((e && e.message) || e))}).<br><button type="button" class="gdd-mini-btn" id="ds-render-retry" style="margin-top:8px">${U.icon("refresh")} Reintentar</button></div>`;
+            const retry = document.getElementById("ds-render-retry");
+            if (retry) retry.onclick = () => render();
+        }
+    }
+    function renderImpl() {
         // Documento nuevo, sin tipo elegido todavía -- pedirlo antes de
         // mostrar cualquier otra cosa.
         if (S.tipoProyecto === null) {
@@ -387,6 +419,7 @@
                   </div>` : `<div class="ds-lineal-tag">Proyecto lineal -- una sola lista, sin categorías.</div>`}
                 </div>
                 <div class="gn-left-footer">
+                  <button type="button" class="gdd-mini-btn" id="ds-new-btn" title="Diseño sonoro nuevo (no borra ningún archivo ya guardado)">${U.icon("add")}</button>
                   <button type="button" class="gdd-mini-btn gn-footer-del" id="ds-delete-btn" title="Eliminar este documento">${U.icon("delete")}</button>
                   <button type="button" class="gdd-mini-btn" id="ds-projects-btn">${U.icon("folder")} Mis documentos</button>
                   <div class="gn-save-menu-wrap">
@@ -448,6 +481,7 @@
 
     function wire() {
         const $ = id => document.getElementById(id);
+        U.makeResizable(root.querySelector(".gn-left"), { key: "alejo-gdd-panelwidth-diseno-sonoro", edge: "right", min: 220, max: 420 });
         if (S.tipoProyecto === "listas") {
             $("ds-add-cat").onclick = () => { S.categorias.push(nuevaCategoria(undefined, PRESET_TIEMPO())); S.activaIdx = S.categorias.length - 1; scheduleAutosave(); render(); };
             root.querySelectorAll("[data-idx]").forEach(el => { el.onclick = ev => { if (ev.target.closest("[data-del]")) return; S.activaIdx = parseInt(el.dataset.idx, 10); render(); }; });
@@ -541,6 +575,14 @@
                 else if (btn.dataset.saveact === "combinado") U.openCombinedModal({ tipo: "diseno-sonoro", getCurrent: () => ({ filename: S.archivoActual, titulo: S.titulo || S.archivoActual }) });
             };
         });
+        // NUEVO (pedido del usuario -- "el sistema de guardado necesita
+        // también un botón de 'nuevo'"): nunca toca el disco -- vuelve a la
+        // pantalla de "elegir tipo de proyecto" sin borrar nada guardado.
+        $("ds-new-btn").onclick = () => {
+            if (S.categorias.length && !confirm("¿Empezar un diseño sonoro nuevo? Los cambios sin guardar del actual se pierden (esto no borra ningún archivo ya guardado).")) return;
+            S.tipoProyecto = null; S.categorias = []; S.activaIdx = 0; S.archivoActual = null;
+            scheduleAutosave(); render();
+        };
         $("ds-delete-btn").onclick = async () => {
             if (!S.archivoActual) {
                 if (!confirm("Este documento todavía no se guardó en disco. ¿Empezar de nuevo (elegir tipo de proyecto otra vez) de todas formas?")) return;

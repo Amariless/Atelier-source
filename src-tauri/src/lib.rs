@@ -10,6 +10,7 @@ use tokio::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use rfd::FileDialog;
 
+mod console_encoding;
 mod metadata;
 mod api_keys;
 mod downloader;
@@ -38,7 +39,10 @@ static MINI_BROWSER_BOUNDS: std::sync::Mutex<Option<(i32, i32, u32, u32)>> = std
 /// (a mano, con su botón nativo), para que la siguiente búsqueda sepa que
 /// tiene que crear una ventana nueva en vez de intentar reusar una que ya
 /// no existe.
-static MINI_BROWSER: std::sync::Mutex<Option<tauri::WebviewWindow>> = std::sync::Mutex::new(None);
+// FIX (pedido del usuario -- varias ventanas de búsqueda a la vez, ver
+// open_mini_browsers_impl más abajo): antes era una sola ventana opcional
+// -- ahora es una lista, una por fuente abierta a la vez.
+static MINI_BROWSER: std::sync::Mutex<Vec<tauri::WebviewWindow>> = std::sync::Mutex::new(Vec::new());
 
 
 struct ProcessEntry {
@@ -168,14 +172,37 @@ fn remove_tool_icon(app: AppHandle, tool_id: String) -> Result<(), String> {
 // futuro syncthing.rs) necesitan resolver esta misma ruta para encontrar
 // sus binarios vendorizados en tools/<Herramienta>/vendor/, sin duplicar
 // la lógica de dev vs. release acá.
+//
+// FIX (Linux -- "no tiene ninguna herramienta cuando la abro, a pesar de
+// tener la carpeta de tools" + "le faltan los iconos de la barra de
+// título"): app.path().resource_dir() de Tauri NO es "la carpeta de al
+// lado del ejecutable" en Linux salvo en casos muy puntuales (corriendo
+// desde target/debug|release durante desarrollo, o adentro de un
+// AppImage) -- para cualquier otro caso (justo el nuestro: copiaste el
+// .exe -- perdón, el binario -- + tools/ + resources/ juntos a mano a
+// donde quisiste, portable, como hace Instalar_AlejoTools.sh, MISMO
+// espíritu que la instalación de Windows) cae directo a un fijo
+// "/usr/lib/alejo-tools" -- la ruta que usaría un paquete .deb/.rpm de
+// verdad instalado por el gestor de paquetes del sistema, que acá nunca
+// existió. Esa ruta no existe, tools_dir() apuntaba a
+// "/usr/lib/alejo-tools/tools" (que tampoco existe) y list_tools() (junto
+// con get_themes_css -- de ahí los íconos de la barra de título rotos
+// también, es el mismo themes.css que vive en tools/Settings/) se
+// quedaban sin nada que leer, en silencio. En Windows el mismo
+// resource_dir() SIEMPRE devuelve la carpeta del propio .exe sin importar
+// cómo llegó ahí (por eso ahí "simplemente andaba") -- para tratar Linux
+// igual (portable, al lado del binario) se resuelve directo desde
+// std::env::current_exe() en vez de confiar en resource_dir().
 pub(crate) fn tools_dir(app: &AppHandle) -> PathBuf {
     if cfg!(dev) {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tools")
-    } else {
-        app.path().resource_dir()
-            .unwrap_or_else(|_| std::env::current_dir().unwrap())
-            .join("tools")
+        return PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tools");
     }
+    let _ = app; // ya no hace falta para esto -- se deja el parámetro para no romper todos los call sites.
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|p| p.to_path_buf()))
+        .unwrap_or_else(|| std::env::current_dir().unwrap())
+        .join("tools")
 }
 
 #[cfg(windows)]
@@ -656,9 +683,23 @@ async fn run_tool(
     let app3 = app.clone(); let tid3 = tool_id.clone();
     let child_wait = child_arc.clone();
     tokio::spawn(async move {
-        let status = child_wait.lock().await.wait().await.unwrap();
+        // FIX (auditoría): esto era .unwrap() -- si .wait() alguna vez
+        // fallara (por ejemplo si algo externo ya reapropió/mató el pid),
+        // esta tarea de fondo paniqueaba en silencio (tokio no tumba toda
+        // la app por el panic de una tarea suelta, pero el evento
+        // "tool-done" nunca llegaba, y la UI se quedaba pensando para
+        // siempre que la herramienta seguía corriendo). Ahora, si falla, se
+        // manda el mismo evento igual, con code:-1 -- el frontend ya sabe
+        // tratar cualquier código != 0 como error.
+        let code = match child_wait.lock().await.wait().await {
+            Ok(status) => status.code().unwrap_or(-1),
+            Err(e) => {
+                eprintln!("tool {tid3}: error esperando a que el proceso termine: {e}");
+                -1
+            }
+        };
         let _ = app3.emit("tool-done", serde_json::json!({
-            "tool": tid3, "code": status.code().unwrap_or(-1)
+            "tool": tid3, "code": code
         }));
     });
 
@@ -724,6 +765,48 @@ async fn start_dragging(window: tauri::Window) -> Result<(), String> {
     window.start_dragging().map_err(|e| e.to_string())
 }
 
+// NUEVO (pedido del usuario -- "Arreglar píxeles muertos": "que la caja
+// esté siempre por encima de todo"): genérico, igual que start_dragging de
+// arriba -- resuelve solo la ventana que lo invoca. Se reafirma cada
+// pocos segundos desde deadpixel.html en vez de confiar en pedirlo una
+// sola vez al crear la ventana -- algunos gestores de ventanas de Linux
+// (KWin incluido) pueden "bajar" un always-on-top existente apenas otra
+// ventana pide el foco o su propio always-on-top, así que reafirmarlo
+// periódicamente es lo que de verdad lo mantiene ganando ese empate.
+#[tauri::command]
+async fn set_always_on_top(window: tauri::Window, on: bool) -> Result<(), String> {
+    window.set_always_on_top(on).map_err(|e| e.to_string())
+}
+
+// NUEVO (bug reportado -- "no aparece el cursor de cambiar tamaño al pasar
+// el mouse por los bordes de la ventana, solo después de hacer clic en la
+// esquina"): esto pasa porque decorations:false le saca a GTK toda la
+// lógica nativa de "zona sensible" en el borde (la que en una ventana CON
+// decoraciones muestra el cursor de redimensionar solo con pasar el mouse
+// cerca del borde) -- clickear medio a ciegas en la esquina puede llegar a
+// funcionar por pura suerte de coordenadas, pero no hay ningún cursor que
+// avise antes. La solución (igual que start_dragging de arriba, mismo
+// patrón) es manejarlo a mano: franjas invisibles en cada borde/esquina
+// (ver #app-resize-zones en index.html/styles.css) con el cursor CSS
+// correcto puesto A PROPÓSITO, que en mousedown piden al propio window
+// manager que tome la redimensión desde ahí.
+#[tauri::command]
+async fn start_resizing(window: tauri::Window, direction: String) -> Result<(), String> {
+    use tauri_runtime::ResizeDirection;
+    let dir = match direction.as_str() {
+        "North" => ResizeDirection::North,
+        "South" => ResizeDirection::South,
+        "East" => ResizeDirection::East,
+        "West" => ResizeDirection::West,
+        "NorthEast" => ResizeDirection::NorthEast,
+        "NorthWest" => ResizeDirection::NorthWest,
+        "SouthEast" => ResizeDirection::SouthEast,
+        "SouthWest" => ResizeDirection::SouthWest,
+        other => return Err(format!("Dirección de redimensión desconocida: {other}")),
+    };
+    window.start_resize_dragging(dir).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 async fn set_ignore_cursor_events(
     window: tauri::Window,
@@ -787,7 +870,18 @@ fn get_monitor_size(window: tauri::Window) -> Result<(u32, u32), String> {
 // cual, decime el error y lo ajusto.
 #[cfg(windows)]
 async fn build_and_restart_impl(app: AppHandle) -> Result<String, String> {
-    let project_dir = r"C:\Users\User\alejo-tools";
+    // NUEVO (Settings > Apariencia -- "que yo pueda elegir dónde está mi
+    // carpeta dev"): la ruta ya no está hardcodeada acá -- se guarda en
+    // window_behavior.json (ver tray::get_dev_project_dir/
+    // set_dev_project_dir) y si nunca se configuró, se cae al mismo
+    // default fijo de siempre (mismo comportamiento que antes de que
+    // existiera este ajuste, cero cambio para quien nunca lo toca).
+    let configured = tray::get_dev_project_dir(&app);
+    let project_dir = if configured.trim().is_empty() {
+        r"C:\Users\User\alejo-tools".to_string()
+    } else {
+        configured
+    };
     let install_dir = r"C:\Programas\Misc\alejo-tools";
 
     let bat_path = format!(r"{project_dir}\__update_build.bat");
@@ -853,14 +947,48 @@ async fn build_and_restart_impl(app: AppHandle) -> Result<String, String> {
 
 #[cfg(not(windows))]
 async fn build_and_restart_impl(app: AppHandle) -> Result<String, String> {
-    // Sin una ruta real conocida de antemano (a diferencia de Windows, acá
-    // no hay forma de saber dónde vas a clonar el proyecto en tu máquina
-    // Linux) -- se asume $HOME/alejo-tools por default. Si el checkout
-    // real vive en otro lado, cambiá PROJECT_DIR abajo (o avisame la ruta
-    // real y lo dejo fijo, igual que está hecho para Windows).
+    // FIX (Linux -- "me pide compilar primero, y al compilar me da el
+    // error de npm"): esto asumía $HOME/alejo-tools como ubicación fija
+    // del checkout (mismo espíritu que la ruta fija de Windows más
+    // arriba), pero el checkout real vive en
+    // "$HOME/Documentos/Mis apps/Alejo-Tools" -- con ese path incorrecto,
+    // std::fs::write de más abajo fallaba (la carpeta $HOME/alejo-tools ni
+    // existe), lo que dejaba a Instalar_AlejoTools.sh sin ninguna build en
+    // target/release/ para copiar, y de ahí terminabas en "npm run tauri
+    // build" a mano (que si te falta patchelf para el paso de empaquetado
+    // de AppImage, tira un error que se ve como si fuera "de npm" aunque
+    // en realidad viene de tauri-bundler).
+    //
+    // NUEVO (Settings > Apariencia -- "que yo pueda elegir dónde está mi
+    // carpeta dev"): en vez de quedar hardcodeada acá (frágil apenas el
+    // checkout se mueve, como recién pasó), primero se busca lo que el
+    // usuario haya guardado desde Settings (ver
+    // tray::get_dev_project_dir/set_dev_project_dir) -- si nunca lo
+    // configuró, se cae a la ruta real de esta PC como default, mismo
+    // comportamiento de siempre.
     let home = std::env::var("HOME").map_err(|_| "No se pudo leer $HOME".to_string())?;
-    let project_dir = format!("{home}/alejo-tools");
-    let install_dir = format!("{home}/.local/share/alejo-tools");
+    let configured = tray::get_dev_project_dir(&app);
+    let project_dir = if configured.trim().is_empty() {
+        format!("{home}/Documentos/Mis apps/Alejo-Tools")
+    } else {
+        configured
+    };
+    // FIX (Linux -- "le doy a actualizar y compilar pero... sigo sin
+    // poder descargar el sync"): install_dir acá era OTRA ruta fija
+    // inventada ($HOME/.local/share/alejo-tools) que no tenía nada que
+    // ver con dónde el usuario haya elegido instalar de verdad
+    // (Instalar_AlejoTools.sh deja elegir CUALQUIER carpeta, a mano, con
+    // zenity/kdialog -- acá terminó siendo "~/Documentos/Programas/Alejo
+    // Tools"). update_helper.sh copiaba lo recién compilado a ese destino
+    // fantasma, que nada abre nunca -- la app relanzada seguía siendo la
+    // instalación vieja de siempre, sin el fix nuevo adentro. En vez de
+    // adivinar OTRA ruta fija, se usa la carpeta del propio ejecutable que
+    // está corriendo AHORA MISMO -- es, por definición, la instalación
+    // real que hay que actualizar, sin importar dónde haya sido.
+    let install_dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|p| p.display().to_string()))
+        .unwrap_or_else(|| format!("{home}/.local/share/alejo-tools"));
 
     let sh_path = format!("{project_dir}/__update_build.sh");
     let sh_content = format!(
@@ -881,7 +1009,7 @@ async fn build_and_restart_impl(app: AppHandle) -> Result<String, String> {
          cd ..\n\
          if grep -q \"Compiling alejo-tools\" /tmp/alejo_cargo_out.txt; then RECOMPILED=1; else RECOMPILED=0; fi\n\
          echo \"[2/2] Verificando si hay algo para instalar...\"\n\
-         bash \"{project_dir}/update_helper.sh\" \"$RECOMPILED\"\n\
+         bash \"{project_dir}/update_helper.sh\" \"$RECOMPILED\" \"{project_dir}\" \"{install_dir}\"\n\
          RC=$?\n\
          if [ \"$RC\" -ne 0 ]; then\n\
            echo\n\
@@ -1157,89 +1285,137 @@ const MINI_BROWSER_INIT_SCRIPT: &str = r#"
 // información/letras, sin formularios que autocompletar), así que ese hack
 // nunca hizo falta acá y era la causa real de que cerrar esta ventana
 // pudiera tumbar el proceso de WebView2 COMPARTIDO por toda la app.
-#[tauri::command]
-async fn open_mini_browser(app: AppHandle, url: String, title: Option<String>) -> Result<(), String> {
-    let parsed = url::Url::parse(&url).map_err(|e| format!("URL inválida: {e}"))?;
-    let win_title = title.unwrap_or_else(|| "Buscar información".to_string());
+// NUEVO (pedido del usuario -- "permite que en ese mini navegador, abrir
+// varias pestañas, pero que se sobreescriba todo igual al darle a un
+// metadata nuevo, no que se acumulen"): pestañas DE VERDAD (varios
+// webviews dentro de UNA sola ventana) necesitan la API "unstable" de
+// Tauri y manejar a mano el tamaño/posición de cada webview hijo -- justo
+// el tipo de complejidad que, en una vuelta anterior de este mismo
+// código, terminó tumbando la app entera (ver el comentario grande de
+// arriba sobre por qué se sacó todo sistema de "cerrarla sola"). En vez
+// de eso: varias VENTANAS nativas separadas, una por fuente -- se pueden
+// mover/comparar lado a lado como pestañas, pero sin ningún webview
+// compartido ni estado nuevo que gestionar a mano. "No acumular" se
+// resuelve cerrando TODAS las ventanas de una búsqueda anterior antes de
+// abrir las de la nueva.
+struct MiniBrowserTab {
+    url: String,
+    title: String,
+}
+#[derive(serde::Deserialize)]
+struct MiniBrowserTabInput {
+    url: String,
+    title: Option<String>,
+}
 
-    // Si ya hay una mini-ventana abierta, reusarla: navega a la URL nueva y
-    // le cambia el título, en vez de crear otra. Si por lo que sea la
-    // navegación falla (por ejemplo, el usuario ya la cerró a mano y el
-    // handle guardado quedó viejo), se sigue de largo y se crea una nueva.
-    {
-        let existing = MINI_BROWSER.lock().ok().and_then(|g| g.clone());
-        if let Some(win) = existing {
-            if win.navigate(parsed.clone()).is_ok() {
-                let _ = win.set_title(&win_title);
-                let _ = win.set_focus();
-                return Ok(());
-            }
+fn close_all_mini_browsers() {
+    if let Ok(mut g) = MINI_BROWSER.lock() {
+        for win in g.drain(..) {
+            let _ = win.close();
         }
     }
+}
 
-    let id = MINI_BROWSER_COUNTER.fetch_add(1, AtomicOrdering::SeqCst);
-    let label = format!("mini-browser-{id}");
+fn open_mini_browsers_impl(app: &AppHandle, tabs: Vec<MiniBrowserTab>) -> Result<(), String> {
+    // Cierra TODAS las de la búsqueda anterior antes de abrir las nuevas --
+    // esto es lo que evita que se acumulen ventanas de búsquedas distintas.
+    close_all_mini_browsers();
 
-    // NUEVO (general #6): recordar la posición/tamaño de la última
-    // mini-ventana en vez de abrir siempre en el mismo lugar por defecto
-    // — así, si el usuario la movió/agrandó, la próxima abre donde la dejó.
-    let (x, y, w, h) = MINI_BROWSER_BOUNDS
+    let (base_x, base_y, w, h) = MINI_BROWSER_BOUNDS
         .lock()
         .ok()
         .and_then(|g| *g)
         .unwrap_or((120, 80, 480, 780));
 
-    let win = WebviewWindowBuilder::new(&app, label, WebviewUrl::External(parsed))
-        .title(&win_title)
-        .inner_size(w as f64, h as f64)
-        .position(x as f64, y as f64)
-        .min_inner_size(320.0, 420.0)
-        .focused(true)
-        // NUEVO (escáner #2): ocultar publicidad conocida + botón de
-        // "Copiar texto limpio" -- ver MINI_BROWSER_INIT_SCRIPT arriba.
-        // initialization_script corre en CADA carga de página de esta
-        // ventana, no solo la primera, así que sigue funcionando aunque
-        // se reuse la misma ventana para varias búsquedas (.navigate()).
-        .initialization_script(MINI_BROWSER_INIT_SCRIPT)
-        .build()
-        .map_err(|e| format!("No se pudo abrir la ventana: {e}"))?;
+    let mut opened = Vec::new();
+    for (i, tab) in tabs.into_iter().enumerate() {
+        let parsed = match url::Url::parse(&tab.url) {
+            Ok(u) => u,
+            Err(_) => continue, // URL inválida puntual -- se salta, no aborta el resto
+        };
+        let id = MINI_BROWSER_COUNTER.fetch_add(1, AtomicOrdering::SeqCst);
+        let label = format!("mini-browser-{id}");
+        // Ventanas en cascada (offset de 30px por cada una) -- así, si se
+        // abre más de una a la vez, se ven los bordes de todas en vez de
+        // quedar perfectamente apiladas unas sobre otras.
+        let offset = (i as i32) * 30;
 
-    // Guarda posición/tamaño cada vez que se mueve o redimensiona (general
-    // #6), y limpia la referencia guardada en MINI_BROWSER cuando el
-    // usuario la cierra a mano -- así la próxima búsqueda sabe que tiene
-    // que crear una ventana nueva en vez de intentar navegar un handle
-    // muerto. Esto NUNCA toca la ventana principal: solo reacciona a
-    // eventos de esta ventana en particular (el closure está atado a
-    // win.on_window_event, no al AppHandle general).
-    let label_for_cleanup = win.label().to_string();
-    win.on_window_event(move |event| match event {
-        tauri::WindowEvent::Moved(pos) => {
-            if let Ok(mut g) = MINI_BROWSER_BOUNDS.lock() {
-                let (_, _, cw, ch) = g.unwrap_or((120, 80, 480, 780));
-                *g = Some((pos.x, pos.y, cw, ch));
+        let win = match WebviewWindowBuilder::new(app, label, WebviewUrl::External(parsed))
+            .title(&tab.title)
+            .inner_size(w as f64, h as f64)
+            .position((base_x + offset) as f64, (base_y + offset) as f64)
+            .min_inner_size(320.0, 420.0)
+            // Solo la primera roba foco -- si son varias, las demás quedan
+            // abiertas detrás sin taparse la atención una a otra de una.
+            .focused(i == 0)
+            .initialization_script(MINI_BROWSER_INIT_SCRIPT)
+            .build()
+        {
+            Ok(w) => w,
+            Err(e) => {
+                return Err(format!("No se pudo abrir la ventana: {e}"));
             }
-        }
-        tauri::WindowEvent::Resized(size) => {
-            if let Ok(mut g) = MINI_BROWSER_BOUNDS.lock() {
-                let (cx, cy, _, _) = g.unwrap_or((120, 80, 480, 780));
-                *g = Some((cx, cy, size.width, size.height));
-            }
-        }
-        tauri::WindowEvent::Destroyed => {
-            if let Ok(mut g) = MINI_BROWSER.lock() {
-                if g.as_ref().map(|w| w.label() == label_for_cleanup).unwrap_or(false) {
-                    *g = None;
+        };
+
+        // Guarda posición/tamaño cada vez que se mueve o redimensiona
+        // (general #6) -- con varias ventanas abiertas esto sencillamente
+        // recuerda la de la que se movió/redimensionó por última vez, que
+        // sigue siendo un punto de partida razonable para la próxima
+        // búsqueda. Al cerrar (a mano o por una búsqueda nueva) se saca
+        // sola de la lista, nunca toca las demás.
+        let label_for_cleanup = win.label().to_string();
+        win.on_window_event(move |event| match event {
+            tauri::WindowEvent::Moved(pos) => {
+                if let Ok(mut g) = MINI_BROWSER_BOUNDS.lock() {
+                    let (_, _, cw, ch) = g.unwrap_or((120, 80, 480, 780));
+                    *g = Some((pos.x, pos.y, cw, ch));
                 }
             }
-        }
-        _ => {}
-    });
+            tauri::WindowEvent::Resized(size) => {
+                if let Ok(mut g) = MINI_BROWSER_BOUNDS.lock() {
+                    let (cx, cy, _, _) = g.unwrap_or((120, 80, 480, 780));
+                    *g = Some((cx, cy, size.width, size.height));
+                }
+            }
+            tauri::WindowEvent::Destroyed => {
+                if let Ok(mut g) = MINI_BROWSER.lock() {
+                    g.retain(|w| w.label() != label_for_cleanup);
+                }
+            }
+            _ => {}
+        });
+
+        opened.push(win);
+    }
 
     if let Ok(mut g) = MINI_BROWSER.lock() {
-        *g = Some(win);
+        *g = opened;
     }
 
     Ok(())
+}
+
+#[tauri::command]
+async fn open_mini_browser(app: AppHandle, url: String, title: Option<String>) -> Result<(), String> {
+    let win_title = title.unwrap_or_else(|| "Buscar información".to_string());
+    open_mini_browsers_impl(&app, vec![MiniBrowserTab { url, title: win_title }])
+}
+
+// NUEVO (pedido del usuario -- "que siempre busque en Google" + "abrir
+// varias pestañas"): esta es la entrada real de "abrir TODAS las fuentes
+// encontradas de una" -- ver openAlternateSource en ui.js (doble/triple
+// clic sobre un metadato). Mismo cierre-de-todo-lo-anterior que la de
+// una sola URL, arriba.
+#[tauri::command]
+async fn open_mini_browser_many(app: AppHandle, tabs: Vec<MiniBrowserTabInput>) -> Result<(), String> {
+    let tabs = tabs
+        .into_iter()
+        .map(|t| MiniBrowserTab {
+            title: t.title.unwrap_or_else(|| "Buscar información".to_string()),
+            url: t.url,
+        })
+        .collect();
+    open_mini_browsers_impl(&app, tabs)
 }
 
 // NUEVO (general #3): F5/F12 se manejan desde main.js (recargar / abrir
@@ -1272,12 +1448,18 @@ fn toggle_fullscreen(window: tauri::WebviewWindow) -> Result<bool, String> {
     Ok(!currently)
 }
 
+// FIX (auditoría -- fullscreen.rs pasó de un único estado global a uno por
+// ventana, ver el comentario grande ahí): este comando ahora también
+// necesita saber DE QUÉ ventana, así que toma `window` igual que
+// toggle_fullscreen -- nadie en el frontend lo llama todavía (comando
+// quedó sin uso desde que se agregó), así que cambiarle la firma no rompe
+// nada existente.
 #[tauri::command]
-fn is_fullscreen_state() -> bool {
+fn is_fullscreen_state(window: tauri::WebviewWindow) -> bool {
     #[cfg(windows)]
-    { fullscreen::is_fullscreen() }
+    { fullscreen::is_fullscreen_for(window.label()) }
     #[cfg(not(windows))]
-    { false }
+    { let _ = window; false }
 }
 
 // ══════════════════════════════════════════════════════
@@ -1312,6 +1494,51 @@ fn set_screenshot_hotkey(app: AppHandle, hotkey: String) -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // FIX (Linux -- "la ventana se abre y se cierra sola" con GPU NVIDIA
+    // propietaria sobre Wayland, reproducido en una instalación real de
+    // CachyOS/KDE Plasma): WebKitGTK intenta usar su renderer por
+    // DMA-BUF (compartir buffers de GPU directo con el compositor) para
+    // acelerar el webview -- con el driver `nvidia` cerrado, ese camino
+    // falla adentro del compositor Wayland ("Gdk-Message: Error 71 (Error
+    // de protocolo) dispatching to Wayland display" + "WebKit encountered
+    // an internal error" en la consola) y el proceso completo termina
+    // solo, sin ningún panic de Rust que capturar -- por eso no aparecía
+    // nada más que la ventana abriéndose y cerrándose de una. La variable
+    // de entorno WEBKIT_DISABLE_DMABUF_RENDERER=1 apaga ese camino y cae
+    // a compositing por software -- es el workaround estándar de
+    // WebKitGTK para esta combinación (no es un bug nuestro, es una
+    // incompatibilidad conocida driver-cerrado + Wayland), sin costo
+    // visible para una app de escritorio como esta. Tiene que setearse
+    // ANTES de que arranque tauri::Builder (que es quien termina
+    // inicializando GTK/WebKit) para que llegue a tiempo. Se respeta si
+    // el usuario ya la seteó a mano (por ejemplo para probar sin este
+    // workaround).
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+        std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+    }
+    // FIX (Linux -- "las portadas aparecen como un ? [ícono de imagen
+    // rota]" en el Metadata Editor, mismo hardware/driver que el fix de
+    // arriba): las portadas se muestran como <img src="data:...;base64,...">
+    // con los bytes reales adentro (no una ruta de archivo, ver
+    // openCoverModal en MusicMetadataUpdater/ui.js) -- confirmado a mano
+    // que esos bytes SÍ llegan bien desde Rust (se probó get_cover_bytes
+    // contra la biblioteca real del usuario, 942/942 portadas leídas
+    // correctamente), así que la imagen rota es un fallo de WebKit
+    // decodificando/componiendo esa imagen, no de los datos en sí -- la
+    // misma familia de bug que el DMA-BUF de arriba, solo que en vez de
+    // tirar abajo toda la ventana falla en silencio para una capa de
+    // composición puntual (una imagen). WEBKIT_DISABLE_COMPOSITING_MODE=1
+    // es el workaround más agresivo pero también el más citado para esta
+    // combinación driver-cerrado + Wayland -- apaga la composición
+    // acelerada por GPU del webview entero, no solo el camino DMA-BUF.
+    // Costo real: ninguno perceptible para una UI de escritorio como esta
+    // (nada acá depende de scroll/video acelerado por GPU).
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("WEBKIT_DISABLE_COMPOSITING_MODE").is_none() {
+        std::env::set_var("WEBKIT_DISABLE_COMPOSITING_MODE", "1");
+    }
+
     let process_map: ProcessMap = Arc::new(Mutex::new(HashMap::new()));
 
     tauri::Builder::default()
@@ -1338,6 +1565,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         // NUEVO (Settings > Apariencia -- "Abrir con Windows"): el arranque
         // automático en sí (agregar/sacar a Alejo Tools del arranque de la
         // sesión de Windows) lo maneja este plugin -- ver
@@ -1405,6 +1633,32 @@ pub fn run() {
             let launched_via_autostart = std::env::args().any(|a| a == "--autostart");
             let start_hidden = launched_via_autostart && tray::get_startup_mode(app.handle()) == "background";
 
+            // NUEVO (Settings > General -- "iniciar Sync y/o KDE Connect al
+            // abrir Alejo Tools al iniciar el dispositivo"): solo aplica en
+            // un arranque disparado por el autoinicio del sistema, nunca al
+            // abrir la app a mano -- mismo criterio que start_hidden, arriba.
+            // Mejor esfuerzo: si Syncthing todavía no está descargado o KDE
+            // Connect no está instalado, falla en silencio (el usuario ya lo
+            // ve reflejado en Sync/KDE Connect si abre esas herramientas).
+            if launched_via_autostart {
+                let want_sync = tray::get_autostart_sync(app.handle());
+                let want_kde = tray::get_autostart_kde(app.handle());
+                if want_sync {
+                    let h = app.handle().clone();
+                    tauri::async_runtime::spawn(async move {
+                        if syncthing::st_ensure_binary(h.clone()).await.is_ok() {
+                            let _ = syncthing::st_start(h).await;
+                        }
+                    });
+                }
+                if want_kde {
+                    let h = app.handle().clone();
+                    tauri::async_runtime::spawn(async move {
+                        let _ = kdeconnect::kc_start(h).await;
+                    });
+                }
+            }
+
             if let Some(win) = app.get_webview_window("main") {
                 disable_webview_autofill(&win);
                 if start_hidden {
@@ -1446,11 +1700,7 @@ pub fn run() {
                         event,
                         tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed
                     ) {
-                        if let Ok(mut g) = MINI_BROWSER.lock() {
-                            if let Some(mb) = g.take() {
-                                let _ = mb.close();
-                            }
-                        }
+                        close_all_mini_browsers();
                         // NUEVO (herramienta Sistema): filtro de color de
                         // pantalla, "mantener despierta", y cualquier
                         // pantalla "suspendida" (negra) no deben sobrevivir
@@ -1499,6 +1749,7 @@ pub fn run() {
             metadata::md_update_single,
             metadata::md_analyze_spectrum,
             metadata::md_clear_cache,
+            metadata::md_clear_field_in_folder,
             metadata::find_lyrics_page,
             metadata::find_metadata_page,
             metadata::find_lyrics_page_all,
@@ -1519,7 +1770,7 @@ pub fn run() {
             explorer::expl_get_recommendations,
             explorer::expl_get_library_facets,
             explorer::expl_blacklist_song,
-            // letras sincronizadas (LRCLIB / NetEase / Musixmatch)
+            // letras sincronizadas (LRCLIB / NetEase)
             lyrics::get_synced_lyrics,
             // syncthing (panel de sincronización de carpetas)
             syncthing::st_binary_installed,
@@ -1551,6 +1802,8 @@ pub fn run() {
             // kdeconnect.rs para por qué no hay una API HTTP local como con
             // Syncthing)
             kdeconnect::kc_binary_installed,
+            #[cfg(not(windows))]
+            kdeconnect::kc_install,
             kdeconnect::kc_my_id,
             kdeconnect::kc_list_devices,
             kdeconnect::kc_refresh,
@@ -1599,6 +1852,9 @@ pub fn run() {
             systool::sys_launch_uninstaller,
             systool::sys_find_leftovers,
             systool::sys_delete_leftover,
+            systool::sys_schedule_shutdown,
+            systool::sys_cancel_shutdown,
+            systool::sys_open_dead_pixel_fixer,
             systool::sys_revert_all,
             systool::sys_gpu_per_process,
             systool::sys_process_file_hash,
@@ -1608,6 +1864,8 @@ pub fn run() {
             capture::cap_start_region_capture,
             capture::cap_finish_region_capture,
             capture::cap_cancel,
+            #[cfg(not(windows))]
+            capture::cap_pick_screen_color,
             tray::get_screenshot_hotkey_cmd,
             set_screenshot_hotkey,
             // llaves de API compartidas (Settings)
@@ -1615,6 +1873,7 @@ pub fn run() {
             api_keys::set_api_keys,
             open_url,
             open_mini_browser,
+            open_mini_browser_many,
             toggle_devtools,
             toggle_fullscreen,
             is_fullscreen_state,
@@ -1625,11 +1884,17 @@ pub fn run() {
             tray::set_startup_mode,
             tray::get_autostart_enabled,
             tray::set_autostart_enabled,
+            tray::get_autostart_extras,
+            tray::set_autostart_extras,
+            tray::get_dev_project_dir_cmd,
+            tray::set_dev_project_dir,
             // ventana
             minimize_window,
             maximize_window,
             close_window,
             start_dragging,
+            set_always_on_top,
+            start_resizing,
             set_ignore_cursor_events,
             set_window_bounds,
             get_monitor_size,

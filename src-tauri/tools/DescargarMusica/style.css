@@ -190,7 +190,27 @@
 .yd-singles-area {
     flex: 1; display: flex; flex-direction: column;
     overflow: hidden; min-height: 0;
+    position: relative; /* ancla a .yd-singles-empty, ver abajo */
 }
+/* NUEVO (pedido del usuario -- caja vacía predeterminada, animada al
+   llegar la primera canción): position:absolute sobre toda el área en vez
+   de un hijo más del flex -- así no interactúa con el alto de
+   .yd-singles-list (que sigue siendo flex:1 normal, vacío o no) ni hace
+   falta reservarle espacio a mano. La transición de opacidad+escala es la
+   "animación" pedida al aparecer/desaparecer -- pointer-events:none
+   cuando está oculta para no tapar clics sobre las cards reales debajo. */
+.yd-singles-empty {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 10px; padding: 20px;
+    text-align: center; color: var(--text-muted);
+    opacity: 1; transform: scale(1);
+    transition: opacity .22s ease, transform .22s ease;
+}
+.yd-singles-empty--hidden {
+    opacity: 0; transform: scale(.96); pointer-events: none;
+}
+.yd-singles-empty-icon { font-size: 2.2rem; opacity: .5; }
+.yd-singles-empty-text { font-size: .8rem; max-width: 220px; line-height: 1.4; }
 .yd-singles-list {
     flex: 1; overflow-y: auto; padding: 10px 14px; display: flex;
     flex-direction: column; min-height: 0;
@@ -853,9 +873,15 @@
     font-size: .76rem; color: var(--text-primary);
 }
 .ex-search-chip strong { color: var(--accent); }
+/* FIX (pedido del usuario -- "el botón de X para quitar la pestaña es muy
+   estrecho, hazlo un cuadrado bien"): padding: 2px 6px daba un rectángulo
+   angosto -- ancho y bajo, incómodo de clickear. Tamaño fijo cuadrado +
+   flex centrado, mismo trato que cualquier botón de ícono del resto de la
+   app. */
 #ex-search-chip-close {
     flex-shrink: 0; background: none; border: none; color: var(--text-muted);
-    cursor: pointer; font-size: .8rem; padding: 2px 6px; border-radius: 4px;
+    cursor: pointer; font-size: .8rem; border-radius: 4px;
+    width: 24px; height: 24px; display: flex; align-items: center; justify-content: center;
     transition: color .12s, background .12s;
 }
 #ex-search-chip-close:hover { color: var(--error); background: rgba(248,113,113,.14); }

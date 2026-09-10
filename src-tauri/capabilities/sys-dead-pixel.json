@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "sys-dead-pixel",
+  "description": "Ventana de 'Arreglar píxeles muertos' (herramienta Sistema) -- necesita start_dragging/minimize_window/maximize_window/close_window/toggle_fullscreen/set_always_on_top, mismos comandos genéricos que ya usa la ventana principal. Mismo criterio que sys-capture.json/sys-suspend.json: cada ventana suelta tiene su propio archivo de capability en vez de depender de que 'default' (solo para 'main') alcance.",
+  "windows": ["sys-dead-pixel"],
+  "permissions": [
+    "core:default"
+  ]
+}

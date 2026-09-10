@@ -1,0 +1,1500 @@
+// tools/Dibujo/ui.js — Lienzo de dibujo con capas.
+//
+// NUEVO (pedido del usuario -- herramienta nueva, "un primer paso sólido"):
+// esto es un editor de dibujo chico pero de VERDAD -- capas con opacidad,
+// pinceles con presión (si el dispositivo la reporta -- lápiz óptico/
+// tableta; con mouse queda en un valor fijo), selección rectangular,
+// deshacer/rehacer, zoom/pan y exportado a PNG -- a propósito NO intenta
+// competir con Photoshop/Krita desde el arranque (nada de máscaras de
+// capa, filtros, pinceles con textura, etc. todavía). Está escrito desde
+// cero -- no reusa el canvas del Storyboard (GeneradorGDD) como base, ese
+// está pensado para paneles/viñetas fijas, no para un lienzo de dibujo
+// libre con este tipo de herramientas.
+//
+// Arquitectura: cada CAPA es un <canvas> propio, fuera de pantalla (nunca
+// se agrega al DOM) -- la fuente de verdad de los píxeles. Lo único que se
+// ve es #dib-canvas, que se recompone (dibuja cada capa visible encima de
+// la anterior, respetando su opacidad) cada vez que algo cambia. El
+// zoom/pan es un transform CSS sobre #dib-canvas -- las coordenadas del
+// mouse se recalculan con getBoundingClientRect(), que ya devuelve el
+// rectángulo COMO SE VE en pantalla (con el zoom aplicado), así que no
+// hace falta ninguna matriz manual para convertir de pantalla a lienzo.
+(function () {
+    function esc(s) { return (s ?? "").toString().replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+    function escAttr(s) { return esc(s).replace(/"/g, "&quot;"); }
+    function bytesToStr(bytes) { return new TextDecoder().decode(new Uint8Array(bytes)); }
+    function strToBytes(str) { return Array.from(new TextEncoder().encode(str)); }
+    function slugFrom(str) {
+        const stripped = (str || "sin-titulo").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+        return stripped.replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "sin-titulo";
+    }
+
+    // ── Íconos reales (pedido del usuario -- "quitarle todos los emojis y
+    // usar SIEMPRE iconos reales"; mismo patrón que Sistema/SyncManager/
+    // KdeConnect: SVGs de Material Symbols guardados una sola vez en
+    // tools/Dibujo/icons/, licencia Apache 2.0 -- ver icons/LICENSE.txt) ──
+    const ICON_NAMES = [
+        "brush", "eraser", "select", "open_with", "colorize", "format_color_fill",
+        "crop_square", "circle", "horizontal_rule", "undo", "deselect", "zoom_out",
+        "zoom_in", "fit_screen", "add", "content_copy", "expand_less", "expand_more",
+        "delete", "visibility", "visibility_off", "folder", "save", "download",
+        "close", "check", "description", "palette", "call_merge", "image",
+    ];
+    const _iconCache = {};
+    let _toolsDirCache = null;
+    async function loadIcon(name) {
+        if (_iconCache[name]) return _iconCache[name];
+        try {
+            if (!_toolsDirCache) _toolsDirCache = await invoke("get_tools_dir");
+            const path = `${_toolsDirCache}/Dibujo/icons/${name}.svg`;
+            const bytes = await invoke("fs_read_file", { path });
+            const svg = new TextDecoder().decode(new Uint8Array(bytes));
+            _iconCache[name] = svg;
+            return svg;
+        } catch (e) { return ""; }
+    }
+    async function preloadIcons() { await Promise.all(ICON_NAMES.map(loadIcon)); }
+    // `cls` extra (p.ej. "dib-icon-flip" para reusar "undo" espejado como
+    // "redo" -- son el mismo dibujo dado vuelta, no hace falta un SVG más).
+    function icon(name, cls) { return `<span class="dib-icon${cls ? " " + cls : ""}">${_iconCache[name] || ""}</span>`; }
+
+    // ── Estado ───────────────────────────────────────────────────────────
+    // NUEVO (pedido del usuario -- paridad con el motor de dibujo de
+    // storyboard.js): se suman "bucket" (relleno) y las 3 formas
+    // (rect/ellipse/line). Deliberadamente NO se portan "smudge" ni
+    // "lasso" en esta pasada -- son subsistemas más grandes por sí
+    // solos y la Selección rectangular ya cubre el caso más común de
+    // lazo (recortar una zona).
+    const SHAPE_TOOLS = ["rect", "ellipse", "line"];
+    const S = {
+        width: 1280, height: 720,
+        layers: [],       // { id, name, canvas (offscreen), visible, opacity }
+        activeLayer: 0,
+        tool: "brush",    // brush | eraser | select | move | eyedropper | bucket | rect | ellipse | line
+        brush: { size: 18, opacity: 1, hardness: 0.75, color: "#1a1a1a" },
+        zoom: 1, panX: 0, panY: 0,
+        selection: null,  // { x, y, w, h } en espacio del lienzo, o null
+        titulo: "Sin título",
+        archivoActual: null,
+        // NUEVO (pedido del usuario -- "paletas que se pueden tener por
+        // proyecto o guardar de manera global"): "paletas" viaja DENTRO
+        // del .dibujo.json (por proyecto, como en storyboard.js) --
+        // "paletaScope" decide si el selector de abajo muestra esas o las
+        // de `globalPalettes` (independientes de cualquier dibujo
+        // puntual, en localStorage -- ver más abajo).
+        paletas: [],
+        paletaScope: "proyecto", // "proyecto" | "global"
+        paletaActivaIdx: 0,
+    };
+    let root = null;
+    let displayCanvas = null, displayCtx = null, marqueeCanvas = null, marqueeCtx = null;
+    let history = [], future = [];
+    const HISTORY_LIMIT = 40;
+
+    // ── Paletas globales (independientes del documento) ─────────────────
+    const GLOBAL_PALETTES_KEY = "alejo-dibujo-global-palettes";
+    let globalPalettes = [];
+    function nuevaPaleta(nombre) {
+        return { id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), nombre: nombre || "Paleta nueva", colores: [] };
+    }
+    function loadGlobalPalettes() {
+        try {
+            const raw = localStorage.getItem(GLOBAL_PALETTES_KEY);
+            const arr = raw ? JSON.parse(raw) : null;
+            return Array.isArray(arr) && arr.length ? arr : [nuevaPaleta("Paleta global 1")];
+        } catch (e) { return [nuevaPaleta("Paleta global 1")]; }
+    }
+    function saveGlobalPalettes() {
+        try { localStorage.setItem(GLOBAL_PALETTES_KEY, JSON.stringify(globalPalettes)); } catch (e) {}
+    }
+    function currentPaletteList() { return S.paletaScope === "global" ? globalPalettes : S.paletas; }
+    // Las paletas "de este dibujo" viven en S.paletas -- ya quedan
+    // incluidas la próxima vez que se pise "Guardar" (Dibujo no tiene
+    // autoguardado, a propósito, como el resto de sus campos). Las
+    // "globales" no tienen ningún botón de guardar propio -- son la única
+    // parte de este estado que persiste sola, en localStorage.
+    function persistPaletteList() { if (S.paletaScope === "global") saveGlobalPalettes(); }
+    function paletaActiva() {
+        const list = currentPaletteList();
+        if (!list.length) list.push(nuevaPaleta());
+        if (S.paletaActivaIdx >= list.length) S.paletaActivaIdx = Math.max(0, list.length - 1);
+        return list[S.paletaActivaIdx];
+    }
+
+    function nuevaCapa(name, w, h) {
+        const c = document.createElement("canvas");
+        c.width = w || S.width; c.height = h || S.height;
+        return { id: "l" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: name || "Capa", canvas: c, visible: true, opacity: 1 };
+    }
+
+    function nuevoDocumento(w, h) {
+        S.width = w; S.height = h;
+        S.layers = [nuevaCapa("Capa 1", w, h)];
+        S.activeLayer = 0;
+        S.selection = null;
+        S.zoom = 1; S.panX = 0; S.panY = 0;
+        S.archivoActual = null;
+        S.titulo = "Sin título";
+        S.paletas = [nuevaPaleta("Paleta 1")];
+        S.paletaScope = "proyecto";
+        S.paletaActivaIdx = 0;
+        history = []; future = [];
+    }
+
+    // ── Historial (deshacer/rehacer) ────────────────────────────────────
+    // NUEVO: guarda el estado COMPLETO (capas + tamaño), no solo los
+    // píxeles de la capa activa -- así deshacer también revierte agregar/
+    // borrar/reordenar capas sin quedar con índices desalineados.
+    function snapshotState() {
+        return {
+            width: S.width, height: S.height, activeLayer: S.activeLayer,
+            layers: S.layers.map(l => ({ id: l.id, name: l.name, visible: l.visible, opacity: l.opacity, dataUrl: l.canvas.toDataURL("image/png") })),
+        };
+    }
+    function restoreState(snap) {
+        return Promise.all(snap.layers.map(ls => new Promise(resolve => {
+            const c = document.createElement("canvas");
+            c.width = snap.width; c.height = snap.height;
+            const img = new Image();
+            img.onload = () => { c.getContext("2d").drawImage(img, 0, 0); resolve({ id: ls.id, name: ls.name, visible: ls.visible, opacity: ls.opacity, canvas: c }); };
+            img.src = ls.dataUrl;
+        }))).then(layers => {
+            S.width = snap.width; S.height = snap.height;
+            S.layers = layers;
+            S.activeLayer = Math.min(snap.activeLayer, layers.length - 1);
+        });
+    }
+    function pushHistory() {
+        history.push({ kind: "full", snap: snapshotState() });
+        if (history.length > HISTORY_LIMIT) history.shift();
+        future = [];
+    }
+    // NUEVO (optimización -- "le falta optimizacion", mismo criterio que
+    // ya usa storyboard.js en pushUndo): un trazo de pincel/goma o un
+    // relleno/forma solo tocan los píxeles de LA CAPA ACTIVA -- guardar
+    // el documento COMPLETO como PNG de cada capa (pushHistory de
+    // arriba, que sigue haciendo falta para agregar/borrar/reordenar
+    // capas) en cada pincelada es un costo de codificación PNG +
+    // serialización de N capas por cada trazo, cuando alcanza con los
+    // píxeles crudos (getImageData, sin encode) de la única capa que
+    // cambió.
+    function currentLayerImageData(idx) {
+        const layer = S.layers[idx];
+        if (!layer) return null;
+        try { return layer.canvas.getContext("2d").getImageData(0, 0, layer.canvas.width, layer.canvas.height); }
+        catch (e) { return null; }
+    }
+    function putLayerImageData(idx, data) {
+        const layer = S.layers[idx];
+        if (!layer || !data) return;
+        layer.canvas.getContext("2d").putImageData(data, 0, 0);
+    }
+    function pushLayerHistory() {
+        const data = currentLayerImageData(S.activeLayer);
+        if (!data) return;
+        history.push({ kind: "layer", layerIdx: S.activeLayer, data });
+        if (history.length > HISTORY_LIMIT) history.shift();
+        future = [];
+    }
+    async function undo() {
+        if (!history.length) return;
+        const entry = history.pop();
+        if (entry.kind === "layer") {
+            const redoData = currentLayerImageData(entry.layerIdx);
+            if (redoData) future.push({ kind: "layer", layerIdx: entry.layerIdx, data: redoData });
+            putLayerImageData(entry.layerIdx, entry.data);
+            S.activeLayer = entry.layerIdx;
+            redrawAll(); renderLayers();
+            return;
+        }
+        future.push({ kind: "full", snap: snapshotState() });
+        await restoreState(entry.snap);
+        resizeCanvasesToDoc();
+        redrawAll();
+        renderLayers();
+    }
+    async function redo() {
+        if (!future.length) return;
+        const entry = future.pop();
+        if (entry.kind === "layer") {
+            const undoData = currentLayerImageData(entry.layerIdx);
+            if (undoData) history.push({ kind: "layer", layerIdx: entry.layerIdx, data: undoData });
+            putLayerImageData(entry.layerIdx, entry.data);
+            S.activeLayer = entry.layerIdx;
+            redrawAll(); renderLayers();
+            return;
+        }
+        history.push({ kind: "full", snap: snapshotState() });
+        await restoreState(entry.snap);
+        resizeCanvasesToDoc();
+        redrawAll();
+        renderLayers();
+    }
+
+    // ── Composición / dibujado en pantalla ──────────────────────────────
+    function resizeCanvasesToDoc() {
+        if (!displayCanvas) return;
+        displayCanvas.width = S.width; displayCanvas.height = S.height;
+        marqueeCanvas.width = S.width; marqueeCanvas.height = S.height;
+        const wrap = document.getElementById("dib-canvas-inner");
+        if (wrap) { wrap.style.width = S.width + "px"; wrap.style.height = S.height + "px"; }
+    }
+    // NUEVO (optimización -- "se siente lento, especialmente al dibujar"):
+    // antes CADA pointermove durante un trazo recomponía el lienzo
+    // ENTERO (clearRect + tablero de ajedrez + drawImage de cada capa a
+    // tamaño completo), sin importar que un pincel de 20px solo haya
+    // tocado un rincón de un documento de, por ejemplo, 1920×1080 --
+    // costo proporcional al ÁREA TOTAL del documento en cada uno de los
+    // muchos eventos por segundo que dispara un trazo. Ahora redrawAll
+    // acepta un rectángulo "sucio" opcional (en coordenadas de lienzo) y
+    // solo recompone ESA región -- costo proporcional al tamaño del
+    // pincel, no al del documento. Sin `dirty` (deshacer/rehacer, cambiar
+    // visibilidad/opacidad de una capa, redimensionar, cargar un
+    // archivo) sigue recomponiendo todo, que es lo correcto ahí.
+    function redrawAll(dirty) {
+        if (!displayCtx) return;
+        let x = 0, y = 0, w = S.width, h = S.height;
+        if (dirty) {
+            x = Math.max(0, Math.floor(dirty.x));
+            y = Math.max(0, Math.floor(dirty.y));
+            w = Math.min(S.width - x, Math.ceil(dirty.w));
+            h = Math.min(S.height - y, Math.ceil(dirty.h));
+            if (w <= 0 || h <= 0) return;
+        }
+        displayCtx.clearRect(x, y, w, h);
+        // Fondo tipo tablero de ajedrez -- para que la transparencia real
+        // se distinga de "blanco a propósito" (mismo criterio que
+        // cualquier editor de imágenes).
+        drawCheckerboard(displayCtx, x, y, w, h);
+        for (const layer of S.layers) {
+            if (!layer.visible || layer.opacity <= 0) continue;
+            displayCtx.globalAlpha = layer.opacity;
+            displayCtx.drawImage(layer.canvas, x, y, w, h, x, y, w, h);
+        }
+        displayCtx.globalAlpha = 1;
+        // El overlay de selección es un canvas aparte y barato de
+        // redibujar entero (un solo trazo punteado) -- no hace falta
+        // acotarlo al rectángulo sucio.
+        drawMarquee();
+    }
+    let _checkerPattern = null;
+    function drawCheckerboard(ctx, x, y, w, h) {
+        if (x === undefined) { x = 0; y = 0; w = S.width; h = S.height; }
+        if (!_checkerPattern) {
+            const p = document.createElement("canvas");
+            p.width = 16; p.height = 16;
+            const pc = p.getContext("2d");
+            pc.fillStyle = "#cfcfcf"; pc.fillRect(0, 0, 16, 16);
+            pc.fillStyle = "#e6e6e6"; pc.fillRect(0, 0, 8, 8); pc.fillRect(8, 8, 8, 8);
+            _checkerPattern = ctx.createPattern(p, "repeat");
+        }
+        ctx.save();
+        ctx.fillStyle = _checkerPattern;
+        ctx.fillRect(x, y, w, h);
+        ctx.restore();
+    }
+    function drawMarquee() {
+        marqueeCtx.clearRect(0, 0, S.width, S.height);
+        if (!S.selection) return;
+        const { x, y, w, h } = S.selection;
+        marqueeCtx.save();
+        marqueeCtx.strokeStyle = "#fff";
+        marqueeCtx.lineWidth = 1;
+        marqueeCtx.setLineDash([4, 4]);
+        marqueeCtx.strokeRect(x + .5, y + .5, w, h);
+        marqueeCtx.strokeStyle = "#000";
+        marqueeCtx.lineDashOffset = 4;
+        marqueeCtx.strokeRect(x + .5, y + .5, w, h);
+        marqueeCtx.restore();
+    }
+
+    // ── Herramientas de dibujo ───────────────────────────────────────────
+    function canvasPointFromEvent(e) {
+        const rect = displayCanvas.getBoundingClientRect();
+        // getBoundingClientRect ya reflect el zoom (transform CSS) -- la
+        // razón width-real/width-en-pantalla convierte de vuelta a
+        // espacio del lienzo sin necesidad de matrices propias.
+        const x = (e.clientX - rect.left) * (S.width / rect.width);
+        const y = (e.clientY - rect.top) * (S.height / rect.height);
+        return { x, y };
+    }
+    function clampToSelection(ctx) {
+        if (!S.selection) return;
+        const { x, y, w, h } = S.selection;
+        ctx.beginPath();
+        ctx.rect(x, y, w, h);
+        ctx.clip();
+    }
+    function effectiveSize(e) {
+        // NUEVO: presión real si el dispositivo la reporta (lápiz óptico) --
+        // con mouse, la mayoría de los motores devuelven un 0.5 fijo
+        // mientras se mantiene apretado, así que en la práctica queda en
+        // el tamaño de base (comportamiento normal de un mouse).
+        const p = (e.pointerType === "pen" && e.pressure > 0) ? e.pressure : 1;
+        return Math.max(1, S.brush.size * (0.35 + 0.65 * p));
+    }
+    function stampBrush(ctx, x, y, size, opacity, color, hard) {
+        const r = size / 2;
+        ctx.save();
+        ctx.globalAlpha = opacity;
+        if (hard >= 0.97) {
+            ctx.fillStyle = color;
+            ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+        } else {
+            // Pincel "suave" -- degradé radial del color sólido a
+            // transparente, el borde se corta antes o después según
+            // "dureza" (0 = muy difuso, 1 = borde neto).
+            const grad = ctx.createRadialGradient(x, y, r * hard, x, y, r);
+            grad.addColorStop(0, color);
+            grad.addColorStop(1, colorWithAlpha(color, 0));
+            ctx.fillStyle = grad;
+            ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+    }
+    function colorWithAlpha(hex, a) {
+        const h = hex.replace("#", "");
+        const r = parseInt(h.substring(0, 2), 16), g = parseInt(h.substring(2, 4), 16), b = parseInt(h.substring(4, 6), 16);
+        return `rgba(${r},${g},${b},${a})`;
+    }
+    function hexToRgbArr(hex) {
+        const h = hex.replace("#", "");
+        return [parseInt(h.substring(0, 2), 16), parseInt(h.substring(2, 4), 16), parseInt(h.substring(4, 6), 16)];
+    }
+
+    // ── Relleno (cubo) -- NUEVO, portado de storyboard.js ───────────────
+    // Flood fill clásico basado en pila (evita el desborde de una versión
+    // recursiva en áreas grandes) con tolerancia de color -- así "relleno
+    // sobre un borde con antialiasing" no deja un aro de píxeles sin
+    // pintar alrededor.
+    function floodFillLayer(ctx, startX, startY, fillHex) {
+        const w = ctx.canvas.width, h = ctx.canvas.height;
+        startX = Math.round(startX); startY = Math.round(startY);
+        if (startX < 0 || startY < 0 || startX >= w || startY >= h) return;
+        const img = ctx.getImageData(0, 0, w, h);
+        const data = img.data;
+        const idx = (startY * w + startX) * 4;
+        const tR = data[idx], tG = data[idx + 1], tB = data[idx + 2], tA = data[idx + 3];
+        const fill = hexToRgbArr(fillHex);
+        const tol = 24;
+        if (Math.abs(tR - fill[0]) < tol && Math.abs(tG - fill[1]) < tol && Math.abs(tB - fill[2]) < tol && Math.abs(tA - 255) < tol) return;
+        const matches = i => Math.abs(data[i] - tR) <= tol && Math.abs(data[i + 1] - tG) <= tol && Math.abs(data[i + 2] - tB) <= tol && Math.abs(data[i + 3] - tA) <= tol;
+        const stack = [[startX, startY]];
+        const seen = new Uint8Array(w * h);
+        while (stack.length) {
+            const [x, y] = stack.pop();
+            if (x < 0 || x >= w || y < 0 || y >= h) continue;
+            const px = y * w + x;
+            if (seen[px]) continue;
+            const i = px * 4;
+            if (!matches(i)) continue;
+            seen[px] = 1;
+            data[i] = fill[0]; data[i + 1] = fill[1]; data[i + 2] = fill[2]; data[i + 3] = 255;
+            stack.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+        }
+        ctx.putImageData(img, 0, 0);
+    }
+
+    // ── Formas (rectángulo/elipse/línea) -- NUEVO, portado de
+    // storyboard.js ─────────────────────────────────────────────────────
+    // La vista previa mientras se arrastra se dibuja en #dib-marquee (el
+    // mismo canvas overlay que ya usaba solo la Selección) -- es
+    // transparente y ya está encima del lienzo, no hace falta uno nuevo.
+    function drawShapePath(ctx, kind, start, end) {
+        ctx.beginPath();
+        if (kind === "rect") {
+            ctx.rect(Math.min(start.x, end.x), Math.min(start.y, end.y), Math.abs(end.x - start.x), Math.abs(end.y - start.y));
+        } else if (kind === "ellipse") {
+            const cx = (start.x + end.x) / 2, cy = (start.y + end.y) / 2;
+            ctx.ellipse(cx, cy, Math.max(0.1, Math.abs(end.x - start.x) / 2), Math.max(0.1, Math.abs(end.y - start.y) / 2), 0, 0, Math.PI * 2);
+        } else {
+            ctx.moveTo(start.x, start.y); ctx.lineTo(end.x, end.y);
+        }
+    }
+    function previewShape(pt) {
+        marqueeCtx.clearRect(0, 0, S.width, S.height);
+        marqueeCtx.save();
+        marqueeCtx.strokeStyle = S.brush.color;
+        marqueeCtx.lineWidth = 1.5;
+        marqueeCtx.setLineDash([4, 3]);
+        drawShapePath(marqueeCtx, S.tool, _shapeStart, pt);
+        marqueeCtx.stroke();
+        marqueeCtx.restore();
+    }
+    function finalizeShape(pt) {
+        const layer = S.layers[S.activeLayer];
+        marqueeCtx.clearRect(0, 0, S.width, S.height);
+        if (!layer) return;
+        const ctx = layer.canvas.getContext("2d");
+        ctx.save();
+        clampToSelection(ctx);
+        ctx.fillStyle = S.brush.color; ctx.strokeStyle = S.brush.color;
+        ctx.lineWidth = Math.max(2, S.brush.size / 3);
+        ctx.globalAlpha = S.brush.opacity;
+        drawShapePath(ctx, S.tool, _shapeStart, pt);
+        if (S.tool === "line") ctx.stroke(); else ctx.fill();
+        ctx.restore();
+        redrawAll();
+    }
+
+    let _drawing = false, _lastPt = null, _panning = false, _panStart = null, _selecting = false, _selStart = null;
+    let _shaping = false, _shapeStart = null;
+    // NUEVO: mantenidas en cada pointermove global (dibuje o no) -- las
+    // usa el redimensionado de pincel con F (empieza donde esté el mouse
+    // en ESE momento, sin esperar a que se mueva primero) y el paneo con
+    // barra espaciadora.
+    let _spaceHeld = false;
+    let _lastClientX = 0, _lastClientY = 0;
+    function onPointerDown(e) {
+        // NUEVO: si se está redimensionando el pincel con F sostenido,
+        // cualquier clic lo confirma (izquierdo) o lo cancela (derecho)
+        // en vez de dibujar -- ver beginBrushResize más abajo.
+        if (_resizingBrush) { e.preventDefault(); endBrushResize(e.button !== 2); return; }
+        // FIX (bug reportado -- "le falta el clic en la rueda del mouse
+        // para moverse"): este freno cortaba la función ANTES de llegar
+        // al chequeo de e.buttons===4 de acá abajo para cualquier botón
+        // que no fuera el izquierdo -- el botón central (e.button === 1)
+        // nunca llegaba a panear salvo que la herramienta ya fuera
+        // "Mover". Ahora btn central pasa el freno sea cual sea la
+        // herramienta activa, igual que el resto de los editores de
+        // dibujo.
+        if (e.button !== 0 && e.button !== 1 && S.tool !== "move") return;
+        displayCanvas.setPointerCapture(e.pointerId);
+        const pt = canvasPointFromEvent(e);
+
+        if (S.tool === "move" || e.button === 1 || e.buttons === 4 /* botón central */ || _spaceHeld) {
+            _panning = true; _panStart = { x: e.clientX, y: e.clientY, panX: S.panX, panY: S.panY };
+            updateCanvasCursor();
+            return;
+        }
+        // NUEVO (atajo -- "los atajos de teclado... que ya tiene el de
+        // storyboard"): Alt+clic muestrea color sin soltar la
+        // herramienta actual, igual que el gotero-por-Alt de storyboard
+        // -- no hace falta cambiar a la herramienta de gotero solo para
+        // tomar una referencia de color.
+        if (e.altKey) { pickColorAt(pt.x, pt.y); return; }
+        if (S.tool === "eyedropper") {
+            pickColorAt(pt.x, pt.y);
+            return;
+        }
+        if (S.tool === "select") {
+            _selecting = true; _selStart = pt;
+            S.selection = { x: pt.x, y: pt.y, w: 0, h: 0 };
+            drawMarquee();
+            return;
+        }
+        // NUEVO: relleno (cubo) -- portado de storyboard.js.
+        if (S.tool === "bucket") {
+            const layer = S.layers[S.activeLayer];
+            if (!layer || !layer.visible) return;
+            pushLayerHistory();
+            floodFillLayer(layer.canvas.getContext("2d"), pt.x, pt.y, S.brush.color);
+            redrawAll();
+            return;
+        }
+        // NUEVO: formas rellenas (rectángulo/elipse/línea) -- portado de
+        // storyboard.js. Se confirman en onPointerUp (finalizeShape),
+        // con vista previa en el canvas overlay mientras se arrastra.
+        if (SHAPE_TOOLS.includes(S.tool)) {
+            const layer = S.layers[S.activeLayer];
+            if (!layer || !layer.visible) return;
+            _shaping = true; _shapeStart = pt;
+            return;
+        }
+        // brush / eraser
+        const layer = S.layers[S.activeLayer];
+        if (!layer || !layer.visible) return;
+        pushLayerHistory();
+        _drawing = true; _lastPt = pt;
+        const ctx = layer.canvas.getContext("2d");
+        const size0 = effectiveSize(e);
+        ctx.save();
+        clampToSelection(ctx);
+        ctx.globalCompositeOperation = S.tool === "eraser" ? "destination-out" : "source-over";
+        stampBrush(ctx, pt.x, pt.y, size0, S.tool === "eraser" ? 1 : S.brush.opacity, S.brush.color, S.brush.hardness);
+        ctx.restore();
+        redrawAll(dirtyRectFor(pt.x, pt.y, pt.x, pt.y, size0 / 2));
+    }
+    function onPointerMove(e) {
+        if (_panning && _panStart) {
+            S.panX = _panStart.panX + (e.clientX - _panStart.x);
+            S.panY = _panStart.panY + (e.clientY - _panStart.y);
+            applyTransform();
+            return;
+        }
+        if (_shaping && _shapeStart) {
+            previewShape(canvasPointFromEvent(e));
+            return;
+        }
+        const pt = canvasPointFromEvent(e);
+        if (_selecting && _selStart) {
+            S.selection = { x: Math.min(_selStart.x, pt.x), y: Math.min(_selStart.y, pt.y), w: Math.abs(pt.x - _selStart.x), h: Math.abs(pt.y - _selStart.y) };
+            drawMarquee();
+            return;
+        }
+        if (!_drawing || !_lastPt) return;
+        const layer = S.layers[S.activeLayer];
+        if (!layer) return;
+        const ctx = layer.canvas.getContext("2d");
+        ctx.save();
+        clampToSelection(ctx);
+        ctx.globalCompositeOperation = S.tool === "eraser" ? "destination-out" : "source-over";
+        // NUEVO (optimización -- "le falta optimizacion", mismo criterio
+        // que storyboard.js): getCoalescedEvents() devuelve TODAS las
+        // muestras reales que el sistema operativo reportó entre este
+        // pointermove y el anterior -- el mouse puede reportar a más Hz
+        // que los que llegan a "pointermove" si el hilo de UI está
+        // ocupado pintando el frame previo. Sin esto, un trazo rápido
+        // pierde precisión (interpola solo entre 2 puntos muy separados
+        // en vez de seguir el camino real que hizo el mouse).
+        const events = (e.getCoalescedEvents && e.getCoalescedEvents()) || [e];
+        // Acumula el rectángulo sucio de TODO el segmento cubierto por
+        // este evento (puede traer varias muestras coalescidas) -- un
+        // solo redrawAll acotado al final, no uno por muestra.
+        let dirty = null;
+        events.forEach(e2 => {
+            const p2 = canvasPointFromEvent(e2);
+            const size = effectiveSize(e2);
+            const opacity = S.tool === "eraser" ? 1 : S.brush.opacity;
+            // Interpola entre el último punto y este -- si no, a velocidad
+            // alta el trazo queda "punteado" con huecos en vez de una
+            // línea continua.
+            const dx = p2.x - _lastPt.x, dy = p2.y - _lastPt.y;
+            const dist = Math.hypot(dx, dy);
+            const step = Math.max(1, size * 0.2);
+            const steps = Math.max(1, Math.floor(dist / step));
+            for (let i = 1; i <= steps; i++) {
+                const t = i / steps;
+                stampBrush(ctx, _lastPt.x + dx * t, _lastPt.y + dy * t, size, opacity, S.brush.color, S.brush.hardness);
+            }
+            dirty = mergeDirty(dirty, dirtyRectFor(_lastPt.x, _lastPt.y, p2.x, p2.y, size / 2));
+            _lastPt = p2;
+        });
+        ctx.restore();
+        redrawAll(dirty);
+    }
+    // NUEVO: rectángulo (en coordenadas de lienzo) que cubre un segmento
+    // de trazo entre dos puntos, con el radio del pincel de margen a cada
+    // lado (+2px de colchón por el suavizado del borde del arco/degradé)
+    // -- lo que redrawAll necesita para acotar la recomposición al área
+    // que en verdad cambió.
+    function dirtyRectFor(x0, y0, x1, y1, r) {
+        const pad = r + 2;
+        const minX = Math.min(x0, x1) - pad, minY = Math.min(y0, y1) - pad;
+        const maxX = Math.max(x0, x1) + pad, maxY = Math.max(y0, y1) + pad;
+        return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+    }
+    function mergeDirty(a, b) {
+        if (!a) return b;
+        if (!b) return a;
+        const minX = Math.min(a.x, b.x), minY = Math.min(a.y, b.y);
+        const maxX = Math.max(a.x + a.w, b.x + b.w), maxY = Math.max(a.y + a.h, b.y + b.h);
+        return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+    }
+    function onPointerUp(e) {
+        _drawing = false; _lastPt = null;
+        if (_panning) { _panning = false; _panStart = null; updateCanvasCursor(); }
+        if (_selecting) {
+            _selecting = false;
+            if (S.selection && (S.selection.w < 2 || S.selection.h < 2)) S.selection = null; // clic sin arrastrar -- deselecciona
+            drawMarquee();
+        }
+        if (_shaping && _shapeStart) {
+            _shaping = false;
+            // El historial se guarda ACÁ (al soltar, con los píxeles
+            // todavía intactos) y no en cada frame de vista previa --
+            // finalizeShape es la única llamada que de verdad modifica
+            // la capa.
+            pushLayerHistory();
+            finalizeShape(e && e.clientX !== undefined ? canvasPointFromEvent(e) : _shapeStart);
+            _shapeStart = null;
+        }
+    }
+    function pickColorAt(x, y) {
+        // Toma el color de la composición VISIBLE (todas las capas juntas),
+        // no solo de la capa activa -- es lo que el ojo ve, que es lo que
+        // se espera de un gotero.
+        const px = displayCtx.getImageData(Math.round(x), Math.round(y), 1, 1).data;
+        if (px[3] === 0) return; // transparente -- nada que tomar
+        const hex = "#" + [px[0], px[1], px[2]].map(v => v.toString(16).padStart(2, "0")).join("");
+        setBrushColor(hex);
+        setTool("brush");
+    }
+
+    // ── Color: rueda de verdad + paletas -- NUEVO, portado de
+    // storyboard.js (pedido del usuario -- "mejorar el sistema de color
+    // con una rueda de verdad y paletas") ────────────────────────────────
+    // FIX: antes el único lugar que sabía el color actual era el
+    // `<input type=color>` -- esta función es el único punto de escritura
+    // de S.brush.color, así que la rueda, el gotero, el selector nativo y
+    // las paletas siempre quedan sincronizados entre sí sin importar cuál
+    // se usó para cambiarlo.
+    function setBrushColor(hex) {
+        S.brush.color = hex;
+        const cur = document.getElementById("dib-color-current"); if (cur) cur.style.background = hex;
+        const native = document.getElementById("dib-color"); if (native) native.value = hex;
+        const wsw = document.getElementById("dib-wheel-current-swatch"); if (wsw) wsw.style.background = hex;
+        const whex = document.getElementById("dib-wheel-current-hex"); if (whex) whex.textContent = hex.toUpperCase();
+    }
+    function hsvToRgb(h, s, v) {
+        const c = v * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = v - c;
+        let r, g, b;
+        if (h < 60) [r, g, b] = [c, x, 0];
+        else if (h < 120) [r, g, b] = [x, c, 0];
+        else if (h < 180) [r, g, b] = [0, c, x];
+        else if (h < 240) [r, g, b] = [0, x, c];
+        else if (h < 300) [r, g, b] = [x, 0, c];
+        else [r, g, b] = [c, 0, x];
+        return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
+    }
+    function hexToHsv(hex) {
+        const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex) || [];
+        const r = parseInt(m[1] || "00", 16) / 255, g = parseInt(m[2] || "00", 16) / 255, b = parseInt(m[3] || "00", 16) / 255;
+        const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+        let h = 0;
+        if (d !== 0) {
+            if (max === r) h = 60 * (((g - b) / d) % 6);
+            else if (max === g) h = 60 * ((b - r) / d + 2);
+            else h = 60 * ((r - g) / d + 4);
+        }
+        if (h < 0) h += 360;
+        return [h, max === 0 ? 0 : d / max, max];
+    }
+    function rgbToHex(r, g, b) { return "#" + [r, g, b].map(v => v.toString(16).padStart(2, "0")).join(""); }
+    function rgbCssToHex(css) {
+        // los swatches guardan el color en style.background como hex
+        // directo (se setea con el mismo string hex) -- si por algún
+        // motivo el navegador lo normalizó a rgb(...), se convierte acá.
+        const m = /^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/.exec(css);
+        if (!m) return css;
+        return rgbToHex(parseInt(m[1], 10), parseInt(m[2], 10), parseInt(m[3], 10));
+    }
+    function drawColorWheel(cnv) {
+        const c = cnv.getContext("2d");
+        const w = cnv.width, h = cnv.height, cx = w / 2, cy = h / 2, radius = Math.min(cx, cy) - 2;
+        const img = c.createImageData(w, h);
+        for (let py = 0; py < h; py++) {
+            for (let px = 0; px < w; px++) {
+                const dx = px - cx, dy = py - cy;
+                const dist = Math.hypot(dx, dy);
+                const idx = (py * w + px) * 4;
+                if (dist > radius) { img.data[idx + 3] = 0; continue; }
+                let hue = Math.atan2(dy, dx) * 180 / Math.PI;
+                if (hue < 0) hue += 360;
+                const sat = Math.min(1, dist / radius);
+                const [r, g, b] = hsvToRgb(hue, sat, 1);
+                img.data[idx] = r; img.data[idx + 1] = g; img.data[idx + 2] = b; img.data[idx + 3] = 255;
+            }
+        }
+        c.putImageData(img, 0, 0);
+    }
+    let wheelBaseHS = { h: 0, s: 0 };
+    function wheelPosFor(h, s, radius, cx, cy) {
+        const rad = h * Math.PI / 180;
+        const dist = Math.min(1, s) * radius;
+        return [cx + Math.cos(rad) * dist, cy + Math.sin(rad) * dist];
+    }
+    function placeWheelMarker(px, py) {
+        const marker = document.getElementById("dib-wheel-marker");
+        if (marker) { marker.style.left = `${px}px`; marker.style.top = `${py}px`; }
+    }
+    function wireColorWheel(cnv, valueSlider) {
+        drawColorWheel(cnv);
+        const radius = Math.min(cnv.width, cnv.height) / 2 - 2, cx = cnv.width / 2, cy = cnv.height / 2;
+        // Al abrir el popover, el slider/marcador arrancan reflejando el
+        // color actual (no un brillo fijo en 100 que no tiene nada que
+        // ver).
+        const [h0, s0, v0] = hexToHsv(S.brush.color);
+        wheelBaseHS = { h: h0, s: s0 };
+        valueSlider.value = Math.round(v0 * 100);
+        placeWheelMarker(...wheelPosFor(h0, s0, radius, cx, cy));
+
+        const pick = ev => {
+            const r = cnv.getBoundingClientRect();
+            const px = Math.round((ev.clientX - r.left) / r.width * cnv.width);
+            const py = Math.round((ev.clientY - r.top) / r.height * cnv.height);
+            const dx = px - cx, dy = py - cy, dist = Math.hypot(dx, dy);
+            if (dist > radius + 1) return;
+            let hue = Math.atan2(dy, dx) * 180 / Math.PI; if (hue < 0) hue += 360;
+            const sat = Math.min(1, dist / radius);
+            wheelBaseHS = { h: hue, s: sat };
+            placeWheelMarker(px, py);
+            const value = (valueSlider.value || 100) / 100;
+            const [r2, g2, b2] = hsvToRgb(hue, sat, value);
+            setBrushColor(rgbToHex(r2, g2, b2));
+        };
+        let picking = false;
+        cnv.onpointerdown = ev => { picking = true; pick(ev); };
+        cnv.onpointermove = ev => { if (picking) pick(ev); };
+        window.addEventListener("pointerup", () => { picking = false; });
+        valueSlider.oninput = () => {
+            const v = (valueSlider.value || 100) / 100;
+            const [r2, g2, b2] = hsvToRgb(wheelBaseHS.h, wheelBaseHS.s, v);
+            setBrushColor(rgbToHex(r2, g2, b2));
+        };
+    }
+
+    // ── Popover flotante -- NUEVO, portado de storyboard.js. El dock
+    // tiene overflow-y:auto (para poder scrollear cuando no entra todo el
+    // panel de herramientas) y eso recorta CUALQUIER descendiente que se
+    // salga de su caja sin importar su position -- solo mudarlo de
+    // verdad afuera del subárbol recortado (a <body>) lo evita. ──────────
+    function openFloatingPopover(pop, anchor) {
+        document.body.appendChild(pop);
+        pop.dataset.floating = "1";
+        pop.classList.remove("hidden");
+        pop.style.position = "fixed";
+        pop.style.zIndex = "9999";
+        positionFloatingPopover(pop, anchor);
+    }
+    function positionFloatingPopover(pop, anchor) {
+        const r = anchor.getBoundingClientRect();
+        const pr = pop.getBoundingClientRect();
+        let left = r.left - pr.width - 8;
+        if (left < 4) left = r.right + 8;
+        let top = r.top;
+        if (top + pr.height > window.innerHeight - 4) top = Math.max(4, window.innerHeight - pr.height - 4);
+        pop.style.left = `${Math.max(4, left)}px`;
+        pop.style.top = `${top}px`;
+        pop.style.right = "auto";
+    }
+    function closeFloatingPopover(pop) {
+        pop.classList.add("hidden");
+        delete pop.dataset.floating;
+        pop.style.position = ""; pop.style.left = ""; pop.style.top = ""; pop.style.right = ""; pop.style.zIndex = "";
+    }
+
+    // ── Importar colores a una paleta -- NUEVO, portado de storyboard.js ─
+    function extractHexFromText(text) {
+        const matches = text.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [];
+        const out = [];
+        matches.forEach(h => {
+            const full = h.length === 4 ? "#" + [...h.slice(1)].map(c => c + c).join("") : h.toLowerCase();
+            if (!out.includes(full)) out.push(full);
+        });
+        return out;
+    }
+    // Extracción simple de colores dominantes: cuantiza cada píxel a 16
+    // niveles por canal y agrupa por balde -- sin librerías, suficiente
+    // para sacar una paleta razonable de cualquier imagen.
+    function extractPaletteFromImage(file, count) {
+        return new Promise((resolve, reject) => {
+            const img = new Image();
+            const url = URL.createObjectURL(file);
+            img.onload = () => {
+                try {
+                    const maxDim = 140;
+                    const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+                    const c = document.createElement("canvas");
+                    c.width = Math.max(1, Math.round(img.width * scale));
+                    c.height = Math.max(1, Math.round(img.height * scale));
+                    const cx = c.getContext("2d");
+                    cx.drawImage(img, 0, 0, c.width, c.height);
+                    URL.revokeObjectURL(url);
+                    const data = cx.getImageData(0, 0, c.width, c.height).data;
+                    const buckets = new Map();
+                    for (let i = 0; i < data.length; i += 4) {
+                        if (data[i + 3] < 40) continue;
+                        const key = `${data[i] >> 4},${data[i + 1] >> 4},${data[i + 2] >> 4}`;
+                        const e = buckets.get(key);
+                        if (e) { e.count++; e.r += data[i]; e.g += data[i + 1]; e.b += data[i + 2]; }
+                        else buckets.set(key, { count: 1, r: data[i], g: data[i + 1], b: data[i + 2] });
+                    }
+                    const sorted = [...buckets.values()].sort((a, b) => b.count - a.count).slice(0, count);
+                    resolve(sorted.map(e => rgbToHex(Math.round(e.r / e.count), Math.round(e.g / e.count), Math.round(e.b / e.count))));
+                } catch (e) { reject(e); }
+            };
+            img.onerror = reject;
+            img.src = url;
+        });
+    }
+
+    function setTool(t) {
+        S.tool = t;
+        root.querySelectorAll("[data-tool]").forEach(b => b.classList.toggle("active", b.dataset.tool === t));
+        updateCanvasCursor();
+        updateBrushCursor();
+    }
+    // NUEVO: separado de setTool para que el paneo con barra espaciadora
+    // (que no cambia S.tool) también pueda pedir "grab"/"grabbing" sin
+    // duplicar la cuenta de qué cursor le toca a cada herramienta.
+    function updateCanvasCursor() {
+        if (!displayCanvas) return;
+        if (_panning) { displayCanvas.style.cursor = "grabbing"; return; }
+        if (_spaceHeld || S.tool === "move") { displayCanvas.style.cursor = "grab"; return; }
+        if (S.tool === "eyedropper" || S.tool === "select" || S.tool === "bucket" || SHAPE_TOOLS.includes(S.tool)) { displayCanvas.style.cursor = "crosshair"; return; }
+        displayCanvas.style.cursor = "none";
+    }
+
+    // NUEVO: un anillo del tamaño real del pincel siguiendo al mouse --
+    // sin esto no hay forma de saber de antemano qué tan grande va a
+    // salir el trazo antes de soltarlo.
+    let _cursorEl = null;
+    function updateBrushCursor() {
+        if (!_cursorEl) return;
+        // _resizingBrush fuerza el anillo visible sea cual sea la
+        // herramienta activa (ver beginBrushResize) -- es la única
+        // referencia visual del tamaño mientras se ajusta con F.
+        const show = _resizingBrush || S.tool === "brush" || S.tool === "eraser";
+        _cursorEl.classList.toggle("hidden", !show);
+    }
+    // FIX (bug reportado -- "el círculo no dibuja en la posición del
+    // mouse"): antes este anillo vivía FUERA de #dib-canvas-inner (en
+    // #dib-canvas-area, position:fixed) y se posicionaba con
+    // e.clientX/clientY crudo -- una cuenta totalmente separada de la que
+    // usa el pincel de verdad (canvasPointFromEvent, relativa al
+    // canvas). Cualquier diferencia entre esos dos sistemas de
+    // coordenadas (el WebView de Tauri en Linux puede reportar
+    // clientX/Y en un espacio distinto al de layout con pantallas de
+    // escala fraccionaria) hacía que el anillo se viera desplazado del
+    // punto real donde caía el trazo. Ahora el anillo vive DENTRO de
+    // #dib-canvas-inner (mismo padre que los dos canvas, ver el HTML de
+    // render()) y usa la MISMA función que ya usa el pincel para
+    // convertir el evento a coordenadas de lienzo -- estructuralmente no
+    // puede quedar desalineado del trazo real, y de paso ya no hace
+    // falta leer getBoundingClientRect() en cada movimiento del mouse
+    // (se apoya en el transform CSS que ya escala/mueve #dib-canvas-inner
+    // para el zoom/paneo, ver applyTransform()).
+    function positionBrushCursor(e) {
+        if (!_cursorEl || _cursorEl.classList.contains("hidden")) return;
+        const pt = canvasPointFromEvent(e);
+        _cursorEl.style.width = S.brush.size + "px";
+        _cursorEl.style.height = S.brush.size + "px";
+        _cursorEl.style.left = pt.x + "px";
+        _cursorEl.style.top = pt.y + "px";
+    }
+
+    // ── Redimensionar pincel con F sostenido -- NUEVO, portado de
+    // storyboard.js ─────────────────────────────────────────────────────
+    // Mantener F, mover el mouse (izquierda/derecha) cambia el tamaño con
+    // el anillo de arriba como vista previa en vivo; clic izquierdo o F
+    // de nuevo confirma, clic derecho cancela (vuelve al tamaño de
+    // antes).
+    let _resizingBrush = false, _resizeStartClientX = 0, _resizeStartSize = 14;
+    function beginBrushResize() {
+        if (_resizingBrush) return;
+        _resizingBrush = true;
+        _resizeStartClientX = _lastClientX;
+        _resizeStartSize = S.brush.size;
+        updateBrushCursor();
+    }
+    function updateBrushResize(e) {
+        if (!_resizingBrush) return;
+        const delta = e.clientX - _resizeStartClientX;
+        S.brush.size = Math.max(1, Math.min(200, Math.round(_resizeStartSize + delta / 2)));
+        const sizeInp = document.getElementById("dib-size"), sizeVal = document.getElementById("dib-size-val");
+        if (sizeInp) sizeInp.value = S.brush.size;
+        if (sizeVal) sizeVal.textContent = S.brush.size + "px";
+        positionBrushCursor(e);
+    }
+    function endBrushResize(commit) {
+        if (!_resizingBrush) return;
+        if (!commit) {
+            S.brush.size = _resizeStartSize;
+            const sizeInp = document.getElementById("dib-size"), sizeVal = document.getElementById("dib-size-val");
+            if (sizeInp) sizeInp.value = S.brush.size;
+            if (sizeVal) sizeVal.textContent = S.brush.size + "px";
+        }
+        _resizingBrush = false;
+        updateBrushCursor();
+    }
+
+    function applyTransform() {
+        const inner = document.getElementById("dib-canvas-inner");
+        if (inner) inner.style.transform = `translate(${S.panX}px, ${S.panY}px) scale(${S.zoom})`;
+    }
+    function setZoom(z, center) {
+        S.zoom = Math.min(8, Math.max(0.1, z));
+        applyTransform();
+        const lbl = document.getElementById("dib-zoom-label");
+        if (lbl) lbl.textContent = Math.round(S.zoom * 100) + "%";
+    }
+
+    // ── Capas ────────────────────────────────────────────────────────────
+    function renderLayers() {
+        const list = document.getElementById("dib-layer-list");
+        if (!list) return;
+        list.innerHTML = S.layers.map((l, i) => `
+            <div class="dib-layer-row${i === S.activeLayer ? " active" : ""}" data-idx="${i}">
+                <button type="button" class="dib-layer-vis" data-vis="${i}" title="Mostrar/ocultar">${l.visible ? icon("visibility") : icon("visibility_off")}</button>
+                <span class="dib-layer-thumb" data-thumb="${i}"></span>
+                <input type="text" class="dib-layer-name" data-name="${i}" value="${escAttr(l.name)}">
+                <input type="range" class="dib-layer-opacity" data-opacity="${i}" min="0" max="100" value="${Math.round(l.opacity * 100)}" title="Opacidad de la capa">
+            </div>`).reverse().join(""); // arriba de la lista = arriba en el orden de pintado
+        list.querySelectorAll(".dib-layer-row").forEach(row => {
+            row.addEventListener("click", e => {
+                if (e.target.closest("input") || e.target.closest("button")) return;
+                S.activeLayer = parseInt(row.dataset.idx, 10);
+                renderLayers();
+            });
+        });
+        list.querySelectorAll("[data-vis]").forEach(b => b.onclick = () => {
+            const i = parseInt(b.dataset.vis, 10);
+            S.layers[i].visible = !S.layers[i].visible;
+            redrawAll(); renderLayers();
+        });
+        list.querySelectorAll("[data-name]").forEach(inp => inp.oninput = () => {
+            S.layers[parseInt(inp.dataset.name, 10)].name = inp.value;
+        });
+        list.querySelectorAll("[data-opacity]").forEach(sl => sl.oninput = () => {
+            S.layers[parseInt(sl.dataset.opacity, 10)].opacity = parseInt(sl.value, 10) / 100;
+            redrawAll();
+        });
+        // Miniaturas -- se pintan aparte (no cabían prolijo en el innerHTML
+        // de arriba) escalando cada canvas de capa a un cuadradito chico.
+        list.querySelectorAll("[data-thumb]").forEach(el => {
+            const i = parseInt(el.dataset.thumb, 10);
+            const l = S.layers[i];
+            if (!l) return;
+            el.style.backgroundImage = `url(${l.canvas.toDataURL("image/png")})`;
+        });
+    }
+    function addLayer() {
+        pushHistory();
+        S.layers.splice(S.activeLayer + 1, 0, nuevaCapa(`Capa ${S.layers.length + 1}`));
+        S.activeLayer++;
+        renderLayers();
+    }
+    function duplicateLayer() {
+        const l = S.layers[S.activeLayer];
+        if (!l) return;
+        pushHistory();
+        const copy = nuevaCapa(l.name + " copia");
+        copy.canvas.getContext("2d").drawImage(l.canvas, 0, 0);
+        copy.visible = l.visible; copy.opacity = l.opacity;
+        S.layers.splice(S.activeLayer + 1, 0, copy);
+        S.activeLayer++;
+        renderLayers();
+    }
+    function deleteLayer() {
+        if (S.layers.length <= 1) return;
+        pushHistory();
+        S.layers.splice(S.activeLayer, 1);
+        S.activeLayer = Math.max(0, Math.min(S.activeLayer, S.layers.length - 1));
+        redrawAll(); renderLayers();
+    }
+    function moveLayer(dir) {
+        const i = S.activeLayer, j = i + dir;
+        if (j < 0 || j >= S.layers.length) return;
+        pushHistory();
+        [S.layers[i], S.layers[j]] = [S.layers[j], S.layers[i]];
+        S.activeLayer = j;
+        redrawAll(); renderLayers();
+    }
+
+    // ── Exportar / guardar / abrir ──────────────────────────────────────
+    function flatten() {
+        const c = document.createElement("canvas");
+        c.width = S.width; c.height = S.height;
+        const ctx = c.getContext("2d");
+        for (const l of S.layers) {
+            if (!l.visible || l.opacity <= 0) continue;
+            ctx.globalAlpha = l.opacity;
+            ctx.drawImage(l.canvas, 0, 0);
+        }
+        return c;
+    }
+    function exportPng() {
+        flatten().toBlob(blob => {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url; a.download = `${slugFrom(S.titulo)}.png`;
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 2000);
+            notify(`Se descargó "${a.download}" a tu carpeta de Descargas`);
+        }, "image/png");
+    }
+    function notify(text) {
+        if (window.AlejoNotify) { window.AlejoNotify(text); return; }
+        const el = document.getElementById("dib-status");
+        if (el) { el.textContent = text; setTimeout(() => { if (el.textContent === text) el.textContent = ""; }, 3000); }
+    }
+
+    async function baseDir() {
+        const toolsDir = await invoke("get_tools_dir");
+        return `${toolsDir.replace(/[\\/]+$/, "")}/Dibujo/Dibujos`;
+    }
+    async function guardarDisco() {
+        const btn = document.getElementById("dib-save-btn");
+        try {
+            if (btn) { btn.disabled = true; btn.textContent = "Guardando…"; }
+            const dir = await baseDir();
+            await invoke("fs_mkdir", { path: dir });
+            let filename = S.archivoActual;
+            if (!filename) {
+                const base = slugFrom(S.titulo);
+                filename = base; let n = 2;
+                while (await invoke("fs_exists", { path: `${dir}/${filename}.dibujo.json` })) { filename = `${base}-${n}`; n++; }
+            }
+            const data = {
+                titulo: S.titulo, width: S.width, height: S.height,
+                layers: S.layers.map(l => ({ name: l.name, visible: l.visible, opacity: l.opacity, dataUrl: l.canvas.toDataURL("image/png") })),
+                paletas: S.paletas,
+            };
+            await invoke("fs_write_file", { path: `${dir}/${filename}.dibujo.json`, data: strToBytes(JSON.stringify(data)) });
+            S.archivoActual = filename;
+            if (btn) btn.innerHTML = `${icon("check")} Guardado`;
+        } catch (e) {
+            if (btn) btn.innerHTML = `${icon("close")} Error`;
+        } finally {
+            setTimeout(() => { if (btn) { btn.textContent = "Guardar"; btn.disabled = false; } }, 1400);
+        }
+    }
+    async function listarGuardados() {
+        try {
+            const dir = await baseDir();
+            const entries = await invoke("fs_read_dir", { path: dir });
+            return entries.filter(e => e.isFile && e.name.endsWith(".dibujo.json")).map(e => e.name.replace(/\.dibujo\.json$/, "")).sort((a, b) => a.localeCompare(b));
+        } catch (e) { return []; }
+    }
+    async function cargarDisco(filename) {
+        try {
+            const dir = await baseDir();
+            const bytes = await invoke("fs_read_file", { path: `${dir}/${filename}.dibujo.json` });
+            const data = JSON.parse(bytesToStr(bytes));
+            await restoreState({
+                width: data.width, height: data.height, activeLayer: 0,
+                layers: data.layers.map(l => ({ id: "l" + Math.random().toString(36).slice(2), name: l.name, visible: l.visible, opacity: l.opacity, dataUrl: l.dataUrl })),
+            });
+            S.titulo = data.titulo || filename;
+            S.archivoActual = filename;
+            S.selection = null;
+            S.paletas = Array.isArray(data.paletas) && data.paletas.length ? data.paletas : [nuevaPaleta("Paleta 1")];
+            S.paletaScope = "proyecto";
+            S.paletaActivaIdx = 0;
+            history = []; future = [];
+            resizeCanvasesToDoc();
+            redrawAll(); renderLayers();
+            const tEl = document.getElementById("dib-title"); if (tEl) tEl.value = S.titulo;
+        } catch (e) { alert("No se pudo abrir ese dibujo."); }
+    }
+    async function eliminarDisco(filename) {
+        if (!confirm(`¿Eliminar "${filename}" definitivamente?`)) return;
+        try {
+            const dir = await baseDir();
+            await invoke("fs_remove", { path: `${dir}/${filename}.dibujo.json` });
+            if (S.archivoActual === filename) S.archivoActual = null;
+            abrirModalGuardados();
+        } catch (e) {}
+    }
+    async function abrirModalGuardados() {
+        const modal = document.getElementById("dib-modal-guardados");
+        const body = document.getElementById("dib-modal-guardados-body");
+        if (!modal || !body) return;
+        modal.classList.remove("hidden");
+        body.innerHTML = "Cargando…";
+        const nombres = await listarGuardados();
+        body.innerHTML = nombres.length
+            ? nombres.map(n => `<div class="dib-std-row"><span>${esc(n)}</span><button type="button" class="dib-btn" data-open="${escAttr(n)}">Abrir</button><button type="button" class="dib-btn dib-btn-danger" data-del="${escAttr(n)}">${icon("delete")}</button></div>`).join("")
+            : `<div class="dib-placeholder">Todavía no guardaste ningún dibujo.</div>`;
+        body.querySelectorAll("[data-open]").forEach(b => b.onclick = () => { cargarDisco(b.dataset.open); modal.classList.add("hidden"); });
+        body.querySelectorAll("[data-del]").forEach(b => b.onclick = () => eliminarDisco(b.dataset.del));
+    }
+
+    function abrirModalNuevo() {
+        const modal = document.getElementById("dib-modal-nuevo");
+        if (modal) modal.classList.remove("hidden");
+    }
+
+    // ── Render / wire ────────────────────────────────────────────────────
+    function render() {
+        // NUEVO (mismo fix que storyboard.js): .dib-wheel-pop "flota" fuera
+        // de su caja mientras está abierto (ver openFloatingPopover más
+        // abajo), reparentado a <body> -- si render() se vuelve a llamar
+        // mientras estaba abierto (agregar un color, cambiar de paleta…),
+        // el de <body> queda huérfano. Se limpia ACÁ, antes de pisar
+        // root.innerHTML, para que nunca quede un popover flotando de un
+        // estado viejo.
+        document.querySelectorAll(".dib-wheel-pop[data-floating]").forEach(el => el.remove());
+        root.innerHTML = `
+        <div class="dib-root">
+          <div class="dib-toolbar">
+            <button type="button" class="dib-tbtn" data-tool="brush" title="Pincel (B) -- Alt+clic para tomar color">${icon("brush")}</button>
+            <button type="button" class="dib-tbtn" data-tool="eraser" title="Goma (E)">${icon("eraser")}</button>
+            <button type="button" class="dib-tbtn" data-tool="select" title="Selección rectangular (M)">${icon("select")}</button>
+            <button type="button" class="dib-tbtn" data-tool="move" title="Mover lienzo / paneo (V, rueda del mouse, o mantené apretada la barra espaciadora)">${icon("open_with")}</button>
+            <button type="button" class="dib-tbtn" data-tool="eyedropper" title="Gotero -- tomar color">${icon("colorize")}</button>
+            <button type="button" class="dib-tbtn" data-tool="bucket" title="Relleno (G)">${icon("format_color_fill")}</button>
+            <button type="button" class="dib-tbtn" data-tool="rect" title="Rectángulo relleno (R)">${icon("crop_square")}</button>
+            <button type="button" class="dib-tbtn" data-tool="ellipse" title="Elipse rellena (O)">${icon("circle")}</button>
+            <button type="button" class="dib-tbtn" data-tool="line" title="Línea recta (N)">${icon("horizontal_rule")}</button>
+            <div class="dib-tsep"></div>
+            <button type="button" class="dib-tbtn" id="dib-undo" title="Deshacer (Ctrl+Z)">${icon("undo")}</button>
+            <button type="button" class="dib-tbtn" id="dib-redo" title="Rehacer (Ctrl+Shift+Z)">${icon("undo", "dib-icon-flip")}</button>
+            <button type="button" class="dib-tbtn" id="dib-deselect" title="Deseleccionar">${icon("deselect")}</button>
+            <div class="dib-tsep"></div>
+            <button type="button" class="dib-tbtn" id="dib-zoom-out" title="Alejar">${icon("zoom_out")}</button>
+            <span class="dib-zoom-label" id="dib-zoom-label">100%</span>
+            <button type="button" class="dib-tbtn" id="dib-zoom-in" title="Acercar">${icon("zoom_in")}</button>
+            <button type="button" class="dib-tbtn" id="dib-zoom-reset" title="Ajustar a la pantalla">${icon("fit_screen")}</button>
+          </div>
+
+          <div class="dib-body">
+            <div class="dib-canvas-area" id="dib-canvas-area">
+              <div class="dib-canvas-inner" id="dib-canvas-inner">
+                <canvas id="dib-canvas"></canvas>
+                <canvas id="dib-marquee"></canvas>
+                <div class="dib-brush-cursor hidden" id="dib-brush-cursor"></div>
+              </div>
+              <span class="dib-status" id="dib-status"></span>
+            </div>
+
+            <div class="dib-dock">
+              <div class="dib-dock-section">
+                <div class="dib-dock-title">Documento</div>
+                <input type="text" class="dib-input" id="dib-title" value="${escAttr(S.titulo)}" placeholder="Título del dibujo">
+                <div class="dib-row">
+                  <button type="button" class="dib-btn" id="dib-new-btn">${icon("description")} Nuevo</button>
+                  <button type="button" class="dib-btn" id="dib-open-btn">${icon("folder")} Abrir</button>
+                  <button type="button" class="dib-btn dib-btn-primary" id="dib-save-btn">${icon("save")} Guardar</button>
+                </div>
+                <button type="button" class="dib-btn" id="dib-export-btn" style="width:100%;margin-top:6px;">${icon("download")} Exportar PNG</button>
+              </div>
+
+              <div class="dib-dock-section">
+                <div class="dib-dock-title" title="Mantené apretada F y movés el mouse para cambiar el tamaño en vivo -- clic o F de nuevo confirma, clic derecho cancela">Pincel</div>
+                <label class="dib-field-label">Tamaño <span id="dib-size-val">${S.brush.size}px</span></label>
+                <input type="range" id="dib-size" min="1" max="200" value="${S.brush.size}">
+                <label class="dib-field-label">Opacidad <span id="dib-opacity-val">${Math.round(S.brush.opacity * 100)}%</span></label>
+                <input type="range" id="dib-opacity" min="1" max="100" value="${Math.round(S.brush.opacity * 100)}">
+                <label class="dib-field-label">Dureza <span id="dib-hardness-val">${Math.round(S.brush.hardness * 100)}%</span></label>
+                <input type="range" id="dib-hardness" min="0" max="100" value="${Math.round(S.brush.hardness * 100)}">
+
+                <label class="dib-field-label">Color</label>
+                <div class="dib-color-row">
+                  <span class="dib-color-current" id="dib-color-current" style="background:${S.brush.color}" title="Color actual"></span>
+                  <input type="color" id="dib-color" value="${S.brush.color}" title="Selector nativo del sistema (para un hex exacto)">
+                  <button type="button" class="dib-mini-btn" id="dib-wheel-toggle" title="Rueda de colores">${icon("palette")}</button>
+                </div>
+                <div class="dib-wheel-pop hidden" id="dib-wheel-pop">
+                  <div class="dib-wheel-canvas-wrap"><canvas id="dib-wheel" width="120" height="120"></canvas><div class="dib-wheel-marker" id="dib-wheel-marker"></div></div>
+                  <label class="dib-field-label">Brillo <input type="range" id="dib-wheel-value" min="0" max="100" value="100"></label>
+                  <div class="dib-wheel-current-row">
+                    <span class="dib-color-current" id="dib-wheel-current-swatch" style="background:${S.brush.color}"></span>
+                    <span id="dib-wheel-current-hex">${S.brush.color.toUpperCase()}</span>
+                  </div>
+                </div>
+
+                <div class="dib-dock-subtitle">Paletas</div>
+                <div class="dib-palette-scope-row">
+                  <button type="button" class="dib-toggle-btn${S.paletaScope !== "global" ? " active" : ""}" data-scope="proyecto">Este dibujo</button>
+                  <button type="button" class="dib-toggle-btn${S.paletaScope === "global" ? " active" : ""}" data-scope="global">Globales</button>
+                </div>
+                <div class="dib-palette-select-row">
+                  <select class="dib-select" id="dib-palette-select">
+                    ${currentPaletteList().map((pl, i) => `<option value="${i}"${i === S.paletaActivaIdx ? " selected" : ""}>${esc(pl.nombre)} (${pl.colores.length})</option>`).join("")}
+                  </select>
+                  <button type="button" class="dib-mini-btn" id="dib-palette-new" title="Nueva paleta">${icon("add")}</button>
+                  <button type="button" class="dib-mini-btn" id="dib-palette-copy" title="Copiar esta paleta a ${S.paletaScope === "global" ? "este dibujo" : "las paletas globales"}">${icon("call_merge")}</button>
+                  <button type="button" class="dib-mini-btn" id="dib-palette-del" title="Eliminar esta paleta" ${currentPaletteList().length <= 1 ? "disabled" : ""}>${icon("close")}</button>
+                </div>
+                <div class="dib-palette-list" id="dib-palette-list">
+                  ${(paletaActiva() ? paletaActiva().colores : []).map((hx, i) => `<button type="button" class="dib-palette-swatch" data-pal="${i}" style="background:${hx}" title="${hx.toUpperCase()} -- clic para elegir, clic derecho para borrar"></button>`).join("") || `<div class="dib-placeholder-sm">Sin colores en esta paleta.</div>`}
+                </div>
+                <div class="dib-palette-actions">
+                  <button type="button" class="dib-mini-btn" id="dib-palette-add" title="Guardar el color actual en esta paleta">${icon("add")} Color actual</button>
+                  <button type="button" class="dib-mini-btn" id="dib-palette-import-text" title="Pegar texto con colores en formato #hex">${icon("content_copy")} Desde texto</button>
+                  <button type="button" class="dib-mini-btn" id="dib-palette-import-img" title="Sacar los colores dominantes de una imagen">${icon("image")} Desde imagen</button>
+                  <input type="file" accept="image/*" id="dib-palette-file" class="hidden">
+                </div>
+              </div>
+
+              <div class="dib-dock-section dib-dock-section--grow">
+                <div class="dib-dock-title">Capas
+                    <span class="dib-dock-title-btns">
+                        <button type="button" class="dib-mini-btn" id="dib-layer-add" title="Nueva capa">${icon("add")}</button>
+                        <button type="button" class="dib-mini-btn" id="dib-layer-dup" title="Duplicar capa">${icon("content_copy")}</button>
+                        <button type="button" class="dib-mini-btn" id="dib-layer-up" title="Subir">${icon("expand_less")}</button>
+                        <button type="button" class="dib-mini-btn" id="dib-layer-down" title="Bajar">${icon("expand_more")}</button>
+                        <button type="button" class="dib-mini-btn" id="dib-layer-del" title="Borrar capa">${icon("delete")}</button>
+                    </span>
+                </div>
+                <div class="dib-layer-list" id="dib-layer-list"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="dib-modal-overlay hidden" id="dib-modal-nuevo">
+          <div class="dib-modal">
+            <div class="dib-modal-header"><span>Nuevo dibujo</span><button type="button" class="dib-modal-close" data-close>${icon("close")}</button></div>
+            <div class="dib-modal-body">
+              <div class="dib-newdoc-presets">
+                <button type="button" class="dib-preset-opt" data-w="1920" data-h="1080">1920×1080</button>
+                <button type="button" class="dib-preset-opt" data-w="1280" data-h="720">1280×720</button>
+                <button type="button" class="dib-preset-opt" data-w="2000" data-h="2000">2000×2000</button>
+                <button type="button" class="dib-preset-opt" data-w="800" data-h="600">800×600</button>
+              </div>
+              <div class="dib-row">
+                <label class="dib-field-label" style="flex:1;">Ancho<input type="number" class="dib-input" id="dib-new-w" value="1280" min="16" max="8000"></label>
+                <label class="dib-field-label" style="flex:1;">Alto<input type="number" class="dib-input" id="dib-new-h" value="720" min="16" max="8000"></label>
+              </div>
+              <button type="button" class="dib-btn dib-btn-primary" id="dib-new-confirm" style="width:100%;margin-top:10px;">Crear</button>
+              ${S.layers.length ? `<p class="dib-hint">Esto reemplaza el dibujo actual -- si tenía cambios sin guardar, se pierden.</p>` : ""}
+            </div>
+          </div>
+        </div>
+
+        <div class="dib-modal-overlay hidden" id="dib-modal-guardados">
+          <div class="dib-modal">
+            <div class="dib-modal-header"><span>Mis dibujos</span><button type="button" class="dib-modal-close" data-close>${icon("close")}</button></div>
+            <div class="dib-modal-body" id="dib-modal-guardados-body"></div>
+          </div>
+        </div>`;
+
+        displayCanvas = document.getElementById("dib-canvas");
+        displayCtx = displayCanvas.getContext("2d");
+        marqueeCanvas = document.getElementById("dib-marquee");
+        marqueeCtx = marqueeCanvas.getContext("2d");
+        _cursorEl = document.getElementById("dib-brush-cursor");
+
+        resizeCanvasesToDoc();
+        applyTransform();
+        redrawAll();
+        renderLayers();
+        wire();
+        // FIX: antes esto era setTool("brush") a secas -- estaba bien
+        // mientras render() corría UNA sola vez (al montar), pero ahora
+        // las acciones de paletas (agregar color, nueva paleta, cambiar
+        // de ámbito…) también llaman a render() para refrescar ese
+        // panel, y resetear la herramienta a pincel de paso hubiera sido
+        // una sorpresa si el usuario estaba con la goma o una forma
+        // puesta. S.tool ya trae el valor correcto (arranca en "brush"
+        // la primera vez, por el estado inicial de S).
+        setTool(S.tool);
+    }
+
+    function wire() {
+        root.querySelectorAll("[data-tool]").forEach(b => b.onclick = () => setTool(b.dataset.tool));
+        document.getElementById("dib-undo").onclick = undo;
+        document.getElementById("dib-redo").onclick = redo;
+        document.getElementById("dib-deselect").onclick = () => { S.selection = null; drawMarquee(); };
+        document.getElementById("dib-zoom-in").onclick = () => setZoom(S.zoom * 1.25);
+        document.getElementById("dib-zoom-out").onclick = () => setZoom(S.zoom / 1.25);
+        document.getElementById("dib-zoom-reset").onclick = () => { S.panX = 0; S.panY = 0; setZoom(1); };
+
+        document.getElementById("dib-title").oninput = e => { S.titulo = e.target.value; };
+        document.getElementById("dib-new-btn").onclick = abrirModalNuevo;
+        document.getElementById("dib-open-btn").onclick = abrirModalGuardados;
+        document.getElementById("dib-save-btn").onclick = guardarDisco;
+        document.getElementById("dib-export-btn").onclick = exportPng;
+
+        document.getElementById("dib-size").oninput = e => { S.brush.size = parseInt(e.target.value, 10); document.getElementById("dib-size-val").textContent = S.brush.size + "px"; };
+        document.getElementById("dib-opacity").oninput = e => { S.brush.opacity = parseInt(e.target.value, 10) / 100; document.getElementById("dib-opacity-val").textContent = e.target.value + "%"; };
+        document.getElementById("dib-hardness").oninput = e => { S.brush.hardness = parseInt(e.target.value, 10) / 100; document.getElementById("dib-hardness-val").textContent = e.target.value + "%"; };
+        document.getElementById("dib-color").oninput = e => setBrushColor(e.target.value);
+
+        // ── Rueda de colores + paletas (por proyecto o globales) ─────────
+        document.getElementById("dib-wheel-toggle").onclick = () => {
+            const pop = document.getElementById("dib-wheel-pop");
+            if (pop.classList.contains("hidden")) {
+                openFloatingPopover(pop, document.getElementById("dib-wheel-toggle"));
+                wireColorWheel(document.getElementById("dib-wheel"), document.getElementById("dib-wheel-value"));
+            } else {
+                closeFloatingPopover(pop);
+            }
+        };
+        root.querySelectorAll("[data-scope]").forEach(btn => btn.onclick = () => {
+            if (S.paletaScope === btn.dataset.scope) return;
+            S.paletaScope = btn.dataset.scope;
+            S.paletaActivaIdx = 0;
+            render();
+        });
+        const $pal = id => document.getElementById(id);
+        $pal("dib-palette-select").onchange = e => { S.paletaActivaIdx = parseInt(e.target.value, 10); render(); };
+        $pal("dib-palette-new").onclick = () => {
+            const list = currentPaletteList();
+            const nombre = prompt("Nombre de la nueva paleta:", `Paleta ${list.length + 1}`);
+            if (nombre === null) return;
+            list.push(nuevaPaleta(nombre.trim() || `Paleta ${list.length + 1}`));
+            S.paletaActivaIdx = list.length - 1;
+            persistPaletteList(); render();
+        };
+        $pal("dib-palette-del").onclick = () => {
+            const list = currentPaletteList();
+            if (list.length <= 1) return;
+            if (!confirm(`¿Eliminar la paleta "${paletaActiva().nombre}"?`)) return;
+            list.splice(S.paletaActivaIdx, 1);
+            S.paletaActivaIdx = Math.max(0, S.paletaActivaIdx - 1);
+            persistPaletteList(); render();
+        };
+        // NUEVO (pedido del usuario -- "paletas que se pueden tener por
+        // proyecto o guardar de manera global"): puente entre los dos
+        // ámbitos -- copia (no mueve) la paleta activa al OTRO lado, para
+        // no tener que rearmarla a mano si querés reusar la de este
+        // dibujo en todos los demás, o al revés.
+        $pal("dib-palette-copy").onclick = () => {
+            const pal = paletaActiva();
+            if (!pal) return;
+            // Copia HACIA el ámbito contrario del que está mostrando el
+            // selector ahora mismo -- si el otro es "proyecto", queda en
+            // S.paletas (se guarda sola la próxima vez que se pise
+            // "Guardar", igual que cualquier otro campo del documento).
+            const destino = S.paletaScope === "global" ? S.paletas : globalPalettes;
+            const copia = { ...nuevaPaleta(pal.nombre), colores: [...pal.colores] };
+            destino.push(copia);
+            if (S.paletaScope === "proyecto") saveGlobalPalettes();
+            notify(`Se copió "${pal.nombre}" a ${S.paletaScope === "global" ? "este dibujo" : "las paletas globales"}.`);
+        };
+        $pal("dib-palette-add").onclick = () => {
+            const pal = paletaActiva();
+            if (pal && !pal.colores.includes(S.brush.color)) { pal.colores.push(S.brush.color); persistPaletteList(); render(); }
+        };
+        $pal("dib-palette-import-text").onclick = () => {
+            const texto = prompt("Pegá acá cualquier texto con colores en formato #hex (ej: #ff0000, #00ff00…) -- se detectan todos automáticamente:");
+            if (!texto) return;
+            const hexes = extractHexFromText(texto);
+            if (!hexes.length) { alert("No encontré ningún color en formato #hex en ese texto."); return; }
+            const pal = paletaActiva();
+            hexes.forEach(h => { if (!pal.colores.includes(h)) pal.colores.push(h); });
+            persistPaletteList(); render();
+            notify(`Se agregaron ${hexes.length} color${hexes.length === 1 ? "" : "es"} a "${pal.nombre}".`);
+        };
+        $pal("dib-palette-import-img").onclick = () => $pal("dib-palette-file").click();
+        $pal("dib-palette-file").onchange = async e => {
+            const file = e.target.files && e.target.files[0];
+            if (!file) return;
+            try {
+                const hexes = await extractPaletteFromImage(file, 8);
+                const pal = paletaActiva();
+                hexes.forEach(h => { if (!pal.colores.includes(h)) pal.colores.push(h); });
+                persistPaletteList(); render();
+                notify(`Se sacaron ${hexes.length} colores dominantes de la imagen y se agregaron a "${pal.nombre}".`);
+            } catch (err) { alert("No se pudo leer esa imagen."); }
+            e.target.value = "";
+        };
+        root.querySelectorAll("[data-pal]").forEach(btn => {
+            btn.onclick = () => setBrushColor(btn.style.background ? rgbCssToHex(btn.style.background) : S.brush.color);
+            btn.oncontextmenu = ev => {
+                ev.preventDefault();
+                paletaActiva().colores.splice(parseInt(btn.dataset.pal, 10), 1);
+                persistPaletteList(); render();
+            };
+        });
+
+        document.getElementById("dib-layer-add").onclick = addLayer;
+        document.getElementById("dib-layer-dup").onclick = duplicateLayer;
+        document.getElementById("dib-layer-del").onclick = deleteLayer;
+        document.getElementById("dib-layer-up").onclick = () => moveLayer(1);
+        document.getElementById("dib-layer-down").onclick = () => moveLayer(-1);
+
+        root.querySelectorAll(".dib-modal-close, [data-close]").forEach(b => b.onclick = () => b.closest(".dib-modal-overlay").classList.add("hidden"));
+        root.querySelectorAll(".dib-modal-overlay").forEach(ov => ov.onclick = e => { if (e.target === ov) ov.classList.add("hidden"); });
+        root.querySelectorAll("[data-w][data-h]").forEach(b => b.onclick = () => {
+            document.getElementById("dib-new-w").value = b.dataset.w;
+            document.getElementById("dib-new-h").value = b.dataset.h;
+        });
+        document.getElementById("dib-new-confirm").onclick = () => {
+            const w = Math.max(16, Math.min(8000, parseInt(document.getElementById("dib-new-w").value, 10) || 1280));
+            const h = Math.max(16, Math.min(8000, parseInt(document.getElementById("dib-new-h").value, 10) || 720));
+            nuevoDocumento(w, h);
+            resizeCanvasesToDoc();
+            applyTransform();
+            redrawAll(); renderLayers();
+            document.getElementById("dib-title").value = S.titulo;
+            document.getElementById("dib-modal-nuevo").classList.add("hidden");
+        };
+
+        displayCanvas.addEventListener("pointerdown", onPointerDown);
+        // NUEVO (optimización -- "se siente lento desde que se abre la
+        // app"): estos 3 listeners viven en `window` (hacen falta ahí --
+        // el trazo sigue aunque el mouse se salga del canvas a mitad de
+        // pincelada), no en el canvas -- sin este freno de visibilidad
+        // corrían su lógica completa (cálculo de punto de lienzo,
+        // reposicionar el anillo) en CADA movimiento del mouse en TODA la
+        // app, dibujando o no, se viera Dibujo o no.
+        function isDibujoVisible() { return !!root && root.style.display !== "none"; }
+        // FIX: `render()` (y por lo tanto `wire()`) ya NO corre una sola
+        // vez por sesión -- las acciones de paletas la vuelven a llamar
+        // para refrescar ese panel del dock (ver paletaActiva() y sus
+        // usos más abajo). Re-registrar estos 3 en `window` en cada
+        // llamada los iría acumulando para siempre (cada uno disparando
+        // su lógica una vez más por cada wire() pasado) -- este freno,
+        // igual que el de "_dibKeysWired" más abajo, los deja pegados
+        // una única vez pase lo que pase.
+        if (!window._dibPointerWired) {
+            window._dibPointerWired = true;
+            window.addEventListener("pointermove", e => {
+                if (!isDibujoVisible()) return;
+                _lastClientX = e.clientX; _lastClientY = e.clientY;
+                if (_resizingBrush) { updateBrushResize(e); return; }
+                onPointerMove(e); positionBrushCursor(e);
+            });
+            window.addEventListener("pointerup", e => { if (isDibujoVisible()) onPointerUp(e); });
+            // NUEVO: red de seguridad para el redimensionado con F -- si
+            // el clic de confirmar/cancelar cae FUERA del lienzo (p.ej.
+            // sobre el dock), el pointerdown propio de #dib-canvas nunca
+            // llega a dispararse. Este listener en window corre en fase
+            // de burbuja DESPUÉS del de displayCanvas -- si el clic sí
+            // fue sobre el lienzo, ese handler ya puso _resizingBrush en
+            // false y esto no hace nada.
+            window.addEventListener("pointerdown", e => {
+                if (!isDibujoVisible()) return;
+                if (_resizingBrush) { e.preventDefault(); endBrushResize(e.button !== 2); }
+            });
+        }
+
+        // Ctrl+rueda -- zoom centrado en la vista (simplificado -- no
+        // recalcula el punto exacto bajo el cursor para mantenerlo fijo,
+        // alcanza para un primer paso). Rueda sola sobre el lienzo no hace
+        // nada especial -- el handler global de sliders (main.js) ignora
+        // esto porque no es un <input type="range">.
+        document.getElementById("dib-canvas-area").addEventListener("wheel", e => {
+            if (!e.ctrlKey) return;
+            e.preventDefault();
+            setZoom(S.zoom * (e.deltaY < 0 ? 1.1 : 0.9));
+        }, { passive: false });
+
+        if (!window._dibKeysWired) {
+            window._dibKeysWired = true;
+            document.addEventListener("keydown", e => {
+                // FIX (bug de foco -- mismo motivo que el freno de arriba
+                // en los listeners de pointer): root.isConnected es SIEMPRE
+                // true para una herramienta persistente oculta (sigue en
+                // el DOM, solo con display:none) -- sin chequear
+                // visibilidad de verdad, apretar "b"/"e"/"g"/etc. en
+                // CUALQUIER otra herramienta cambiaba en silencio la
+                // herramienta activa de Dibujo de fondo.
+                if (!isDibujoVisible()) return;
+                const tag = (e.target.tagName || "").toLowerCase();
+                if (tag === "input" || tag === "textarea" || e.target.isContentEditable) return;
+                // NUEVO (atajo -- "que ya tiene el de storyboard"): barra
+                // espaciadora sostenida = panear arrastrando, sin tener
+                // que cambiar a la herramienta "Mover".
+                if (e.code === "Space") {
+                    if (!_spaceHeld) { _spaceHeld = true; updateCanvasCursor(); }
+                    e.preventDefault();
+                    return;
+                }
+                if (e.ctrlKey && e.key.toLowerCase() === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+                if (e.ctrlKey && e.key.toLowerCase() === "y") { e.preventDefault(); redo(); return; }
+                // NUEVO (atajo -- "que ya tiene el de storyboard"): F
+                // redimensiona el pincel en vivo -- una segunda F lo
+                // confirma (ver beginBrushResize/endBrushResize).
+                if (e.key.toLowerCase() === "f") {
+                    if (_resizingBrush) endBrushResize(true); else beginBrushResize();
+                    return;
+                }
+                if (e.ctrlKey || e.metaKey || e.altKey) return;
+                const map = { b: "brush", e: "eraser", m: "select", v: "move", g: "bucket", r: "rect", o: "ellipse", n: "line" };
+                if (map[e.key.toLowerCase()]) setTool(map[e.key.toLowerCase()]);
+            });
+            document.addEventListener("keyup", e => {
+                if (e.code === "Space") { _spaceHeld = false; updateCanvasCursor(); }
+            });
+        }
+    }
+
+    registerRenderer("dibujo", {
+        async render(tool, area) {
+            toolOutput.style.display = "none";
+            area.style.cssText = "flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;padding:0;border:none;";
+            root = area;
+            if (!S.layers.length) { nuevoDocumento(S.width, S.height); globalPalettes = loadGlobalPalettes(); }
+            await preloadIcons();
+            render();
+        },
+        onOutput() {},
+        onDone() {},
+    });
+})();

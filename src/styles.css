@@ -1,5 +1,65 @@
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
+/* ── Tipografía propia, bundleada localmente (nada de red -- la app corre
+   offline) -- fuentes variables, un solo archivo cubre todo el rango de
+   peso. Reemplazan el fallback de sistema (Segoe UI/system-ui) que tenía
+   esta hoja; en la práctica casi todos los temas de Configuración >
+   Apariencia definen su propia --font y la pisan, así que esto es
+   sobre todo la base sensata para el instante antes de que cargue el tema
+   guardado y para cualquier variable que un tema no llegue a definir. */
+@font-face {
+  font-family: 'Outfit';
+  src: url('fonts/Outfit-Variable.woff2') format('woff2-variations'), url('fonts/Outfit-Variable.woff2') format('woff2');
+  font-weight: 100 900; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('fonts/IBMPlexSans-Variable.woff2') format('woff2-variations'), url('fonts/IBMPlexSans-Variable.woff2') format('woff2');
+  font-weight: 100 900; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('fonts/JetBrainsMono-Variable.woff2') format('woff2-variations'), url('fonts/JetBrainsMono-Variable.woff2') format('woff2');
+  font-weight: 100 900; font-style: normal; font-display: swap;
+}
+
+/* ── Franjas de redimensión de ventana (ver #app-resize-zones en
+   index.html + start_resizing en lib.rs) ──────────────────────────────
+   Fijas al viewport, invisibles, con el cursor correcto puesto a mano --
+   decorations:false no trae ninguna zona sensible nativa en los bordes,
+   así que sin esto no hay NINGÚN cursor de redimensión hasta clickear
+   (a ciegas) justo en la esquina. z-index altísimo: tienen que quedar
+   arriba de CUALQUIER contenido de cualquier herramienta, siempre. */
+#app-resize-zones { position: fixed; inset: 0; z-index: 20000; pointer-events: none; }
+.rz { position: fixed; pointer-events: auto; }
+.rz-n, .rz-s { left: 8px; right: 8px; height: 5px; cursor: ns-resize; }
+.rz-n { top: 0; }
+.rz-s { bottom: 0; }
+.rz-e, .rz-w { top: 8px; bottom: 8px; width: 5px; cursor: ew-resize; }
+.rz-e { right: 0; }
+.rz-w { left: 0; }
+.rz-ne, .rz-nw, .rz-se, .rz-sw { width: 10px; height: 10px; }
+.rz-ne { top: 0; right: 0; cursor: nesw-resize; }
+.rz-nw { top: 0; left: 0; cursor: nwse-resize; }
+.rz-se { bottom: 0; right: 0; cursor: nwse-resize; }
+.rz-sw { bottom: 0; left: 0; cursor: nesw-resize; }
+
+/* FIX (bug reportado -- "con el panel lateral abajo, la barra para moverme
+   entre herramientas se sale de la pestaña y no se puede usar porque el
+   mouse se pone en modo redimensionar"): con la posición del panel en
+   "arriba"/"abajo", la lista de herramientas pasa a ser una tira
+   horizontal con su propio scroll (ver [data-sidebar-pos] más abajo) --
+   pero esa tira vive pegada al borde de la ventana, exactamente donde
+   están .rz-n/.rz-s (franjas de 5px para redimensionar alto). En "abajo"
+   los dos ocupan el mismo píxel: el thumb del scroll horizontal queda
+   debajo de la franja de redimensión, que le gana el click siempre. Se
+   desactiva esa franja puntual en esos dos modos -- las esquinas y los
+   bordes izquierdo/derecho siguen sirviendo para cambiar el alto. */
+html[data-sidebar-pos="top"] .rz-n,
+html[data-sidebar-pos="bottom"] .rz-s {
+  pointer-events: none;
+}
+
 :root {
   --bg-base:        #0c0c0c;
   --bg-sidebar:     #111111;
@@ -17,8 +77,20 @@
   --warning:        #fbbf24;
   --radius:         6px;
   --radius-lg:      10px;
-  --font:           'Segoe UI', system-ui, sans-serif;
-  --font-mono:      'Cascadia Code', 'Consolas', monospace;
+  --font:           'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+  --font-mono:      'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace;
+  /* NUEVO: fuente de títulos/nombre de herramienta, con más carácter que
+     el resto de la interfaz -- separada de --font para poder variarla
+     sola. Cada tema real de Apariencia sigue libre de no definirla (cae
+     en var(--font) de ese mismo tema) o de definir la suya propia. */
+  --font-display:   'Outfit', var(--font);
+  /* NUEVO: fuente para texto LARGO (descripción de herramienta, ayudas de
+     Configuración) -- por defecto es la misma --font de siempre, pero un
+     tema cuya --font sea decorativa/de difícil lectura en párrafos (un
+     tema de píxeles, uno con una tipografía muy angosta) puede pisar
+     SOLO esta variable para darle un respaldo legible al texto largo sin
+     perder su propia identidad en el resto del chrome. Ver themes.css. */
+  --font-body:      var(--font);
   font-size: clamp(13px, 1.1vw, 17px);
 }
 
@@ -30,6 +102,14 @@ html, body {
   line-height: 1.5;
   overflow: hidden;
   user-select: none;
+  /* FIX (Linux -- "ahora todo el texto es seleccionable con el resaltador
+     azul"): esta regla base nunca tuvo el prefijo -webkit-, algo que el
+     resto del archivo sí hace en todos lados (ver #titlebar más abajo,
+     por ejemplo) -- inofensivo en WebView2/Chromium (que también honra
+     -webkit-user-select), pero en WebKitGTK (el motor real en Linux) la
+     ausencia del prefijo dejaba la selección de texto activa en toda la
+     app en vez de heredar "ninguna" desde acá. */
+  -webkit-user-select: none;
 }
 
 /* NUEVO: hasta ahora ningún tema tocaba la scrollbar -- quedaba con el gris
@@ -179,7 +259,13 @@ html, body {
   position: fixed;
   width: 260px; max-height: 280px; overflow-y: auto;
   background: var(--bg-surface); border: 1px solid var(--border);
-  border-radius: var(--radius-lg); box-shadow: 0 10px 28px rgba(0,0,0,.5);
+  border-radius: var(--radius-lg);
+  /* FIX (auditoría de diseño -- "la única sombra real de la hoja es negro
+     plano"): teñida con el acento activo (el mismo que ya usa cada tema
+     de Apariencia) en vez de negro puro a ciegas -- se acopla sola a
+     cualquiera de los 20 temas sin necesitar una regla por tema. */
+  box-shadow: 0 10px 28px -4px color-mix(in srgb, var(--theme-accent, var(--accent)) 30%, #000 70%),
+              0 2px 10px -2px color-mix(in srgb, var(--theme-accent, var(--accent)) 18%, transparent);
   z-index: 9999; padding: 4px;
 }
 #global-notif-panel.open { display: block; }
@@ -204,11 +290,15 @@ html, body {
 .global-notif-empty { padding: 14px 8px; text-align: center; color: var(--text-muted); font-size: .74rem; }
 #open-tools-folder, #update-btn {
   background: none; border: none; color: var(--text-muted);
-  font-size: .95rem; padding: 2px 6px; cursor: pointer;
+  font-size: .95rem; padding: 5px 6px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
   border-radius: var(--radius); transition: color .15s, background .15s;
 }
 #open-tools-folder:hover, #update-btn:hover { color: var(--text-primary); background: var(--bg-hover); }
 #update-btn:disabled { opacity: .35; cursor: not-allowed; background: none; }
+#update-btn svg.spin { animation: chrome-icon-spin 1s linear infinite; }
+@media (prefers-reduced-motion: reduce) { #update-btn svg.spin { animation: none; } }
+@keyframes chrome-icon-spin { to { transform: rotate(360deg); } }
 
 #tool-list { flex: 1; overflow-y: auto; padding: 6px 0; }
 #tool-list::-webkit-scrollbar { width: 3px; }
@@ -259,34 +349,49 @@ html, body {
 
 /* ── Tool header ── */
 #tool-header {
+  position: relative; /* ancla a #tool-header-btns -- ver el FIX de abajo */
   display: flex; align-items: center;
   gap: clamp(8px,1vw,14px);
   padding: clamp(12px,1.5vh,20px) clamp(14px,2vw,24px) clamp(10px,1.2vh,16px);
-  padding-right: 88px; /* reserva espacio para #tool-header-btns, que ahora es position:fixed */
+  padding-right: 88px; /* reserva espacio para #tool-header-btns */
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
 }
 #tool-icon { font-size: clamp(18px,2vw,26px); opacity: .8; }
-#tool-name { font-size: clamp(13px,1.2vw,17px); font-weight: 500; letter-spacing: .01em; }
-#tool-desc { font-size: .72rem; color: var(--text-secondary); margin-top: 2px; }
+#tool-name { font-family: var(--font-display); font-size: clamp(13px,1.2vw,17px); font-weight: 600; letter-spacing: -.01em; }
+#tool-desc { font-family: var(--font-body); font-size: .72rem; color: var(--text-secondary); margin-top: 2px; }
 
 /* FIX (bug reportado -- "el botón ahora mismo se está yendo hacia la
    izquierda cuando se presiona, debería mantener su posición
    horizontal"): antes vivía adentro del flujo normal de #tool-header con
    margin-left:auto -- al colapsar la barra lateral, #tool-header (que es
    hijo de #content, no de #sidebar) cambia de ancho disponible, y ese
-   auto-margin recalculaba la posición del botón cada vez. NUEVO (pedido
-   del usuario -- "el botón para esconder las pestañas debería estar
-   arriba junto al que esconde la barra izquierda"): ambos botones ahora
-   viven en un contenedor con position:fixed anclado al viewport -- ni
-   se mueven al colapsar el sidebar, ni dependen del layout de ningún
-   ancestro, y el de pestañas (que main.js muestra/oculta según si la
-   herramienta activa tiene pestañas) queda justo al lado. */
+   auto-margin recalculaba la posición del botón cada vez.
+   FIX (bug reportado -- "en industrial, windows xp, macos9, bios, crt,
+   1-bit, y2k, vaporwave, gameboy, nes, ps1 y amiga los botones de
+   ocultar panel están demasiado arriba, tapando los íconos de la barra
+   de título, y el de ocultar el panel superior no funciona"): la versión
+   anterior de este mismo FIX (ver el comentario de arriba) los sacó a
+   position:fixed ANCLADO AL VIEWPORT -- top:14px asumía una barra de
+   título de ~32px, pero cada tema le pone la suya (22px en macos9, 26px
+   en crt/amiga, 36px en y2k/vaporwave...), así que en cualquier tema con
+   una barra más baja los botones quedaban clavados encima de sus propios
+   íconos de minimizar/maximizar/cerrar -- y esos SÍ reciben el click
+   primero, por eso "no funciona". La solución real no es acomodar el
+   número mágico por tema: es anclarlos a #tool-header (arriba, con
+   position:relative) en vez de al viewport -- #tool-header ya vive bien
+   abajo de la barra de título propia de la ventana, así que top/right acá
+   son relativos a ESE contenedor, nunca chocan con ella en ningún tema, y
+   la posición horizontal sigue tan estable como antes porque el borde
+   derecho de #tool-header ya no se mueve al colapsar la barra lateral
+   (sigue siendo el borde derecho de la ventana). El de pestañas (que
+   main.js muestra/oculta según si la herramienta activa tiene pestañas)
+   se mantiene agrupado al lado, como se pidió. */
 #tool-header-btns {
-  position: fixed; top: 14px; right: 18px; z-index: 50;
+  position: absolute; top: 14px; right: clamp(14px,2vw,24px); z-index: 50;
   display: flex; gap: 6px;
 }
-#immersive-btn, #tabs-hide-btn {
+#immersive-btn, #tabs-hide-btn, #top-hide-btn {
   flex-shrink: 0;
   width: 30px; height: 30px;
   display: flex; align-items: center; justify-content: center;
@@ -295,8 +400,31 @@ html, body {
   color: var(--text-secondary); font-size: 15px; line-height: 1;
   cursor: pointer; transition: color .15s, border-color .15s;
 }
-#immersive-btn:hover, #tabs-hide-btn:hover { color: var(--accent); border-color: var(--accent-dim, var(--accent)); }
+#immersive-btn:hover, #tabs-hide-btn:hover, #top-hide-btn:hover { color: var(--accent); border-color: var(--accent-dim, var(--accent)); }
 #tabs-hide-btn.hidden { display: none; }
+
+/* NUEVO (pedido del usuario -- panel superior colapsable con una tira
+   fina que se expande al pasar el mouse): #top-hide-btn (arriba) alterna
+   esta clase en #tool-view -- #tool-header y cualquier tira de pestañas
+   propia de la herramienta (marcada con la clase compartida
+   "tool-top-tabs") se achican a una tira de ~6px con opacidad baja, y
+   vuelven a su tamaño normal apenas el mouse pasa por encima. max-height
+   (no display:none) es lo que permite la transición suave -- con
+   display:none no hay nada que animar.  */
+#tool-view.top-collapsed #tool-header {
+  max-height: 6px; min-height: 0; padding-top: 0; padding-bottom: 0;
+  opacity: .3; overflow: hidden; pointer-events: auto;
+  transition: max-height .18s ease, opacity .18s ease, padding .18s ease;
+}
+#tool-view.top-collapsed #tool-header:hover {
+  max-height: 120px; padding-top: clamp(12px,1.5vh,20px); padding-bottom: clamp(10px,1.2vh,16px);
+  opacity: 1;
+}
+#tool-view.top-collapsed .tool-top-tabs {
+  max-height: 6px; opacity: .3; overflow: hidden;
+  transition: max-height .18s ease, opacity .18s ease;
+}
+#tool-view.top-collapsed .tool-top-tabs:hover { max-height: 120px; opacity: 1; }
 /* NUEVO: la regla real de "colapsada" ahora vive junto a la definición de
    #sidebar más arriba (con transición) -- esta quedó duplicada acá desde
    antes de esa animación, con display:none (instantáneo, sin poder
@@ -318,6 +446,7 @@ body.fs-active #titlebar { display: none; }
 }
 .input-row { display: flex; gap: .5rem; align-items: flex-end; flex-wrap: wrap; }
 .input-label {
+  font-family: var(--font-body);
   font-size: .65rem; color: var(--text-muted);
   text-transform: uppercase; letter-spacing: .12em; margin-bottom: 3px;
 }
@@ -329,7 +458,43 @@ input[type="text"], input[type="number"], select {
   outline: none; transition: border-color .15s; user-select: text;
 }
 input:focus, select:focus { border-color: #444; }
-select option { background: var(--bg-surface); }
+
+/* FIX (auditoría de diseño -- "el foco de teclado casi no existe"): antes
+   el único indicador de foco de TODA la app era el border-color de arriba
+   en inputs -- los botones no tenían ninguno. Un solo anillo global,
+   usando el acento activo (se acopla solo a cualquiera de los 20 temas),
+   visible únicamente para navegación por teclado (:focus-visible, no
+   :focus) para no meter un anillo en cada click de mouse. */
+input:focus-visible, select:focus-visible, button:focus-visible,
+.tool-item:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid var(--theme-accent, var(--accent));
+  outline-offset: 2px;
+}
+/* FIX (Linux -- "los dropdowns... ya no son afectados por el tema y se ven
+   muy blancos"): WebView2/Chromium (Windows) ya respetaba el background/
+   color de la regla de arriba en un <select> sin hacer nada más -- pero el
+   motor real en Linux (WebKitGTK) renderiza el control CERRADO con el
+   widget nativo de GTK (blanco, ignora la CSS de arriba por completo)
+   salvo que se le saque explícitamente la apariencia nativa. Sacarla
+   también se lleva puesta la flechita del combo -- se repone a mano con
+   un gradiente CSS (dos triangulitos formando una V) en vez de una imagen,
+   así no hace falta ningún asset nuevo y sigue el color de texto del tema
+   activo en vez de quedar fija.
+     select option: fondo Y color explícitos -- WebKitGTK arma el popup de
+   opciones con su propio widget de lista nativo, que sí lee background-
+   color/color puestos directo en cada <option> (no alcanza con heredarlo
+   del <select> padre), pero por default los ignora si no están. */
+select {
+  -webkit-appearance: none; appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--text-secondary) 50%),
+    linear-gradient(135deg, var(--text-secondary) 50%, transparent 50%);
+  background-position: calc(100% - 16px) calc(50% - 2px), calc(100% - 11px) calc(50% - 2px);
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  padding-right: 30px;
+}
+select option { background: var(--bg-surface); color: var(--text-primary); }
 
 button {
   background: var(--bg-surface);

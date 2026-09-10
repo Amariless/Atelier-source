@@ -51,6 +51,7 @@
 
 /* Título de sección pequeño */
 .cfg-section-title {
+    font-family: var(--font-body);
     font-size: 0.65rem;
     font-weight: 600;
     letter-spacing: 0.1em;
@@ -83,40 +84,31 @@
    Tarjetas compactas que se acomodan solas (flex-wrap) según el ancho de
    la ventana, centradas como grupo -- en vez de una fila por herramienta
    ocupando TODO el ancho con el botón pegado al borde derecho. */
-.stg-tool-icon-list {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    justify-content: center;
-}
-.stg-tool-icon-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
+/* FIX (bug reportado -- "el selector de íconos de herramientas se ve raro,
+   con filas/columnas descolocadas"): esto era flex-wrap con flex:1 1 220px
+   en cada fila -- flex-grow en un contenedor que envuelve hace que la
+   ÚLTIMA fila (la que no llega a llenarse del todo) estire sus pocos
+   elementos para ocupar el ancho sobrante, así que ninguna fila termina
+   con las mismas columnas alineadas que la de arriba. Grid con columnas de
+   ancho fijo (auto-fill/minmax) no tiene ese problema -- cada celda mide
+   siempre lo mismo, se alineen o no perfecto con la fila de arriba. */
+/* FIX (pedido del usuario -- ícono editable "en el menú de cada
+   herramienta específica, a la izquierda del título" en vez de una lista
+   centralizada): reemplaza lo que antes era .stg-tool-icon-list/-row/etc
+   (la lista en Apariencia) -- ver backHeader/wireHeaderIcon en ui.js. */
+.stg-subview-icon-btn {
+    width: 28px; height: 28px; flex-shrink: 0; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.05rem; line-height: 1;
     background: var(--bg-surface);
     border: 1px solid var(--border);
     border-radius: var(--radius, 6px);
-    padding: 6px 8px;
-    flex: 1 1 220px;
-    max-width: 280px;
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
 }
-.stg-tool-icon-preview {
-    width: 26px; height: 26px; flex-shrink: 0;
-    display: flex; align-items: center; justify-content: center;
-    background: var(--bg-base);
-    border: 1px solid var(--border);
-    border-radius: var(--radius, 4px);
-}
-.stg-tool-icon-emoji { font-size: 1rem; line-height: 1; }
-.stg-tool-icon-img { width: 100%; height: 100%; object-fit: contain; border-radius: var(--radius, 4px); }
-.stg-tool-icon-name {
-    flex: 1; min-width: 0;
-    font-size: 0.78rem; font-weight: 600; color: var(--text-primary);
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.stg-tool-icon-actions { display: flex; gap: 4px; flex-shrink: 0; }
-.stg-tool-icon-actions .stg-btn { padding: 4px 8px; font-size: .66rem; }
-.stg-tool-icon-actions .stg-btn:disabled { opacity: .4; cursor: default; }
+.stg-subview-icon-btn:hover { border-color: var(--accent, var(--theme-accent)); background: var(--bg-hover); }
+.stg-subview-icon-btn .stg-icon-img { width: 1.1rem; height: 1.1rem; object-fit: contain; border-radius: 3px; }
+.stg-subview-icon-static { font-size: 1.05rem; line-height: 1; }
 
 /* ── Selector de color de acento ── */
 .stg-color-inp {
@@ -377,7 +369,7 @@
     cursor: pointer; transition: all .15s;
 }
 .stg-back-btn:hover { color: var(--text-primary); border-color: var(--accent-dim, var(--accent)); }
-.stg-subview-title { font-size: 1rem; font-weight: 700; color: var(--text-primary); }
+.stg-subview-title { display: inline-flex; align-items: center; gap: 8px; font-size: 1rem; font-weight: 700; color: var(--text-primary); }
 
 .stg-field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 14px; flex: 1; min-width: 0; }
 .stg-field-row { display: flex; gap: 14px; }
@@ -418,11 +410,33 @@
 .stg-save-msg.err { color: var(--error, #e05252); }
 .stg-loading, .stg-empty { font-size: .8rem; color: var(--text-muted); padding: 10px 0; font-style: italic; }
 .stg-checks { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
+/* NUEVO (Metadata Editor -- lista unificada de metadatos activos, ver el
+   FIX grande junto a renderMetaFieldsList en ui.js): chips en fila, los
+   fijos (Artista/Título) sin X y con acento apagado para que se lean como
+   "esto no se toca", el resto con su X para sacarlos. */
+.stg-metafields-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.stg-metafield {
+    display: flex; align-items: center; gap: 6px;
+    background: var(--bg-surface); border: 1px solid var(--border);
+    border-radius: 999px; padding: 5px 6px 5px 12px;
+    font-size: .78rem; color: var(--text-primary);
+}
+.stg-metafield--pinned {
+    padding-right: 12px; color: var(--text-muted); border-style: dashed;
+}
+.stg-metafield-x {
+    background: none; border: none; color: var(--text-muted); cursor: pointer;
+    width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    font-size: .7rem; flex-shrink: 0; transition: color .12s, background .12s;
+}
+.stg-metafield-x:hover { color: var(--error, #e05252); background: rgba(224,82,82,.14); }
+.stg-metafields-add { display: flex; gap: 8px; }
+.stg-metafields-add .stg-select { flex: 1; }
 /* NUEVO (Metadata Editor -- qué metadatos buscar / metadatos extra): texto
    de ayuda chico bajo un campo, y el <select multiple> de campos extra --
    mismo look que .stg-select pero con altura fija (viene con size="8" en
    el HTML) en vez de una sola línea. */
-.stg-hint { font-size: .72rem; color: var(--text-muted); margin: -2px 0 0; line-height: 1.4; }
+.stg-hint { font-family: var(--font-body); font-size: .72rem; color: var(--text-muted); margin: -2px 0 0; line-height: 1.4; }
 .stg-select-multi { height: auto; padding: 4px; }
 .stg-select-multi option { padding: 5px 8px; border-radius: 3px; }
 .stg-select-multi option:checked { background: var(--accent); color: var(--bg-base, #0c0c0c); }

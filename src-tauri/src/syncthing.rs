@@ -218,19 +218,9 @@ async fn st_post(path: &str) -> Result<(), String> {
 //  DESCARGA DEL BINARIO PROPIO
 // ══════════════════════════════════════════════════════════════════════════
 
-// FIX (compatibilidad Linux): la descarga automática de acá solo busca
-// (y descarga) el asset "windows-amd64...zip" del release de GitHub -- en
-// Linux eso simplemente no existe, y descomprimir el .tar.gz que sí
-// publica Syncthing para Linux necesitaría sumar una dependencia nueva
-// (esta app solo tiene el crate "zip", pensado para .zip) que no se pudo
-// probar de verdad compilando para Linux desde este entorno (ver el aviso
-// grande en build_and_restart, lib.rs). En vez de arriesgar código sin
-// verificar, en Linux esto devuelve un error claro: instalá Syncthing con
-// el gestor de paquetes de tu distro (ya viene empaquetado prácticamente
-// en todas -- "sudo apt install syncthing", "sudo dnf install syncthing",
-// "sudo pacman -S syncthing", etc.) -- system_syncthing_path() más arriba
-// ya lo detecta solo una vez instalado, sin necesitar ningún paso extra
-// acá.
+// Descarga (y descomprime) el binario de Syncthing para Windows -- ver la
+// versión #[cfg(not(windows))] más abajo para Linux (formato de archivo y
+// nombre del asset distintos, mismo espíritu).
 #[cfg(windows)]
 async fn download_and_extract_syncthing(dest_dir: &Path) -> Result<PathBuf, String> {
     std::fs::create_dir_all(dest_dir).map_err(|e| e.to_string())?;
@@ -287,14 +277,100 @@ async fn download_and_extract_syncthing(dest_dir: &Path) -> Result<PathBuf, Stri
     Err("No se encontró syncthing.exe dentro del zip descargado".to_string())
 }
 
+// NUEVO (compatibilidad Linux -- "no es posible descargar Syncthing en
+// Linux dentro de Alejo Tools?"): esto devolvía un error fijo pidiendo
+// instalar Syncthing con el gestor de paquetes de la distro, porque
+// escribir esto sin poder probarlo de verdad contra Linux hubiera sido
+// arriesgarse a código roto en silencio. Ya con una instalación Linux
+// real a mano: el release de GitHub publica un .tar.gz para Linux (no un
+// .zip como Windows) -- confirmado contra el release real
+// ("syncthing-linux-amd64-vX.Y.Z.tar.gz"). Adentro, el binario vive en
+// "<carpeta-versionada>/syncthing" -- junto a un puñado de scripts de
+// ejemplo (systemd, firewall, etc.) que TAMBIÉN se llaman "syncthing" pero
+// viven en subcarpetas "etc/..." -- por eso el match de abajo no es un
+// simple "termina en syncthing" (como sí alcanza para "termina en
+// syncthing.exe" en Windows, donde no hay ese choque de nombres): hace
+// falta el nombre de archivo exacto Y que no esté dentro de "etc/".
 #[cfg(not(windows))]
-async fn download_and_extract_syncthing(_dest_dir: &Path) -> Result<PathBuf, String> {
-    Err(
-        "Alejo Tools no descarga Syncthing automáticamente en Linux todavía -- instalalo con el \
-         gestor de paquetes de tu distro (ej. 'sudo apt install syncthing', 'sudo dnf install \
-         syncthing', 'sudo pacman -S syncthing') y volvé a abrir este panel; se detecta solo."
-            .to_string(),
-    )
+async fn download_and_extract_syncthing(dest_dir: &Path) -> Result<PathBuf, String> {
+    std::fs::create_dir_all(dest_dir).map_err(|e| e.to_string())?;
+
+    let release: serde_json::Value = HTTP_ST
+        .get("https://api.github.com/repos/syncthing/syncthing/releases/latest")
+        .send()
+        .await
+        .map_err(|e| format!("No se pudo consultar la última versión de Syncthing: {e}"))?
+        .json()
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let assets = release
+        .get("assets")
+        .and_then(|v| v.as_array())
+        .ok_or("La respuesta de GitHub no trae assets")?;
+    // NUEVO: "linux-amd64" alcanza para distinguirlo de "linux-386"/
+    // "linux-arm64"/etc -- son nombres separados por guiones, ninguno de
+    // esos otros contiene la subcadena "amd64" como palabra propia.
+    let asset = assets
+        .iter()
+        .find(|a| {
+            a.get("name")
+                .and_then(|n| n.as_str())
+                .map(|n| n.contains("linux-amd64") && n.ends_with(".tar.gz"))
+                .unwrap_or(false)
+        })
+        .ok_or("No se encontró el build de Linux (amd64) en el último release de Syncthing")?;
+    let url = asset
+        .get("browser_download_url")
+        .and_then(|v| v.as_str())
+        .ok_or("El asset no trae URL de descarga")?;
+
+    let bytes = HTTP_ST
+        .get(url)
+        .timeout(std::time::Duration::from_secs(180))
+        .send()
+        .await
+        .map_err(|e| format!("No se pudo descargar Syncthing: {e}"))?
+        .bytes()
+        .await
+        .map_err(|e| e.to_string())?;
+
+    // NUEVO: extracción manual entrada por entrada (no archive.unpack()
+    // del tar completo) -- mismo espíritu que el zip de Windows de arriba,
+    // solo interesa UN archivo del paquete, no todo el resto (systemd
+    // units, licencias, firma .metadata, etc.).
+    let cursor = std::io::Cursor::new(bytes);
+    let gz = flate2::read::GzDecoder::new(cursor);
+    let mut archive = tar::Archive::new(gz);
+    let dest_path = dest_dir.join(SYNCTHING_BIN_NAME);
+    let mut found = false;
+    for entry in archive.entries().map_err(|e| e.to_string())? {
+        let mut entry = entry.map_err(|e| e.to_string())?;
+        let path = entry.path().map_err(|e| e.to_string())?.into_owned();
+        let is_the_binary = path.file_name().and_then(|n| n.to_str()) == Some("syncthing")
+            && !path.components().any(|c| c.as_os_str() == "etc");
+        if is_the_binary {
+            let mut out = std::fs::File::create(&dest_path).map_err(|e| e.to_string())?;
+            std::io::copy(&mut entry, &mut out).map_err(|e| e.to_string())?;
+            found = true;
+            break;
+        }
+    }
+    if !found {
+        return Err("No se encontró el binario \"syncthing\" dentro del .tar.gz descargado".to_string());
+    }
+
+    // El tar SÍ trae el bit ejecutable original, pero como esto se
+    // escribe con std::fs::File::create (no con la extracción nativa de
+    // la crate tar, que sí preservaría permisos) hay que ponerlo a mano --
+    // sin esto, Command::new(dest_path) más abajo (ver syncthing_exe_path)
+    // fallaría con "Permission denied" pese a que el archivo esté bien.
+    use std::os::unix::fs::PermissionsExt;
+    let mut perms = std::fs::metadata(&dest_path).map_err(|e| e.to_string())?.permissions();
+    perms.set_mode(0o755);
+    std::fs::set_permissions(&dest_path, perms).map_err(|e| e.to_string())?;
+
+    Ok(dest_path)
 }
 
 #[tauri::command]

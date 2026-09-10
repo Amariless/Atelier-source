@@ -518,9 +518,21 @@ function renderFolderMenu(f) {
         </label>
 
         <span class="sm-share-hint">Compartir con...</span>
+        <!-- FIX (pedido del usuario -- "cambia el check de compartir con...
+             a algo más contundente, que haga sentir al usuario que de
+             verdad está haciendo algo, con una mini animación de carga"):
+             un checkbox nativo cambia de estado instantáneo, sin ningún
+             indicio de que hay un pedido de verdad viajando a Syncthing
+             (st_share_folder es async, puede tardar un rato en redes
+             lentas) -- ahora es un switch más grande + un spinner mientras
+             el await de abajo está en vuelo (NO es una animación falsa --
+             es el tiempo real del pedido, ver wireShareToggles). -->
         ${otherDevices.length ? otherDevices.map(d => `
-            <label class="sm-share-check">
-                <input type="checkbox" data-share="${f.id}" data-device="${d.deviceID}" ${shared.has(d.deviceID) ? "checked" : ""}>
+            <label class="sm-share-toggle-row">
+                <span class="sm-share-toggle" data-share="${f.id}" data-device="${d.deviceID}" data-checked="${shared.has(d.deviceID) ? "1" : "0"}">
+                    <span class="sm-share-toggle-knob"></span>
+                    <span class="sm-share-toggle-spinner"></span>
+                </span>
                 ${escHtml(d.name || shortId(d.deviceID))}
             </label>`).join("") : `<span class="sm-hint">Agregá un dispositivo primero.</span>`}
 
@@ -599,18 +611,24 @@ function wireFolderMenuHandlers(body) {
             }
         };
     });
-    body.querySelectorAll("[data-share]").forEach(el => {
-        el.onchange = async () => {
+    body.querySelectorAll(".sm-share-toggle").forEach(el => {
+        el.onclick = async () => {
+            if (el.classList.contains("sm-share-toggle--busy")) return; // ya hay un pedido en vuelo
+            const wasChecked = el.dataset.checked === "1";
+            const nextChecked = !wasChecked;
+            el.dataset.checked = nextChecked ? "1" : "0";
+            el.classList.add("sm-share-toggle--busy");
             try {
                 await invoke("st_share_folder", {
                     folderId: el.dataset.share,
                     deviceId: el.dataset.device,
-                    share: el.checked,
+                    share: nextChecked,
                 });
                 await refreshAll();
             } catch (e) {
                 alert("No se pudo compartir: " + (e.message || e));
-                el.checked = !el.checked;
+                el.dataset.checked = wasChecked ? "1" : "0";
+                el.classList.remove("sm-share-toggle--busy");
             }
         };
     });

@@ -18,48 +18,39 @@ use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+#[cfg(windows)]
 use tokio::process::Command;
 
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 
-fn decode_console_bytes(bytes: &[u8]) -> String {
-    #[cfg(windows)]
-    {
-        use windows::Win32::Globalization::{GetOEMCP, MultiByteToWideChar, MULTI_BYTE_TO_WIDE_CHAR_FLAGS};
-        if bytes.is_empty() {
-            return String::new();
-        }
-        unsafe {
-            let cp = GetOEMCP();
-            let wide_len = MultiByteToWideChar(cp, MULTI_BYTE_TO_WIDE_CHAR_FLAGS(0), bytes, None);
-            if wide_len <= 0 {
-                return String::from_utf8_lossy(bytes).to_string();
-            }
-            let mut wide: Vec<u16> = vec![0; wide_len as usize];
-            let written = MultiByteToWideChar(cp, MULTI_BYTE_TO_WIDE_CHAR_FLAGS(0), bytes, Some(&mut wide));
-            if written <= 0 {
-                return String::from_utf8_lossy(bytes).to_string();
-            }
-            String::from_utf16_lossy(&wide[..written as usize])
-        }
-    }
-    #[cfg(not(windows))]
-    {
-        String::from_utf8_lossy(bytes).to_string()
-    }
-}
+// FIX (auditoría -- duplicada literal con kdeconnect.rs): movida a
+// console_encoding.rs, un solo lugar para las dos.
+#[cfg(windows)]
+use crate::console_encoding::decode_console_bytes;
 
+// NUEVO (bug reportado -- "intenta usar PowerShell en Linux para los
+// drivers"): todo lo que habla PowerShell (WMI/CIM, Windows Update, Task
+// Scheduler) es inherentemente exclusivo de Windows -- no hay traducción
+// razonable a Linux. En vez de dejar que cada llamador intente igual
+// spawnear un binario "powershell" que no existe ahí (falla con un ENOENT
+// crudo, sin ningún contexto), esta función corta camino de una con un
+// error claro, y cada función que la usa para una funcionalidad exclusiva
+// de Windows queda gateada con #[cfg(windows)] para ni siquiera intentarlo.
+#[cfg(windows)]
 async fn run_powershell(script: &str) -> Result<String, String> {
     let mut cmd = Command::new("powershell");
     cmd.args(["-NoProfile", "-NonInteractive", "-Command", script]);
     cmd.stdout(Stdio::piped());
     cmd.stderr(Stdio::piped());
     cmd.stdin(Stdio::null());
-    #[cfg(windows)]
     cmd.creation_flags(CREATE_NO_WINDOW);
     let out = cmd.output().await.map_err(|e| format!("No se pudo ejecutar PowerShell: {e}"))?;
     Ok(decode_console_bytes(&out.stdout))
+}
+#[cfg(not(windows))]
+async fn run_powershell(_script: &str) -> Result<String, String> {
+    Err("Esto usa PowerShell, que solo existe en Windows".to_string())
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -390,6 +381,209 @@ mod ddcci {
     }
 }
 
+// ══════════════════════════════════════════════════════════════════════════
+//  Brillo de pantalla en Linux -- panel interno vía sysfs (/sys/class/
+//  backlight), monitores externos vía `ddcutil` (DDC/CI real sobre I2C,
+//  igual que el módulo `ddcci` de Windows de arriba pero hablado por un
+//  binario externo en vez de Win32 directo -- no hay API DDC/CI nativa
+//  expuesta al espacio de usuario en Linux sin pasar por /dev/i2c-*, y
+//  `ddcutil` ya hace bien ese trabajo sucio incluyendo reintentos propios).
+// NUEVO: gateado #[cfg(not(windows))] -- Windows sigue usando el módulo
+// `ddcci` de arriba (Win32 directo, sin depender de un binario externo).
+#[cfg(not(windows))]
+mod linux_brightness {
+    use std::process::Stdio;
+    use tokio::process::Command;
+
+    /// Serializa TODOS los pedidos a `ddcutil` (igual que DDC_LOCK en el
+    /// módulo `ddcci` de Windows) -- I2C es un canal físico lento y frágil,
+    /// dos pedidos pisándose entre sí es la causa más común de que DDC/CI
+    /// falle sin motivo aparente.
+    static DDC_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+    async fn which(bin: &str) -> bool {
+        Command::new("which")
+            .arg(bin)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .await
+            .map(|s| s.success())
+            .unwrap_or(false)
+    }
+
+    /// Lista las carpetas de /sys/class/backlight -- panel interno de
+    /// notebook, casi siempre una sola ("intel_backlight", "amdgpu_bl0",
+    /// etc). Lectura de archivos de texto lisos, sin privilegios.
+    pub fn list_backlight() -> Vec<(String, String, Option<u32>)> {
+        let mut out = Vec::new();
+        let Ok(entries) = std::fs::read_dir("/sys/class/backlight") else { return out };
+        for entry in entries.flatten() {
+            let dir = entry.path();
+            let name = entry.file_name().to_string_lossy().to_string();
+            let read_u32 = |file: &str| -> Option<u32> {
+                std::fs::read_to_string(dir.join(file)).ok()?.trim().parse().ok()
+            };
+            let (Some(cur), Some(max)) = (read_u32("brightness"), read_u32("max_brightness")) else { continue };
+            if max == 0 {
+                continue;
+            }
+            let pct = ((cur as f64 / max as f64) * 100.0).round() as u32;
+            out.push((format!("bl-{name}"), "Pantalla del portátil".to_string(), Some(pct)));
+        }
+        out
+    }
+
+    /// Escribe directo el archivo `brightness` -- funciona sin sudo en la
+    /// mayoría de las distros de escritorio (incluida CachyOS) porque traen
+    /// una regla udev que le da permiso de escritura al grupo `video` sobre
+    /// estos archivos. Si falla por permisos, se avisa con un mensaje claro
+    /// en vez de un error crudo de sistema de archivos.
+    pub fn set_backlight(name: &str, pct: u32) -> Result<(), String> {
+        let dir = std::path::Path::new("/sys/class/backlight").join(name);
+        let max: u32 = std::fs::read_to_string(dir.join("max_brightness"))
+            .map_err(|e| format!("No se pudo leer el brillo máximo: {e}"))?
+            .trim()
+            .parse()
+            .map_err(|_| "Valor de brillo máximo inválido".to_string())?;
+        let target = ((pct.min(100) as f64 / 100.0) * max as f64).round() as u32;
+        std::fs::write(dir.join("brightness"), target.to_string()).map_err(|e| {
+            format!("No se pudo escribir el brillo ({e}) -- puede que tu usuario no esté en el grupo \"video\"")
+        })
+    }
+
+    /// Un bloque de la salida de `ddcutil detect` (SIN --brief -- el modo
+    /// resumido reporta como "Invalid display" monitores que en realidad
+    /// responden bien a getvcp/setvcp, ver comentario de sys_list_monitors).
+    async fn detect() -> Vec<(String, String)> {
+        let out = Command::new("ddcutil")
+            .args(["detect"])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .stdin(Stdio::null())
+            .output()
+            .await;
+        let Ok(out) = out else { return Vec::new() };
+        let text = String::from_utf8_lossy(&out.stdout);
+        let mut result = Vec::new();
+        let mut cur_bus: Option<String> = None;
+        let mut cur_model: Option<String> = None;
+        for line in text.lines() {
+            let t = line.trim();
+            if line.starts_with("Display ") || t == "Invalid display" {
+                if let (Some(bus), model) = (cur_bus.take(), cur_model.take()) {
+                    result.push((bus, model.unwrap_or_else(|| "Monitor externo".to_string())));
+                }
+                cur_model = None;
+            } else if let Some(rest) = t.strip_prefix("I2C bus:") {
+                let rest = rest.trim();
+                if let Some(n) = rest.rsplit('-').next() {
+                    cur_bus = Some(n.to_string());
+                }
+            } else if let Some(rest) = t.strip_prefix("Model:") {
+                cur_model = Some(rest.trim().to_string());
+            }
+        }
+        if let (Some(bus), model) = (cur_bus.take(), cur_model.take()) {
+            result.push((bus, model.unwrap_or_else(|| "Monitor externo".to_string())));
+        }
+        result
+    }
+
+    async fn getvcp_10(bus: &str) -> Option<(u32, u32)> {
+        for attempt in 0..3 {
+            if attempt > 0 {
+                tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+            }
+            let out = Command::new("ddcutil")
+                .args(["getvcp", "10", "--brief", "--bus", bus])
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .stdin(Stdio::null())
+                .output()
+                .await;
+            let Ok(out) = out else { continue };
+            let text = String::from_utf8_lossy(&out.stdout);
+            // Formato --brief: "VCP 10 C <valor actual> <valor máximo>"
+            let nums: Vec<u32> = text.split_whitespace().filter_map(|w| w.parse().ok()).collect();
+            if nums.len() >= 2 {
+                return Some((nums[0], nums[1]));
+            }
+        }
+        None
+    }
+
+    pub async fn list_ddcutil() -> Vec<(String, String, Option<u32>)> {
+        if !which("ddcutil").await {
+            return Vec::new();
+        }
+        let _guard = DDC_LOCK.lock().await;
+        let mut out = Vec::new();
+        for (i, (bus, model)) in detect().await.into_iter().enumerate() {
+            let brightness = getvcp_10(&bus).await.map(|(cur, max)| {
+                if max == 0 { 0 } else { ((cur as f64 / max as f64) * 100.0).round() as u32 }
+            });
+            out.push((format!("lddc-{bus}"), format!("Pantalla {} — {}", i + 1, model), brightness));
+        }
+        out
+    }
+
+    pub async fn set_ddcutil(bus: &str, pct: u32) -> Result<(), String> {
+        let _guard = DDC_LOCK.lock().await;
+        let mut last_err = String::new();
+        for attempt in 0..3 {
+            if attempt > 0 {
+                tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+            }
+            let status = Command::new("ddcutil")
+                .args(["setvcp", "10", &pct.min(100).to_string(), "--bus", bus])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .stdin(Stdio::null())
+                .status()
+                .await;
+            match status {
+                Ok(s) if s.success() => return Ok(()),
+                Ok(s) => last_err = format!("ddcutil devolvió código {}", s.code().unwrap_or(-1)),
+                Err(e) => last_err = e.to_string(),
+            }
+        }
+        Err(if last_err.is_empty() { "No se pudo cambiar el brillo de este monitor".to_string() } else { last_err })
+    }
+
+    /// NUEVO (pedido del usuario -- "que apague la pantalla de verdad, no
+    /// solo un fondo negro"): VCP 0xD6 ("Power Mode") es el comando DDC/CI
+    /// que le dice al MONITOR (no a la tarjeta gráfica, a diferencia de
+    /// DPMS) que apague su panel/retroiluminación -- 0x05 = standby,
+    /// 0x01 = encendido normal. No todos los monitores lo soportan (es
+    /// parte opcional del estándar VESA MCCS), así que esto es
+    /// deliberadamente "mejor esfuerzo": si falla, sys_suspend_screens ya
+    /// puso igual la ventana negra por encima de todo, que es la garantía
+    /// real. Se usa SIN reintentos (a diferencia de brillo) -- si el
+    /// monitor no entiende D6 va a fallar rápido las 3 veces, no vale la
+    /// pena demorar "Suspender" esperando eso.
+    pub async fn set_power(bus: &str, on: bool) {
+        let _guard = DDC_LOCK.lock().await;
+        let _ = Command::new("ddcutil")
+            .args(["setvcp", "d6", if on { "1" } else { "5" }, "--bus", bus, "--noverify"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .stdin(Stdio::null())
+            .status()
+            .await;
+    }
+
+    /// Solo los buses detectados -- reutilizado por sys_suspend_screens
+    /// para el apagado físico de arriba, sin repetir el parseo de
+    /// `ddcutil detect`.
+    pub async fn detected_buses() -> Vec<String> {
+        if !which("ddcutil").await {
+            return Vec::new();
+        }
+        detect().await.into_iter().map(|(bus, _)| bus).collect()
+    }
+}
+
 #[derive(Serialize)]
 pub struct MonitorBrightness {
     pub id: String,
@@ -412,23 +606,47 @@ pub async fn sys_list_monitors() -> Vec<MonitorBrightness> {
         }
     }
 
-    // Panel interno (laptop) vía WMI -- aparte de los DDC/CI de arriba
-    // porque WMI no dice a qué HMONITOR corresponde, así que se muestra
-    // como una entrada propia en vez de tratar de mapearlo a uno de los de
-    // arriba.
-    let script = r#"
+    #[cfg(windows)]
+    {
+        // Panel interno (laptop) vía WMI -- aparte de los DDC/CI de arriba
+        // porque WMI no dice a qué HMONITOR corresponde, así que se
+        // muestra como una entrada propia en vez de tratar de mapearlo a
+        // uno de los de arriba.
+        let script = r#"
 $ErrorActionPreference = 'SilentlyContinue'
 $b = Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorBrightness | Select-Object -First 1
 if ($b) { $b.CurrentBrightness } else { "" }
 "#;
-    if let Ok(out_str) = run_powershell(script).await {
-        if let Ok(val) = out_str.trim().parse::<u32>() {
-            out.push(MonitorBrightness {
-                id: "wmi-panel".to_string(),
-                label: "Pantalla del portátil".to_string(),
-                brightness: Some(val),
-            });
+        if let Ok(out_str) = run_powershell(script).await {
+            if let Ok(val) = out_str.trim().parse::<u32>() {
+                out.push(MonitorBrightness {
+                    id: "wmi-panel".to_string(),
+                    label: "Pantalla del portátil".to_string(),
+                    brightness: Some(val),
+                });
+            }
         }
+    }
+
+    // NUEVO (bug reportado -- "no encuentra monitores para controlar el
+    // brillo en Linux"): panel interno vía sysfs (/sys/class/backlight,
+    // instantáneo) + monitores externos vía `ddcutil` (DDC/CI real por
+    // I2C, ver módulo linux_brightness arriba) -- antes esto ni se
+    // intentaba en Linux, la única entrada que existía dependía de
+    // PowerShell/WMI que no corre acá.
+    #[cfg(not(windows))]
+    {
+        out.extend(
+            linux_brightness::list_backlight()
+                .into_iter()
+                .map(|(id, label, brightness)| MonitorBrightness { id, label, brightness }),
+        );
+        out.extend(
+            linux_brightness::list_ddcutil()
+                .await
+                .into_iter()
+                .map(|(id, label, brightness)| MonitorBrightness { id, label, brightness }),
+        );
     }
 
     out
@@ -437,16 +655,16 @@ if ($b) { $b.CurrentBrightness } else { "" }
 #[tauri::command]
 pub async fn sys_set_brightness(id: String, value: u32) -> Result<(), String> {
     let value = value.min(100);
-    if id == "wmi-panel" {
-        let script = format!(
-            "Invoke-CimMethod -Namespace root/wmi -ClassName WmiMonitorBrightnessMethods -MethodName WmiSetBrightness -Arguments @{{Brightness={value}; Timeout=0}} | Out-Null"
-        );
-        run_powershell(&script).await?;
-        return Ok(());
-    }
 
     #[cfg(windows)]
     {
+        if id == "wmi-panel" {
+            let script = format!(
+                "Invoke-CimMethod -Namespace root/wmi -ClassName WmiMonitorBrightnessMethods -MethodName WmiSetBrightness -Arguments @{{Brightness={value}; Timeout=0}} | Out-Null"
+            );
+            run_powershell(&script).await?;
+            return Ok(());
+        }
         // NUEVO: set_brightness reintenta con pausas cortas (std::thread::sleep,
         // ver la nota grande en ddcci) -- correrlo directo bloquearía un
         // hilo async de tokio por hasta ~250ms en el peor caso. spawn_blocking
@@ -457,7 +675,16 @@ pub async fn sys_set_brightness(id: String, value: u32) -> Result<(), String> {
     }
     #[cfg(not(windows))]
     {
-        Err("No soportado en esta plataforma".to_string())
+        if let Some(name) = id.strip_prefix("bl-") {
+            let name = name.to_string();
+            return tokio::task::spawn_blocking(move || linux_brightness::set_backlight(&name, value))
+                .await
+                .map_err(|e| e.to_string())?;
+        }
+        if let Some(bus) = id.strip_prefix("lddc-") {
+            return linux_brightness::set_ddcutil(bus, value).await;
+        }
+        Err("Monitor desconocido".to_string())
     }
 }
 
@@ -489,7 +716,7 @@ pub async fn sys_suspend_screens(app: AppHandle) -> Result<(), String> {
         let sf = m.scale_factor();
         let pos = m.position();
         let size = m.size();
-        let win = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("suspend.html".into()))
+        let mut builder = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("suspend.html".into()))
             .position(pos.x as f64 / sf, pos.y as f64 / sf)
             .inner_size(size.width as f64 / sf, size.height as f64 / sf)
             .decorations(false)
@@ -503,9 +730,22 @@ pub async fn sys_suspend_screens(app: AppHandle) -> Result<(), String> {
             // "poner la pantalla en negro" no empiece con un parpadeo
             // blanco de un instante.
             .background_color(tauri::window::Color(0, 0, 0, 255))
-            .visible(true)
-            .build()
-            .map_err(|e| format!("No se pudo crear la ventana de suspensión: {e}"))?;
+            .visible(true);
+        // FIX (bug reportado -- "no tapa la barra de tareas en Linux"):
+        // always_on_top por sí solo no basta contra los paneles/barras de
+        // KWin (viven en una capa propia, pensada para quedar arriba de
+        // cualquier ventana normal aunque esté "siempre encima") -- pedir
+        // el estado de pantalla completa de verdad sí hace que el
+        // compositor la trate como una capa por encima de esos paneles,
+        // igual que cualquier juego o reproductor de video en pantalla
+        // completa. Inofensivo en Windows también, pero ahí ya andaba bien
+        // sin esto -- se deja solo para Linux para no arriesgar ese caso
+        // que ya funcionaba.
+        #[cfg(not(windows))]
+        {
+            builder = builder.fullscreen(true);
+        }
+        let win = builder.build().map_err(|e| format!("No se pudo crear la ventana de suspensión: {e}"))?;
         let _ = win.set_focus();
         labels.push(label);
     }
@@ -513,6 +753,22 @@ pub async fn sys_suspend_screens(app: AppHandle) -> Result<(), String> {
     if let Ok(mut g) = SUSPEND_WINDOWS.lock() {
         *g = labels;
     }
+
+    // NUEVO (pedido del usuario -- "que apague la pantalla de verdad, no
+    // solo ponga un fondo negro (los paneles que no son OLED igual se ven
+    // por el brillo de fondo)"): mejor esfuerzo -- le pide a cada monitor
+    // externo detectado que apague su panel de verdad vía DDC/CI (ver
+    // linux_brightness::set_power). Si el monitor no soporta ese comando
+    // (parte opcional del estándar VESA), esto simplemente no hace nada;
+    // la ventana negra de arriba sigue siendo la garantía real en
+    // cualquier caso, así que no hace falta esperar esto para devolver Ok.
+    #[cfg(not(windows))]
+    {
+        for bus in linux_brightness::detected_buses().await {
+            tauri::async_runtime::spawn(async move { linux_brightness::set_power(&bus, false).await });
+        }
+    }
+
     Ok(())
 }
 
@@ -527,6 +783,67 @@ pub async fn sys_dismiss_suspend(app: AppHandle) -> Result<(), String> {
             let _ = w.close();
         }
     }
+    // Contraparte de arriba -- reenciende lo que se haya apagado por
+    // DDC/CI. Si el clic/tecla que cerró la superposición ya despertó el
+    // monitor solo (muchos lo hacen con cualquier actividad, sin esperar
+    // este comando), esto es un no-op inofensivo.
+    #[cfg(not(windows))]
+    {
+        for bus in linux_brightness::detected_buses().await {
+            tauri::async_runtime::spawn(async move { linux_brightness::set_power(&bus, true).await });
+        }
+    }
+    Ok(())
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+//  Arreglar píxeles muertos -- ventana de ruido, siempre encima, arrastrable
+// ══════════════════════════════════════════════════════════════════════════
+// NUEVO (pedido del usuario). A propósito NO reinventa arrastrar/cerrar/
+// pantalla completa -- reutiliza start_dragging, close_window y
+// toggle_fullscreen (todos genéricos, ya resuelven "la ventana que invocó
+// esto" por sí solos, ver sus definiciones en lib.rs), los mismos tres
+// comandos que ya usa la ventana principal de la app. Ver deadpixel.html
+// para el ruido en sí y el cableado de doble clic/clic/espacio/Enter/Esc.
+const DEAD_PIXEL_LABEL: &str = "sys-dead-pixel";
+
+#[tauri::command]
+pub fn sys_open_dead_pixel_fixer(app: AppHandle) -> Result<(), String> {
+    // Si ya hay una abierta, la trae al frente en vez de amontonar otra --
+    // mismo criterio que el resto de las ventanas sueltas de esta app.
+    // unminimize() de más -- ahora que tiene su propio botón de minimizar
+    // (ver deadpixel.html) también puede estar minimizada, no solo detrás
+    // de otra ventana.
+    if let Some(w) = app.get_webview_window(DEAD_PIXEL_LABEL) {
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+        return Ok(());
+    }
+    WebviewWindowBuilder::new(&app, DEAD_PIXEL_LABEL, WebviewUrl::App("deadpixel.html".into()))
+        .title("Arreglar píxeles muertos")
+        .inner_size(420.0, 320.0)
+        .center()
+        .decorations(false)
+        .always_on_top(true)
+        // FIX (ahora que tiene su propio botón de minimizar, ver
+        // deadpixel.html): con skip_taskbar(true) minimizarla la hacía
+        // desaparecer sin ninguna forma de volver a traerla -- ni
+        // taskbar ni alt-tab. Se saca para que minimizar tenga a dónde
+        // volver.
+        // NUEVO (pedido del usuario -- "poder escalarlo de las esquinas"):
+        // sin bordes visibles igual se puede -- tao deja un margen
+        // invisible de unos pocos píxeles en cada borde/esquina de una
+        // ventana sin decoraciones para redimensionar, el mismo mecanismo
+        // que ya usa la ventana principal de esta app (ver
+        // #app-resize-zones, aunque ahí se implementó a mano porque esa
+        // ventana además necesita mostrar el cursor de redimensión -- acá
+        // alcanza con lo que tao ya trae de fábrica).
+        .resizable(true)
+        .focused(true)
+        .background_color(tauri::window::Color(0, 0, 0, 255))
+        .visible(true)
+        .build()
+        .map_err(|e| format!("No se pudo abrir la ventana de píxeles muertos: {e}"))?;
     Ok(())
 }
 
@@ -752,8 +1069,14 @@ pub async fn sys_revert_all(app: AppHandle) -> Result<(), String> {
     }
     sys_set_keep_awake(false);
     let _ = crate::capture::cap_cancel(app.clone()).await;
+    // FIX (auditoría): esto se había quedado corto apenas se agregó la
+    // ventana de "Arreglar píxeles muertos" -- cleanup_on_exit (más abajo)
+    // ya la cierra al salir de la app entera, pero este botón de pánico
+    // (pensado para no tener que reiniciar la app si algo queda a medias)
+    // se olvidaba de ella. Si queda trabada en pantalla completa
+    // always-on-top, antes este botón no la salvaba.
     for w in app.webview_windows() {
-        if w.0.starts_with("sys-suspend-") {
+        if w.0.starts_with("sys-suspend-") || w.0 == DEAD_PIXEL_LABEL {
             let _ = w.1.close();
         }
     }
@@ -852,6 +1175,23 @@ impl From<DriverUpdatePs> for DriverUpdate {
     }
 }
 
+// NUEVO (bug reportado -- "intenta usar PowerShell en Linux para los
+// drivers"): buscar/instalar actualizaciones de DRIVERS puntuales (a
+// diferencia de actualizar TODO el sistema) es un concepto que solo existe
+// en Windows -- la API de Windows Update (WUA/COM) que usa esto no tiene
+// equivalente en Linux, donde los drivers casi siempre vienen empaquetados
+// junto con el kernel/Mesa/etc. y se actualizan con el resto del sistema
+// vía el gestor de paquetes de la distro. En vez de fingir una traducción
+// que no existe, esto queda gateado #[cfg(windows)] y devuelve un error
+// claro en Linux -- el frontend (ver Sistema/ui.js) directamente oculta
+// toda la sección de drivers cuando detecta que no es Windows.
+#[cfg(not(windows))]
+#[tauri::command]
+pub async fn sys_search_driver_updates() -> Result<Vec<DriverUpdate>, String> {
+    Err("Buscar drivers por esta vía es específico de Windows -- en Linux los drivers se actualizan junto con el resto del sistema, usá tu gestor de paquetes (pacman -Syu, apt upgrade, dnf upgrade, etc.)".to_string())
+}
+
+#[cfg(windows)]
 #[tauri::command]
 pub async fn sys_search_driver_updates() -> Result<Vec<DriverUpdate>, String> {
     let script = r#"
@@ -910,6 +1250,13 @@ try {
 // clara. Ahora se chequea la elevación ANTES de intentar nada (evita
 // perder tiempo en un intento condenado) y, además, cualquier ResultCode
 // que sí llegue a devolver se traduce a texto en vez de mostrarse pelado.
+#[cfg(not(windows))]
+#[tauri::command]
+pub async fn sys_install_driver_update(_update_id: String) -> Result<String, String> {
+    Err("No aplica en Linux -- ver sys_search_driver_updates".to_string())
+}
+
+#[cfg(windows)]
 #[tauri::command]
 pub async fn sys_install_driver_update(update_id: String) -> Result<String, String> {
     let escaped_id = update_id.replace('\'', "''");
@@ -986,6 +1333,7 @@ try {{
 // Update (Configuración de Windows), donde el sistema operativo pide la
 // elevación de UAC él mismo si hace falta en vez de que esta app tenga que
 // lidiar con eso.
+#[cfg(windows)]
 #[tauri::command]
 pub fn sys_open_windows_update() -> Result<(), String> {
     std::process::Command::new("cmd")
@@ -993,6 +1341,11 @@ pub fn sys_open_windows_update() -> Result<(), String> {
         .spawn()
         .map_err(|e| format!("No se pudo abrir Windows Update: {e}"))?;
     Ok(())
+}
+#[cfg(not(windows))]
+#[tauri::command]
+pub fn sys_open_windows_update() -> Result<(), String> {
+    Err("No aplica en Linux".to_string())
 }
 
 #[tauri::command]
@@ -1036,6 +1389,21 @@ fn is_process_elevated() -> bool {
 // muestra el UAC de siempre) y cierra esta instancia. Si el usuario
 // cancela el UAC, Windows simplemente no abre la instancia nueva y esta
 // sigue como estaba -- no se cierra hasta confirmar que la nueva arrancó.
+// NUEVO: gateado a Windows -- relanzar TODA la app como administrador
+// (UAC) solo tenía sentido para la actualización de drivers de arriba, que
+// ahora es exclusiva de Windows. En Linux, cualquier operación puntual que
+// necesite privilegios (ej. instalar KDE Connect, ver kdeconnect::kc_install)
+// pide la elevación SOLO para ese comando puntual vía `pkexec` -- correr la
+// interfaz gráfica entera como root es mala práctica en Linux (rompe temas,
+// XDG_RUNTIME_DIR, y es un riesgo de seguridad innecesario), así que no se
+// intenta replicar este mecanismo ahí.
+#[cfg(not(windows))]
+#[tauri::command]
+pub async fn sys_restart_elevated(_app: AppHandle) -> Result<(), String> {
+    Err("No aplica en Linux".to_string())
+}
+
+#[cfg(windows)]
 #[tauri::command]
 pub async fn sys_restart_elevated(app: AppHandle) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| format!("No se pudo ubicar el ejecutable: {e}"))?;
@@ -1071,17 +1439,59 @@ pub async fn sys_restart_elevated(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub async fn sys_specs_text() -> Result<String, String> {
     let snap = sys_snapshot().await?;
-    let script = r#"
+
+    #[cfg(windows)]
+    let (model, os_name, os_version) = {
+        let script = r#"
 $os = Get-CimInstance Win32_OperatingSystem
 $cs = Get-CimInstance Win32_ComputerSystem
 "$($cs.Manufacturer) $($cs.Model)|$($os.Caption) $($os.OSArchitecture)|$($os.Version)"
 "#;
-    let out = run_powershell(script).await.unwrap_or_default();
-    let line = out.lines().last().unwrap_or("").trim();
-    let mut parts = line.splitn(3, '|');
-    let model = parts.next().unwrap_or("").trim();
-    let os_name = parts.next().unwrap_or("").trim();
-    let os_version = parts.next().unwrap_or("").trim();
+        let out = run_powershell(script).await.unwrap_or_default();
+        let line = out.lines().last().unwrap_or("").trim().to_string();
+        let mut parts = line.splitn(3, '|');
+        (
+            parts.next().unwrap_or("").trim().to_string(),
+            parts.next().unwrap_or("").trim().to_string(),
+            parts.next().unwrap_or("").trim().to_string(),
+        )
+    };
+    // NUEVO: equivalente Linux -- nada de esto necesita PowerShell/WMI, son
+    // todo archivos de texto lisos (DMI vía sysfs, expuesto por el kernel)
+    // o el propio binario `uname`, sin shellear nada exclusivo de Windows.
+    #[cfg(not(windows))]
+    let (model, os_name, os_version) = {
+        let read_dmi = |file: &str| -> String {
+            std::fs::read_to_string(format!("/sys/class/dmi/id/{file}"))
+                .map(|s| s.trim().to_string())
+                .unwrap_or_default()
+        };
+        let vendor = read_dmi("sys_vendor");
+        let product = read_dmi("product_name");
+        let model = [vendor, product].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+
+        let os_release = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
+        let os_name = os_release
+            .lines()
+            .find_map(|l| l.strip_prefix("PRETTY_NAME="))
+            .map(|v| v.trim_matches('"').to_string())
+            .unwrap_or_else(|| "Linux".to_string());
+
+        let kernel = tokio::process::Command::new("uname")
+            .arg("-r")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .stdin(Stdio::null())
+            .output()
+            .await
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+            .unwrap_or_default();
+
+        (model, os_name, format!("kernel {kernel}"))
+    };
+    let model = model.as_str();
+    let os_name = os_name.as_str();
+    let os_version = os_version.as_str();
 
     let disks_text = snap
         .disks
@@ -1353,6 +1763,7 @@ fn disk_kbps(pid: u32) -> Option<f64> {
 //  escribir en el filtro). El frontend lo pide en su propio timer, más
 //  lento, y lo cruza con la lista por PID del lado de ui.js.
 // ══════════════════════════════════════════════════════════════════════════
+#[cfg(windows)]
 #[derive(Deserialize)]
 struct GpuProcEntry {
     #[serde(rename = "Pid")]
@@ -1361,6 +1772,18 @@ struct GpuProcEntry {
     percent: f32,
 }
 
+// NUEVO: en Linux no hay un equivalente directo a Get-Counter '\GPU Engine'
+// que funcione igual de bien para NVIDIA/AMD/Intel a la vez -- se devuelve
+// vacío de una en vez de spawnear un "powershell" que no existe en cada
+// refresco (el frontend ya tolera bien un mapa vacío, simplemente no
+// muestra la columna de % de GPU por proceso).
+#[cfg(not(windows))]
+#[tauri::command]
+pub async fn sys_gpu_per_process() -> std::collections::HashMap<u32, f32> {
+    std::collections::HashMap::new()
+}
+
+#[cfg(windows)]
 #[tauri::command]
 pub async fn sys_gpu_per_process() -> std::collections::HashMap<u32, f32> {
     let script = r#"
@@ -1446,11 +1869,31 @@ pub fn sys_kill_process(pid: u32) -> Result<(), String> {
 
 fn temp_dirs() -> Vec<std::path::PathBuf> {
     let mut dirs = Vec::new();
-    if let Ok(t) = std::env::var("TEMP") {
-        dirs.push(std::path::PathBuf::from(t));
+    #[cfg(windows)]
+    {
+        if let Ok(t) = std::env::var("TEMP") {
+            dirs.push(std::path::PathBuf::from(t));
+        }
+        if let Ok(w) = std::env::var("WINDIR") {
+            dirs.push(std::path::PathBuf::from(w).join("Temp"));
+        }
     }
-    if let Ok(w) = std::env::var("WINDIR") {
-        dirs.push(std::path::PathBuf::from(w).join("Temp"));
+    // NUEVO (bug reportado -- "Impulsar no hace nada en Linux"): esto
+    // buscaba TEMP/WINDIR, variables que no existen en Linux -- temp_dirs()
+    // devolvía vacío, así que sys_scan_temp/sys_clean_temp no tenían nada
+    // para mostrar. El equivalente real (y SEGURO -- ver el porqué abajo)
+    // es ~/.cache: es justo la carpeta que la propia especificación XDG
+    // define para "datos no esenciales que cualquier app puede regenerar
+    // sola" -- cachés de navegador, miniaturas, paquetes descargados, etc.
+    // A propósito NO se toca /tmp: es compartida por TODO el sistema (no
+    // solo por este usuario), varias apps guardan ahí sockets/locks de
+    // procesos que siguen corriendo, y limpiarla a fondo puede romper algo
+    // que esté activo en ese momento -- un riesgo que ~/.cache no tiene.
+    #[cfg(not(windows))]
+    {
+        if let Some(cache) = dirs::cache_dir() {
+            dirs.push(cache);
+        }
     }
     dirs
 }
@@ -1565,6 +2008,7 @@ pub async fn sys_clean_temp() -> TempScanResult {
 // migrate_legacy_disabled_startup_folder() se encarga, una sola vez al
 // arrancar la app, de mover lo que haya quedado mal ubicado de instalaciones
 // anteriores a la ubicación nueva y correcta.
+#[cfg(windows)]
 const STARTUP_DISABLED_PREFIX: &str = "AlejoToolsDisabled_";
 const STARTUP_DISABLED_FOLDER: &str = "Deshabilitado (Alejo Tools)";
 
@@ -1648,6 +2092,145 @@ impl From<StartupAppPs> for StartupApp {
     }
 }
 
+// ══════════════════════════════════════════════════════════════════════════
+//  Apps de inicio en Linux -- estándar freedesktop.org "Desktop Application
+//  Autostart Specification": .desktop en /etc/xdg/autostart (del sistema,
+//  instalados por paquetes) y ~/.config/autostart (del usuario) -- un
+//  archivo del usuario con el MISMO nombre de archivo que uno del sistema
+//  lo "tapa" (mismo criterio que usa KDE/GNOME/XFCE para dejar deshabilitar
+//  una entrada del sistema sin tocar el paquete que la instaló: se crea una
+//  copia en la carpeta del usuario con Hidden=true).
+// ══════════════════════════════════════════════════════════════════════════
+#[cfg(not(windows))]
+mod linux_autostart {
+    use std::collections::HashMap;
+    use std::path::PathBuf;
+
+    fn system_dir() -> PathBuf {
+        PathBuf::from("/etc/xdg/autostart")
+    }
+
+    fn user_dir() -> Option<PathBuf> {
+        dirs::config_dir().map(|d| d.join("autostart"))
+    }
+
+    /// Parseo mínimo de .desktop -- alcanza y sobra para autostart (un solo
+    /// grupo [Desktop Entry] en la enorme mayoría de estos archivos, a
+    /// diferencia de un .desktop de menú de aplicaciones "completo").
+    fn parse(path: &std::path::Path) -> Option<HashMap<String, String>> {
+        let text = std::fs::read_to_string(path).ok()?;
+        let mut map = HashMap::new();
+        for line in text.lines() {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') || line.starts_with('[') {
+                continue;
+            }
+            if let Some((k, v)) = line.split_once('=') {
+                map.entry(k.trim().to_string()).or_insert_with(|| v.trim().to_string());
+            }
+        }
+        Some(map)
+    }
+
+    fn is_enabled(fields: &HashMap<String, String>) -> bool {
+        let hidden = fields.get("Hidden").map(|v| v == "true").unwrap_or(false);
+        let gnome_disabled = fields.get("X-GNOME-Autostart-enabled").map(|v| v == "false").unwrap_or(false);
+        !hidden && !gnome_disabled
+    }
+
+    pub fn list() -> Vec<super::StartupApp> {
+        let mut by_basename: std::collections::BTreeMap<String, (PathBuf, HashMap<String, String>)> = Default::default();
+
+        if let Ok(entries) = std::fs::read_dir(system_dir()) {
+            for e in entries.flatten() {
+                let path = e.path();
+                if path.extension().and_then(|s| s.to_str()) != Some("desktop") {
+                    continue;
+                }
+                if let Some(fields) = parse(&path) {
+                    if let Some(basename) = path.file_name().map(|n| n.to_string_lossy().to_string()) {
+                        by_basename.insert(basename, (path, fields));
+                    }
+                }
+            }
+        }
+        // Los del usuario TAPAN a los del sistema con el mismo nombre de
+        // archivo -- se procesan después, a propósito, para pisar la
+        // entrada si corresponde.
+        if let Some(dir) = user_dir() {
+            if let Ok(entries) = std::fs::read_dir(&dir) {
+                for e in entries.flatten() {
+                    let path = e.path();
+                    if path.extension().and_then(|s| s.to_str()) != Some("desktop") {
+                        continue;
+                    }
+                    if let Some(fields) = parse(&path) {
+                        if let Some(basename) = path.file_name().map(|n| n.to_string_lossy().to_string()) {
+                            by_basename.insert(basename, (path, fields));
+                        }
+                    }
+                }
+            }
+        }
+
+        by_basename
+            .into_iter()
+            .map(|(basename, (path, fields))| {
+                let name = fields.get("Name").cloned().unwrap_or_else(|| {
+                    basename.trim_end_matches(".desktop").to_string()
+                });
+                super::StartupApp {
+                    id: format!("desktop|{basename}"),
+                    name,
+                    command: fields.get("Exec").cloned().unwrap_or_default(),
+                    enabled: is_enabled(&fields),
+                    source: if path.starts_with(system_dir()) { "Sistema".to_string() } else { "Usuario".to_string() },
+                }
+            })
+            .collect()
+    }
+
+    /// Habilitar/deshabilitar SIEMPRE termina escribiendo (o borrando) el
+    /// archivo del usuario -- nunca se toca /etc/xdg/autostart, que
+    /// pertenece a paquetes del sistema y se sobreescribiría en la próxima
+    /// actualización de ese paquete de todos modos.
+    pub fn set_enabled(basename: &str, enabled: bool) -> Result<(), String> {
+        let Some(dir) = user_dir() else { return Err("No se pudo resolver ~/.config/autostart".to_string()) };
+        let user_path = dir.join(basename);
+
+        let mut fields = if user_path.exists() {
+            parse(&user_path).ok_or_else(|| "No se pudo leer el archivo de inicio".to_string())?
+        } else {
+            let sys_path = system_dir().join(basename);
+            parse(&sys_path).ok_or_else(|| "No se encontró esa entrada de inicio".to_string())?
+        };
+
+        fields.insert("Hidden".to_string(), (!enabled).to_string());
+        fields.remove("X-GNOME-Autostart-enabled"); // Hidden solo alcanza y evita pisarse con esto
+
+        std::fs::create_dir_all(&dir).map_err(|e| format!("No se pudo crear ~/.config/autostart: {e}"))?;
+        let mut out = String::from("[Desktop Entry]\n");
+        for (k, v) in &fields {
+            out.push_str(&format!("{k}={v}\n"));
+        }
+        std::fs::write(&user_path, out).map_err(|e| format!("No se pudo guardar: {e}"))
+    }
+}
+
+#[cfg(not(windows))]
+#[tauri::command]
+pub async fn sys_list_startup_apps(_app: AppHandle) -> Result<Vec<StartupApp>, String> {
+    Ok(linux_autostart::list())
+}
+
+#[cfg(not(windows))]
+#[tauri::command]
+pub async fn sys_set_startup_app_enabled(_app: AppHandle, id: String, enabled: bool) -> Result<(), String> {
+    let basename = id.strip_prefix("desktop|").ok_or_else(|| "Id de inicio inválido".to_string())?;
+    linux_autostart::set_enabled(basename, enabled)
+}
+
+#[cfg(windows)]
 #[tauri::command]
 pub async fn sys_list_startup_apps(app: AppHandle) -> Result<Vec<StartupApp>, String> {
     // FIX (bug reportado -- "solo tiene 2 apps, no las que tengo realmente
@@ -1734,6 +2317,7 @@ $out | ConvertTo-Json -Compress
     Ok(list.into_iter().map(StartupApp::from).collect())
 }
 
+#[cfg(windows)]
 #[tauri::command]
 pub async fn sys_set_startup_app_enabled(app: AppHandle, id: String, enabled: bool) -> Result<(), String> {
     let mut parts = id.splitn(2, '|');
@@ -2041,8 +2625,21 @@ fn extract_icon_png(icon_source: &str) -> Option<String> {
             return None;
         }
 
+        // FIX (auditoría -- mismo hueco que capture.rs: handles de GDI sin
+        // chequear antes de usarlos). No es memory-unsafe (GDI devuelve un
+        // handle inválido, no vuela memoria), pero sin este chequeo se
+        // seguía intentando dibujar sobre un DC que puede no existir.
         let hdc_screen = GetDC(None);
+        if hdc_screen.is_invalid() {
+            cleanup(color_bmp, mask_bmp, hicon);
+            return None;
+        }
         let hdc_mem = CreateCompatibleDC(Some(hdc_screen));
+        if hdc_mem.is_invalid() {
+            ReleaseDC(None, hdc_screen);
+            cleanup(color_bmp, mask_bmp, hicon);
+            return None;
+        }
         let old = SelectObject(hdc_mem, color_bmp.into());
         let mut bmi = BITMAPINFO::default();
         bmi.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
@@ -2102,6 +2699,136 @@ pub fn sys_program_icon(icon_source: String) -> Option<String> {
     extract_icon_png(&icon_source)
 }
 
+// ══════════════════════════════════════════════════════════════════════════
+//  Programas instalados / desinstalar en Linux -- vía el gestor de
+//  paquetes de la distro (acá se implementa `pacman`, el de CachyOS/Arch;
+//  otras distros dan un mensaje claro en vez de una lista vacía sin
+//  explicación). A diferencia de Windows (donde cada instalador trae el
+//  suyo propio y esto solo lo abre, ver sys_launch_uninstaller más abajo),
+//  acá ESTA función ES el desinstalador -- no hay "Uninstall.exe" que
+//  abrir por paquete.
+// ══════════════════════════════════════════════════════════════════════════
+#[cfg(not(windows))]
+mod linux_packages {
+    use std::process::Stdio;
+    use tokio::process::Command;
+
+    async fn which(bin: &str) -> bool {
+        Command::new("which")
+            .arg(bin)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .await
+            .map(|s| s.success())
+            .unwrap_or(false)
+    }
+
+    /// Detecta qué gestor de paquetes tiene esta distro -- alcanza con el
+    /// binario, no hace falta parsear /etc/os-release.
+    pub async fn detect() -> Option<&'static str> {
+        if which("pacman").await {
+            return Some("pacman");
+        }
+        if which("apt").await {
+            return Some("apt");
+        }
+        if which("dnf").await {
+            return Some("dnf");
+        }
+        None
+    }
+
+    pub async fn list_pacman() -> Result<Vec<super::InstalledProgram>, String> {
+        // -Qei: paquetes instalados EXPLÍCITAMENTE (no dependencias sueltas
+        // que trajo otra cosa -- ruido que el usuario no instaló a mano) +
+        // info detallada. LC_ALL=C fuerza los nombres de campo en inglés
+        // sin importar el idioma del sistema -- se parsea por nombre de
+        // campo más abajo, no puede depender de la localización.
+        let out = Command::new("pacman")
+            .args(["-Qei"])
+            .env("LC_ALL", "C")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .stdin(Stdio::null())
+            .output()
+            .await
+            .map_err(|e| format!("No se pudo ejecutar pacman: {e}"))?;
+        let text = String::from_utf8_lossy(&out.stdout);
+        let mut result = Vec::new();
+        for block in text.split("\n\n") {
+            let mut name = None;
+            let mut version = None;
+            let mut packager = None;
+            for line in block.lines() {
+                let Some((k, v)) = line.split_once(':') else { continue };
+                let v = v.trim();
+                match k.trim() {
+                    "Name" => name = Some(v.to_string()),
+                    "Version" => version = Some(v.to_string()),
+                    "Packager" if v != "Unknown Packager" => packager = Some(v.to_string()),
+                    _ => {}
+                }
+            }
+            if let Some(name) = name {
+                result.push(super::InstalledProgram {
+                    uninstall_string: Some(format!("pacman:{name}")),
+                    name,
+                    publisher: packager,
+                    version,
+                    install_location: None,
+                    icon_source: None,
+                });
+            }
+        }
+        result.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        Ok(result)
+    }
+
+    pub async fn uninstall_pacman(name: &str) -> Result<(), String> {
+        if !which("pkexec").await {
+            return Err("Necesita \"pkexec\" (polkit) para pedir la contraseña de administrador -- no está instalado".to_string());
+        }
+        // -Rns: el paquete + sus dependencias que ya no las necesita nadie
+        // más + los archivos de configuración que dejó (equivalente más
+        // cercano a "desinstalación profunda" que tiene pacman) --
+        // --noconfirm porque esto corre sin terminal detrás de pkexec (no
+        // hay dónde escribir "s" a una confirmación interactiva); la
+        // confirmación real ya pasó del lado del frontend antes de llamar
+        // a esto (ver el confirm() en Sistema/ui.js).
+        let status = Command::new("pkexec")
+            .args(["pacman", "-Rns", "--noconfirm", name])
+            .status()
+            .await
+            .map_err(|e| format!("No se pudo ejecutar pacman: {e}"))?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(format!("pacman devolvió el código {} -- ¿cancelaste el diálogo de contraseña?", status.code().unwrap_or(-1)))
+        }
+    }
+}
+
+#[cfg(not(windows))]
+#[tauri::command]
+pub async fn sys_list_installed_programs() -> Result<Vec<InstalledProgram>, String> {
+    match linux_packages::detect().await {
+        Some("pacman") => linux_packages::list_pacman().await,
+        Some(other) => Err(format!("Todavía no soportamos listar/desinstalar paquetes de \"{other}\" acá -- usá el gestor de paquetes de tu distro directamente")),
+        None => Err("No se encontró ningún gestor de paquetes conocido (pacman/apt/dnf)".to_string()),
+    }
+}
+
+#[cfg(not(windows))]
+#[tauri::command]
+pub async fn sys_launch_uninstaller(uninstall_string: String) -> Result<(), String> {
+    let Some(name) = uninstall_string.strip_prefix("pacman:") else {
+        return Err("Entrada de desinstalación inválida".to_string());
+    };
+    linux_packages::uninstall_pacman(name).await
+}
+
+#[cfg(windows)]
 #[tauri::command]
 pub async fn sys_list_installed_programs() -> Result<Vec<InstalledProgram>, String> {
     let script = r#"
@@ -2131,6 +2858,7 @@ Get-ItemProperty $paths | Where-Object { $_.DisplayName -and -not $_.SystemCompo
 // Abre el desinstalador TAL CUAL cada programa lo definió -- ni silencioso
 // ni forzado, para que el usuario vea y confirme los pasos propios de ese
 // instalador (MSI, InstallShield, NSIS, Inno Setup... cada uno es distinto).
+#[cfg(windows)]
 #[tauri::command]
 pub fn sys_launch_uninstaller(uninstall_string: String) -> Result<(), String> {
     std::process::Command::new("cmd")
@@ -2141,16 +2869,34 @@ pub fn sys_launch_uninstaller(uninstall_string: String) -> Result<(), String> {
 }
 
 fn leftover_roots() -> Vec<String> {
-    [
-        std::env::var("PROGRAMFILES").ok(),
-        std::env::var("PROGRAMFILES(X86)").ok(),
-        std::env::var("PROGRAMDATA").ok(),
-        std::env::var("APPDATA").ok(),
-        std::env::var("LOCALAPPDATA").ok(),
-    ]
-    .into_iter()
-    .flatten()
-    .collect()
+    #[cfg(windows)]
+    {
+        [
+            std::env::var("PROGRAMFILES").ok(),
+            std::env::var("PROGRAMFILES(X86)").ok(),
+            std::env::var("PROGRAMDATA").ok(),
+            std::env::var("APPDATA").ok(),
+            std::env::var("LOCALAPPDATA").ok(),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+    // NUEVO: los equivalentes de Linux a "carpetas donde un instalador
+    // pudo haber dejado algo" -- config, datos, y caché del USUARIO
+    // (~/.config, ~/.local/share, ~/.cache). A propósito no se incluyen
+    // rutas de todo el sistema (/etc, /usr/share) -- borrar ahí de forma
+    // masiva sin ser el propio gestor de paquetes es mucho más arriesgado
+    // que el peor caso en Windows, y desinstalar un paquete con pacman/apt/
+    // dnf YA se encarga de esos archivos correctamente.
+    #[cfg(not(windows))]
+    {
+        [dirs::config_dir(), dirs::data_dir(), dirs::cache_dir()]
+            .into_iter()
+            .flatten()
+            .map(|p| p.to_string_lossy().to_string())
+            .collect()
+    }
 }
 
 #[tauri::command]
@@ -2189,6 +2935,71 @@ pub fn sys_delete_leftover(path: String) -> Result<(), String> {
     }
 }
 
+// ══════════════════════════════════════════════════════════════════════════
+//  APAGAR EL EQUIPO EN X TIEMPO
+// ══════════════════════════════════════════════════════════════════════════
+// NUEVO (pedido del usuario -- botón en Sistema para apagar el PC en X
+// tiempo, con contador y opción de cancelar). A propósito NO es un timer
+// interno de esta app (setTimeout/tokio::sleep) que dispare el apagado él
+// mismo -- eso se perdería apenas cerrás Alejo Tools, que es exactamente lo
+// contrario de lo que alguien espera de "programar un apagado" (la gracia
+// es poder cerrar todo y que el equipo se apague solo más tarde). En cambio,
+// esto delega en el apagado programado que el propio sistema operativo ya
+// sabe hacer -- sigue en pie sin importar qué le pase a Alejo Tools después.
+// El contador que se ve en la UI (Sistema/ui.js) es solo visual, calculado
+// contra la hora en la que se programó; cancelar de verdad pasa por acá.
+#[cfg(windows)]
+#[tauri::command]
+pub fn sys_schedule_shutdown(minutes: u32) -> Result<(), String> {
+    let secs = minutes.saturating_mul(60);
+    let status = std::process::Command::new("shutdown")
+        .args(["/s", "/t", &secs.to_string()])
+        .status()
+        .map_err(|e| format!("No se pudo programar el apagado: {e}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err("Windows no aceptó programar el apagado".to_string())
+    }
+}
+
+#[cfg(windows)]
+#[tauri::command]
+pub fn sys_cancel_shutdown() -> Result<(), String> {
+    let _ = std::process::Command::new("shutdown").arg("/a").status();
+    Ok(())
+}
+
+// FIX (Linux -- apagar de verdad, sin sudo): "shutdown -h" es el mismo
+// comando de systemd que ya usa el propio menú de apagado de KDE/GNOME --
+// en una sesión gráfica activa, la política de polkit por defecto
+// (org.freedesktop.login1.power-off) lo permite sin pedir contraseña, así
+// que no hace falta relanzar Alejo Tools con privilegios para esto (a
+// diferencia de instalar drivers en Windows, ver sys_restart_elevated).
+// "+N" son minutos para systemd -- 0 no es un valor válido ahí, así que ese
+// caso puntual (apagar "ya") usa "now" en su lugar.
+#[cfg(not(windows))]
+#[tauri::command]
+pub fn sys_schedule_shutdown(minutes: u32) -> Result<(), String> {
+    let when = if minutes == 0 { "now".to_string() } else { format!("+{minutes}") };
+    let status = std::process::Command::new("shutdown")
+        .args(["-h", &when])
+        .status()
+        .map_err(|e| format!("No se pudo programar el apagado: {e}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err("El sistema no aceptó programar el apagado".to_string())
+    }
+}
+
+#[cfg(not(windows))]
+#[tauri::command]
+pub fn sys_cancel_shutdown() -> Result<(), String> {
+    let _ = std::process::Command::new("shutdown").arg("-c").status();
+    Ok(())
+}
+
 pub fn cleanup_on_exit(app: &AppHandle) {
     #[cfg(windows)]
     {
@@ -2197,8 +3008,9 @@ pub fn cleanup_on_exit(app: &AppHandle) {
     }
     apply_execution_state(false);
     for w in app.webview_windows() {
-        if w.0.starts_with("sys-suspend-") {
+        if w.0.starts_with("sys-suspend-") || w.0 == DEAD_PIXEL_LABEL {
             let _ = w.1.close();
         }
     }
 }
+

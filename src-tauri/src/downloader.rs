@@ -283,18 +283,181 @@ pub(crate) fn na_or_empty(s: &str) -> String {
 //  RUTAS DE USUARIO
 // ══════════════════════════════════════════════════════════════════════════
 
+// FIX (Linux -- "las playlists siguen vacías, no muestran ninguna
+// canción"): USERPROFILE es una variable de entorno EXCLUSIVA de Windows;
+// en Linux no existe, así que esto siempre fallaba y dl_default_music_dir
+// (el valor por defecto de "carpeta de música" del Explorador) nunca tenía
+// nada que ofrecer -- ver el comentario grande junto a la dependencia
+// "dirs" en Cargo.toml. dirs::home_dir() resuelve HOME real en cualquier
+// SO (USERPROFILE en Windows, $HOME en Linux/macOS).
 fn user_home() -> Result<PathBuf, String> {
-    std::env::var("USERPROFILE")
-        .map(PathBuf::from)
-        .map_err(|_| "No se pudo determinar la carpeta de usuario".to_string())
+    dirs::home_dir().ok_or_else(|| "No se pudo determinar la carpeta de usuario".to_string())
 }
 
 fn downloads_dir() -> Result<PathBuf, String> {
-    Ok(user_home()?.join("Downloads"))
+    // dirs::download_dir() usa la carpeta de Descargas real del sistema
+    // (en Linux, la que esté configurada en XDG_DOWNLOAD_DIR -- que puede
+    // NO ser literalmente "~/Downloads", ej. "~/Descargas" en español).
+    // Si por lo que sea no se puede resolver (perfil mínimo sin XDG
+    // configurado), se cae al join manual de antes en vez de fallar del
+    // todo.
+    Ok(dirs::download_dir().unwrap_or(user_home()?.join("Downloads")))
 }
 
 fn music_dir() -> Result<PathBuf, String> {
-    Ok(user_home()?.join("Music"))
+    // Mismo caso que downloads_dir() -- dirs::audio_dir() ya da la carpeta
+    // de música TRADUCIDA (ej. "~/Música" en un Linux en español vía
+    // XDG_MUSIC_DIR), no un "Music" en inglés que en muchas instalaciones
+    // ni existe.
+    Ok(dirs::audio_dir().unwrap_or(user_home()?.join("Music")))
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+//  yt-dlp: descarga y administración del binario propio
+// ══════════════════════════════════════════════════════════════════════════
+// NUEVO (pedido del usuario -- "quiero que Alejo Tools lo descargue solo"):
+// antes esto asumía "yt-dlp" instalado y en PATH sin más -- si no estaba
+// (nunca viene de fábrica en ninguna distro/Windows), todo lo que dependía
+// de él fallaba con un error de "no se pudo iniciar yt-dlp" sin que la app
+// hiciera nada al respecto. Mismo espíritu que ya usa syncthing.rs para
+// Syncthing (ver la nota grande ahí) -- Alejo Tools baja y administra su
+// PROPIA copia, siempre la última versión oficial de GitHub, SIN pedirle
+// nada al usuario (ni un clic de "Descargar" aparte, a diferencia de
+// Syncthing): ensure_ytdlp() se llama sola la primera vez que hace falta
+// correr yt-dlp para lo que sea, y solo descarga si todavía no hay ninguna
+// copia disponible (ni la nuestra, ni una del sistema).
+//
+// A diferencia de Syncthing (que necesita una carpeta "home" ligada a la
+// identidad de ESTE dispositivo), yt-dlp no tiene ningún estado propio --
+// es un binario suelto sin configuración -- así que no hace falta ningún
+// AppHandle para resolver dónde vive: una carpeta de datos fija alcanza,
+// y evita tener que pasar AppHandle a través de toda la cadena de
+// funciones que terminan llamando a yt-dlp (varias, sin ese parámetro hoy).
+fn ytdlp_data_dir() -> PathBuf {
+    dirs::data_dir().unwrap_or_else(std::env::temp_dir).join("alejo-tools").join("bin")
+}
+#[cfg(windows)]
+const YTDLP_BIN_NAME: &str = "yt-dlp.exe";
+#[cfg(not(windows))]
+const YTDLP_BIN_NAME: &str = "yt-dlp";
+
+fn our_ytdlp_path() -> PathBuf {
+    ytdlp_data_dir().join(YTDLP_BIN_NAME)
+}
+
+// Si el usuario (o su distro) ya tiene yt-dlp instalado de verdad (pacman/
+// apt/pip/etc.), se prefiere ESE -- evita una descarga redundante y de
+// paso queda al día solo con las actualizaciones normales del sistema.
+// Solo se cae a nuestra propia copia (nunca al revés) si esto no encuentra
+// nada.
+#[cfg(not(windows))]
+fn system_ytdlp_path() -> Option<PathBuf> {
+    let out = std::process::Command::new("which").arg("yt-dlp").output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if path.is_empty() { None } else { Some(PathBuf::from(path)) }
+}
+
+fn resolved_ytdlp_path() -> Option<PathBuf> {
+    #[cfg(not(windows))]
+    if let Some(system) = system_ytdlp_path() {
+        return Some(system);
+    }
+    let ours = our_ytdlp_path();
+    if ours.exists() { Some(ours) } else { None }
+}
+
+/// Serializa la descarga -- si dos búsquedas dispararan esto casi al mismo
+/// tiempo la primera vez (antes de que exista ninguna copia todavía), esto
+/// evita bajar el binario dos veces en paralelo y pisarse entre sí a medio
+/// escribir el archivo.
+static YTDLP_DOWNLOAD_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+async fn download_ytdlp() -> Result<PathBuf, String> {
+    let dest_dir = ytdlp_data_dir();
+    std::fs::create_dir_all(&dest_dir).map_err(|e| format!("No se pudo crear {}: {e}", dest_dir.display()))?;
+    let dest = dest_dir.join(YTDLP_BIN_NAME);
+
+    let client = reqwest::Client::builder()
+        .user_agent("AlejoTools-DescargarMusica/1.0")
+        .timeout(Duration::from_secs(20))
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    // "yt-dlp.exe" en Windows y "yt-dlp_linux" en Linux son builds
+    // autocontenidos (PyInstaller) -- no dependen de tener Python
+    // instalado aparte, mismo criterio que ya asume run_ytdlp() más abajo
+    // para el caso de Windows (ver sus comentarios sobre --encoding).
+    #[cfg(windows)]
+    let asset_name = "yt-dlp.exe";
+    #[cfg(not(windows))]
+    let asset_name = "yt-dlp_linux";
+
+    let release: serde_json::Value = client
+        .get("https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest")
+        .send()
+        .await
+        .map_err(|e| format!("No se pudo consultar la última versión de yt-dlp: {e}"))?
+        .json()
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let assets = release
+        .get("assets")
+        .and_then(|v| v.as_array())
+        .ok_or("La respuesta de GitHub no trae assets")?;
+    let asset = assets
+        .iter()
+        .find(|a| a.get("name").and_then(|n| n.as_str()) == Some(asset_name))
+        .ok_or_else(|| format!("No se encontró el asset \"{asset_name}\" en el último release de yt-dlp"))?;
+    let url = asset
+        .get("browser_download_url")
+        .and_then(|v| v.as_str())
+        .ok_or("El asset no trae URL de descarga")?;
+
+    let bytes = client
+        .get(url)
+        .timeout(Duration::from_secs(180))
+        .send()
+        .await
+        .map_err(|e| format!("No se pudo descargar yt-dlp: {e}"))?
+        .bytes()
+        .await
+        .map_err(|e| e.to_string())?;
+
+    std::fs::write(&dest, &bytes).map_err(|e| format!("No se pudo guardar {}: {e}", dest.display()))?;
+
+    // El asset de Linux no viene con el bit de ejecución puesto -- sin
+    // esto, el spawn de más abajo fallaría con "Permission denied" a pesar
+    // de que el archivo ya está en disco.
+    #[cfg(not(windows))]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut perm = std::fs::metadata(&dest).map_err(|e| e.to_string())?.permissions();
+        perm.set_mode(0o755);
+        std::fs::set_permissions(&dest, perm).map_err(|e| e.to_string())?;
+    }
+
+    Ok(dest)
+}
+
+/// Punto de entrada único -- toda función de acá abajo que necesite correr
+/// yt-dlp llama esto primero para conseguir la ruta lista para usar. Solo
+/// descarga la PRIMERA vez que hace falta (nunca de nuevo mientras el
+/// archivo siga estando ahí) -- nada de esto le pide un clic al usuario,
+/// pasa solo, en segundo plano, la primera vez que intenta buscar o
+/// descargar algo.
+pub(crate) async fn ensure_ytdlp() -> Result<PathBuf, String> {
+    if let Some(p) = resolved_ytdlp_path() {
+        return Ok(p);
+    }
+    let _guard = YTDLP_DOWNLOAD_LOCK.lock().await;
+    if let Some(p) = resolved_ytdlp_path() {
+        return Ok(p); // se resolvió mientras esperábamos el lock
+    }
+    download_ytdlp().await
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -302,7 +465,7 @@ fn music_dir() -> Result<PathBuf, String> {
 // ══════════════════════════════════════════════════════════════════════════
 
 pub(crate) async fn run_ytdlp(args: &[&str], timeout_secs: u64) -> Result<(i32, String, String), String> {
-    let mut cmd = Command::new("yt-dlp");
+    let mut cmd = Command::new(ensure_ytdlp().await?);
     cmd.arg("--no-warnings");
     // FIX (downloader #1, tildes/ñ rotos): PYTHONIOENCODING/PYTHONUTF8 no
     // alcanzan porque el .exe de yt-dlp es un build congelado (PyInstaller)
@@ -373,7 +536,7 @@ async fn run_ytdlp_download_streaming(
     args: &[String],
     timeout_secs: u64,
 ) -> Result<(i32, String), String> {
-    let mut cmd = Command::new("yt-dlp");
+    let mut cmd = Command::new(ensure_ytdlp().await?);
     cmd.arg("--no-warnings");
     cmd.arg("--encoding").arg("utf-8");
     cmd.args(args);
@@ -1161,7 +1324,7 @@ pub async fn dl_search_suggestions(query: String) -> Result<Vec<serde_json::Valu
         }
     }
 
-    let mut cmd = Command::new("yt-dlp");
+    let mut cmd = Command::new(ensure_ytdlp().await?);
     cmd.arg("--no-warnings").arg("--encoding").arg("utf-8");
     // FIX (velocidad, ronda nueva): sin esto, yt-dlp usa sus reintentos por
     // defecto (10, con backoff) ante cualquier hipo de red -- para un

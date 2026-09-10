@@ -90,6 +90,53 @@ window.GDD_DOCS = window.GDD_DOCS || {
         icon(name, cls) {
             return `<span class="gdd-icon${cls ? " " + cls : ""}">${window.GDD_DOCS.utils._iconCache[name] || ""}</span>`;
         },
+        // NUEVO (pedido del usuario -- "que se puedan redimensionar los
+        // paneles de 'paneles'/'herramientas' a los costados"): agrega un
+        // tirador angosto en el borde indicado de `panelEl` -- arrastrarlo
+        // cambia el ancho (clampeado a min/max) y lo recuerda en
+        // localStorage por `key`, para que quede como lo dejó la próxima
+        // vez que abra esta herramienta. Compartido entre TODOS los
+        // documentos de esta herramienta (Guion/Guion Literario/Diseño
+        // Sonoro/Storyboard) -- cada uno solo le pasa su propio panel +
+        // una key distinta, en vez de reimplementar el drag cada vez.
+        makeResizable(panelEl, opts) {
+            if (!panelEl || panelEl._resizeWired) return;
+            panelEl._resizeWired = true;
+            const key = opts.key;
+            const min = opts.min || 200;
+            const max = opts.max || 480;
+            const edge = opts.edge === "left" ? "left" : "right"; // qué borde del panel tiene el tirador
+            try {
+                const saved = parseInt(localStorage.getItem(key), 10);
+                if (saved && saved >= min && saved <= max) panelEl.style.width = saved + "px";
+            } catch (e) { /* localStorage no disponible -- se queda con el ancho de CSS */ }
+            const cs = getComputedStyle(panelEl);
+            if (cs.position === "static") panelEl.style.position = "relative";
+            const handle = document.createElement("div");
+            handle.className = `gdd-resize-handle gdd-resize-handle--${edge}`;
+            panelEl.appendChild(handle);
+            let startX = 0, startW = 0;
+            const onMove = e => {
+                const dx = e.clientX - startX;
+                const delta = edge === "right" ? dx : -dx;
+                const w = Math.max(min, Math.min(max, startW + delta));
+                panelEl.style.width = `${w}px`;
+            };
+            const onUp = () => {
+                document.removeEventListener("mousemove", onMove);
+                document.removeEventListener("mouseup", onUp);
+                document.body.classList.remove("gdd-resizing");
+                try { localStorage.setItem(key, String(parseInt(panelEl.style.width, 10))); } catch (e) {}
+            };
+            handle.addEventListener("mousedown", e => {
+                e.preventDefault();
+                startX = e.clientX;
+                startW = panelEl.getBoundingClientRect().width;
+                document.body.classList.add("gdd-resizing"); // cursor col-resize global mientras se arrastra
+                document.addEventListener("mousemove", onMove);
+                document.addEventListener("mouseup", onUp);
+            });
+        },
         // NUEVO (pedido del usuario -- "crea una notificación en la app
         // cuando se descarga [...] y que diga la ruta (si es descargas que
         // solo diga descargas). Esto va para todas las herramientas que
@@ -1885,7 +1932,7 @@ registerRenderer("gdd", (() => {
             // en vez de ser directo el body entero.
             area.innerHTML = `
             <div class="gdd-tabs-root${localStorage.getItem(TABS_COLLAPSED_KEY) === "1" ? " tabs-collapsed" : ""}" id="gdd-tabs-root">
-              <div class="gdd-doctabs-row">
+              <div class="gdd-doctabs-row tool-top-tabs">
                 <div class="gdd-doctabs" id="gdd-doctabs">
                   <button type="button" class="gdd-doctab active" data-doc="gdd"><span data-icon-slot="description"></span> Documento de Diseño</button>
                   <button type="button" class="gdd-doctab" data-doc="guion"><span data-icon-slot="movie"></span> Guion</button>

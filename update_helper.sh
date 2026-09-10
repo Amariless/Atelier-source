@@ -14,14 +14,32 @@
 # lo tiene: "sudo apt install rsync" (Debian/Ubuntu) o el equivalente de tu
 # gestor de paquetes.
 #
-# Uso: update_helper.sh <0|1>   -- 1 = cargo SÍ recompiló el binario esta
-# vez (ver __update_build.sh, que decide esto mirando su propia salida).
+# Uso: update_helper.sh <0|1> [project_dir] [install_dir]
+#   $1 = 1 si cargo SÍ recompiló el binario esta vez (ver __update_build.sh,
+#        que decide esto mirando su propia salida).
+#   $2 = carpeta del checkout (de donde sale lo recién compilado). Antes
+#        estaba hardcodeada acá a "$HOME/alejo-tools" -- un lugar que en
+#        una instalación real nunca fue el checkout de nadie ("actualizar"
+#        no actualizaba nada, sin ningún error visible: cp -f fallaba en
+#        silencio contra un $SRC que no existía). build_and_restart_impl
+#        (lib.rs) ya sabe la ruta real (Settings > Apariencia > "Carpeta
+#        de desarrollo", o su default) y te la pasa acá -- si corrés este
+#        script a mano sin el argumento, cae al viejo default como antes.
+#   $3 = carpeta de instalación a actualizar (el destino real). Antes
+#        TAMBIÉN estaba hardcodeada a "$HOME/.local/share/alejo-tools" --
+#        una ruta que Instalar_AlejoTools.sh NUNCA usa (ese script te deja
+#        elegir cualquier carpeta a mano) así que ahí tampoco se estaba
+#        actualizando la instalación real, sino una copia fantasma que
+#        nada abre. build_and_restart_impl te pasa la carpeta del propio
+#        ejecutable que está corriendo ahora mismo -- la instalación real,
+#        sea cual sea.
 
 set -uo pipefail
 
 RECOMPILED="${1:-1}"
-SRC="$HOME/alejo-tools/src-tauri/target/release"
-DST="$HOME/.local/share/alejo-tools"
+PROJECT_DIR="${2:-$HOME/alejo-tools}"
+SRC="$PROJECT_DIR/src-tauri/target/release"
+DST="${3:-$HOME/.local/share/alejo-tools}"
 
 # rsync --dry-run --delete: como robocopy /MIR /L en el .ps1 -- no toca
 # nada, solo informa si HABRÍA cambios (archivos nuevos, distintos, o que
@@ -29,8 +47,15 @@ DST="$HOME/.local/share/alejo-tools"
 # cambiaría.
 dir_would_change() {
     local src_dir="$1" dst_dir="$2"
+    # FIX: el orden importa -- "no hay src" tiene que ganarle a "no hay
+    # dst" (antes era al revés). Este proyecto no usa carpeta "resources"
+    # (nunca existió en target/release/), así que con el orden viejo esto
+    # decía "cambiaría" igual (por el dst ausente) y el rsync de más abajo
+    # tiraba un "No such file or directory" real contra un origen que
+    # nunca existió -- inofensivo (nada que copiar) pero con pinta de
+    # error de verdad en la consola.
+    if [ ! -d "$src_dir" ]; then return 1; fi   # nada que copiar -> "no cambiaría"
     if [ ! -d "$dst_dir" ]; then return 0; fi   # no existe todavía -> "cambiaría"
-    if [ ! -d "$src_dir" ]; then return 1; fi
     local out
     out="$(rsync -ai --dry-run --delete "$src_dir/" "$dst_dir/" 2>/dev/null)"
     [ -n "$out" ]

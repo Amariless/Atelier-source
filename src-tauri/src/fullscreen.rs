@@ -33,6 +33,7 @@
 // El estado anterior (estilo, posición/tamaño, si estaba maximizada) se
 // guarda para devolver la ventana exactamente a como estaba al salir.
 
+use std::collections::HashMap;
 use std::sync::Mutex;
 use tauri::WebviewWindow;
 use windows::Win32::Foundation::{HWND, RECT};
@@ -51,18 +52,33 @@ struct SavedState {
     placement: WINDOWPLACEMENT,
 }
 
-static SAVED: Mutex<Option<SavedState>> = Mutex::new(None);
+// FIX (auditoría -- bug real: estado global compartido entre ventanas):
+// esto era Mutex<Option<SavedState>>, un único casillero para TODA la app.
+// Mientras solo la ventana principal pedía pantalla completa (el único caso
+// que existía cuando se escribió esto) andaba bien -- pero ahora deadpixel.html
+// también usa toggle_fullscreen (ver systool.rs/lib.rs), así que dos
+// ventanas distintas pueden terminar compartiendo el mismo casillero: si A
+// ya está en pantalla completa y B pide entrar, is_fullscreen() (antes sin
+// argumento, global) daba true y B quedaba ignorada -- o peor, si B pedía
+// togglear, exit(B) le aplicaba el estilo/posición GUARDADOS DE A. Ahora es
+// un mapa por label de ventana -- cada una tiene su propio casillero,
+// totalmente independiente de las demás.
+static SAVED: Mutex<Option<HashMap<String, SavedState>>> = Mutex::new(None);
 
 fn get_hwnd(win: &WebviewWindow) -> Result<HWND, String> {
     win.hwnd().map(|h| HWND(h.0)).map_err(|e| e.to_string())
 }
 
-pub fn is_fullscreen() -> bool {
-    SAVED.lock().map(|g| g.is_some()).unwrap_or(false)
+pub fn is_fullscreen_for(label: &str) -> bool {
+    SAVED
+        .lock()
+        .map(|g| g.as_ref().map(|m| m.contains_key(label)).unwrap_or(false))
+        .unwrap_or(false)
 }
 
 pub fn enter(win: &WebviewWindow) -> Result<(), String> {
-    if is_fullscreen() {
+    let label = win.label().to_string();
+    if is_fullscreen_for(&label) {
         return Ok(());
     }
     let hwnd = get_hwnd(win)?;
@@ -87,7 +103,7 @@ pub fn enter(win: &WebviewWindow) -> Result<(), String> {
 
         {
             let mut g = SAVED.lock().map_err(|_| "lock envenenado".to_string())?;
-            *g = Some(SavedState { style, placement });
+            g.get_or_insert_with(HashMap::new).insert(label.clone(), SavedState { style, placement });
         }
 
         // Paso 3: sacar bordes/título/barra de sistema.
@@ -117,9 +133,10 @@ pub fn enter(win: &WebviewWindow) -> Result<(), String> {
 }
 
 pub fn exit(win: &WebviewWindow) -> Result<(), String> {
+    let label = win.label().to_string();
     let saved = {
         let mut g = SAVED.lock().map_err(|_| "lock envenenado".to_string())?;
-        g.take()
+        g.as_mut().and_then(|m| m.remove(&label))
     };
     let Some(saved) = saved else { return Ok(()) };
     let hwnd = get_hwnd(win)?;
@@ -145,7 +162,7 @@ pub fn exit(win: &WebviewWindow) -> Result<(), String> {
 }
 
 pub fn toggle(win: &WebviewWindow) -> Result<bool, String> {
-    if is_fullscreen() {
+    if is_fullscreen_for(win.label()) {
         exit(win)?;
         Ok(false)
     } else {

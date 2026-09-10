@@ -9,6 +9,15 @@
 
 (function () {
 
+// NUEVO: varias secciones de esta herramienta (drivers, "reabrir como
+// administrador") son específicas de Windows -- no hay forma de detectarlo
+// desde un comando Tauri dedicado sin agregar uno solo para esto, así que
+// se usa el mismo criterio que ya usa KdeConnect/ui.js (navigator.platform/
+// userAgent, siempre disponibles del lado del frontend).
+function isWindows() {
+    return /win/i.test(navigator.platform || navigator.userAgent || "");
+}
+
 const S = {
     tool: null,
     pollTimer: null,
@@ -110,7 +119,7 @@ const ICON_NAMES = [
     "photo_camera", "text_fields", "qr_code_scanner", "keyboard", "list",
     "cleaning_services", "toggle_off", "toggle_on", "health_and_safety",
     "delete_sweep", "delete", "rocket_launch", "bug_report", "apps", "window",
-    "link", "tune",
+    "link", "tune", "power_settings_new", "stop_circle",
 ];
 const _iconCache = {};
 let _toolsDirCache = null;
@@ -247,8 +256,12 @@ function renderMonitors() {
         // llamada shellea PowerShell, ~200ms), el DDC/CI más ajustado
         // (llamada Win32 directa, pero igual necesita respiro entre
         // pedidos -- ver la nota grande junto a DDC_LOCK en systool.rs).
-        const isWmi = id === "wmi-panel";
-        const send = debounce(v => invoke("sys_set_brightness", { id, value: v }).catch(() => {}), isWmi ? 150 : 90);
+        // "wmi-panel" (Windows) y "lddc-" (Linux, ddcutil) shellean un
+        // proceso externo por pedido -- necesitan más respiro que un
+        // llamado Win32 directo (los "ddc-" de Windows) o una escritura de
+        // archivo sysfs (los "bl-" de Linux).
+        const isSlow = id === "wmi-panel" || id.startsWith("lddc-");
+        const send = debounce(v => invoke("sys_set_brightness", { id, value: v }).catch(() => {}), isSlow ? 150 : 90);
         slider.addEventListener("input", () => {
             const v = parseInt(slider.value, 10);
             if (pctLabel) pctLabel.textContent = `${v}%`;
@@ -278,9 +291,16 @@ async function doRevertAll() {
 
 // NUEVO: chequea una sola vez al abrir la herramienta -- si no está
 // elevada, muestra la franja con el botón para reabrir como admin.
+// NUEVO: "reabrir como administrador" es un mecanismo de Windows (UAC) que
+// no tiene sentido en Linux -- relanzar TODA la interfaz gráfica como root
+// vía pkexec es mala práctica ahí (rompe temas/XDG_RUNTIME_DIR, riesgo de
+// seguridad innecesario) y de todos modos lo único que dependía de esto
+// (instalar drivers) ya no existe en Linux -- ver sys_restart_elevated en
+// systool.rs. La franja directamente no se muestra en esta plataforma.
 async function checkElevation() {
     const bar = q("sis-elevate-bar");
     if (!bar) return;
+    if (!isWindows()) { bar.classList.add("hidden"); return; }
     try {
         const elevated = await invoke("sys_is_elevated");
         bar.classList.toggle("hidden", !!elevated);
@@ -368,6 +388,80 @@ async function loadKeepAwake() {
     try { S.keepAwake = await invoke("sys_get_keep_awake"); } catch (e) { S.keepAwake = false; }
     const chk = q("sis-keep-awake");
     if (chk) chk.checked = !!S.keepAwake;
+}
+
+// ── Apagar el equipo en X tiempo ─────────────────────────────────────────
+// NUEVO (pedido del usuario). shutdownTargetTs es la hora (epoch ms) contra
+// la que se calcula el contador visual en cada tick -- así el número
+// mostrado siempre es exacto sin importar cuánto haya durado el último
+// setInterval (los timers del navegador se atrasan solos con la pestaña
+// oculta), y sigue corriendo aunque S.busy/onHide pausen otros sondeos de
+// esta misma herramienta (ver onHide más abajo, a propósito NO lo toca).
+const SHUTDOWN_PRESETS = [5, 15, 30, 60, 120];
+let shutdownInterval = null;
+let shutdownTargetTs = null;
+
+function shutdownPresetLabel(min) {
+    return min < 60 ? `${min} min` : `${min / 60} h`;
+}
+
+function renderShutdownPresets() {
+    const wrap = q("sis-shutdown-presets");
+    if (!wrap) return;
+    wrap.innerHTML = SHUTDOWN_PRESETS.map(m =>
+        `<button type="button" class="sis-btn sis-btn-toggle" data-min="${m}">${shutdownPresetLabel(m)}</button>`
+    ).join("");
+    wrap.querySelectorAll("[data-min]").forEach(btn => {
+        btn.onclick = () => startShutdownTimer(parseInt(btn.dataset.min, 10));
+    });
+}
+
+async function startShutdownTimer(minutes) {
+    if (!minutes || minutes <= 0 || !Number.isFinite(minutes)) return;
+    try {
+        await invoke("sys_schedule_shutdown", { minutes });
+    } catch (e) {
+        alert("No se pudo programar el apagado: " + (e.message || e));
+        return;
+    }
+    shutdownTargetTs = Date.now() + minutes * 60000;
+    q("sis-shutdown-idle").classList.add("hidden");
+    q("sis-shutdown-active").classList.remove("hidden");
+    if (shutdownInterval) clearInterval(shutdownInterval);
+    tickShutdownCountdown();
+    shutdownInterval = setInterval(tickShutdownCountdown, 1000);
+}
+
+function tickShutdownCountdown() {
+    const el = q("sis-shutdown-countdown");
+    if (!el || shutdownTargetTs == null) return;
+    const remainMs = shutdownTargetTs - Date.now();
+    if (remainMs <= 0) {
+        el.textContent = "Apagando…";
+        clearInterval(shutdownInterval);
+        shutdownInterval = null;
+        return;
+    }
+    const totalSec = Math.round(remainMs / 1000);
+    const h = Math.floor(totalSec / 3600);
+    const m = Math.floor((totalSec % 3600) / 60);
+    const s = totalSec % 60;
+    el.textContent = h > 0
+        ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
+        : `${m}:${String(s).padStart(2, "0")}`;
+}
+
+async function cancelShutdownTimer() {
+    try {
+        await invoke("sys_cancel_shutdown");
+    } catch (e) {
+        alert("No se pudo cancelar el apagado: " + (e.message || e));
+        return;
+    }
+    if (shutdownInterval) { clearInterval(shutdownInterval); shutdownInterval = null; }
+    shutdownTargetTs = null;
+    q("sis-shutdown-active").classList.add("hidden");
+    q("sis-shutdown-idle").classList.remove("hidden");
 }
 
 // ── Buscar drivers desactualizados ──────────────────────────────────────
@@ -831,17 +925,42 @@ function renderInstalledPrograms() {
         btn.onclick = async () => {
             const p = S.installedPrograms[parseInt(btn.dataset.uninstallI, 10)];
             if (!p || !p.uninstall_string) return;
-            if (!confirm(`Se va a abrir el desinstalador de "${p.name}" -- seguí sus propios pasos. ¿Continuar?`)) return;
+            // NUEVO: en Linux esto no abre un instalador propio con sus
+            // pasos (no existe tal cosa para un paquete de pacman) -- se
+            // desinstala DIRECTO acá mismo (pkexec pide la contraseña), así
+            // que el aviso de confirmación tiene que ser honesto sobre eso
+            // en vez de prometer un desinstalador que nunca aparece.
+            const confirmMsg = isWindows()
+                ? `Se va a abrir el desinstalador de "${p.name}" -- seguí sus propios pasos. ¿Continuar?`
+                : `Se va a desinstalar "${p.name}" con tu gestor de paquetes (te va a pedir la contraseña). Esto no se puede deshacer. ¿Continuar?`;
+            if (!confirm(confirmMsg)) return;
+            btn.disabled = true;
             try {
                 await invoke("sys_launch_uninstaller", { uninstallString: p.uninstall_string });
                 S.selectedProgram = p.name;
-                setTimeout(() => {
-                    if (confirm(`¿Ya terminaste de desinstalar "${p.name}"? Si confirmás, busco restos que haya dejado (carpetas con nombre parecido).`)) {
+                if (isWindows()) {
+                    // El desinstalador de Windows sigue corriendo por su
+                    // cuenta después de que esto vuelve -- hay que darle
+                    // tiempo antes de preguntar si ya terminó.
+                    setTimeout(() => {
+                        if (confirm(`¿Ya terminaste de desinstalar "${p.name}"? Si confirmás, busco restos que haya dejado (carpetas con nombre parecido).`)) {
+                            doFindLeftovers(p.name);
+                        }
+                    }, 1500);
+                } else {
+                    // En Linux, para cuando la promesa de arriba resuelve
+                    // pacman YA terminó (esto corrió bloqueado hasta el
+                    // final) -- no hace falta esperar ni preguntar "¿ya
+                    // terminaste?".
+                    S.installedPrograms = S.installedPrograms.filter(x => x !== p);
+                    renderInstalledPrograms();
+                    if (confirm(`Se desinstaló "${p.name}". ¿Buscar restos de configuración que haya dejado (~/.config, ~/.local/share, ~/.cache)?`)) {
                         doFindLeftovers(p.name);
                     }
-                }, 1500);
+                }
             } catch (e) {
-                alert("No se pudo abrir el desinstalador: " + (e.message || e));
+                btn.disabled = false;
+                alert("No se pudo desinstalar: " + (e.message || e));
             }
         };
     });
@@ -906,23 +1025,79 @@ async function doCapture(mode) {
 
 async function loadHotkey() {
     try { S.hotkey = await invoke("get_screenshot_hotkey_cmd"); } catch (e) { S.hotkey = "Ctrl+Alt+S"; }
-    const inp = q("sis-hotkey-input");
-    if (inp) inp.value = S.hotkey;
+    const span = q("sis-hotkey-current");
+    if (span) span.textContent = S.hotkey;
 }
 
-async function doSaveHotkey() {
-    const inp = q("sis-hotkey-input");
+// NUEVO (pedido del usuario -- "no hagas que el usuario escriba el atajo a
+// mano, agregá un botón que detecte lo que presiona y sobreescriba el
+// binding viejo solo"): en vez de un campo de texto libre (que dejaba
+// escribir cualquier cosa, incluyendo combinaciones inválidas que recién se
+// descubrían al fallar el guardado), este botón escucha la PRÓXIMA
+// combinación de teclas real que el usuario presione y la guarda sola, sin
+// un paso de "Guardar" aparte -- exactamente como graban el atajo la
+// mayoría de los programas (OBS, Discord, etc).
+const HOTKEY_MODIFIER_KEYS = new Set(["Control", "Alt", "Shift", "Meta", "OS"]);
+function keyEventToHotkeyPart(e) {
+    if (e.key.length === 1) return e.key.toUpperCase();
+    const named = { " ": "Space", "Escape": "Esc", "ArrowUp": "Up", "ArrowDown": "Down", "ArrowLeft": "Left", "ArrowRight": "Right" };
+    return named[e.key] || e.key;
+}
+
+let _recordingHotkey = false;
+function startRecordingHotkey() {
+    if (_recordingHotkey) return;
+    _recordingHotkey = true;
+    const btn = q("sis-hotkey-record-btn");
+    const span = q("sis-hotkey-current");
     const msg = q("sis-hotkey-msg");
-    if (!inp) return;
-    const value = inp.value.trim();
-    if (!value) return;
-    try {
-        await invoke("set_screenshot_hotkey", { hotkey: value });
-        S.hotkey = value;
-        if (msg) { msg.textContent = "✓ Guardado"; setTimeout(() => { msg.textContent = ""; }, 2000); }
-    } catch (e) {
-        alert("No se pudo guardar el atajo: " + (e.message || e));
+    const prevText = span ? span.textContent : "";
+    if (span) span.textContent = "Presioná una combinación… (Esc para cancelar)";
+    if (btn) btn.classList.add("sis-btn-recording");
+    if (msg) msg.textContent = "";
+
+    const finish = combo => {
+        document.removeEventListener("keydown", onKeyDown, true);
+        _recordingHotkey = false;
+        if (btn) btn.classList.remove("sis-btn-recording");
+        if (!combo) {
+            if (span) span.textContent = prevText;
+            return;
+        }
+        if (span) span.textContent = "Guardando…";
+        invoke("set_screenshot_hotkey", { hotkey: combo })
+            .then(() => {
+                S.hotkey = combo;
+                if (span) span.textContent = combo;
+                if (msg) { msg.textContent = "✓ Guardado"; setTimeout(() => { msg.textContent = ""; }, 2000); }
+            })
+            .catch(e => {
+                if (span) span.textContent = prevText;
+                alert("No se pudo guardar el atajo: " + (e.message || e));
+            });
+    };
+
+    function onKeyDown(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.key === "Escape") { finish(null); return; }
+        // Todavía solo se apretó un modificador -- sigue esperando la
+        // tecla "real" que lo acompañe.
+        if (HOTKEY_MODIFIER_KEYS.has(e.key)) return;
+        const parts = [];
+        if (e.ctrlKey) parts.push("Ctrl");
+        if (e.altKey) parts.push("Alt");
+        if (e.shiftKey) parts.push("Shift");
+        if (e.metaKey) parts.push("Super");
+        if (!parts.length) {
+            if (msg) { msg.textContent = "Necesita al menos una tecla modificadora (Ctrl/Alt/Shift/Super)"; }
+            return; // sigue escuchando -- no se cancela solo por esto
+        }
+        parts.push(keyEventToHotkeyPart(e));
+        finish(parts.join("+"));
     }
+
+    document.addEventListener("keydown", onKeyDown, true);
 }
 
 // NUEVO: el resultado de OCR/QR llega por evento (ver la nota en
@@ -1012,6 +1187,18 @@ registerRenderer("sistema", {
         </div>
         <div class="sis-hint" style="margin-top:6px;">Filtro de color de pantalla (se apaga solo al cerrar Alejo Tools):</div>
         <div class="sis-segmented" id="sis-color-modes"></div>
+        <!-- NUEVO (pedido del usuario -- "arreglar píxeles muertos"): abre
+             una ventanita aparte, sin bordes y siempre encima (ver
+             sys_open_dead_pixel_fixer, systool.rs), con ruido de colores
+             cambiando todo el tiempo -- se arrastra tomándola de
+             cualquier punto (no solo un borde) para ponerla justo sobre
+             el píxel sospechoso, y con doble clic pasa a pantalla
+             completa de verdad (un clic, espacio o Enter la vuelve a
+             bajar). Ver deadpixel.html para el detalle. -->
+        <div class="sis-hint" style="margin-top:6px;">Ruido de colores para intentar destrabar un píxel muerto/pegado:</div>
+        <div class="sis-row">
+          <button type="button" class="sis-btn" id="sis-deadpixel-btn">${icon("monitor")} Arreglar píxeles muertos</button>
+        </div>
       </div>
     </div>
 
@@ -1025,7 +1212,36 @@ registerRenderer("sistema", {
       </div>
     </div>
 
+    <!-- NUEVO (pedido del usuario -- botón para apagar el PC en X tiempo,
+         con contador y opción de cancelar desde acá mismo). A propósito
+         programa el apagado REAL del sistema operativo (ver
+         sys_schedule_shutdown, systool.rs) en vez de un timer interno de
+         esta app -- así sigue en pie aunque cierres Alejo Tools antes de
+         que llegue la hora, que es todo el sentido de "programar" un
+         apagado. El contador de acá es solo visual. -->
     <div class="sis-section">
+      <div class="sis-section-header">${icon("power_settings_new")} Apagar el equipo</div>
+      <div class="sis-section-body">
+        <div class="sis-hint">Programa un apagado real -- sigue en pie aunque cierres Alejo Tools. Se puede cancelar en cualquier momento desde acá.</div>
+
+        <div id="sis-shutdown-idle">
+          <div class="sis-segmented" id="sis-shutdown-presets"></div>
+          <div class="sis-row" style="margin-top:8px;">
+            <input type="number" min="1" step="1" class="sis-input" id="sis-shutdown-custom" placeholder="Minutos" style="max-width:110px;">
+            <button type="button" class="sis-btn sis-btn-primary" id="sis-shutdown-start-btn">${icon("power_settings_new")} Programar apagado</button>
+          </div>
+        </div>
+
+        <div id="sis-shutdown-active" class="hidden">
+          <div class="sis-shutdown-countdown" id="sis-shutdown-countdown">--:--</div>
+          <div class="sis-row">
+            <button type="button" class="sis-btn sis-btn-danger" id="sis-shutdown-cancel-btn">${icon("stop_circle")} Cancelar apagado</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sis-section" id="sis-section-drivers">
       <div class="sis-section-header">${icon("system_update")} Actualizaciones de drivers</div>
       <div class="sis-section-body">
         <div class="sis-hint">Busca de verdad contra Windows Update (lo mismo que "Actualizaciones opcionales" en Configuración) -- "Instalar" necesita permisos de administrador; si Alejo Tools no corre elevado, usá "Abrir Windows Update" como alternativa (Windows pide el permiso él mismo).</div>
@@ -1034,6 +1250,17 @@ registerRenderer("sistema", {
           <button type="button" class="sis-btn" id="sis-driver-winupdate-btn">${icon("link")} Abrir Windows Update</button>
         </div>
         <div class="sis-driver-list" id="sis-driver-list"></div>
+      </div>
+    </div>
+
+    <!-- NUEVO: en Linux los drivers se actualizan junto con el resto del
+         sistema -- no hay "Windows Update" que buscar por separado, así
+         que en vez de la sección de arriba (oculta ahí, ver isWindows()
+         más abajo) se muestra este aviso corto señalando el camino real. -->
+    <div class="sis-section hidden" id="sis-section-drivers-linux">
+      <div class="sis-section-header">${icon("system_update")} Actualizaciones de drivers</div>
+      <div class="sis-section-body">
+        <div class="sis-hint">En Linux los drivers se actualizan junto con el resto del sistema, no por separado -- usá el actualizador de tu distro (ej. <code>sudo pacman -Syu</code> en Arch/CachyOS, <code>sudo apt upgrade</code> en Debian/Ubuntu, <code>sudo dnf upgrade</code> en Fedora).</div>
       </div>
     </div>
 
@@ -1126,11 +1353,10 @@ registerRenderer("sistema", {
         <div class="sis-field">
           <label class="sis-label">${icon("keyboard")} Atajo global para "Capturar región"</label>
           <div class="sis-row">
-            <input type="text" class="sis-input" id="sis-hotkey-input" placeholder="Ej: Ctrl+Alt+S" style="max-width:180px;">
-            <button type="button" class="sis-btn" id="sis-hotkey-save-btn">Guardar</button>
+            <button type="button" class="sis-btn" id="sis-hotkey-record-btn">${icon("keyboard")} <span id="sis-hotkey-current">Ctrl+Alt+S</span></button>
             <span class="sis-hint" id="sis-hotkey-msg"></span>
           </div>
-          <div class="sis-hint">Funciona aunque Alejo Tools no tenga el foco. Formato: combiná con "+" -- Ctrl, Alt, Shift, Super, y una tecla (ej. Ctrl+Alt+S).</div>
+          <div class="sis-hint">Funciona aunque Alejo Tools no tenga el foco. Tocá el botón y presioná la combinación que quieras usar (con al menos una tecla modificadora -- Ctrl, Alt, Shift o Super).</div>
         </div>
       </div>
     </div>
@@ -1142,6 +1368,15 @@ registerRenderer("sistema", {
         q("sis-elevate-btn").onclick = doRestartElevated;
         checkElevation();
         q("sis-suspend-btn").onclick = doSuspend;
+        q("sis-deadpixel-btn").onclick = () => {
+            invoke("sys_open_dead_pixel_fixer").catch(e => alert("No se pudo abrir la ventana de píxeles muertos: " + (e.message || e)));
+        };
+        // NUEVO: la sección de drivers de Windows Update no aplica en
+        // Linux (ver sys_search_driver_updates, systool.rs) -- se muestra
+        // el aviso corto en su lugar en vez de dejar botones que siempre
+        // van a fallar.
+        q("sis-section-drivers").classList.toggle("hidden", !isWindows());
+        q("sis-section-drivers-linux").classList.toggle("hidden", isWindows());
         q("sis-driver-search-btn").onclick = doSearchDrivers;
         q("sis-driver-winupdate-btn").onclick = () => invoke("sys_open_windows_update").catch(e => alert("No se pudo abrir Windows Update: " + (e.message || e)));
         q("sis-copy-specs-btn").onclick = doCopySpecs;
@@ -1149,6 +1384,13 @@ registerRenderer("sistema", {
             S.keepAwake = e.target.checked;
             invoke("sys_set_keep_awake", { enabled: S.keepAwake }).catch(() => {});
         };
+        renderShutdownPresets();
+        q("sis-shutdown-start-btn").onclick = () => {
+            const v = parseInt(q("sis-shutdown-custom").value, 10);
+            if (!v || v <= 0) { alert("Ingresá una cantidad de minutos válida."); return; }
+            startShutdownTimer(v);
+        };
+        q("sis-shutdown-cancel-btn").onclick = cancelShutdownTimer;
         q("sis-proc-filter").oninput = e => { S.procFilter = e.target.value; renderProcesses(); };
         q("sis-proc-sus-only").onchange = e => { S.suspiciousOnly = e.target.checked; renderProcesses(); };
         renderProcessHeader();
@@ -1157,7 +1399,7 @@ registerRenderer("sistema", {
         q("sis-cap-screenshot-btn").onclick = () => doCapture("screenshot");
         q("sis-cap-ocr-btn").onclick = () => doCapture("ocr");
         q("sis-cap-qr-btn").onclick = () => doCapture("qr");
-        q("sis-hotkey-save-btn").onclick = doSaveHotkey;
+        q("sis-hotkey-record-btn").onclick = startRecordingHotkey;
 
         wireCaptureResultListener();
 

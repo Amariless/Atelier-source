@@ -60,10 +60,26 @@ async function loadDownloaderConfig() {
             const bytes = await invoke("fs_read_file", { path });
             const text = new TextDecoder().decode(new Uint8Array(bytes));
             const cfg = JSON.parse(text);
-            if (cfg.download_folder && cfg.download_folder.trim()) {
+            // FIX (bug reportado -- "la carpeta por defecto solo cuenta para
+            // Windows, falla en Linux, y creó una carpeta llamada
+            // 'C:\Users\User\Downloads' dentro de Alejo Tools"): el
+            // config.json de fábrica traía ese path de Windows como
+            // "carpeta guardada" -- en Linux, "C:\Users\User\Downloads" no
+            // es una ruta absoluta (no hay unidades con letra), así que
+            // std::fs::create_dir_all la trataba como un nombre de carpeta
+            // relativo LITERAL (con las barras invertidas y los dos puntos
+            // como parte del nombre) y la creaba tal cual, pegada a donde
+            // sea que la app tuviera el directorio de trabajo en ese
+            // momento. Antes esto se aceptaba sin más con tal de que no
+            // estuviera vacío -- ahora se descarta cualquier valor con
+            // pinta de ruta de Windows (letra de unidad + ":\" o ":/") si
+            // no estamos en Windows, igual que si el campo viniera vacío.
+            const looksLikeWindowsPath = /^[a-zA-Z]:[\\/]/.test;
+            const isWindows = navigator.platform && /win/i.test(navigator.platform);
+            if (cfg.download_folder && cfg.download_folder.trim() && (isWindows || !looksLikeWindowsPath(cfg.download_folder.trim()))) {
                 S.customFolder = cfg.download_folder.trim();
             }
-            if (cfg.music_folder && cfg.music_folder.trim()) {
+            if (cfg.music_folder && cfg.music_folder.trim() && (isWindows || !looksLikeWindowsPath(cfg.music_folder.trim()))) {
                 S.musicFolder = cfg.music_folder.trim();
             }
             if (cfg.default_quality) {
@@ -98,9 +114,20 @@ let _previewAudio    = null;
 let _previewBtn      = null;
 let _previewTrackEl  = null;
 let _previewFillEl   = null;
+let _previewStallTimer = null; // ver playPreviewFromUrl -- aviso si nunca llega a cargar
+// NUEVO (bug reportado -- "darle a play a una canción ya descargada
+// crashea la app directamente"): ver onCardPlayClick, el <audio> de un
+// archivo YA en disco ahora carga desde un Blob en vez del protocolo
+// asset:// -- este URL de objeto hay que liberarlo a mano (revokeObjectURL)
+// cuando se corta la reproducción, si no la memoria de ese archivo entero
+// queda viva para siempre.
+let _previewBlobUrl = null;
 
 function stopPreview() {
+    clearTimeout(_previewStallTimer);
+    _previewStallTimer = null;
     if (_previewAudio) { try { _previewAudio.pause(); } catch (e) {} _previewAudio.src = ""; }
+    if (_previewBlobUrl) { try { URL.revokeObjectURL(_previewBlobUrl); } catch (e) {} _previewBlobUrl = null; }
     if (_previewBtn) { _previewBtn.textContent = "▶"; _previewBtn.classList.remove("playing"); _previewBtn.disabled = false; }
     if (_previewTrackEl) { _previewTrackEl.classList.remove("active", "yd-progress-track--seek"); _previewTrackEl.onmousedown = null; }
     if (_previewFillEl) { _previewFillEl.style.width = "0%"; }
@@ -147,6 +174,19 @@ function playPreviewFromUrl(btn, src, seekTarget, retryInfo) {
     btn.textContent = "‖";
     btn.classList.add("playing");
     _previewAudio = new Audio(src);
+
+    // NUEVO (bug reportado -- "intenté reproducir una preview y el programa
+    // quedó congelado"): en Linux, si al sistema le falta algún plugin de
+    // GStreamer (ej. "gst-plugins-good", que trae souphttpsrc -- la fuente
+    // que WebKitGTK necesita para reproducir audio en red por https) el
+    // <audio> puede quedarse esperando para siempre sin disparar "error" ni
+    // rechazar play(). Sin ningún límite de tiempo, el botón quedaba
+    // trabado sin ninguna forma de salir -- este aviso le da una: si no
+    // arrancó en 8s, se trata como error de carga (mismo flashPlayError).
+    _previewStallTimer = setTimeout(() => {
+        if (_previewBtn === btn) { stopPreview(); flashPlayError(btn); }
+    }, 8000);
+    _previewAudio.addEventListener("canplay", () => clearTimeout(_previewStallTimer), { once: true });
 
     if (seekTarget != null) {
         if (typeof seekTarget === "number") {
@@ -265,12 +305,48 @@ async function onSuggestPlayClick(btn, suggestion) {
         flashPlayError(btn);
     }
 }
-function onCardPlayClick(idx) {
+// FIX (bug reportado -- "darle a play a una canción ya descargada crashea
+// la app directamente"): esto le pasaba convertFileSrc(file_path) --
+// protocolo asset:// -- directo a un <audio>. En Linux (WebKitGTK) eso le
+// pide al proceso de WebKit que sirva el archivo con soporte de rangos
+// HTTP (necesario para que <audio> pueda buscar/conocer la duración) a
+// través del handler del protocolo -- confirmado con coredumpctl: un
+// SIGABRT real del proceso WebKitWebProcess (crashea la ventana entera,
+// no solo esta herramienta) al reproducir un archivo local así. En vez de
+// pedirle a WebKit que sirva el archivo por su cuenta, se lee ACÁ (mismo
+// fs_read_file que ya usa medio codebase) y se arma un Blob con el
+// archivo ENTERO ya en memoria -- <audio> reproduce desde ahí sin pasar
+// por ningún protocolo custom ni pedir rangos, así que ese camino
+// (confirmado roto) queda evitado del todo.
+async function onCardPlayClick(idx) {
     const btn = q(`yd-play-${idx}`);
     const entry = S.singles[idx];
     if (!btn || !entry || !entry.file_path) return;
     if (_previewBtn === btn && _previewAudio) { togglePauseResume(btn); return; }
-    playPreviewFromUrl(btn, convertFileSrc(entry.file_path), idx);
+    stopPreview();
+    btn.disabled = true;
+    btn.textContent = "…";
+    try {
+        const bytes = await invoke("fs_read_file", { path: entry.file_path });
+        const ext = (entry.file_path.split(".").pop() || "").toLowerCase();
+        const mime = ext === "m4a" ? "audio/mp4" : ext === "opus" ? "audio/opus" : ext === "wav" ? "audio/wav" : "audio/mpeg";
+        const blob = new Blob([new Uint8Array(bytes)], { type: mime });
+        const blobUrl = URL.createObjectURL(blob);
+        btn.disabled = false;
+        // FIX: playPreviewFromUrl empieza con su propio stopPreview() (para
+        // cortar lo que estuviera sonando antes) -- si _previewBlobUrl ya
+        // tuviera este mismo blobUrl ANTES de esa llamada, ese
+        // stopPreview() lo revocaría antes de que el <audio> llegue a
+        // usarlo. Por eso se asigna DESPUÉS -- playPreviewFromUrl es
+        // sincrónica de punta a punta (nada de await adentro), así que
+        // para cuando retorna el <audio> ya tiene el blob cargado.
+        playPreviewFromUrl(btn, blobUrl, idx);
+        _previewBlobUrl = blobUrl;
+    } catch (e) {
+        btn.disabled = false;
+        btn.textContent = "▶";
+        flashPlayError(btn);
+    }
 }
 
 // ── NUEVO: detección de duplicados en la carpeta de música antes de
@@ -329,7 +405,23 @@ async function runSuggestSearch(query) {
     showSuggestLoading();
     let results;
     try { results = await invoke("dl_search_suggestions", { query }); }
-    catch (e) { if (seq === _suggestSeq) hideSuggestDropdown(); return; }
+    catch (e) {
+        // FIX (pedido del usuario -- "escribo algo y aparece la barra por
+        // un milisegundo y desaparece"): esto tapaba el error de una --
+        // showSuggestLoading() ya puso "Buscando…" un instante antes, así
+        // que un fallo inmediato (ej. yt-dlp no instalado) se veía
+        // EXACTAMENTE como "parpadeó y se fue" sin ninguna pista de qué
+        // pasó. Ahora el error se muestra en el mismo lugar en vez de
+        // ocultar el desplegable de una.
+        if (seq === _suggestSeq) {
+            const dd = q("yd-suggest-dropdown");
+            if (dd) {
+                dd.innerHTML = `<div class="yd-suggest-loading">✗ ${escHtml((e && (e.message || e)) || "Error")}</div>`;
+                dd.style.display = "block";
+            }
+        }
+        return;
+    }
     if (seq !== _suggestSeq) return;               // ya se disparó otra búsqueda más nueva
     const cur = q("yd-url");
     if (!cur || cur.value.trim() !== query) return; // el texto cambió mientras tanto
@@ -434,9 +526,17 @@ function detectPlatform(url) {
 // que esta herramienta no tenía (a diferencia de Sistema/KdeConnect, acá
 // no existía ningún sistema de íconos SVG propio -- para uno solo no vale
 // la pena montarlo entero, así que va inline).
-const SMART_SEARCH_ICON = `<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
-  <path d="M11 2 L13.1 8.4 L19.5 10.5 L13.1 12.6 L11 19 L8.9 12.6 L2.5 10.5 L8.9 8.4 Z"/>
-  <path d="M18.5 13 L19.4 15.6 L22 16.5 L19.4 17.4 L18.5 20 L17.6 17.4 L15 16.5 L17.6 15.6 Z" opacity=".65"/>
+// FIX (pedido del usuario -- "cambialo a uno que no parezca de IA"): el
+// destello de dos puntas es EXACTAMENTE el ícono que Gemini/Copilot/etc.
+// usan para "esto es magia de IA" -- mala señal para algo que en realidad
+// es una búsqueda multi-fuente bastante literal (YouTube/SoundCloud/
+// Bandcamp) con una heurística de calidad, nada de modelos ni IA de por
+// medio. Lupa + una "medalla" de calidad (círculo con una marca) -- mismo
+// concepto ("buscar la mejor fuente") sin el lenguaje visual de IA.
+const SMART_SEARCH_ICON = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+  <circle cx="10" cy="10" r="6.5"/>
+  <line x1="14.6" y1="14.6" x2="20.5" y2="20.5"/>
+  <path d="M7.3 10 L9.1 11.8 L12.7 8.2" fill="none"/>
 </svg>`;
 
 // NUEVO (pedido del usuario -- toggle de "búsqueda inteligente"): refleja
@@ -1044,6 +1144,18 @@ registerRenderer("downloader", {
   <div class="yd-body">
 
     <div class="yd-singles-area" id="yd-singles-area">
+      <!-- NUEVO (pedido del usuario -- "no tiene la caja vacía
+           predeterminada, quiero que esté ahí y simplemente se anime y le
+           aparezca la info cuando se ponga la primera canción"): antes
+           #yd-singles-list arrancaba literalmente vacío (sin ningún hijo)
+           hasta la primera card -- se sentía como que la herramienta no
+           había cargado nada, en vez de "todavía no pegaste ningún link".
+           Ver yd-empty-check/showQueueEmptyState más abajo para cuándo se
+           muestra/oculta esto. -->
+      <div class="yd-singles-empty" id="yd-singles-empty">
+        <div class="yd-singles-empty-icon">♪</div>
+        <div class="yd-singles-empty-text">Pegá un link o escribí una canción arriba para empezar</div>
+      </div>
       <div class="yd-singles-list" id="yd-singles-list"></div>
     </div>
 
@@ -1072,6 +1184,22 @@ registerRenderer("downloader", {
 
   </div>
 </div>`;
+
+        // NUEVO (pedido del usuario -- caja vacía predeterminada que "se
+        // anima" apenas se agrega la primera canción): un MutationObserver
+        // sobre la lista, en vez de tocar cada uno de los varios lugares
+        // que insertan/quitan cards (pushRealCard, pushSkeletonCard, los
+        // distintos "quitar de la lista"/"eliminar archivo"...) -- así
+        // esto queda correcto sin importar por dónde haya cambiado la
+        // lista, sin duplicar el chequeo en cada call site.
+        (function wireQueueEmptyState() {
+            const empty = q("yd-singles-empty");
+            const list  = q("yd-singles-list");
+            if (!empty || !list) return;
+            const sync = () => empty.classList.toggle("yd-singles-empty--hidden", list.childElementCount > 0);
+            sync();
+            new MutationObserver(sync).observe(list, { childList: true });
+        })();
 
         q("yd-url").addEventListener("input", function() {
             q("yd-plat-icon").textContent = platIcon(detectPlatform(this.value));
@@ -1445,6 +1573,24 @@ function doFetch() {
         if (fb) { fb.disabled=false; fb.textContent="Analizar"; }
         if (activatedIdx >= 0) {
             setCardStatus(activatedIdx,"error"); setWave(activatedIdx,false);
+            // FIX (pedido del usuario -- "el descargador con link se queda
+            // pensando"): setCardStatus("error") solo pinta la palabra
+            // "error" en la placa, sin ningún rastro del motivo real (ej.
+            // "no se pudo iniciar yt-dlp -- ¿está instalado?") -- para
+            // alguien mirando la card, una placa de error minúscula sin
+            // texto se siente indistinguible de que se quedó pensando.
+            // Se guarda el mensaje real como tooltip de la placa Y como
+            // texto visible en la card (mismo lugar que ya usa el título)
+            // para que el motivo se vea sin tener que adivinar.
+            const msg = (err && (err.message || err)) || "Error desconocido";
+            const badge = q(`yd-status-${activatedIdx}`);
+            if (badge) badge.title = String(msg);
+            const card = q(`yd-card-${activatedIdx}`);
+            const titleEl = card && card.querySelector(".yd-title-edit, .yd-track-title");
+            if (titleEl) {
+                if ("value" in titleEl) titleEl.value = String(msg);
+                else titleEl.textContent = String(msg);
+            }
             const db = q(`yd-delete-${activatedIdx}`);
             if (db) db.style.display = "flex";
         }

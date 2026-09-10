@@ -66,6 +66,15 @@
 .sis-btn-primary { background: var(--accent); border-color: var(--accent); color: var(--bg-base, #0c0c0c); }
 .sis-btn-primary:hover:not(:disabled) { filter: brightness(1.08); color: var(--bg-base, #0c0c0c); }
 .sis-btn-toggle.active { background: var(--accent); border-color: var(--accent); color: var(--bg-base, #0c0c0c); }
+/* NUEVO: botón de "grabar atajo" (Sistema > Capturas) mientras espera que
+   el usuario presione la combinación -- mismo criterio visual que
+   cualquier grabador de atajos (OBS, Discord), un pulso sutil en el borde
+   para que quede claro que está escuchando el teclado. */
+.sis-btn-recording { border-color: var(--accent); color: var(--accent); animation: sis-hotkey-pulse 1.1s ease-in-out infinite; }
+@keyframes sis-hotkey-pulse {
+    0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); }
+    50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 0%, transparent); }
+}
 
 .sis-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
@@ -119,6 +128,13 @@
 
 /* ── Filtro de color (segmentado) ── */
 .sis-segmented { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* ── Apagar el equipo en X tiempo ── */
+.sis-shutdown-countdown {
+    font-family: var(--font-mono, monospace); font-size: 2rem; font-weight: 700;
+    letter-spacing: .04em; color: var(--accent); text-align: center;
+    padding: 10px 0 4px;
+}
 
 /* ── Checkbox ── */
 .sis-check {

@@ -286,7 +286,7 @@ fn find_lyrics(tag: &Tag) -> Option<String> {
 }
 
 fn read_mp3_lyrics(path: &Path) -> Option<String> {
-    let tag = id3::Tag::read_from_path(path).ok()?;
+    let tag = id3::partial_tag_ok(id3::Tag::read_from_path(path)).ok()?;
     let found = tag
         .lyrics()
         .map(|l| l.text.clone())
@@ -296,7 +296,11 @@ fn read_mp3_lyrics(path: &Path) -> Option<String> {
 
 fn write_mp3_lyrics(path: &Path, value: &str) -> Result<(), String> {
     use id3::TagLike;
-    let mut tag = match id3::Tag::read_from_path(path) {
+    // FIX (ver el comentario grande junto a write_mp3_tags -- partial_tag_ok):
+    // un tag parcialmente corrupto (un solo frame raro en medio de otros
+    // válidos) antes tiraba abajo la lectura ENTERA -- esto usa lo que se
+    // haya podido rescatar en vez de rendirse.
+    let mut tag = match id3::partial_tag_ok(id3::Tag::read_from_path(path)) {
         Ok(t) => t,
         Err(id3::Error { kind: id3::ErrorKind::NoTag, .. }) => id3::Tag::new(),
         Err(e) => return Err(format!("No se pudo leer ID3v2 de {}: {e}", path.display())),
@@ -320,15 +324,55 @@ fn write_mp3_lyrics(path: &Path, value: &str) -> Result<(), String> {
 // lista de (timestamp, texto) por línea. Solo existe en ID3v2, así que
 // esto es 100% exclusivo de mp3 -- flac/m4a/ogg no tienen un frame
 // equivalente estandarizado.
+// FIX (bug reportado -- "cada vez que le doy a buscar metadata, le vuelve a
+// poner la letra sincronizada a cientos de canciones"): el frame SYLT no
+// tiene ningún ItemKey equivalente en el modelo genérico de lofty (ver
+// ItemKey en la crate lofty -- solo existen Lyrics/UnsyncLyrics, nada para
+// letra CON timestamp). Guardar el tag vía ese modelo genérico (como hacía
+// antes write_song_tags, sin distinguir mp3 de otros formatos) lo pisaba en
+// silencio con un ID3v2 que NO lo tiene, sin importar que el archivo ya lo
+// tuviera -- cualquier guardado que tocara SOLO otro campo (género, año,
+// portada...) borraba la sincronía que ya estaba, dejando needs_lyrics_sync
+// en true la próxima vez, así que "buscar metadata" la volvía a buscar y
+// reescribir sí o sí en la corrida siguiente. Ver write_mp3_tags (más
+// abajo) para la solución de fondo -- mp3 ya no pasa por lofty para nada.
+// FIX DE FONDO #4 (bug reportado -- "sigue actualizando la letra sincronizada
+// cada vez" + "actualizó 574 canciones pero el escáner ve 11"): la causa real
+// NO estaba en esta app -- estaba en Sonora (la app hermana que reproduce la
+// música), que corría al mismo tiempo. Sonora trata el .lrc como la ÚNICA
+// fuente de verdad de sincronía apenas existe uno -- y por diseño (ver
+// strip_embedded_synced_lyrics/load_local_lyrics en sonora/src-tauri/src/
+// lyrics/mod.rs) BORRA el frame SYLT embebido de CUALQUIER mp3 que ya tenga
+// un .lrc al lado, cada vez que lo toca (no es una migración de una sola vez:
+// pasa en cada lectura de letra, para que .lrc y SYLT nunca puedan
+// desincronizarse entre sí). Esta app YA escribe el .lrc junto con el SYLT al
+// encontrar sincronía real (ver write_mp3_tags) -- pero como esta función
+// solo miraba el SYLT, en cuanto Sonora (corriendo en paralelo, indexando la
+// biblioteca) le tocaba el turno a una canción y le sacaba el SYLT, esta app
+// volvía a verla como "sin sincronía" y la volvía a buscar y escribir en la
+// próxima corrida -- para siempre, sin que ninguna de las dos apps hiciera
+// nada "mal" por separado. La solución: un .lrc real al lado del archivo
+// cuenta EXACTAMENTE igual que un SYLT embebido -- es la misma sincronía,
+// solo que Sonora prefirió guardarla afuera. Mismo criterio que ya usa
+// write_song_tags para flac/m4a/ogg (que nunca tuvieron SYLT para empezar).
+fn has_valid_lrc_sidecar(audio_path: &Path) -> bool {
+    let lrc_path = audio_path.with_extension("lrc");
+    match std::fs::read_to_string(&lrc_path) {
+        Ok(text) => text.lines().any(|l| !l.trim().is_empty()),
+        Err(_) => false,
+    }
+}
+
 fn read_mp3_has_synced_lyrics(path: &Path) -> bool {
-    id3::Tag::read_from_path(path)
+    let has_sylt = id3::partial_tag_ok(id3::Tag::read_from_path(path))
         .map(|t| t.synchronised_lyrics().next().is_some())
-        .unwrap_or(false)
+        .unwrap_or(false);
+    has_sylt || has_valid_lrc_sidecar(path)
 }
 
 fn write_mp3_synced_lyrics(path: &Path, lines: &[(u64, String)]) -> Result<(), String> {
     use id3::TagLike;
-    let mut tag = match id3::Tag::read_from_path(path) {
+    let mut tag = match id3::partial_tag_ok(id3::Tag::read_from_path(path)) {
         Ok(t) => t,
         Err(id3::Error { kind: id3::ErrorKind::NoTag, .. }) => id3::Tag::new(),
         Err(e) => return Err(format!("No se pudo leer ID3v2 de {}: {e}", path.display())),
@@ -349,6 +393,32 @@ fn write_mp3_synced_lyrics(path: &Path, lines: &[(u64, String)]) -> Result<(), S
     }
     tag.write_to_path(path, id3::Version::Id3v24)
         .map_err(|e| format!("No se pudo guardar letra sincronizada ID3v2 en {}: {e}", path.display()))
+}
+
+fn format_lrc_timestamp(ms: u64) -> String {
+    let mm = ms / 60_000;
+    let ss = (ms % 60_000) / 1000;
+    let cs = (ms % 1000) / 10;
+    format!("{mm:02}:{ss:02}.{cs:02}")
+}
+
+/// Escribe/pisa el .lrc real al lado del archivo de audio (mismo nombre,
+/// extensión .lrc) — ver el comentario grande junto a donde se llama, en
+/// write_song_tags, sobre por qué esto es lo que unifica la sincronía
+/// entre Alejo Tools y Sonora (y cualquier otro reproductor que respete
+/// el estándar).
+fn write_lrc_sidecar(audio_path: &Path, lines: &[(u64, String)]) -> Result<(), String> {
+    if lines.is_empty() {
+        return Ok(());
+    }
+    let lrc_path = audio_path.with_extension("lrc");
+    let text = lines
+        .iter()
+        .map(|(ms, text)| format!("[{}]{text}", format_lrc_timestamp(*ms)))
+        .collect::<Vec<_>>()
+        .join("\n");
+    std::fs::write(&lrc_path, text)
+        .map_err(|e| format!("No se pudo guardar {}: {e}", lrc_path.display()))
 }
 
 fn tag_to_song_tag(tag: &Tag) -> SongTag {
@@ -372,7 +442,45 @@ fn tag_to_song_tag(tag: &Tag) -> SongTag {
 // artista/título/portada ya escritos apenas termina una descarga, en vez de
 // que el usuario tenga que pasar por Music Metadata Updater para tener algo
 // básico en las etiquetas (ver embed_basic_tags en downloader.rs).
+// FIX DE FONDO (bug reportado -- "cada vez que le doy a buscar metadata, le
+// vuelve a poner la letra sincronizada a cientos de canciones" + "es la
+// primera vez que metadata muestra errores" + "puede que haya corrompido
+// algún archivo"): una primera versión de este fix leía el SYLT existente
+// ANTES del guardado de lofty y lo reescribía DESPUÉS con la crate id3 --
+// funcionaba, pero significaba que dos libretas de tags distintas escribían
+// el mismo archivo mp3 una atrás de la otra en la misma pasada, lo que abre
+// la puerta a que la segunda escritura (id3, en el hueco de padding del
+// archivo -- ver su propia documentación) choque con lo que la primera
+// (lofty, reescritura completa) recién dejó, sobre todo en archivos con un
+// tag ID3v2 ya inusual. La solución de fondo es no usar dos libretas para
+// el mismo archivo: para mp3 (el único formato con este problema --
+// SYLT es pura ID3v2, sin equivalente en flac/m4a/ogg), TODO el tag se lee,
+// modifica y escribe con la crate id3 en una sola pasada -- una sola
+// lectura, una sola escritura, y cualquier frame que esta función no
+// toque (SYLT incluido, si no llegó sincronía nueva esta vez) queda tal
+// cual estaba, porque nunca se lo tocó. lofty se sigue usando tal cual
+// para flac/m4a/ogg, donde el problema de origen no existe.
+// FIX (bug reportado -- "sigue dando errores diciendo que no puede escribir
+// el tag"): los 3 call sites de write_song_tags en el flujo de búsqueda
+// masiva descartaban el error de verdad y mostraban siempre el mismo
+// "No se pudo escribir el tag" genérico -- útil para saber que algo falló,
+// inútil para saber QUÉ. Esto extrae el mensaje real (el que ya arma
+// write_mp3_tags/write_song_tags con el motivo puntual) para que el
+// usuario -- y cualquiera mirando el log después -- pueda ver la causa de
+// verdad en vez de tener que adivinarla a ciegas.
+fn describe_write_failure(res: &Result<Result<(), String>, tokio::task::JoinError>) -> String {
+    match res {
+        Ok(Err(msg)) => msg.clone(),
+        Err(e) => format!("Error interno procesando el archivo: {e}"),
+        Ok(Ok(())) => "Error desconocido".to_string(), // no debería llegar acá -- ver los call sites
+    }
+}
+
 pub(crate) fn write_song_tags(path: &Path, updates: &TagUpdates) -> Result<(), String> {
+    if ext_of(path) == "mp3" {
+        return write_mp3_tags(path, updates);
+    }
+
     let mut tagged_file = Probe::open(path)
         .map_err(|e| format!("No se pudo abrir {}: {e}", path.display()))?
         .read()
@@ -415,15 +523,11 @@ pub(crate) fn write_song_tags(path: &Path, updates: &TagUpdates) -> Result<(), S
             tag.set_track(t);
         }
     }
-    let is_mp3 = ext_of(path) == "mp3";
-
     if let Some(v) = &updates.lyrics {
-        if !is_mp3 {
-            if v.trim().is_empty() {
-                tag.remove_key(ItemKey::Lyrics);
-            } else {
-                tag.insert_text(ItemKey::Lyrics, v.clone());
-            }
+        if v.trim().is_empty() {
+            tag.remove_key(ItemKey::Lyrics);
+        } else {
+            tag.insert_text(ItemKey::Lyrics, v.clone());
         }
     }
     if let Some(cover) = &updates.cover {
@@ -448,16 +552,254 @@ pub(crate) fn write_song_tags(path: &Path, updates: &TagUpdates) -> Result<(), S
     tag.save_to_path(path, WriteOptions::default())
         .map_err(|e| format!("No se pudo guardar {}: {e}", path.display()))?;
 
-    if is_mp3 {
-        if let Some(v) = &updates.lyrics {
-            write_mp3_lyrics(path, v)?;
-        }
-        if let Some(lines) = &updates.lyrics_sync {
-            write_mp3_synced_lyrics(path, lines)?;
-        }
+    // Unificación de letras (pedido del usuario, del lado de Sonora — la
+    // app hermana que reproduce la música): la letra sincronizada de
+    // flac/m4a/ogg (que ni tienen un SYLT equivalente) solo puede vivir en
+    // el .lrc al lado del archivo -- el estándar real que sí entienden
+    // foobar2000, MusicBee, Poweramp, Sonora, etc.
+    if let Some(lines) = &updates.lyrics_sync {
+        write_lrc_sidecar(path, lines)?;
     }
 
     Ok(())
+}
+
+// FIX DE FONDO #2 (bug reportado -- panic real "assertion failed:
+// n < 0x1000_0000" que dejó decenas de canciones sin un solo metadato):
+// esa aserción vive en la crate id3, en el codificador del tamaño del tag
+// -- un entero "syncsafe" de 28 bits, tope ~256MB -- y salta si el tag ya
+// serializado supera ese tamaño. La versión anterior de esta función leía
+// el tag ENTERO tal cual estaba (para no perder ningún frame que no
+// tocáramos, SYLT incluido) y lo volvía a escribir completo -- pero eso
+// significa que CUALQUIER basura ya acumulada en el archivo a lo largo de
+// los años (de otras herramientas, versiones viejas de esta misma app,
+// frames no estándar, lo que sea) se arrastraba sin ningún control. En
+// algunos archivos reales del usuario esa basura ya pasaba los 256MB --
+// lofty, antes de este cambio, la descartaba en silencio al no
+// reconocerla (el mismo comportamiento que le borraba el SYLT visto desde
+// el otro lado: sin querer, mantenía el tamaño a salvo).
+//
+// La solución de fondo: en vez de "leer todo, tocar unos campos, escribir
+// todo de nuevo", esta función arma un tag DESDE CERO con SOLO los 9
+// campos que esta app maneja de verdad (ver TagUpdates) -- lee el valor
+// actual de cada uno para conservarlo si `updates` no lo toca (mismo
+// espíritu que el fix anterior, generalizado a los 9 campos en vez de
+// solo lyrics_sync), y descarta cualquier otro frame que hubiera. El
+// tamaño resultante queda acotado por texto + una portada -- nunca puede
+// volver a pasar ese límite por basura heredada.
+//
+// Además, la escritura en sí ahora es atómica (a un archivo temporal +
+// rename) y atrapa un panic si vuelve a pasar uno (std::panic::catch_unwind)
+// -- así, pase lo que pase adentro de la crate, el archivo REAL del
+// usuario nunca queda a medio escribir.
+
+// Header ID3v2 crudo (10 bytes: "ID3" + versión + flags + 4 bytes de
+// tamaño syncsafe) leído A MANO, sin pasar por ninguna crate -- ver el
+// comentario grande en write_mp3_tags sobre por qué no hay que confiar en
+// que la librería lo interprete por nosotros acá. Devuelve el tamaño
+// TOTAL (header de 10 bytes + cuerpo declarado), o None si no hay un
+// ID3v2 real al principio del archivo.
+fn existing_id3v2_len(path: &Path) -> Option<u64> {
+    use std::io::Read as _;
+    let mut f = std::fs::File::open(path).ok()?;
+    let mut header = [0u8; 10];
+    f.read_exact(&mut header).ok()?;
+    if &header[0..3] != b"ID3" {
+        return None;
+    }
+    let s = &header[6..10];
+    if s.iter().any(|b| b & 0x80 != 0) {
+        return None; // no es un entero syncsafe válido -- header raro, no arriesgar
+    }
+    let body_size = ((s[0] as u32) << 21) | ((s[1] as u32) << 14) | ((s[2] as u32) << 7) | (s[3] as u32);
+    Some(10u64 + body_size as u64)
+}
+
+fn write_mp3_tags(path: &Path, updates: &TagUpdates) -> Result<(), String> {
+    use id3::TagLike;
+    // FIX DE FONDO #3 (bug reportado -- "sigue actualizando la letra
+    // sincronizada cada vez", con daño real confirmado: 157 canciones que
+    // perdieron el AUDIO, no solo la etiqueta -- de varios MB a ~1-3KB).
+    // La causa: un tag ID3v2 con el campo de tamaño ya corrompido de una
+    // corrida anterior (de antes del fix del panic). Ese campo le dice a
+    // CUALQUIER herramienta "el tag ocupa tantos bytes" -- si esa cifra es
+    // una mentira que abarca casi todo el archivo, la próxima escritura
+    // "reemplaza el tag viejo" reemplazando en los hechos el AUDIO real
+    // que creía que era parte del tag. Cada escritura posterior sobre un
+    // archivo así perpetúa el daño (por eso "nunca se guarda" la
+    // sincronía desde afuera: el archivo ya casi no tiene audio real para
+    // acompañarla). Se lee la cabecera ID3v2 de 10 bytes A MANO -- sin
+    // pasar por la crate, que confía ciegamente en ese campo -- para
+    // detectar la mentira ANTES de tocar nada, y cortar con un error
+    // claro en vez de perpetuar el daño.
+    if let Ok(meta) = std::fs::metadata(path) {
+        let file_len = meta.len();
+        if let Some(tag_len) = existing_id3v2_len(path) {
+            let audio_remainder = file_len.saturating_sub(tag_len);
+            // FIX: la primera versión de este chequeo solo miraba archivos
+            // TODAVÍA grandes (file_len > 100_000) -- pero un archivo que
+            // YA perdió el audio en una corrida anterior queda CHICO (unos
+            // pocos KB), así que esa condición nunca se cumplía justo para
+            // los archivos que más lo necesitan. Lo que importa es el
+            // remanente de audio en sí, sin importar cuánto mida el
+            // archivo ahora -- 2KB es menos de un segundo de audio real a
+            // cualquier bitrate razonable, ninguna canción de verdad
+            // termina ahí salvo que ya esté dañada.
+            if audio_remainder < 2_000 {
+                return Err(format!(
+                    "{} ya tiene un tag ID3v2 dañado (dice ocupar {tag_len} de {file_len} bytes totales, dejando ~{audio_remainder} de audio real) -- no se va a tocar más para no perder lo poco que quede. Hay que restaurar este archivo desde otra fuente (otro dispositivo sincronizado, una copia) antes de poder actualizarle la etiqueta.",
+                    path.display()
+                ));
+            }
+        }
+    }
+    // NoTag (el archivo de verdad no tiene ID3v2 todavía) es el único caso
+    // donde "no hay nada que conservar" es la respuesta correcta -- para
+    // cualquier OTRO error de lectura (uno que ni partial_tag_ok pudo
+    // rescatar) se corta acá, en vez de seguir con una base vacía que
+    // haría desaparecer artista/título/etc. de campos que esta corrida ni
+    // pensaba tocar.
+    let existing = match id3::partial_tag_ok(id3::Tag::read_from_path(path)) {
+        Ok(t) => t,
+        Err(id3::Error { kind: id3::ErrorKind::NoTag, .. }) => id3::Tag::new(),
+        Err(e) => return Err(format!("No se pudo leer ID3v2 de {}: {e}", path.display())),
+    };
+
+    fn resolve_text(update: &Option<String>, current: Option<&str>) -> Option<String> {
+        match update {
+            Some(v) if v.trim().is_empty() => None,
+            Some(v) => Some(v.clone()),
+            None => current.map(|s| s.to_string()),
+        }
+    }
+
+    let artist = resolve_text(&updates.artist, existing.artist());
+    let title = resolve_text(&updates.title, existing.title());
+    let album = resolve_text(&updates.album, existing.album());
+    let genre = resolve_text(&updates.genre, existing.genre());
+    let year: Option<i32> = match &updates.year {
+        Some(v) if v.trim().is_empty() => None,
+        Some(v) => parse_leading_number(v)
+            .map(|y| y as i32)
+            .or_else(|| existing.date_recorded().map(|t| t.year)),
+        None => existing.date_recorded().map(|t| t.year),
+    };
+    let track: Option<u32> = match &updates.tracknumber {
+        Some(v) if v.trim().is_empty() => None,
+        Some(v) => parse_leading_number(v).or_else(|| existing.track()),
+        None => existing.track(),
+    };
+    let lyrics_plain: Option<String> = match &updates.lyrics {
+        Some(v) if v.trim().is_empty() => None,
+        Some(v) => Some(v.clone()),
+        None => existing.lyrics().map(|l| l.text.clone()).find(|s| !s.trim().is_empty()),
+    };
+    // Mismo criterio de siempre: solo se persiste si hay contenido real.
+    let sync_lines: Vec<(u64, String)> = match &updates.lyrics_sync {
+        Some(lines) => lines.clone(),
+        None => existing
+            .synchronised_lyrics()
+            .next()
+            .map(|sl| sl.content.iter().map(|(ms, t)| (*ms as u64, t.clone())).collect())
+            .unwrap_or_default(),
+    };
+    let cover: Option<(String, Vec<u8>)> = match &updates.cover {
+        Some(cover) => {
+            use base64::Engine as _;
+            let bytes = base64::engine::general_purpose::STANDARD
+                .decode(&cover.data)
+                .map_err(|e| format!("Portada inválida (base64): {e}"))?;
+            Some((cover.mime.clone(), bytes))
+        }
+        None => existing
+            .pictures()
+            .find(|p| p.picture_type == id3::frame::PictureType::CoverFront)
+            .map(|p| (p.mime_type.clone(), p.data.clone())),
+    };
+
+    let mut tag = id3::Tag::new();
+    if let Some(v) = &artist { tag.set_artist(v.clone()); }
+    if let Some(v) = &title { tag.set_title(v.clone()); }
+    if let Some(v) = &album { tag.set_album(v.clone()); }
+    if let Some(v) = &genre { tag.set_genre(v.clone()); }
+    if let Some(y) = year {
+        tag.set_date_recorded(id3::Timestamp { year: y, month: None, day: None, hour: None, minute: None, second: None });
+    }
+    if let Some(t) = track { tag.set_track(t); }
+    if let Some(v) = &lyrics_plain {
+        tag.add_frame(id3::frame::Lyrics { lang: "und".to_string(), description: String::new(), text: v.clone() });
+    }
+    if !sync_lines.is_empty() {
+        let content: Vec<(u32, String)> = sync_lines
+            .iter()
+            .map(|(ms, text)| (u32::try_from(*ms).unwrap_or(u32::MAX), text.clone()))
+            .collect();
+        tag.add_frame(id3::frame::SynchronisedLyrics {
+            lang: "und".to_string(),
+            timestamp_format: id3::frame::TimestampFormat::Ms,
+            content_type: id3::frame::SynchronisedLyricsType::Lyrics,
+            description: String::new(),
+            content,
+        });
+    }
+    if let Some((mime, bytes)) = &cover {
+        tag.add_frame(id3::frame::Picture {
+            mime_type: mime.clone(),
+            picture_type: id3::frame::PictureType::CoverFront,
+            description: String::new(),
+            data: bytes.clone(),
+        });
+    }
+
+    write_mp3_tag_atomic(path, &tag)?;
+
+    if let Some(lines) = &updates.lyrics_sync {
+        write_lrc_sidecar(path, lines)?;
+    }
+    Ok(())
+}
+
+// Ver el comentario grande junto a write_mp3_tags sobre por qué esta
+// escritura es a un archivo temporal + rename (nunca in-place) y por qué
+// atrapa un panic en vez de dejarlo propagarse: el archivo REAL del
+// usuario no se toca hasta que la escritura completa haya funcionado de
+// verdad -- si algo sale mal a mitad de camino (error o panic), lo único
+// que queda a medio escribir es el .tmp, nunca la canción de verdad.
+fn write_mp3_tag_atomic(path: &Path, tag: &id3::Tag) -> Result<(), String> {
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("mp3");
+    let tmp_path = path.with_extension(format!("{ext}.alejotools-tmp"));
+    std::fs::copy(path, &tmp_path)
+        .map_err(|e| format!("No se pudo preparar la escritura de {}: {e}", path.display()))?;
+
+    let tag_owned = tag.clone();
+    let tmp_for_write = tmp_path.clone();
+    let write_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+        tag_owned.write_to_path(&tmp_for_write, id3::Version::Id3v24)
+    }));
+
+    let outcome: Result<(), String> = match write_result {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(e)) => Err(format!("No se pudo escribir el tag de {}: {e}", path.display())),
+        Err(panic_payload) => {
+            let msg = panic_payload
+                .downcast_ref::<&str>()
+                .map(|s| s.to_string())
+                .or_else(|| panic_payload.downcast_ref::<String>().cloned())
+                .unwrap_or_else(|| "panic desconocido".to_string());
+            Err(format!(
+                "La librería de tags falló internamente escribiendo {} ({msg})",
+                path.display()
+            ))
+        }
+    };
+
+    if outcome.is_ok() {
+        std::fs::rename(&tmp_path, path)
+            .map_err(|e| format!("No se pudo reemplazar {} con la versión nueva: {e}", path.display()))?;
+    } else {
+        let _ = std::fs::remove_file(&tmp_path);
+    }
+    outcome
 }
 
 fn parse_leading_number(s: &str) -> Option<u32> {
@@ -1339,7 +1681,7 @@ async fn wiki_search_one(lang: &str, query: &str) -> Option<(String, String)> {
     Some((page_title, page_url))
 }
 
-async fn find_wikipedia_url(artist: &str, title: &str) -> Option<String> {
+async fn find_wikipedia_url(artist: &str, title: &str, field: &str) -> Option<String> {
     // FIX (punto 2): antes se aceptaba la página con artist_match O
     // title_match -- pero una búsqueda "{artista} {título}" casi siempre
     // devuelve la página DEL ARTISTA primero (menciona todas sus
@@ -1349,7 +1691,7 @@ async fn find_wikipedia_url(artist: &str, title: &str) -> Option<String> {
     // -- que es exactamente la queja. Ahora esta primera pasada exige
     // título (title_match), no artista, para contar como "es la página de
     // la canción" -- la página del artista se reserva para el segundo
-    // intento de abajo, que es explícitamente el respaldo genérico.
+    // intento de abajo.
     let song_query = format!("{artist} {title}");
     for lang in ["es", "en"] {
         if let Some((page_title, url)) = wiki_search_one(lang, &song_query).await {
@@ -1358,10 +1700,25 @@ async fn find_wikipedia_url(artist: &str, title: &str) -> Option<String> {
             }
         }
     }
-    for lang in ["es", "en"] {
-        if let Some((page_title, url)) = wiki_search_one(lang, artist).await {
-            if artist_match(artist, &page_title) {
-                return Some(url);
+    // FIX (bug reportado -- "wikipedia no es una fuente buena para
+    // encontrar esa info, busca es a la banda"): este segundo intento
+    // caía al artículo del ARTISTA cuando no había página específica de
+    // la canción (el caso más común -- la inmensa mayoría de canciones no
+    // tienen su propio artículo) -- útil de verdad solo si lo que se
+    // busca ES el artista/banda; una biografía genérica del artista no
+    // sirve para encontrar el género/año/álbum de UNA canción puntual, y
+    // terminaba devolviéndose como si fuera un resultado válido para esos
+    // campos. Ahora ese respaldo solo cuenta cuando field=="artist" --
+    // para género/año/álbum, no encontrar la página específica de la
+    // canción hace que esta función directamente no tenga nada útil que
+    // ofrecer, y el llamador (find_metadata_page/_all) sigue de largo a
+    // Discogs/Google en vez de conformarse con la página de la banda.
+    if field == "artist" {
+        for lang in ["es", "en"] {
+            if let Some((page_title, url)) = wiki_search_one(lang, artist).await {
+                if artist_match(artist, &page_title) {
+                    return Some(url);
+                }
             }
         }
     }
@@ -1408,7 +1765,7 @@ pub async fn find_metadata_page(app: AppHandle, artist: String, title: String, f
         }
     }
 
-    if let Some(url) = find_wikipedia_url(&artist, &query_title).await {
+    if let Some(url) = find_wikipedia_url(&artist, &query_title, &field).await {
         return Ok(SourceLink { url, source: "Wikipedia".to_string() });
     }
 
@@ -1442,7 +1799,7 @@ pub async fn find_metadata_page_all(app: AppHandle, artist: String, title: Strin
         }
     }
 
-    if let Some(url) = find_wikipedia_url(&artist, &query_title).await {
+    if let Some(url) = find_wikipedia_url(&artist, &query_title, &field).await {
         out.push(SourceLink { url, source: "Wikipedia".to_string() });
     }
 
@@ -1451,6 +1808,16 @@ pub async fn find_metadata_page_all(app: AppHandle, artist: String, title: Strin
     if let Some(url) = find_discogs_url(&artist, &query_title, &discogs_token).await {
         out.push(SourceLink { url, source: "Discogs".to_string() });
     }
+
+    // FIX (pedido del usuario -- "que siempre busque en Google la artista -
+    // canción y metadata"): antes Google solo aparecía como último recurso
+    // en find_metadata_page (cuando NINGUNA otra fuente encontraba nada) --
+    // acá, en la lista completa de alternativas (clic doble/triple), nunca
+    // aparecía para nada. Ahora se agrega siempre, al final -- las fuentes
+    // de arriba siguen siendo las "verificadas" (de verdad encontraron algo
+    // sobre esta canción puntual), Google queda como una opción más para
+    // comparar, no un reemplazo de ellas.
+    out.push(google_fallback_link(&artist, &query_title, &field));
 
     Ok(out)
 }
@@ -2434,6 +2801,101 @@ pub fn md_clear_cache(folder: String) -> Result<(), String> {
     Ok(())
 }
 
+// NUEVO (Settings > Metadata Editor -- "al darle a la X de un metadato, que
+// pregunte si quiero borrarlo en todas mis canciones"): antes "sacar" un
+// campo de la lista de Settings solo apagaba la búsqueda/actualización
+// automática de ESE campo hacia adelante -- las canciones que YA tenían
+// ese dato en sus tags no se tocaban para nada. Esto es la otra mitad que
+// pedía el usuario: de verdad borrar ese metadato de cada archivo de la
+// carpeta, no solo dejar de buscarlo. No pasa por TagUpdates/
+// write_song_tags de arriba porque esas dos cosas están armadas alrededor
+// de "el usuario está editando UNA canción puntual con valores nuevos",
+// no "recorrer una carpeta entera borrando un campo fijo" -- más simple
+// tener esto aparte que forzar ese otro camino a un caso que no es el
+// suyo.
+#[derive(Serialize)]
+pub struct ClearFieldResult {
+    pub cleared: usize,
+    pub total: usize,
+    pub errors: Vec<String>,
+}
+
+fn clear_one_field(path: &Path, field: &str) -> Result<(), String> {
+    let is_mp3 = ext_of(path) == "mp3";
+    match field {
+        // NUEVO (letra sincronizada): además del frame SYLT del propio
+        // mp3, hay un .lrc al lado del archivo (ver write_lrc_sidecar) --
+        // "borrar del todo" tiene que sacar los dos, no solo uno.
+        "lyrics_sync" => {
+            if is_mp3 { write_mp3_synced_lyrics(path, &[])?; }
+            // write_lrc_sidecar(path, &[]) NO borra un .lrc ya existente a
+            // propósito (ver su comentario -- "no encontré letra
+            // sincronizada esta vez" durante una actualización normal no
+            // debería borrar una que alguien puso a mano) -- acá SÍ es lo
+            // que se pidió de verdad ("borrar este metadato"), así que se
+            // borra el archivo directo.
+            let lrc_path = path.with_extension("lrc");
+            if lrc_path.exists() {
+                std::fs::remove_file(&lrc_path)
+                    .map_err(|e| format!("No se pudo borrar {}: {e}", lrc_path.display()))?;
+            }
+            return Ok(());
+        }
+        "lyrics" if is_mp3 => return write_mp3_lyrics(path, ""),
+        "cover" => {
+            let mut tagged_file = Probe::open(path)
+                .map_err(|e| format!("No se pudo abrir {}: {e}", path.display()))?
+                .read()
+                .map_err(|e| format!("No se pudo leer {}: {e}", path.display()))?;
+            let Some(tag) = tagged_file.primary_tag_mut() else { return Ok(()) };
+            // Todas las portadas, no solo CoverFront -- "borrar portada"
+            // tiene que dejar el archivo sin ninguna imagen embebida.
+            while !tag.pictures().is_empty() { tag.remove_picture(0); }
+            return tag.save_to_path(path, WriteOptions::default())
+                .map_err(|e| format!("No se pudo guardar {}: {e}", path.display()));
+        }
+        _ => {}
+    }
+    let mut updates = TagUpdates::default();
+    let empty = Some(String::new());
+    match field {
+        "artist" => updates.artist = empty,
+        "title" => updates.title = empty,
+        "album" => updates.album = empty,
+        "genre" => updates.genre = empty,
+        "year" => updates.year = empty,
+        "track" | "tracknumber" => updates.tracknumber = empty,
+        "lyrics" => updates.lyrics = empty, // acá solo llega el caso no-mp3 (mp3 ya volvió arriba)
+        other => return Err(format!("Campo desconocido: {other}")),
+    }
+    write_song_tags(path, &updates)
+}
+
+/// Recorre (sin bajar a subcarpetas, mismo alcance que el resto de
+/// Metadata Editor) todos los archivos soportados de `folder` borrando
+/// `field` de cada uno. Best-effort: un archivo que falle no frena a los
+/// demás -- se junta en `errors` para que el usuario vea qué no se pudo
+/// tocar (permisos, archivo en uso, etc.) sin perder el resto del trabajo.
+#[tauri::command]
+pub async fn md_clear_field_in_folder(folder: String, field: String) -> Result<ClearFieldResult, String> {
+    let folder_path = PathBuf::from(&folder);
+    let files = collect_audio_files(&folder_path).map_err(|e| format!("No se pudo leer la carpeta: {e}"))?;
+    let total = files.len();
+    let mut cleared = 0usize;
+    let mut errors = Vec::new();
+    for path in files {
+        let field2 = field.clone();
+        let result = tokio::task::spawn_blocking(move || clear_one_field(&path, &field2))
+            .await
+            .map_err(|e| e.to_string())?;
+        match result {
+            Ok(()) => cleared += 1,
+            Err(e) => errors.push(e),
+        }
+    }
+    Ok(ClearFieldResult { cleared, total, errors })
+}
+
 // ══════════════════════════════════════════════════════════════════════════
 //  ACTUALIZAR CARPETA
 // ══════════════════════════════════════════════════════════════════════════
@@ -2474,7 +2936,30 @@ pub(crate) fn read_enabled_fields(app: &AppHandle) -> EnabledFields {
     serde_json::from_value(obj.clone()).unwrap_or_default()
 }
 
+// NUEVO (diagnóstico -- "el texto pasa muy rápido, se eliminan las de
+// arriba en cierto punto, y no puedo seleccionar el texto"): el panel de
+// la interfaz solo guarda 200 líneas en el DOM y no es seleccionable (a
+// propósito, ver .md-update-log) -- para diagnosticar un bug de verdad
+// hace falta algo que sobreviva a la corrida COMPLETA. Esto duplica cada
+// evento a un archivo de texto plano en disco, uno por línea con
+// timestamp -- se va acumulando (append), nunca se borra solo. No cambia
+// nada de lo que ya hacía esta función, es puro efecto secundario para
+// poder leer el historial real después.
 fn emit_update(app: &AppHandle, payload: serde_json::Value) {
+    if let Ok(line) = serde_json::to_string(&payload) {
+        let path = crate::tools_dir(app).join("MusicMetadataUpdater").join("debug_log.txt");
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+            use std::io::Write as _;
+            let ts = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis())
+                .unwrap_or(0);
+            let _ = writeln!(f, "{ts} {line}");
+        }
+    }
     let _ = app.emit("md-update-event", payload);
 }
 
@@ -2532,22 +3017,37 @@ async fn process_file(
     };
 
     if !online {
-        if tag.artist.as_deref() == Some(new_artist.as_str()) && tag.title.as_deref() == Some(new_title.as_str()) {
-            emit_update(app, serde_json::json!({"type": "skip", "file": file_name, "reason": "ya correcto"}));
+        // Mismo bug/arreglo que el modo online (ver el comentario grande
+        // más abajo, junto a needs_artist/needs_title): esto pisaba
+        // artista/título con lo que dijera el nombre de archivo cada vez
+        // que no coincidiera EXACTO con la etiqueta — sin mirar si la
+        // etiqueta ya tenía algo bueno (el caso real que rompió 61
+        // canciones: archivos viejos con el nombre "saneado", apóstrofe
+        // cambiado por "_", mientras la etiqueta sí tenía el título
+        // correcto). Ahora el nombre de archivo solo rellena lo que esté
+        // vacío en la etiqueta.
+        let artist_missing = tag.artist.as_deref().unwrap_or("").trim().is_empty();
+        let title_missing = tag.title.as_deref().unwrap_or("").trim().is_empty();
+        if !artist_missing && !title_missing {
+            emit_update(app, serde_json::json!({"type": "skip", "file": file_name, "reason": "ya tiene artista/título"}));
             counters.lock().await.skipped += 1;
             return;
         }
         emit_update(app, serde_json::json!({"type": "processing", "file": file_name}));
-        let updates = TagUpdates { artist: Some(new_artist.clone()), title: Some(new_title.clone()), ..Default::default() };
+        let updates = TagUpdates {
+            artist: if artist_missing { Some(new_artist.clone()) } else { None },
+            title: if title_missing { Some(new_title.clone()) } else { None },
+            ..Default::default()
+        };
         let p3 = path.to_path_buf();
         let res = tokio::task::spawn_blocking(move || write_song_tags(&p3, &updates)).await;
-        match res {
+        match &res {
             Ok(Ok(())) => {
                 emit_update(app, serde_json::json!({"type": "updated", "file": file_name, "artist": new_artist, "title": new_title, "details": {}, "from_cache": false}));
                 counters.lock().await.updated += 1;
             }
             _ => {
-                emit_update(app, serde_json::json!({"type": "error", "file": file_name, "message": "No se pudo escribir el tag"}));
+                emit_update(app, serde_json::json!({"type": "error", "file": file_name, "message": describe_write_failure(&res)}));
                 counters.lock().await.error += 1;
             }
         }
@@ -2595,8 +3095,24 @@ async fn process_file(
         return;
     }
 
-    let needs_artist = tag.artist.as_deref() != Some(new_artist.as_str());
-    let needs_title = tag.title.as_deref() != Some(new_title.as_str());
+    // Bug real (reporte del usuario, con daño de verdad: 61 canciones con
+    // el apóstrofe reemplazado por "_" en el título): esto comparaba
+    // "¿la etiqueta coincide EXACTO con lo que dice el nombre de
+    // archivo?" y, si no, pisaba la etiqueta con la versión parseada del
+    // archivo — sin importar si la etiqueta ya tenía algo bueno. Muchos
+    // archivos vienen de descargas viejas con el nombre "saneado" (el
+    // apóstrofe cambiado por "_" porque en algún momento alguna
+    // herramienta lo sacó del nombre de archivo), mientras la ETIQUETA sí
+    // tenía el título real con apóstrofe — esto los igualaba pisando la
+    // etiqueta buena con la versión rota del nombre de archivo. El nombre
+    // de archivo ahora solo RELLENA artista/título si la etiqueta está
+    // vacía — nunca pisa una que ya tiene algo. Para forzar el resync
+    // desde el nombre de archivo a mano en un caso puntual, sigue estando
+    // el checkbox de "forzar campos".
+    let needs_artist = tag.artist.as_deref().unwrap_or("").trim().is_empty()
+        || force_fields.contains("artist");
+    let needs_title = tag.title.as_deref().unwrap_or("").trim().is_empty()
+        || force_fields.contains("title");
     let mut needs_album = !cur_album_valid || force_fields.contains("album");
     let mut needs_genre = !cur_genre_valid || force_fields.contains("genre");
     let mut needs_year = tag.year.is_none() || force_fields.contains("year");
@@ -2666,14 +3182,14 @@ async fn process_file(
             };
             let p3 = path.to_path_buf();
             let res = tokio::task::spawn_blocking(move || write_song_tags(&p3, &updates)).await;
-            match res {
+            match &res {
                 Ok(Ok(())) => {
                     emit_update(app, serde_json::json!({"type": "updated", "file": file_name, "artist": new_artist, "title": new_title, "details": {}, "from_cache": true}));
                     let mut c = counters.lock().await;
                     c.updated += 1;
                 }
                 _ => {
-                    emit_update(app, serde_json::json!({"type": "error", "file": file_name, "message": "No se pudo escribir el tag"}));
+                    emit_update(app, serde_json::json!({"type": "error", "file": file_name, "message": describe_write_failure(&res)}));
                     counters.lock().await.error += 1;
                 }
             }
@@ -2781,7 +3297,7 @@ async fn process_file(
 
     let p3 = path.to_path_buf();
     let res = tokio::task::spawn_blocking(move || write_song_tags(&p3, &updates)).await;
-    match res {
+    match &res {
         Ok(Ok(())) => {
             let mut details = serde_json::Map::new();
             if let Some(a) = &apply_album { details.insert("album".into(), serde_json::json!(a)); }
@@ -2798,7 +3314,7 @@ async fn process_file(
             c.updated += 1;
         }
         _ => {
-            emit_update(app, serde_json::json!({"type": "error", "file": file_name, "message": "No se pudo escribir el tag"}));
+            emit_update(app, serde_json::json!({"type": "error", "file": file_name, "message": describe_write_failure(&res)}));
             counters.lock().await.error += 1;
         }
     }
@@ -3085,9 +3601,14 @@ pub async fn md_update_single(app: AppHandle, path: String) -> Result<SongEntry,
         None
     };
 
+    // Mismo criterio que process_file (ver el comentario grande junto a
+    // needs_artist/needs_title ahí): el nombre de archivo solo rellena
+    // artista/título si la etiqueta está vacía, nunca pisa uno que ya
+    // tiene algo -- ni siquiera acá, en el "re-buscar esta canción
+    // puntual", donde antes se pisaba siempre sin excepción.
     let updates = TagUpdates {
-        artist: Some(artist.clone()),
-        title: Some(title.clone()),
+        artist: if pre_tag.artist.as_deref().unwrap_or("").trim().is_empty() { Some(artist.clone()) } else { None },
+        title: if pre_tag.title.as_deref().unwrap_or("").trim().is_empty() { Some(title.clone()) } else { None },
         album: if enabled.album { info.album.clone() } else { None },
         genre: if enabled.genre { info.genre.clone() } else { None },
         year: if enabled.year { info.year.map(|y| y.to_string()) } else { None },
@@ -3325,3 +3846,5 @@ pub async fn md_analyze_spectrum(app: AppHandle, paths: Vec<String>) -> Result<V
     }
     Ok(results)
 }
+
+

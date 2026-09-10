@@ -198,8 +198,15 @@ fn quit_from_tray(app: &AppHandle) {
 // no una condición de existencia del ícono.
 pub fn create_tray(app: &AppHandle) {
     {
-        let guard = TRAY.lock().unwrap();
-        if guard.is_some() {
+        // FIX (auditoría -- inconsistencia con el resto del archivo): acá
+        // era .lock().unwrap() -- a diferencia de los otros 8 sitios de
+        // esta misma pila (TRAY/CLOSE_MODE) que ya manejan el mutex
+        // envenenado con "if let Ok(...)". Si algo en cualquier otro lado
+        // paniquea sosteniendo este lock, .unwrap() propagaría ese pánico
+        // acá también -- con este cambio, en cambio, simplemente se trata
+        // como "no hay tray todavía" y sigue de largo a crearlo.
+        let already_exists = TRAY.lock().map(|g| g.is_some()).unwrap_or(false);
+        if already_exists {
             return; // ya existe -- nunca se recrea de la nada
         }
     }
@@ -520,13 +527,21 @@ pub fn set_close_mode(app: AppHandle, mode: String) -> Result<(), String> {
 
 #[tauri::command]
 pub fn get_close_mode() -> String {
-    close_mode_to_str(*CLOSE_MODE.lock().unwrap()).to_string()
+    let mode = CLOSE_MODE.lock().map(|g| *g).unwrap_or(CloseMode::Auto);
+    close_mode_to_str(mode).to_string()
 }
 
 /// Leído por el handler de cierre en lib.rs -- true si el usuario pidió
 /// "siempre minimizar a bandeja al cerrar", sin importar sync/timer.
+// FIX (auditoría -- inconsistencia + esta es la ruta más sensible: se lee
+// justo al cerrar la ventana): antes .lock().unwrap() -- un mutex
+// envenenado acá haría panicar a la app justo en el momento de cerrarla.
+// Ante ese caso raro, se cae a "Auto" (false), el mismo default que ya usa
+// close_mode_from_str cuando el archivo guardado no dice nada -- nunca
+// deja a la app atrapada sin poder cerrarse.
 pub fn should_always_background() -> bool {
-    matches!(*CLOSE_MODE.lock().unwrap(), CloseMode::AlwaysBackground)
+    let mode = CLOSE_MODE.lock().map(|g| *g).unwrap_or(CloseMode::Auto);
+    matches!(mode, CloseMode::AlwaysBackground)
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -583,6 +598,47 @@ pub fn get_autostart_enabled(app: AppHandle) -> bool {
     app.autolaunch().is_enabled().unwrap_or(false)
 }
 
+// NUEVO (pedido del usuario -- "cuando se abre [al iniciar el dispositivo],
+// dejarle elegir si también quiere iniciar específicamente sync y/o KDE"):
+// dos flags más en el mismo window_behavior.json que ya usa CloseMode/
+// startupMode -- se leen en setup() (lib.rs), en el mismo bloque que decide
+// launched_via_autostart/start_hidden, así que solo tienen efecto en un
+// arranque disparado por el autoinicio del sistema (--autostart), nunca al
+// abrir la app a mano.
+pub fn get_autostart_sync(app: &AppHandle) -> bool {
+    let Some(path) = close_mode_path(app) else { return false };
+    let Ok(s) = std::fs::read_to_string(&path) else { return false };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(&s) else { return false };
+    v.get("autostartSync").and_then(|x| x.as_bool()).unwrap_or(false)
+}
+
+pub fn get_autostart_kde(app: &AppHandle) -> bool {
+    let Some(path) = close_mode_path(app) else { return false };
+    let Ok(s) = std::fs::read_to_string(&path) else { return false };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(&s) else { return false };
+    v.get("autostartKde").and_then(|x| x.as_bool()).unwrap_or(false)
+}
+
+#[tauri::command]
+pub fn get_autostart_extras(app: AppHandle) -> (bool, bool) {
+    (get_autostart_sync(&app), get_autostart_kde(&app))
+}
+
+#[tauri::command]
+pub fn set_autostart_extras(app: AppHandle, sync: bool, kde: bool) -> Result<(), String> {
+    let path = close_mode_path(&app).ok_or("No se pudo ubicar la carpeta de configuración")?;
+    let mut v: serde_json::Value = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_else(|| serde_json::json!({}));
+    v["autostartSync"] = serde_json::Value::Bool(sync);
+    v["autostartKde"] = serde_json::Value::Bool(kde);
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    std::fs::write(&path, v.to_string()).map_err(|e| e.to_string())
+}
+
 // ══════════════════════════════════════════════════════════════════════════
 //  Atajo global de "Captura de pantalla al portapapeles" (herramienta
 //  Sistema) -- guardado en el mismo window_behavior.json que CloseMode/
@@ -623,4 +679,50 @@ pub fn set_autostart_enabled(app: AppHandle, enabled: bool) -> Result<(), String
     let mgr = app.autolaunch();
     let result = if enabled { mgr.enable() } else { mgr.disable() };
     result.map_err(|e| e.to_string())
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+//  Carpeta de desarrollo (Settings > Apariencia -- pedido del usuario:
+//  "que yo pueda elegir dónde está mi carpeta dev para que Alejo Tools
+//  pueda actualizarse directamente desde ahí").
+//
+//  build_and_restart_impl (lib.rs, el botón "⟳ Compilar y actualizar")
+//  tenía la ruta del checkout HARDCODEADA -- Windows a
+//  "C:\Users\User\alejo-tools", Linux a la ruta real de esta PC. Andaba
+//  bien PARA ESTA máquina puntual, pero es frágil apenas el checkout se
+//  mueve o alguien más clona el repo a otro lado -- justo el mismo tipo de
+//  bug que ya picó una vez acá (ver el FIX grande junto a
+//  build_and_restart_impl). Guardar la ruta elegida acá, en el mismo
+//  window_behavior.json que ya usa CloseMode/startupMode/screenshotHotkey,
+//  saca esa ruta del código fuente -- si el checkout se mueve, se
+//  actualiza desde Settings, sin tocar nada compilado. Vacío ("") = "no
+//  configurada todavía", momento en el que build_and_restart_impl cae al
+//  default hardcodeado de siempre (mismo comportamiento que antes de que
+//  existiera este ajuste).
+// ══════════════════════════════════════════════════════════════════════════
+
+pub fn get_dev_project_dir(app: &AppHandle) -> String {
+    let Some(path) = close_mode_path(app) else { return String::new() };
+    let Ok(s) = std::fs::read_to_string(&path) else { return String::new() };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(&s) else { return String::new() };
+    v.get("devProjectDir").and_then(|x| x.as_str()).unwrap_or("").to_string()
+}
+
+#[tauri::command]
+pub fn get_dev_project_dir_cmd(app: AppHandle) -> String {
+    get_dev_project_dir(&app)
+}
+
+#[tauri::command]
+pub fn set_dev_project_dir(app: AppHandle, path: String) -> Result<(), String> {
+    let cfg_path = close_mode_path(&app).ok_or("No se pudo ubicar la carpeta de configuración")?;
+    let mut v: serde_json::Value = std::fs::read_to_string(&cfg_path)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_else(|| serde_json::json!({}));
+    v["devProjectDir"] = serde_json::Value::String(path.trim().to_string());
+    if let Some(parent) = cfg_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    std::fs::write(&cfg_path, v.to_string()).map_err(|e| e.to_string())
 }

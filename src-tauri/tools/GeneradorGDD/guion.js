@@ -91,7 +91,7 @@
         overlay.className = "gdd-modal-overlay";
         overlay.innerHTML = `
             <div class="gdd-modal gn-formato-modal">
-                <div class="gdd-modal-header"><span>¿Qué formato de escena usa este guion?</span></div>
+                <div class="gdd-modal-header"><span>¿Qué formato de escena usa este guion?</span><button type="button" class="gdd-modal-close" id="gn-formato-close">${U.icon("close")}</button></div>
                 <div class="gdd-modal-body">
                     <p class="gn-formato-modal-hint">Se aplica a TODAS las escenas de este guion, para que no queden mezcladas -- se puede cambiar después desde el botón de formato en el panel izquierdo.</p>
                     <button type="button" class="gn-formato-opt" data-fmt="cine">
@@ -105,10 +105,20 @@
                 </div>
             </div>`;
         document.body.appendChild(overlay);
+        // FIX (bug reportado -- "no hay una X para cerrarlo sin añadir
+        // nada"): cerrar (X, Escape, o clic en el fondo) NO llama a
+        // onDone() -- no se crea la escena y no se fija S.formatoElegido,
+        // así que la próxima vez que se intente agregar una escena vuelve
+        // a preguntar en vez de quedar en un estado a medio elegir.
+        const close = () => { overlay.remove(); document.removeEventListener("keydown", onKeydown); };
+        function onKeydown(ev) { if (ev.key === "Escape") close(); }
+        document.addEventListener("keydown", onKeydown);
+        overlay.addEventListener("click", ev => { if (ev.target === overlay) close(); });
+        overlay.querySelector("#gn-formato-close").onclick = close;
         overlay.querySelectorAll("[data-fmt]").forEach(btn => btn.onclick = () => {
             S.formatoEscena = btn.dataset.fmt;
             S.formatoElegido = true;
-            overlay.remove();
+            close();
             onDone();
         });
     }
@@ -359,6 +369,7 @@
                   ${S.vista === "personajes" ? renderPersonajesList() : renderEscenasList()}
                 </div>
                 <div class="gn-left-footer">
+                  <button type="button" class="gdd-mini-btn" id="gn-new-btn" title="Guion nuevo (no borra ningún archivo ya guardado)">${U.icon("add")}</button>
                   <button type="button" class="gdd-mini-btn gn-footer-del" id="gn-delete-btn" title="Eliminar este guion">${U.icon("delete")}</button>
                   <button type="button" class="gdd-mini-btn" id="gn-projects-btn">${U.icon("folder")} Mis guiones</button>
                   <div class="gn-save-menu-wrap">
@@ -497,6 +508,7 @@
 
     function wire() {
         const $ = id => document.getElementById(id);
+        U.makeResizable(root.querySelector(".gn-left"), { key: "alejo-gdd-panelwidth-guion", edge: "right", min: 220, max: 420 });
         $("gn-view-escenas").onclick = () => { S.vista = "escenas"; render(); };
         $("gn-view-personajes").onclick = () => { S.vista = "personajes"; render(); };
 
@@ -614,6 +626,19 @@
                 else if (btn.dataset.saveact === "combinado") U.openCombinedModal({ tipo: "guion", getCurrent: () => ({ filename: S.archivoActual, titulo: S.titulo || S.archivoActual }) });
             };
         });
+        // NUEVO (pedido del usuario -- "el sistema de guardado necesita
+        // también un botón de 'nuevo'"): antes la ÚNICA forma de empezar
+        // de cero era "Eliminar" -- que además de vaciar el contenido sin
+        // guardar, si HABÍA un archivo guardado lo BORRABA de disco. Un
+        // "Nuevo" de verdad nunca toca el disco -- solo limpia lo que está
+        // editando ahora mismo, dejando cualquier guion ya guardado
+        // intacto (el próximo "Guardar" simplemente crea un archivo
+        // nuevo, ya que archivoActual queda en null).
+        $("gn-new-btn").onclick = () => {
+            if ((S.escenas.length || S.personajes.length) && !confirm("¿Empezar un guion nuevo? Los cambios sin guardar del actual se pierden (esto no borra ningún archivo ya guardado).")) return;
+            S.escenas = []; S.personajes = []; S.activaIdx = 0; S.archivoActual = null; S.formatoElegido = false;
+            scheduleAutosave(); render();
+        };
         $("gn-delete-btn").onclick = async () => {
             if (!S.archivoActual) {
                 if (!S.escenas.length && !S.personajes.length) return;

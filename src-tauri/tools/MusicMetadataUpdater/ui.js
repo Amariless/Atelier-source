@@ -30,7 +30,24 @@
 
 (function () {
 
-const DEFAULT_FOLDER_FALLBACK = "C:\\Users\\User\\Music";
+// FIX (bug reportado -- "la carpeta por defecto solo cuenta para Windows,
+// falla en Linux, y creó una carpeta 'C:\Users\User\...' dentro de Alejo
+// Tools"): era un literal fijo de Windows -- en Linux ni existe esa ruta,
+// y si algo la usaba tal cual para crear/escribir algo, "C:\Users\User\..."
+// se trataba como un nombre de carpeta LITERAL (los dos puntos y las
+// barras invertidas no son especiales ahí) en vez de una ruta absoluta.
+// Ahora se resuelve de verdad al arrancar (mismo comando que ya usa Audio
+// Downloader, dl_default_music_dir -- ver downloader.rs, ya corregido con
+// la crate "dirs" para dar la carpeta de Música real de cualquier SO) --
+// el literal de Windows queda solo como último recurso si ni eso funciona.
+let DEFAULT_FOLDER_FALLBACK = "";
+async function resolveDefaultFolderFallback() {
+    try {
+        DEFAULT_FOLDER_FALLBACK = await invoke("dl_default_music_dir");
+    } catch (e) {
+        DEFAULT_FOLDER_FALLBACK = "";
+    }
+}
 const DEFAULT_REDOWNLOAD_QUALITY = "320";
 const REDOWNLOAD_CONCURRENCY = 2;
 
@@ -49,6 +66,13 @@ const S = {
     busy:       false,
     toolId:     null,
     redownloadQuality: DEFAULT_REDOWNLOAD_QUALITY,
+    // NUEVO: qué campos están habilitados en Settings > Metadata Editor
+    // (config.json, misma fuente que ya usa el backend -- ver
+    // read_enabled_fields en metadata.rs) -- filtra qué checks se ofrecen
+    // en "Forzar re-búsqueda para" (ver renderForceFieldsDropdown). artist/
+    // title no están acá porque no son un "campo habilitado/deshabilitado"
+    // -- siempre se pueden forzar desde el nombre de archivo.
+    enabledFields: { album: true, year: true, genre: true, cover: true, lyrics: true, lyrics_sync: true },
     spectrumResults: {},   // path -> SpectrumResult
     spectrumBusy: false,
     genreList: null,       // NUEVO: caché en memoria de los géneros de la whitelist (genres.json)
@@ -72,6 +96,19 @@ const S = {
 
 function q(sel)    { return document.querySelector(sel); }
 function qa(sel)   { return document.querySelectorAll(sel); }
+
+// FIX (auditoría -- rendimiento): mismo helper que ya usan Sistema/ui.js y
+// DescargarMusica/ui-explorer.js -- acá faltaba, así que el buscador del
+// escáner (ver #md-scan-search más abajo) reconstruía toda la lista de
+// canciones (potencialmente 900+) en CADA tecla, no solo cuando el usuario
+// termina de escribir.
+function debounce(fn, ms) {
+    let t = null;
+    return (...args) => {
+        clearTimeout(t);
+        t = setTimeout(() => fn(...args), ms);
+    };
+}
 
 // NUEVO (notificaciones -- whitelist punto 3): saber si el usuario está
 // mirando esta herramienta Y su pestaña "Actualizar" ahora mismo, para no
@@ -123,8 +160,17 @@ function Engine() {
     return eng;
 }
 
+// FIX (mismo bug que DescargarMusica -- ver el comentario grande junto a
+// DEFAULT_FOLDER_FALLBACK): un default_folder guardado con pinta de ruta
+// de Windows (letra de unidad + ":\" o ":/") no significa nada en Linux --
+// se trata igual que si el campo viniera vacío, y se cae al default real
+// en vez de arrastrar un valor que nunca va a existir en este sistema.
+function looksLikeWindowsPath(p) { return /^[a-zA-Z]:[\\/]/.test(p); }
+const _isWindowsPlatform = navigator.platform && /win/i.test(navigator.platform);
+
 // ── config.json de Settings (carpeta predeterminada + calidad de redescarga) ──
 async function loadMetadataConfig() {
+    await resolveDefaultFolderFallback();
     try {
         const toolsDir = await invoke("get_tools_dir");
         const path = `${toolsDir}/${S.toolId}/config.json`;
@@ -134,7 +180,14 @@ async function loadMetadataConfig() {
         const text = new TextDecoder().decode(new Uint8Array(bytes));
         const cfg = JSON.parse(text);
         S.redownloadQuality = (cfg.redownload_quality && String(cfg.redownload_quality)) || DEFAULT_REDOWNLOAD_QUALITY;
-        return (cfg.default_folder && cfg.default_folder.trim()) || DEFAULT_FOLDER_FALLBACK;
+        if (cfg.enabled_fields && typeof cfg.enabled_fields === "object") {
+            S.enabledFields = Object.assign({}, S.enabledFields, cfg.enabled_fields);
+        }
+        const savedFolder = cfg.default_folder && cfg.default_folder.trim();
+        if (savedFolder && (_isWindowsPlatform || !looksLikeWindowsPath(savedFolder))) {
+            return savedFolder;
+        }
+        return DEFAULT_FOLDER_FALLBACK;
     } catch (e) {
         console.warn("MusicMetadataUpdater: no se pudo cargar config.json:", e);
         S.redownloadQuality = DEFAULT_REDOWNLOAD_QUALITY;
@@ -203,6 +256,56 @@ async function undoSong(path) {
     }
 }
 
+// NUEVO: definición de los checks de "Forzar re-búsqueda para" -- artist/
+// title siempre se ofrecen (no son un campo de config.json, se completan
+// desde el nombre de archivo); el resto se filtra por S.enabledFields
+// (ver populateForceFieldsDropdown).
+const FORCE_FIELD_DEFS = [
+    { value: "artist",      label: "Artista (desde nombre de archivo)", gate: null },
+    { value: "title",       label: "Título (desde nombre de archivo)",  gate: null },
+    { value: "album",       label: "Álbum",              gate: "album" },
+    { value: "genre",       label: "Género",             gate: "genre" },
+    { value: "year",        label: "Año",                gate: "year" },
+    { value: "cover",       label: "Portada",            gate: "cover" },
+    { value: "lyrics",      label: "Letra",               gate: "lyrics" },
+    { value: "lyrics_sync", label: "Letra sincronizada",  gate: "lyrics_sync" },
+];
+
+function populateForceFieldsDropdown() {
+    const panel = q("#md-force-panel");
+    if (!panel) return;
+    // Conserva lo que ya estaba tildado (ej. el usuario lo marcó antes de
+    // que config.json terminara de cargar) para no perder la selección al
+    // repoblar.
+    const prevChecked = new Set(Array.from(qa(".md-force-chk")).filter(c => c.checked).map(c => c.value));
+    const visible = FORCE_FIELD_DEFS.filter(f => !f.gate || S.enabledFields[f.gate] !== false);
+    panel.innerHTML = visible.map(f => `
+        <label class="md-check-label"><input type="checkbox" class="md-force-chk" value="${f.value}" ${prevChecked.has(f.value) ? "checked" : ""}> ${f.label}</label>
+    `).join("");
+    qa(".md-force-chk").forEach(c => c.addEventListener("change", updateForceFieldsCount));
+    updateForceFieldsCount();
+}
+
+function updateForceFieldsCount() {
+    const n = Array.from(qa(".md-force-chk")).filter(c => c.checked).length;
+    const el = q("#md-force-count");
+    if (el) el.textContent = n ? `(${n})` : "";
+}
+
+function wireForceFieldsDropdown() {
+    const toggle = q("#md-force-toggle");
+    const panel  = q("#md-force-panel");
+    const wrap   = q("#md-force-dropdown");
+    if (!toggle || !panel || !wrap) return;
+    toggle.addEventListener("click", e => {
+        e.stopPropagation();
+        panel.classList.toggle("hidden");
+    });
+    document.addEventListener("click", e => {
+        if (!wrap.contains(e.target)) panel.classList.add("hidden");
+    });
+}
+
 registerRenderer("metadata", {
 
   render(tool, area) {
@@ -239,14 +342,22 @@ registerRenderer("metadata", {
       </div>
     </div>
 
+    <!-- FIX (pedido del usuario -- "cambia el botón de rebúsqueda por un
+         desplegable con los checks individuales, para tener todo más
+         compacto, y que esto se adapte a los elegidos en config"): antes
+         era una fila fija con 8 checkboxes SIEMPRE visibles (bug real
+         aparte: ni siquiera respetaba qué campos estaban habilitados en
+         Settings). Ahora es un botón que despliega el panel -- se cierra
+         solo al elegir algo afuera, mismo patrón que los otros
+         desplegables de esta app (ver wireForceFieldsDropdown) -- y el
+         panel se repuebla con populateForceFieldsDropdown() usando
+         S.enabledFields (cargado en loadMetadataConfig), así que un campo
+         que desactivaste en Settings ni aparece acá para forzarlo. -->
     <div class="md-options-row" id="md-force-row" style="align-items:center;">
-      <span class="md-label">Forzar re-búsqueda para</span>
-      <label class="md-check-label"><input type="checkbox" class="md-force-chk" value="album"> Álbum</label>
-      <label class="md-check-label"><input type="checkbox" class="md-force-chk" value="genre"> Género</label>
-      <label class="md-check-label"><input type="checkbox" class="md-force-chk" value="year"> Año</label>
-      <label class="md-check-label"><input type="checkbox" class="md-force-chk" value="cover"> Portada</label>
-      <label class="md-check-label"><input type="checkbox" class="md-force-chk" value="lyrics"> Letra</label>
-      <label class="md-check-label"><input type="checkbox" class="md-force-chk" value="lyrics_sync"> Letra sincronizada</label>
+      <div class="md-force-dropdown" id="md-force-dropdown">
+        <button type="button" class="md-btn-secondary" id="md-force-toggle">Forzar re-búsqueda para… <span id="md-force-count"></span></button>
+        <div class="md-force-panel hidden" id="md-force-panel"></div>
+      </div>
     </div>
 
     <div class="md-progress-wrap hidden" id="md-progress-wrap">
@@ -302,9 +413,6 @@ registerRenderer("metadata", {
 
     <div class="md-scan-results hidden" id="md-scan-results">
       <div class="md-stat-cards" id="md-stat-cards"></div>
-      <div class="md-field-row" id="md-force-sync-row">
-        <button class="md-btn-secondary" id="md-force-sync-btn">🔁 Forzar rebúsqueda de letra sincronizada</button>
-      </div>
       <div class="md-detail-tabs">
         <button class="md-dtab active" data-view="songs">Canciones</button>
         <button class="md-dtab"        data-view="genre">Géneros</button>
@@ -394,12 +502,20 @@ registerRenderer("metadata", {
 </div>
 `;
 
-    q("#md-folder-path").value = DEFAULT_FOLDER_FALLBACK;
-    q("#md-scan-path").value   = DEFAULT_FOLDER_FALLBACK;
+    populateForceFieldsDropdown();
+    wireForceFieldsDropdown();
+    // FIX: DEFAULT_FOLDER_FALLBACK ya no es un literal fijo -- se resuelve
+    // de verdad (ver resolveDefaultFolderFallback/loadMetadataConfig) --
+    // así que los campos ya no se pueden completar de forma sincrónica acá
+    // como antes. Se dejan vacíos un instante (loading) hasta que
+    // loadMetadataConfig termine de resolver el valor real, en vez de
+    // mostrar primero un valor viejo y compararlo después contra uno
+    // nuevo (esa comparación nunca iba a coincidir).
     loadMetadataConfig().then(folder => {
-        if (q("#md-folder-path").value.trim() === DEFAULT_FOLDER_FALLBACK) q("#md-folder-path").value = folder;
-        if (q("#md-scan-path").value.trim()   === DEFAULT_FOLDER_FALLBACK) q("#md-scan-path").value   = folder;
+        if (!q("#md-folder-path").value.trim()) q("#md-folder-path").value = folder;
+        if (!q("#md-scan-path").value.trim())   q("#md-scan-path").value   = folder;
         updateRunBtn(); updateScanBtn();
+        populateForceFieldsDropdown(); // repuebla con S.enabledFields ya real (config recién cargado)
     });
 
     qa(".md-tab").forEach(t => t.onclick = () => {
@@ -438,22 +554,12 @@ registerRenderer("metadata", {
     const updateScanBtn = () => { q("#md-run-scan").disabled   = S.busy || !q("#md-scan-path").value.trim(); };
     updateRunBtn(); updateScanBtn();
 
-    // NUEVO (escáner -- botón "forzar rebúsqueda de letra sincronizada"):
-    // atajo para no tener que ir a mano a la pestaña Actualizar, marcar
-    // SOLO ese checkbox de "forzar" y tocar el botón -- hace las tres
-    // cosas por el usuario y lo deja viendo el progreso en Actualizar.
-    q("#md-force-sync-btn").onclick = () => {
-        if (S.busy) return;
-        const folder = q("#md-scan-path").value.trim();
-        if (!folder) { alert("Primero elegí/escaneá una carpeta."); return; }
-        q("#md-folder-path").value = folder;
-        qa(".md-force-chk").forEach(c => { c.checked = (c.value === "lyrics_sync"); });
-        document.querySelector('.md-tab[data-tab="update"]')?.click();
-        updateRunBtn();
-        q("#md-run-update").click();
-    };
-
-    q("#md-scan-search").oninput   = function() { S.scanFilter.text = foldAccents(this.value); if (S.scanData) renderDetail(S.detailView); };
+    // FIX (auditoría -- rendimiento): el texto del filtro se guarda al toque
+    // (barato), pero el render (reconstruye toda la lista visible, puede
+    // ser 900+ canciones) se debounce -- ya no se repite en cada tecla,
+    // solo ~250ms después de que el usuario deja de escribir.
+    const debouncedRenderScanDetail = debounce(() => { if (S.scanData) renderDetail(S.detailView); }, 250);
+    q("#md-scan-search").oninput   = function() { S.scanFilter.text = foldAccents(this.value); debouncedRenderScanDetail(); };
     q("#md-filter-field").onchange = function() { S.scanFilter.field = this.value; if (S.scanData) renderDetail(S.detailView); };
     q("#md-missing-only").onchange = function() { S.scanFilter.missingOnly = this.checked; if (S.scanData) renderDetail(S.detailView); };
 
@@ -695,7 +801,7 @@ function onEngineEvent(msg, helpers) {
             incCounter("cnt-updated");
             return;
         }
-        // NUEVO (letra sincronizada -- Musixmatch aislado en lyrics/): un
+        // NUEVO (letra sincronizada -- LRCLIB/NetEase en lyrics/): un
         // aviso de "esta fuente parece rota" no es un error de la canción
         // en sí (el resto de los campos se actualiza igual) -- se muestra
         // aparte, sin contar como error ni interrumpir nada.
@@ -1699,54 +1805,52 @@ function fieldKeywordEn(field) {
 }
 // NUEVO (Escáner: doble/triple clic -> páginas alternativas): antes doble
 // clic siempre forzaba Google directo, saltándose la cadena de fuentes
-// verificadas por completo. Ahora doble clic abre la PRIMERA alternativa
-// real (no la mejor -- esa ya la tiene el clic derecho, ver
-// openMetadataSearch/openLyricsSearch); si volvés a hacer doble clic sobre
-// el mismo campo de la misma canción, pasa a la siguiente alternativa: y
-// si ya no quedan más, recién ahí cae a Google (mismo openGoogleForced de
-// siempre). La lista de alternativas se busca una sola vez por canción+
-// campo (caché en memoria, dura lo que dure la sesión de escaneo) -- los
-// doble clics siguientes solo avanzan el índice, sin volver a golpear la
-// red ni disparar una notificación nueva cada vez (ver #90/notificaciones:
-// esta secuencia entera solo debe mostrar UNA).
-const _altSourceCache = new Map(); // "path::field" -> { list: SourceLink[], idx: number }
+// verificadas por completo. Ahora doble clic busca TODAS las alternativas
+// reales (MusicBrainz/Wikipedia/Discogs/Google, ver find_metadata_page_all
+// -- Google ya viene incluido siempre ahí) y las abre TODAS DE UNA, cada
+// una en su propia ventanita, para poder compararlas lado a lado en vez de
+// ir clic a clic. La lista se busca una sola vez por canción+campo (caché
+// en memoria, dura lo que dure la sesión de escaneo) -- doble clics
+// siguientes sobre el MISMO campo reabren el mismo set sin volver a
+// golpear la red. Pedir esto para un campo/canción DISTINTO cierra las
+// ventanas de la búsqueda anterior antes de abrir las nuevas (ver
+// open_mini_browser_many en lib.rs) -- nunca se acumulan.
+const _altSourceCache = new Map(); // "path::field" -> SourceLink[]
 async function openAlternateSource(song, field) {
     if (!song) return;
     const key = `${song.path}::${field}`;
-    let entry = _altSourceCache.get(key);
+    let list = _altSourceCache.get(key);
 
-    if (!entry) {
+    if (!list) {
         const artist = song.artist || "";
         const title = song.title || (song.file || "").replace(/\.[^.]+$/, "");
         const label = artist ? `${artist} - ${title}` : title;
         const notifId = window.AlejoNotify ? window.AlejoNotify.push(`Buscando páginas alternativas de "${label}"…`) : null;
         try {
-            const list = (field === "letra" || field === "lyrics")
+            list = (field === "letra" || field === "lyrics")
                 ? await invoke("find_lyrics_page_all", { artist, title })
                 : await invoke("find_metadata_page_all", { artist, title, field });
-            entry = { list: list || [], idx: -1 };
-            _altSourceCache.set(key, entry);
+            list = list || [];
+            _altSourceCache.set(key, list);
             if (notifId && window.AlejoNotify) {
-                window.AlejoNotify.update(notifId, entry.list.length
-                    ? `${entry.list.length} página(s) alternativa(s) para "${label}"`
-                    : `Sin alternativas para "${label}" -- abriendo Google`, "success");
+                window.AlejoNotify.update(notifId, list.length
+                    ? `${list.length} página(s) alternativa(s) para "${label}"`
+                    : `Sin alternativas para "${label}"`, "success");
             }
         } catch (e) {
-            entry = { list: [], idx: -1 };
-            _altSourceCache.set(key, entry);
+            list = [];
             if (notifId && window.AlejoNotify) {
                 window.AlejoNotify.update(notifId, e?.message || e || `No se encontraron alternativas para "${label}"`, "error");
             }
         }
     }
 
-    entry.idx++;
-    if (entry.idx < entry.list.length) {
-        const src = entry.list[entry.idx];
-        invoke("open_mini_browser", { url: src.url, title: `${src.source} — ${song.artist || song.title}` }).catch(() => {});
+    if (list.length) {
+        const label = song.artist || song.title;
+        invoke("open_mini_browser_many", {
+            tabs: list.map(src => ({ url: src.url, title: `${src.source} — ${label}` })),
+        }).catch(() => {});
     } else {
-        // Sin más alternativas -- Google, sin noti nueva (ya se avisó, si
-        // hacía falta, cuando se armó la lista más arriba).
         openGoogleForced(song, field);
     }
 }
@@ -2020,8 +2124,11 @@ async function runRedownload(path) {
 let _songCandidates = [];
 let _songPreviewAudio = null;
 let _songPreviewIdx = null;
+let _songPreviewStallTimer = null; // ver toggleSongPreview -- aviso si nunca llega a cargar
 
 function stopSongPreview() {
+    clearTimeout(_songPreviewStallTimer);
+    _songPreviewStallTimer = null;
     if (_songPreviewAudio) { try { _songPreviewAudio.pause(); } catch(e) {} _songPreviewAudio.src = ""; }
     if (_songPreviewIdx != null) {
         const btn  = q(`.md-song-play-btn[data-idx="${_songPreviewIdx}"]`);
@@ -2065,6 +2172,20 @@ async function toggleSongPreview(idx) {
     btn.textContent = "‖";
     btn.classList.add("playing");
     _songPreviewAudio = new Audio(streamUrl);
+    // NUEVO (bug reportado -- "intenté reproducir una preview y el programa
+    // quedó congelado"): sin un GStreamer completo (falta "gst-plugins-good"
+    // -- souphttpsrc, la fuente que WebKitGTK necesita para audio en red
+    // por https) el <audio> puede quedarse esperando para siempre sin
+    // disparar ni "error" ni rechazar play() -- el botón quedaba trabado
+    // sin salida. Si no arranca en 8s, se trata como fuente no disponible.
+    _songPreviewStallTimer = setTimeout(() => {
+        if (_songPreviewIdx === idx) {
+            stopSongPreview();
+            btn.textContent = "✕"; btn.title = "No se pudo obtener el audio de esa fuente";
+            setTimeout(() => { btn.textContent = "▶"; btn.title = ""; }, 1600);
+        }
+    }, 8000);
+    _songPreviewAudio.addEventListener("canplay", () => clearTimeout(_songPreviewStallTimer), { once: true });
 
     const track = q(`.md-song-progress-track[data-idx="${idx}"]`);
     const fill  = q(`.md-song-progress-fill[data-idx="${idx}"]`);
@@ -2088,6 +2209,9 @@ async function toggleSongPreview(idx) {
         fill.style.width = `${(_songPreviewAudio.currentTime / _songPreviewAudio.duration) * 100}%`;
     });
     _songPreviewAudio.addEventListener("ended", () => { if (_songPreviewIdx === idx) stopSongPreview(); });
+    // NUEVO: un error DESPUÉS de que play() ya había arrancado (el stream
+    // corta a mitad, la URL firmada vence) antes quedaba sin manejar acá.
+    _songPreviewAudio.addEventListener("error", () => { if (_songPreviewIdx === idx) stopSongPreview(); });
     _songPreviewAudio.play().catch(() => { if (_songPreviewIdx === idx) stopSongPreview(); });
 }
 

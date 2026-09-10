@@ -683,7 +683,7 @@ const RelojRenderer = {
     area.innerHTML = `
 <div class="pomo-root">
 
-  <div class="pomo-tabs">
+  <div class="pomo-tabs tool-top-tabs">
     <button class="pomo-tab active" data-mode="pomodoro">Pomodoro</button>
     <button class="pomo-tab"        data-mode="timer">Temporizador</button>
     <button class="pomo-tab"        data-mode="stopwatch">Cronómetro</button>

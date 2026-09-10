@@ -62,6 +62,16 @@
     // cursor), clic izquierdo o F de nuevo confirma, clic derecho cancela.
     const resizeBrush = { active: false, startX: 0, startSize: 14 };
 
+    // NUEVO (pedido del usuario -- "reemplaza los 3 botones de formas por
+    // uno que despliegue las opciones al mantenerlo presionado"): rect/
+    // ellipse/line pasan a compartir UN espacio en la grilla -- el botón
+    // principal siempre repite la última forma usada (clic directo = usar
+    // esa de nuevo, sin abrir nada), y una flechita chiquita al lado abre
+    // un popover angosto para elegir otra. Mismo criterio que el selector
+    // de forma de Photoshop/GIMP.
+    const SHAPE_TOOLS = ["rect", "ellipse", "line"];
+    let lastShapeTool = "rect";
+
     // NUEVO: capas por panel -- cada capa es un <canvas> en memoria (no en
     // el DOM), compuestas sobre el <canvas> visible en cada cambio.
     let layerCanvases = [];
@@ -813,8 +823,23 @@
     function onGlobalContextMenu(ev) { if (resizeBrush.active) ev.preventDefault(); }
     function selectTool(kind) {
         tool.kind = kind;
+        if (SHAPE_TOOLS.includes(kind)) lastShapeTool = kind;
         if (!root) return;
         root.querySelectorAll("[data-tool]").forEach(b => b.classList.toggle("active", b.dataset.tool === kind));
+        updateShapeFlyoutButton();
+    }
+    // NUEVO: el botón principal del flyout de formas no tiene data-tool (no
+    // participa del toggle genérico de arriba -- su ícono/estado dependen
+    // de CUÁL forma fue la última usada, no de un id fijo) -- se actualiza
+    // acá aparte, sin pasar por un render() completo (evitaría redibujar
+    // el lienzo entero solo para cambiar un ícono de la barra lateral).
+    function updateShapeFlyoutButton() {
+        const btn = root && root.querySelector("#sb-shape-tool-btn");
+        if (!btn) return;
+        const meta = TOOLS_META.find(t => t[0] === lastShapeTool);
+        if (meta) { btn.innerHTML = U.icon(meta[1]); btn.title = `${meta[2]} (${meta[3]})`; }
+        btn.classList.toggle("active", SHAPE_TOOLS.includes(tool.kind));
+        root.querySelectorAll("#sb-shape-flyout [data-shape]").forEach(b => b.classList.toggle("active", b.dataset.shape === tool.kind));
     }
 
     // ── Reproducción como animación (inspirado en Storyboarder) ────────
@@ -1040,6 +1065,16 @@
     // ── Render ───────────────────────────────────────────────────────
     function render() {
         if (!root) return;
+        // NUEVO (bug reportado -- "el panel de color queda escondido/
+        // cortado dentro de su caja"): .sb-wheel-pop y .sb-shades-pop
+        // "flotan" fuera de la caja mientras están abiertos (ver
+        // openFloatingPopover más abajo) reparentándose a <body> -- si
+        // render() se vuelve a llamar mientras uno estaba abierto (cambio
+        // de panel, autosave, etc.), el de <body> queda huérfano (ya no es
+        // el que trae el HTML nuevo del dock). Se limpia acá, ANTES de
+        // pisar root.innerHTML, así nunca queda un popover flotando de un
+        // estado viejo.
+        document.querySelectorAll('.sb-wheel-pop[data-floating], .sb-shades-pop[data-floating], .sb-shape-flyout[data-floating]').forEach(el => el.remove());
         const p = S.paneles[S.activaIdx];
         const proyectoTxt = S.titulo ? `${U.esc(S.titulo)}${S.autor ? " — " + U.esc(S.autor) : ""}` : "Sin título -- configuralo en \"Documento de Diseño\"";
         const dockCollapsed = localStorage.getItem(DOCK_KEY) === "1";
@@ -1060,6 +1095,7 @@
                 </div>
                 <div class="gn-left-footer">
                   <button type="button" class="gdd-mini-btn" id="sb-play-btn" title="Reproducir como animación">${U.icon("play_circle")} Reproducir</button>
+                  <button type="button" class="gdd-mini-btn" id="sb-new-btn" title="Storyboard nuevo (no borra ningún archivo ya guardado)">${U.icon("add")}</button>
                   <button type="button" class="gdd-mini-btn gn-footer-del" id="sb-delete-btn" title="Eliminar este storyboard">${U.icon("delete")}</button>
                   <button type="button" class="gdd-mini-btn" id="sb-projects-btn">${U.icon("folder")} Mis storyboards</button>
                   <div class="gn-save-menu-wrap">
@@ -1129,14 +1165,28 @@
             <section class="sb-dock-section">
               <div class="sb-dock-title">Herramientas</div>
               <div class="sb-tool-grid">
-                ${TOOLS_META.map(([id, icon, label, key]) => `<button type="button" class="sb-tool-btn${tool.kind === id ? " active" : ""}" data-tool="${id}" title="${label} (${key})">${U.icon(icon)}</button>`).join("")}
+                ${TOOLS_META.filter(([id]) => !SHAPE_TOOLS.includes(id)).map(([id, icon, label, key]) => `<button type="button" class="sb-tool-btn${tool.kind === id ? " active" : ""}" data-tool="${id}" title="${label} (${key})">${U.icon(icon)}</button>`).join("")}
+                <div class="sb-shape-flyout-wrap">
+                  <button type="button" class="sb-tool-btn sb-shape-main-btn${SHAPE_TOOLS.includes(tool.kind) ? " active" : ""}" id="sb-shape-tool-btn" title="${(TOOLS_META.find(t => t[0] === lastShapeTool) || [])[2] || "Forma"} (${(TOOLS_META.find(t => t[0] === lastShapeTool) || [])[3] || ""})">${U.icon((TOOLS_META.find(t => t[0] === lastShapeTool) || [])[1] || "crop_square")}</button>
+                  <button type="button" class="sb-shape-caret" id="sb-shape-flyout-caret" title="Elegir otra forma (mantené presionado)">▾</button>
+                  <div class="sb-shape-flyout hidden" id="sb-shape-flyout">
+                    ${SHAPE_TOOLS.map(id => { const m = TOOLS_META.find(t => t[0] === id); return `<button type="button" class="sb-tool-btn${tool.kind === id ? " active" : ""}" data-shape="${id}" title="${m[2]} (${m[3]})">${U.icon(m[1])}</button>`; }).join("")}
+                  </div>
+                </div>
               </div>
               <label class="sb-size-label">Tamaño <input type="range" id="sb-size" min="2" max="120" value="${tool.size}"/></label>
               <div class="sb-tool-group">
                 <button type="button" class="gdd-mini-btn" id="sb-undo-btn" title="Deshacer (Ctrl+Z)">${U.icon("undo")} Deshacer</button>
                 <button type="button" class="gdd-mini-btn" id="sb-clear-btn" title="Vaciar la capa activa">${U.icon("delete_sweep")} Vaciar capa</button>
               </div>
-              <div class="sb-dock-subtitle">Resolución del panel</div>
+            </section>
+            <!-- NUEVO (pedido del usuario -- "la resolución debería vivir en
+                 su propio panel, no mezclada con las herramientas"): sección
+                 propia, separada de "Herramientas" -- antes vivía pegada
+                 debajo del botón "Vaciar capa" sin ninguna separación visual
+                 real más que un subtítulo chico. -->
+            <section class="sb-dock-section">
+              <div class="sb-dock-title">Resolución del panel</div>
               <div class="sb-res-row">
                 <select class="gdd-select" id="sb-res-preset">
                     ${RES_PRESETS.map(([id, w, h, label]) => `<option value="${id}"${CW === w && CH === h ? " selected" : ""}>${label}</option>`).join("")}
@@ -1218,8 +1268,58 @@
             </div>`;
     }
 
+    // NUEVO (bug reportado -- "el panel de color queda escondido/cortado
+    // dentro de su caja"): .sb-wheel-pop/.sb-shades-pop son "position:
+    // absolute" adentro de .sb-dock-section, que a su vez vive dentro de
+    // .sb-dock-body -- esa tiene "overflow-y: auto" (para poder scrollear
+    // el panel de herramientas cuando no entra todo), y overflow recorta
+    // CUALQUIER descendiente que se salga de su caja, sea cual sea su
+    // position (absolute/fixed no escapan de esto -- solo mudarse de
+    // verdad afuera del subárbol recortado lo logra). Mismo arreglo que ya
+    // usa el panel de notificaciones globales (ver la nota grande en
+    // main.js): mientras está abierto, el popover se muda a <body> con
+    // "position: fixed" y se posiciona a mano contra su botón.
+    function openFloatingPopover(pop, anchor) {
+        document.body.appendChild(pop);
+        pop.dataset.floating = "1";
+        pop.classList.remove("hidden");
+        pop.style.position = "fixed";
+        pop.style.zIndex = "9999"; // ya afuera de cualquier stacking context de la herramienta
+        positionFloatingPopover(pop, anchor);
+    }
+    function positionFloatingPopover(pop, anchor) {
+        const r = anchor.getBoundingClientRect();
+        const pr = pop.getBoundingClientRect();
+        // Se intenta abrir hacia la izquierda del botón (mismo lugar que
+        // antes, right:100%+8px) -- si no entra (dock pegado al borde
+        // izquierdo de la ventana), se abre hacia la derecha en cambio.
+        let left = r.left - pr.width - 8;
+        if (left < 4) left = r.right + 8;
+        let top = r.top;
+        if (top + pr.height > window.innerHeight - 4) top = Math.max(4, window.innerHeight - pr.height - 4);
+        pop.style.left = `${Math.max(4, left)}px`;
+        pop.style.top = `${top}px`;
+        pop.style.right = "auto";
+    }
+    function closeFloatingPopover(pop) {
+        pop.classList.add("hidden");
+        delete pop.dataset.floating;
+        pop.style.position = "";
+        pop.style.left = ""; pop.style.top = ""; pop.style.right = ""; pop.style.zIndex = "";
+    }
+
     function wire() {
         const $ = id => document.getElementById(id);
+        U.makeResizable(root.querySelector(".gn-left"), { key: "alejo-gdd-panelwidth-storyboard-left", edge: "right", min: 220, max: 420 });
+        // NUEVO: el dock colapsado ("collapsed", 34px fijos vía CSS) no se
+        // hace redimensionable -- el ancho que fija makeResizable es
+        // "inline" y le ganaría a esa clase, rompiendo el colapso. Cuando
+        // el usuario lo vuelve a abrir, wire() corre de nuevo (otro
+        // render()) y ahí sí se vuelve a enganchar.
+        const dockEl = root.querySelector(".sb-dock");
+        if (dockEl && !dockEl.classList.contains("collapsed")) {
+            U.makeResizable(dockEl, { key: "alejo-gdd-panelwidth-storyboard-dock", edge: "left", min: 200, max: 420 });
+        }
         $("sb-add-panel").onclick = () => {
             saveActiveLayerToPanel();
             S.paneles.push(nuevoPanel());
@@ -1297,16 +1397,59 @@
             $("sb-zoom-reset").onclick = () => fitToScreen(cnv, $("sb-canvas-wrap"));
 
             root.querySelectorAll("[data-tool]").forEach(btn => { btn.onclick = () => selectTool(btn.dataset.tool); });
+            // NUEVO: flyout de formas (rect/ellipse/line) -- el botón
+            // principal repite directo la última forma usada, la flechita
+            // abre el popover para elegir otra (reusa openFloatingPopover/
+            // closeFloatingPopover, el mismo arreglo anti-recorte que ya
+            // usa la rueda de colores más abajo).
+            const shapeMainBtn = $("sb-shape-tool-btn"), shapeCaret = $("sb-shape-flyout-caret"), shapeFlyout = $("sb-shape-flyout");
+            if (shapeMainBtn) shapeMainBtn.onclick = () => selectTool(lastShapeTool);
+            if (shapeCaret && shapeFlyout) {
+                shapeCaret.onclick = ev => {
+                    ev.stopPropagation();
+                    if (shapeFlyout.classList.contains("hidden")) openFloatingPopover(shapeFlyout, shapeCaret);
+                    else closeFloatingPopover(shapeFlyout);
+                };
+            }
+            if (shapeFlyout) {
+                shapeFlyout.querySelectorAll("[data-shape]").forEach(b => b.onclick = () => {
+                    selectTool(b.dataset.shape);
+                    closeFloatingPopover(shapeFlyout);
+                });
+            }
             $("sb-size").oninput = e => { tool.size = parseInt(e.target.value, 10); };
             $("sb-color-hex").oninput = e => setColor(e.target.value);
             $("sb-eyedrop-btn").onclick = async () => {
-                if (!window.EyeDropper) { alert("Tu WebView no soporta el selector de color de pantalla -- usá el cuadrito de color de al lado."); return; }
-                try { const res = await new window.EyeDropper().open(); setColor(res.sRGBHex); } catch (e) {}
+                // NUEVO (bug reportado -- "tu WebView no soporta el
+                // selector de color de pantalla"): window.EyeDropper es
+                // una API de Chromium (funciona en WebView2/Windows) que
+                // WebKitGTK (el motor real detrás del WebView en Linux) no
+                // implementa -- ahí se usa cap_pick_screen_color en su
+                // lugar (arrastrás un recuadro chiquito sobre el color con
+                // spectacle, se promedia lo que quedó adentro).
+                if (window.EyeDropper) {
+                    try { const res = await new window.EyeDropper().open(); setColor(res.sRGBHex); } catch (e) {}
+                    return;
+                }
+                try {
+                    const hex = await invoke("cap_pick_screen_color");
+                    if (hex) setColor(hex);
+                } catch (e) {
+                    // Cancelado o sin spectacle -- ya viene con un mensaje
+                    // claro del lado de Rust, no hace falta uno genérico
+                    // encima si el usuario simplemente lo canceló.
+                    const msg = e && e.message ? e.message : e;
+                    if (msg && !/cancel/i.test(String(msg))) alert("No se pudo elegir el color: " + msg);
+                }
             };
             $("sb-wheel-toggle").onclick = () => {
                 const pop = $("sb-wheel-pop");
-                pop.classList.toggle("hidden");
-                if (!pop.classList.contains("hidden")) wireColorWheel($("sb-wheel"), $("sb-wheel-value"));
+                if (pop.classList.contains("hidden")) {
+                    openFloatingPopover(pop, $("sb-wheel-toggle"));
+                    wireColorWheel($("sb-wheel"), $("sb-wheel-value"));
+                } else {
+                    closeFloatingPopover(pop);
+                }
             };
 
             // NUEVO: varias paletas guardadas estilo Aseprite (con nombre,
@@ -1365,10 +1508,11 @@
             // NUEVO: variaciones de luz/sombra a partir del color actual.
             $("sb-shades-btn").onclick = () => {
                 const pop = $("sb-shades-pop");
+                const wasHidden = pop.classList.contains("hidden");
                 const shades = generateShades(tool.color);
                 pop.innerHTML = shades.map(s => `<button type="button" class="sb-shade-swatch" data-shade="${s.hex}" style="background:${s.hex}" title="${s.label}: ${s.hex.toUpperCase()}"></button>`).join("");
-                pop.classList.toggle("hidden");
-                pop.querySelectorAll("[data-shade]").forEach(b => b.onclick = () => { setColor(b.dataset.shade); pop.classList.add("hidden"); });
+                if (wasHidden) openFloatingPopover(pop, $("sb-shades-btn")); else closeFloatingPopover(pop);
+                pop.querySelectorAll("[data-shade]").forEach(b => b.onclick = () => { setColor(b.dataset.shade); closeFloatingPopover(pop); });
             };
 
             // NUEVO: elegir la resolución interna del panel.
@@ -1520,6 +1664,16 @@
                 else if (btn.dataset.saveact === "combinado") U.openCombinedModal({ tipo: "storyboard", getCurrent: () => ({ filename: S.archivoActual, titulo: S.titulo || S.archivoActual }) });
             };
         });
+        // NUEVO (pedido del usuario -- "el sistema de guardado necesita
+        // también un botón de 'nuevo'"): nunca toca el disco -- solo
+        // vacía el storyboard que se está editando ahora mismo.
+        $("sb-new-btn").onclick = () => {
+            saveActiveLayerToPanel(); // vuelca la capa activa a p.layers[].imagen antes de revisar si hay algo dibujado
+            const tieneContenido = S.paneles.some(p => p.layers.some(l => l.imagen)) || S.paneles.length > 1;
+            if (tieneContenido && !confirm("¿Empezar un storyboard nuevo? Los cambios sin guardar del actual se pierden (esto no borra ningún archivo ya guardado).")) return;
+            S.paneles = [nuevoPanel()]; S.activaIdx = 0; S.archivoActual = null;
+            scheduleAutosave(); render();
+        };
         $("sb-delete-btn").onclick = async () => {
             if (!S.archivoActual) {
                 if (!confirm("Este storyboard todavía no se guardó en disco. ¿Vaciar todo el contenido actual de todas formas?")) return;

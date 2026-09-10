@@ -60,6 +60,15 @@ function icon(name) {
     return `<span class="kc-icon">${_iconCache[name] || ""}</span>`;
 }
 
+// NUEVO: kc_install (ver kdeconnect.rs) solo existe fuera de Windows -- en
+// Windows KDE Connect siempre viene vendorizado, así que ni tiene sentido
+// ofrecer un botón de instalar (no hay comando que llamar del otro lado).
+// navigator.platform es lo único disponible del lado del frontend para
+// distinguir esto sin sumar un comando Tauri nuevo solo para preguntarlo.
+function isWindows() {
+    return /win/i.test(navigator.platform || navigator.userAgent || "");
+}
+
 // ── Gate: ¿está instalado? ──────────────────────────────────────────────
 async function checkInstalled() {
     try { S.binaryInstalled = await invoke("kc_binary_installed"); }
@@ -77,6 +86,21 @@ function renderGate() {
     } else {
         prompt.classList.remove("hidden");
         main.classList.add("hidden");
+        // FIX (pedido del usuario -- "dice que no está empaquetado, si es
+        // el caso, permite simplemente descargarlo, Linux viene con KDE
+        // pero igual lo quiero dentro de la app"): el texto de arriba
+        // ("puede que el build esté incompleto -- reinstalá Alejo Tools")
+        // solo tiene sentido en Windows -- ahí SIEMPRE viene vendorizado,
+        // así que si falta es de verdad un build roto. En Linux es
+        // normal y esperable que todavía no esté -- se ofrece instalarlo
+        // con un clic en vez de mandar a "reinstalá Alejo Tools" (que acá
+        // no arreglaría nada).
+        const txt = q("kc-download-prompt-text");
+        const installBtn = q("kc-install-btn");
+        if (!isWindows()) {
+            if (txt) txt.textContent = "KDE Connect no está instalado en este sistema. Muchas distros ya lo traen -- si no es tu caso, instalalo con un clic.";
+            if (installBtn) installBtn.classList.remove("hidden");
+        }
     }
 }
 
@@ -503,13 +527,16 @@ registerRenderer("kdeconnect", {
 
         area.innerHTML = `
 <div class="kc-root">
-  <!-- NUEVO: KDE Connect viene EMPAQUETADO dentro de Alejo Tools (ver
-       tools/KdeConnect/vendor/ y kdeconnect.rs) -- este cartel ya no es
-       "andá a instalarlo", es solo una red de seguridad por si un build
-       quedara incompleto (el .exe vendorizado no está donde debería). -->
+  <!-- NUEVO: en Windows, KDE Connect viene EMPAQUETADO dentro de Alejo
+       Tools (ver tools/KdeConnect/vendor/ y kdeconnect.rs) -- este cartel
+       ahí es solo una red de seguridad por si un build quedara incompleto.
+       En Linux, en cambio, es normal que todavía no esté instalado -- ahí
+       SÍ tiene sentido ofrecer instalarlo (ver kc-install-btn, botón
+       nuevo, solo visible fuera de Windows -- ver isWindows()/render). -->
   <div class="kc-download-prompt hidden" id="kc-download-prompt">
-    <p>No se encuentra la copia empaquetada de KDE Connect dentro de Alejo Tools (tools/KdeConnect/vendor/). Puede que el build esté incompleto -- probá reinstalar Alejo Tools.</p>
+    <p id="kc-download-prompt-text">No se encuentra la copia empaquetada de KDE Connect dentro de Alejo Tools (tools/KdeConnect/vendor/). Puede que el build esté incompleto -- probá reinstalar Alejo Tools.</p>
     <div class="kc-row">
+      <button type="button" class="kc-btn kc-btn-primary hidden" id="kc-install-btn">Instalar KDE Connect</button>
       <button type="button" class="kc-btn" id="kc-recheck-btn">Revisar de nuevo</button>
     </div>
   </div>
@@ -542,6 +569,19 @@ registerRenderer("kdeconnect", {
 </div>`;
 
         q("kc-recheck-btn").onclick = () => checkInstalled();
+        q("kc-install-btn").onclick = async function() {
+            this.disabled = true;
+            this.textContent = "Instalando… (puede pedir tu contraseña)";
+            try {
+                await invoke("kc_install");
+                await checkInstalled();
+            } catch (e) {
+                alert(e.message || e);
+            } finally {
+                this.disabled = false;
+                this.textContent = "Instalar KDE Connect";
+            }
+        };
         q("kc-refresh-btn").onclick = doRefresh;
         q("kc-power-btn").onclick = doTogglePower;
         renderPowerBar(); // estado neutro inicial mientras loadStatus() resuelve

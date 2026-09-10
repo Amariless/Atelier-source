@@ -163,6 +163,45 @@
     font-size: 12px; color: var(--text-secondary,#ccc); cursor: pointer;
 }
 
+/* NUEVO: switch de "Compartir con..." -- ver el FIX grande junto a su HTML
+   en ui.js. Más grande y con más peso visual que un checkbox nativo, y
+   con un spinner que se prende mientras el pedido a Syncthing está en
+   vuelo de verdad (no una animación de mentira con un setTimeout). */
+.sm-share-toggle-row {
+    display: flex; align-items: center; gap: 9px;
+    font-size: 12px; color: var(--text-secondary,#ccc); cursor: pointer;
+}
+.sm-share-toggle {
+    position: relative; flex-shrink: 0;
+    width: 34px; height: 19px; border-radius: 999px;
+    background: var(--bg-base,#0a0a0a); border: 1px solid var(--border,#333);
+    cursor: pointer; transition: background .15s, border-color .15s;
+}
+.sm-share-toggle[data-checked="1"] {
+    background: var(--theme-accent,#f0a500); border-color: var(--theme-accent,#f0a500);
+}
+.sm-share-toggle-knob {
+    position: absolute; top: 2px; left: 2px; width: 13px; height: 13px;
+    border-radius: 50%; background: var(--text-secondary,#ccc);
+    transition: transform .18s cubic-bezier(.3,.9,.4,1.3), opacity .12s;
+}
+.sm-share-toggle[data-checked="1"] .sm-share-toggle-knob {
+    transform: translateX(15px); background: var(--bg-base,#0a0a0a);
+}
+.sm-share-toggle-spinner {
+    position: absolute; inset: 0; border-radius: 999px;
+    opacity: 0; pointer-events: none;
+    background: radial-gradient(circle, transparent 55%, rgba(0,0,0,.25) 100%);
+}
+.sm-share-toggle--busy { cursor: wait; }
+.sm-share-toggle--busy .sm-share-toggle-knob { opacity: 0; }
+.sm-share-toggle--busy .sm-share-toggle-spinner {
+    opacity: 1;
+    border: 2px solid transparent; border-top-color: var(--text-primary,#e0e0e0);
+    animation: sm-share-spin .6s linear infinite;
+}
+@keyframes sm-share-spin { to { transform: rotate(360deg); } }
+
 /* ── Selector de ícono (botón + lista de íconos reales, ver renderIconPicker
    en ui.js -- un <select> nativo no puede mostrar imágenes por opción) ── */
 .sm-icon-picker { position: relative; align-self: flex-start; }

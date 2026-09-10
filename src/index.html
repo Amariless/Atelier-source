@@ -8,12 +8,27 @@
   <style id="themes-style"></style>
 </head>
 <body>
+<!-- NUEVO (bug reportado -- "no aparece el cursor de cambiar tamaño al
+     pasar el mouse por los bordes de la ventana"): decorations:false le
+     saca a GTK la zona sensible nativa de los bordes -- estas franjas
+     invisibles la reemplazan a mano (ver start_resizing en lib.rs y el
+     CSS/JS de #app-resize-zones). -->
+<div id="app-resize-zones">
+  <div class="rz rz-n"  data-dir="North"></div>
+  <div class="rz rz-s"  data-dir="South"></div>
+  <div class="rz rz-e"  data-dir="East"></div>
+  <div class="rz rz-w"  data-dir="West"></div>
+  <div class="rz rz-ne" data-dir="NorthEast"></div>
+  <div class="rz rz-nw" data-dir="NorthWest"></div>
+  <div class="rz rz-se" data-dir="SouthEast"></div>
+  <div class="rz rz-sw" data-dir="SouthWest"></div>
+</div>
 <div id="titlebar">
   <span id="titlebar-title">tools</span>
   <div id="titlebar-btns">
-    <button id="tb-min"   title="Minimizar">─</button>
-    <button id="tb-max"   title="Maximizar">□</button>
-    <button id="tb-close" title="Cerrar">✕</button>
+    <button id="tb-min"   title="Minimizar" aria-label="Minimizar">─</button>
+    <button id="tb-max"   title="Maximizar" aria-label="Maximizar">□</button>
+    <button id="tb-close" title="Cerrar" aria-label="Cerrar">✕</button>
   </div>
 </div>
 
@@ -23,15 +38,24 @@
         <div id="app-title-group">
           <span id="app-title">tools</span>
           <div id="global-notif-wrap">
-            <button id="global-notif-dot" class="hidden" title="Notificaciones"></button>
+            <button id="global-notif-dot" class="hidden" title="Notificaciones" aria-label="Notificaciones"></button>
             <div id="global-notif-panel">
               <div id="global-notif-list"></div>
             </div>
           </div>
         </div>
         <div id="sidebar-btns">
-          <button id="open-tools-folder" title="Abrir carpeta de herramientas">↗</button>
-          <button id="update-btn" title="Compilar y actualizar">⟳</button>
+          <!-- FIX (auditoría de diseño -- "iconografía elegida de a uno"):
+               estos 5 botones (acá + los 3 de #tool-header-btns más abajo)
+               son los únicos de todo el chrome que NINGÚN tema de
+               Apariencia pisa con su propio ícono (a diferencia de
+               #tb-min/#tb-max/#tb-close, que sí lo hacen -- ver main.js)
+               -- eran emoji/glifos unicode sueltos, cada uno con su
+               propio grosor. Ahora es un set chico de SVG en línea, mismo
+               stroke-width en los 5, con currentColor para heredar el
+               color de cada tema activo sin necesitar 20 reglas nuevas. -->
+          <button id="open-tools-folder" title="Abrir carpeta de herramientas" aria-label="Abrir carpeta de herramientas"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg></button>
+          <button id="update-btn" title="Compilar y actualizar" aria-label="Compilar y actualizar"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg></button>
         </div>
       </div>
       <nav id="tool-list"></nav>
@@ -39,7 +63,7 @@
 
     <main id="content">
       <div id="welcome">
-        <span id="welcome-icon">⚙</span>
+        <span id="welcome-icon" aria-hidden="true">⚙</span>
         <p>Selecciona una herramienta</p>
       </div>
       <div id="tool-view" class="hidden">
@@ -50,8 +74,9 @@
             <p id="tool-desc"></p>
           </div>
           <div id="tool-header-btns">
-            <button id="immersive-btn" title="Ocultar/mostrar la barra lateral">◨</button>
-            <button id="tabs-hide-btn" title="Ocultar/mostrar las pestañas del documento" class="hidden">⌃</button>
+            <button id="immersive-btn" title="Ocultar/mostrar la barra lateral" aria-label="Ocultar/mostrar la barra lateral"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
+            <button id="top-hide-btn" title="Ocultar/mostrar el panel superior (nombre, descripción y pestañas de la herramienta)" aria-label="Ocultar/mostrar el panel superior"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg></button>
+            <button id="tabs-hide-btn" title="Ocultar/mostrar las pestañas del documento" aria-label="Ocultar/mostrar las pestañas del documento" class="hidden"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><path d="m6 15 6-6 6 6"/></svg></button>
           </div>
         </header>
         <div id="tool-input-area"></div>

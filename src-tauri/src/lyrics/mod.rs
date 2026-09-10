@@ -12,11 +12,10 @@
 //    1. lrclib.rs      — LRCLIB (api pública, gratis, hecha justo para esto).
 //    2. netease.rs     — NetEase Cloud Music (endpoints públicos no
 //                         oficiales, pero estables y muy usados).
-//    3. musixmatch.rs  — Musixmatch (endpoints PRIVADOS reverse-engineered,
-//                         fuera de sus términos de uso -- ver el comentario
-//                         grande al principio de ese archivo. Aislado a
-//                         propósito en su propio archivo para poder
-//                         desactivarlo/borrarlo de un tirón si se rompe).
+//
+//  QUITADO (pedido del usuario): había una tercera fuente, musixmatch.rs,
+//  con endpoints PRIVADOS reverse-engineered (fuera de los términos de uso
+//  de Musixmatch) -- se sacó por completo, archivo incluido.
 //
 //  DISEÑO IMPORTANTE (aprendido de un bug real en Sonora, la app hermana):
 //  una sincronía INVENTADA (repartida pareja a lo largo de la duración
@@ -28,7 +27,6 @@
 // ══════════════════════════════════════════════════════════════════════════
 
 mod lrclib;
-mod musixmatch;
 mod netease;
 
 use once_cell::sync::Lazy;
@@ -65,9 +63,8 @@ pub struct SyncedLyricsResult {
 #[derive(Serialize)]
 pub struct SyncedLyricsResponse {
     pub result: Option<SyncedLyricsResult>,
-    // Avisos tipo "Musixmatch parece haber dejado de funcionar" -- ver
-    // musixmatch.rs. Vacío en el caso normal (fuente sin resultado para
-    // esta canción puntual no es un warning, es solo "no tenía nada").
+    // Vacío en el caso normal (fuente sin resultado para esta canción
+    // puntual no es un warning, es solo "no tenía nada").
     pub warnings: Vec<String>,
 }
 
@@ -212,11 +209,10 @@ where
 // NUEVO (Settings > Metadata Editor -- toggle "letra sincronizada" en
 // "enabled_fields"): mismo config.json que ya usa Music Metadata Updater
 // (MusicMetadataUpdater/config.json) -- se lee acá en vez de duplicar el
-// struct EnabledFields de metadata.rs, para no acoplar este módulo
-// (pensado para quedar aislado, ver musixmatch.rs) al resto de la app más
-// de lo necesario. Default true si el archivo no existe o el campo no
-// está presente (nunca se pidió esto antes de este cambio, así que no hay
-// comportamiento previo que romper).
+// struct EnabledFields de metadata.rs, para no acoplar este módulo al
+// resto de la app más de lo necesario. Default true si el archivo no
+// existe o el campo no está presente (nunca se pidió esto antes de este
+// cambio, así que no hay comportamiento previo que romper).
 fn lyrics_sync_enabled(app: &tauri::AppHandle) -> bool {
     let path = crate::tools_dir(app).join("MusicMetadataUpdater").join("config.json");
     let Ok(s) = std::fs::read_to_string(&path) else { return true };
@@ -242,35 +238,19 @@ pub async fn get_synced_lyrics(
         });
     }
 
-    // Las tres fuentes no dependen una de otra -- se lanzan en paralelo
-    // para no sumar la latencia de las tres en cadena.
-    let (lrc_r, ne_r, mxm_r) = tokio::join!(
+    // Las dos fuentes no dependen una de otra -- se lanzan en paralelo
+    // para no sumar la latencia de las dos en cadena.
+    let (lrc_r, ne_r) = tokio::join!(
         with_timeout(lrclib::fetch(&artist, &title, album.as_deref(), duration_secs)),
         with_timeout(netease::fetch(&artist, &title, album.as_deref(), duration_secs)),
-        with_timeout(musixmatch::fetch(&artist, &title, album.as_deref(), duration_secs)),
     );
 
-    let mut warnings = Vec::new();
+    let warnings = Vec::new();
 
-    let mxm_source = match mxm_r {
-        Ok(musixmatch::MusixmatchOutcome::Found(sl)) => sl,
-        Ok(musixmatch::MusixmatchOutcome::NotFound) => SourceLyrics::None,
-        Ok(musixmatch::MusixmatchOutcome::Broken(reason)) => {
-            warnings.push(format!(
-                "Musixmatch parece haber dejado de funcionar ({reason}). Es una fuente no oficial \
-                 (endpoints privados) — puede que Musixmatch haya bloqueado el acceso o cambiado el \
-                 mecanismo. Revisar src-tauri/src/lyrics/musixmatch.rs."
-            ));
-            SourceLyrics::None
-        }
-        // Timeout: no se trata como "roto", solo como "sin resultado esta vez".
-        Err(()) => SourceLyrics::None,
-    };
     let lrc_source = lrc_r.unwrap_or(SourceLyrics::None);
     let ne_source = ne_r.unwrap_or(SourceLyrics::None);
 
-    let sources: [(&str, SourceLyrics); 3] =
-        [("lrclib", lrc_source), ("netease", ne_source), ("musixmatch", mxm_source)];
+    let sources: [(&str, SourceLyrics); 2] = [("lrclib", lrc_source), ("netease", ne_source)];
 
     // 1) primera fuente (en orden de prioridad) con sincronía REAL.
     for (name, src) in &sources {

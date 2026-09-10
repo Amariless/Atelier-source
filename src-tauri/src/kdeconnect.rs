@@ -44,8 +44,40 @@ fn kc_bin_dir(app: &AppHandle) -> PathBuf {
     crate::tools_dir(app).join("KdeConnect").join("vendor").join("bin")
 }
 
+#[cfg(windows)]
+const KC_CLI_BIN_NAME: &str = "kdeconnect-cli.exe";
+#[cfg(not(windows))]
+const KC_CLI_BIN_NAME: &str = "kdeconnect-cli";
+
+// NUEVO (Linux -- "dice que no está empaquetado, si es el caso, permite
+// simplemente descargarlo, Linux viene de por sí con KDE pero igual lo
+// quiero dentro de la app"): en Windows no hay más remedio que vendorizar
+// una copia completa a mano (ver el comentario grande al principio del
+// archivo) -- en Linux, KDE Connect viene empaquetado por la distro casi
+// siempre (aunque no uses KDE Plasma de escritorio -- es un paquete
+// aparte), así que antes de asumir "no está" se busca primero una copia
+// vendorizada (por si alguna vez se arma una, mismo mecanismo que
+// Windows) y RECIÉN DESPUÉS la del sistema, vía PATH -- mismo orden de
+// prioridad que ya usa syncthing_exe_path en syncthing.rs.
+#[cfg(not(windows))]
+fn system_kdeconnect_cli_path() -> Option<PathBuf> {
+    let out = std::process::Command::new("which").arg("kdeconnect-cli").output().ok()?;
+    if !out.status.success() { return None; }
+    let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if path.is_empty() { None } else { Some(PathBuf::from(path)) }
+}
+
 fn kc_cli_path(app: &AppHandle) -> PathBuf {
-    kc_bin_dir(app).join("kdeconnect-cli.exe")
+    let vendored = kc_bin_dir(app).join(KC_CLI_BIN_NAME);
+    #[cfg(not(windows))]
+    {
+        if !vendored.exists() {
+            if let Some(system) = system_kdeconnect_cli_path() {
+                return system;
+            }
+        }
+    }
+    vendored
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -63,30 +95,9 @@ fn kc_cli_path(app: &AppHandle) -> PathBuf {
 //  llamadas Win32 crudas para otra cosa).
 // ══════════════════════════════════════════════════════════════════════════
 
-#[cfg(windows)]
-fn decode_console_bytes(bytes: &[u8]) -> String {
-    use windows::Win32::Globalization::{GetOEMCP, MultiByteToWideChar, MULTI_BYTE_TO_WIDE_CHAR_FLAGS};
-    if bytes.is_empty() {
-        return String::new();
-    }
-    unsafe {
-        let cp = GetOEMCP();
-        let wide_len = MultiByteToWideChar(cp, MULTI_BYTE_TO_WIDE_CHAR_FLAGS(0), bytes, None);
-        if wide_len <= 0 {
-            return String::from_utf8_lossy(bytes).to_string();
-        }
-        let mut wide: Vec<u16> = vec![0; wide_len as usize];
-        let written = MultiByteToWideChar(cp, MULTI_BYTE_TO_WIDE_CHAR_FLAGS(0), bytes, Some(&mut wide));
-        if written <= 0 {
-            return String::from_utf8_lossy(bytes).to_string();
-        }
-        String::from_utf16_lossy(&wide[..written as usize])
-    }
-}
-#[cfg(not(windows))]
-fn decode_console_bytes(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).to_string()
-}
+// FIX (auditoría -- duplicada literal con systool.rs): movida a
+// console_encoding.rs, un solo lugar para las dos.
+use crate::console_encoding::decode_console_bytes;
 
 // ══════════════════════════════════════════════════════════════════════════
 //  Subproceso base
@@ -133,10 +144,23 @@ async fn run_kc(app: &AppHandle, args: &[&str], timeout_secs: u64) -> Result<(i3
     let _guard = KC_LOCK.lock().await;
     let cli = kc_cli_path(app);
     if !cli.exists() {
+        #[cfg(windows)]
         return Err(format!(
             "No se encuentra kdeconnect-cli.exe en {} -- ¿la copia vendorizada está completa? (ver tools/KdeConnect/vendor/)",
             cli.display()
         ));
+        // NUEVO (Linux): acá "no existe" significa "ni vendorizado ni en el
+        // sistema" (ver kc_cli_path) -- el mensaje anterior, fijo a la ruta
+        // vendorizada de Windows, no tenía sentido en Linux. kc_install()
+        // (comando nuevo, ver más abajo) es lo que la UI ofrece para
+        // resolver esto con un clic en vez de mandar al usuario a la
+        // terminal.
+        #[cfg(not(windows))]
+        return Err(
+            "KDE Connect no está instalado -- usá el botón \"Instalar\" o corré \
+             'sudo pacman -S kdeconnect' (o el equivalente de tu distro: apt, dnf, zypper...)."
+                .to_string(),
+        );
     }
 
     let mut cmd = Command::new(&cli);
@@ -162,12 +186,60 @@ async fn run_kc(app: &AppHandle, args: &[&str], timeout_secs: u64) -> Result<(i3
     Ok((code, stdout, stderr))
 }
 
-// NUEVO: ya no es "¿está instalado en el sistema?" (siempre lo está, viene
-// empaquetado) -- esto ahora solo chequea que la copia vendorizada esté
-// completa, como red de seguridad por si un build está roto/incompleto.
+// NUEVO: en Windows ya no es "¿está instalado en el sistema?" (siempre lo
+// está, viene empaquetado) -- esto solo chequea que la copia vendorizada
+// esté completa, como red de seguridad por si un build está roto/
+// incompleto. En Linux, kc_cli_path ya devuelve la ruta real (vendorizada
+// O del sistema, ver ahí) -- "exists()" sigue siendo la pregunta correcta
+// en los dos casos.
 #[tauri::command]
 pub fn kc_binary_installed(app: AppHandle) -> bool {
     kc_cli_path(&app).exists()
+}
+
+// NUEVO (Linux -- "permite simplemente descargarlo, Linux viene de por sí
+// con KDE pero igual lo quiero dentro de la app"): a diferencia de
+// Syncthing (un binario portable que se puede bajar directo de GitHub sin
+// pedir nada), KDE Connect en Linux es un paquete del sistema -- no hay
+// ningún .tar.gz oficial "genérico" para instalar a mano sin gestor de
+// paquetes de por medio. `pkexec` (PolicyKit) es la forma estándar de
+// pedir la contraseña UNA vez con un diálogo gráfico nativo (no una
+// terminal) y correr algo con privilegios -- viene preinstalado en
+// prácticamente cualquier distro con escritorio (KDE, GNOME, lo que sea).
+// Se prueba cada gestor de paquetes conocido en orden hasta encontrar uno
+// instalado -- si no hay pkexec o ningún gestor conocido, se devuelve un
+// error claro con el comando exacto para correr a mano en una terminal.
+#[cfg(not(windows))]
+#[tauri::command]
+pub async fn kc_install() -> Result<(), String> {
+    if std::process::Command::new("which").arg("pkexec").output().map(|o| o.status.success()).unwrap_or(false) {
+        let candidates: &[(&str, &[&str])] = &[
+            ("pacman", &["pacman", "-S", "--noconfirm", "kdeconnect"]),
+            ("apt",    &["apt-get", "install", "-y", "kdeconnect"]),
+            ("dnf",    &["dnf", "install", "-y", "kdeconnect-kde"]),
+            ("zypper", &["zypper", "install", "-y", "kdeconnect-kde"]),
+        ];
+        for (pm, cmd) in candidates {
+            let found = std::process::Command::new("which").arg(pm).output().map(|o| o.status.success()).unwrap_or(false);
+            if !found { continue; }
+            let status = Command::new("pkexec")
+                .args(*cmd)
+                .status()
+                .await
+                .map_err(|e| format!("No se pudo lanzar la instalación: {e}"))?;
+            return if status.success() {
+                Ok(())
+            } else {
+                Err("La instalación no terminó bien (¿cancelaste el diálogo de contraseña?)".to_string())
+            };
+        }
+    }
+    Err(
+        "No se pudo instalar automáticamente -- corré esto en una terminal: \
+         'sudo pacman -S kdeconnect' (Arch/CachyOS), 'sudo apt install kdeconnect' (Debian/Ubuntu) \
+         o 'sudo dnf install kdeconnect-kde' (Fedora)."
+            .to_string(),
+    )
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -349,9 +421,30 @@ async fn daemon_pid_alive() -> bool {
         Err(_) => false,
     }
 }
+// FIX (Linux -- "que no tenga ese error molesto de que se mata el proceso
+// solo o que se crean varios procesos"): esto devolvía SIEMPRE false en
+// Linux -- is_running()/KC_RUNNING nunca reflejaban la realidad, así que
+// kc_start (ver más abajo) jamás detectaba "ya está corriendo, no hace
+// falta hacer nada" y volvía a pedirle algo a kdeconnect-cli cada vez que
+// se lo llamaba -- y watchdog_tick (el vigía pensado para el bug real de
+// Windows, ver el comentario grande junto a KC_WANT_RUNNING) creía que se
+// había caído solo en CADA tick del ticker de fondo mientras estuviera
+// "encendido", reactivándolo una y otra vez -- de ahí los procesos
+// duplicados. kdeconnectd es el nombre real del daemon en Linux también
+// (viene del mismo proyecto upstream) -- pgrep por nombre exacto es
+// suficiente, mismo patrón que ya usa is_running() en syncthing.rs y
+// alejo-tools.rs para chequeos equivalentes.
 #[cfg(not(windows))]
 async fn daemon_pid_alive() -> bool {
-    false
+    Command::new("pgrep")
+        .args(["-x", "kdeconnectd"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .stdin(Stdio::null())
+        .status()
+        .await
+        .map(|s| s.success())
+        .unwrap_or(false)
 }
 
 /// Llamado por el ticker de fondo (tray.rs) para mantener is_running() al
@@ -374,9 +467,9 @@ pub async fn kc_status() -> bool {
 // KDE Connect en esta máquina. `Win32_Process` (vía PowerShell) es lo único
 // con acceso cómodo a la ruta completa del ejecutable de cada proceso sin
 // sumar una dependencia nueva solo para esto.
-#[tauri::command]
-pub async fn kc_stop(app: AppHandle) -> Result<(), String> {
-    let dir = kc_bin_dir(&app).to_string_lossy().replace('\'', "''");
+#[cfg(windows)]
+async fn kill_our_kdeconnect_processes(app: &AppHandle) -> Result<(), String> {
+    let dir = kc_bin_dir(app).to_string_lossy().replace('\'', "''");
     let script = format!(
         "Get-CimInstance Win32_Process | Where-Object {{ $_.Name -in @('kdeconnectd.exe','dbus-daemon.exe','kdeconnect-indicator.exe') -and $_.ExecutablePath -and $_.ExecutablePath.StartsWith('{dir}', [System.StringComparison]::OrdinalIgnoreCase) }} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}"
     );
@@ -385,9 +478,31 @@ pub async fn kc_stop(app: AppHandle) -> Result<(), String> {
     cmd.stdout(Stdio::null());
     cmd.stderr(Stdio::null());
     cmd.stdin(Stdio::null());
-    #[cfg(windows)]
     cmd.creation_flags(CREATE_NO_WINDOW);
     cmd.status().await.map_err(|e| format!("No se pudo apagar KDE Connect: {e}"))?;
+    Ok(())
+}
+
+// NUEVO (Linux): sin filtro por ruta -- a diferencia de Windows (donde
+// puede convivir una copia vendorizada propia con otra instalación
+// ajena), en Linux normalmente hay UNA sola instalación real, la del
+// sistema (ver kc_cli_path) -- "apagar" es matar el daemon por nombre
+// exacto, sin más vueltas. pkill (no powershell, que ni existe acá).
+#[cfg(not(windows))]
+async fn kill_our_kdeconnect_processes(_app: &AppHandle) -> Result<(), String> {
+    let _ = Command::new("pkill")
+        .args(["-x", "kdeconnectd"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .stdin(Stdio::null())
+        .status()
+        .await; // pkill sale con error si no encontró nada -- no es un fallo real acá
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn kc_stop(app: AppHandle) -> Result<(), String> {
+    kill_our_kdeconnect_processes(&app).await?;
     // El usuario lo apagó a propósito -- el vigía (watchdog_tick) no debe
     // reactivarlo solo hasta que vuelva a tocar "Encender".
     KC_WANT_RUNNING.store(false, AtomicOrdering::SeqCst);
@@ -727,6 +842,17 @@ async fn run_verbose(app: &AppHandle, args: &[&str]) -> Result<String, String> {
 //  corriendo también se atrapa, no solo la que ya estaba corriendo al
 //  abrir la app.
 // ══════════════════════════════════════════════════════════════════════════
+// FIX (Linux -- evitar un spawn de "powershell" inútil en cada tick del
+// ticker de fondo): esto es 100% un problema de Windows -- ahí SÍ puede
+// convivir nuestra copia vendorizada con una instalación ajena (Microsoft
+// Store, instalador manual). En Linux normalmente hay una sola
+// instalación real (la del sistema, ver kc_cli_path) -- no hay "copia
+// vendorizada propia" de la que distinguir una "ajena", así que el
+// concepto entero no aplica. Antes esto igual intentaba correr
+// "powershell" acá (fallaba en silencio, `let _ =` se comía el error,
+// nada roto de verdad) pero desperdiciaba un spawn de proceso cada 5s sin
+// ningún motivo.
+#[cfg(windows)]
 pub async fn kill_foreign_instances(app: &AppHandle) {
     // Ver el comentario grande junto a KC_LAST_LEGIT_START -- se salta esta
     // barrida por un rato después de cualquier (re)arranque propio, para no
@@ -744,10 +870,12 @@ pub async fn kill_foreign_instances(app: &AppHandle) {
     cmd.stdout(Stdio::null());
     cmd.stderr(Stdio::null());
     cmd.stdin(Stdio::null());
-    #[cfg(windows)]
     cmd.creation_flags(CREATE_NO_WINDOW);
     let _ = cmd.status().await;
 }
+
+#[cfg(not(windows))]
+pub async fn kill_foreign_instances(_app: &AppHandle) {}
 
 // ══════════════════════════════════════════════════════════════════════════
 //  NUEVO (bug reportado -- "mandé un archivo desde el celular, llega a
@@ -771,8 +899,13 @@ pub async fn kill_foreign_instances(app: &AppHandle) {
 static SEEN_DOWNLOAD_FILES: Lazy<std::sync::Mutex<Option<HashSet<String>>>> =
     Lazy::new(|| std::sync::Mutex::new(None));
 
+// FIX (Linux): USERPROFILE es exclusiva de Windows -- ver el comentario
+// grande junto al mismo fix en downloader.rs::downloads_dir(). Acá
+// simplemente se apaga en silencio (Option, no Result) cuando no se puede
+// resolver, así que en la práctica esto dejaba el aviso de "archivo nuevo
+// en Descargas" de KDE Connect mudo en Linux sin ningún error visible.
 fn downloads_dir() -> Option<PathBuf> {
-    std::env::var("USERPROFILE").ok().map(|h| PathBuf::from(h).join("Downloads"))
+    dirs::download_dir()
 }
 
 // Extensiones de descarga incompleta -- se ignoran para no notificar por

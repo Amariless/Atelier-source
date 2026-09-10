@@ -22,3 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Salida generada por el skill /graphify -- análisis local, no código del
+# proyecto (se puede regenerar en cualquier momento corriendo /graphify).
+graphify-out/
+debug_log.txt

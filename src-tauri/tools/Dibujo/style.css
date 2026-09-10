@@ -1,0 +1,256 @@
+/* Dibujo — lienzo con capas. Ver ui.js para la lógica. */
+
+/* NUEVO (pedido del usuario -- "quitarle todos los emojis y usar SIEMPRE
+   iconos reales"): mismo patrón que .sis-icon/.gdd-icon -- un <span> que
+   envuelve el SVG cacheado por ui.js (ver icon() ahí), currentColor para
+   heredar el color de cada botón/estado sin reglas nuevas por caso.
+   dib-icon-flip reusa "undo" espejado como "redo" -- son el mismo dibujo
+   dado vuelta, no hace falta un segundo SVG. */
+.dib-icon { display: inline-flex; width: 15px; height: 15px; flex-shrink: 0; vertical-align: -3px; }
+.dib-icon svg { width: 100%; height: 100%; fill: currentColor; display: block; }
+.dib-icon-flip svg { transform: scaleX(-1); }
+.dib-tbtn .dib-icon { width: 17px; height: 17px; vertical-align: 0; }
+.dib-layer-vis .dib-icon { width: 15px; height: 15px; vertical-align: 0; }
+.dib-btn .dib-icon, .dib-mini-btn .dib-icon { vertical-align: -2px; }
+
+.dib-root { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+
+/* ── Barra de herramientas ── */
+.dib-toolbar {
+    display: flex; align-items: center; gap: 4px; flex-wrap: wrap;
+    padding: 8px 10px; border-bottom: 1px solid var(--border); flex-shrink: 0;
+    background: var(--bg-surface);
+}
+.dib-tbtn {
+    width: 32px; height: 32px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--bg-base); border: 1px solid var(--border); border-radius: var(--radius, 6px);
+    color: var(--text-secondary); font-size: 15px; cursor: pointer;
+    transition: color .15s, border-color .15s, background .15s;
+}
+.dib-tbtn:hover { color: var(--text-primary); border-color: var(--accent-dim, var(--accent)); }
+.dib-tbtn.active { background: var(--accent); border-color: var(--accent); color: var(--bg-base, #0c0c0c); }
+.dib-tsep { width: 1px; align-self: stretch; background: var(--border); margin: 2px 4px; }
+.dib-zoom-label { font-size: .72rem; color: var(--text-muted); min-width: 40px; text-align: center; font-family: var(--font-mono, monospace); }
+
+/* ── Cuerpo: lienzo + panel lateral ── */
+.dib-body { flex: 1; min-height: 0; display: flex; overflow: hidden; }
+
+.dib-canvas-area {
+    flex: 1; min-width: 0; position: relative; overflow: auto;
+    background: var(--bg-base);
+    display: flex; align-items: center; justify-content: center;
+}
+.dib-canvas-inner {
+    position: relative; flex-shrink: 0;
+    box-shadow: 0 4px 24px rgba(0,0,0,.4);
+    transform-origin: center center;
+}
+.dib-canvas-inner canvas { position: absolute; top: 0; left: 0; display: block; }
+#dib-canvas { touch-action: none; }
+#dib-marquee { pointer-events: none; }
+
+/* Anillo del tamaño real del pincel, siguiendo al cursor -- FIX (bug
+   reportado -- "no dibuja en la posición del mouse"): vive DENTRO de
+   #dib-canvas-inner (mismo padre que los canvas), en coordenadas de
+   LIENZO -- el transform de zoom/paneo del padre ya lo escala y mueve
+   con el resto, así que sus propias coordenadas nunca pueden
+   desalinearse de donde cae el trazo real (ver positionBrushCursor en
+   ui.js). El borde queda un poco más grueso a más zoom porque escala
+   junto con el lienzo -- cambio cosmético menor, aceptable frente a que
+   el anillo apunte siempre al lugar correcto. */
+.dib-brush-cursor {
+    position: absolute; pointer-events: none; z-index: 30;
+    border: 1.5px solid #fff; border-radius: 50%;
+    box-shadow: 0 0 0 1px rgba(0,0,0,.6);
+    transform: translate(-50%, -50%);
+}
+.dib-brush-cursor.hidden { display: none; }
+
+.dib-status {
+    position: absolute; bottom: 10px; left: 12px; z-index: 5;
+    font-size: .72rem; color: var(--text-secondary);
+    background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius, 4px);
+    padding: 4px 8px; opacity: .9; pointer-events: none;
+}
+
+/* ── Panel lateral (documento / pincel / capas) ── */
+.dib-dock {
+    width: 260px; flex-shrink: 0; border-left: 1px solid var(--border);
+    background: var(--bg-surface); overflow-y: auto;
+    display: flex; flex-direction: column;
+}
+.dib-dock-section { padding: 12px; border-bottom: 1px solid var(--border); }
+.dib-dock-section--grow { flex: 1; min-height: 120px; display: flex; flex-direction: column; }
+.dib-dock-title {
+    font-size: .72rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em;
+    margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between;
+}
+.dib-dock-title-btns { display: flex; gap: 3px; }
+.dib-mini-btn {
+    width: 22px; height: 22px; display: flex; align-items: center; justify-content: center;
+    background: var(--bg-base); border: 1px solid var(--border); border-radius: var(--radius, 4px);
+    color: var(--text-secondary); font-size: 12px; cursor: pointer;
+}
+.dib-mini-btn:hover { color: var(--text-primary); border-color: var(--accent-dim, var(--accent)); }
+
+.dib-field-label {
+    display: block; font-size: .72rem; color: var(--text-secondary); margin: 8px 0 3px;
+    display: flex; justify-content: space-between;
+}
+.dib-field-label input[type="range"] { display: block; width: 100%; margin-top: 3px; }
+.dib-dock-section input[type="range"] { width: 100%; }
+/* NUEVO (pedido del usuario -- "quitando cosas como los sliders
+   predeterminados"): slider temático en vez del control gris sin estilo
+   del navegador -- mismo criterio en WebKit (el motor real del WebView
+   de Tauri en Linux) y Firefox, y mismo patrón que ya usa el dock de
+   Storyboard (GeneradorGDD). */
+.dib-dock-section input[type="range"] {
+    -webkit-appearance: none; appearance: none; height: 4px; border-radius: 2px;
+    background: var(--bg-hover); outline: none; cursor: pointer; margin: 0;
+}
+.dib-dock-section input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%;
+    background: var(--accent); border: 2px solid var(--bg-surface); box-shadow: 0 1px 3px rgba(0,0,0,.4); cursor: pointer;
+    transition: transform .1s;
+}
+.dib-dock-section input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.15); }
+.dib-dock-section input[type="range"]::-moz-range-thumb {
+    width: 14px; height: 14px; border-radius: 50%; background: var(--accent); border: 2px solid var(--bg-surface);
+    box-shadow: 0 1px 3px rgba(0,0,0,.4); cursor: pointer;
+}
+.dib-dock-section input[type="range"]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--bg-hover); }
+.dib-dock-section input[type="color"] {
+    width: 100%; height: 30px; padding: 2px; border: 1px solid var(--border); border-radius: var(--radius, 4px);
+    background: var(--bg-base); cursor: pointer;
+}
+
+/* ── Color: swatch actual + rueda de verdad + paletas -- NUEVO (pedido
+   del usuario -- "mejorar el sistema de color con una rueda de verdad y
+   paletas de colores que se pueden tener por proyecto o guardar de
+   manera global") ── */
+.dib-color-row { display: flex; align-items: center; gap: 6px; }
+.dib-color-row input[type="color"] { flex: 1; min-width: 0; }
+.dib-color-current { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--border); display: inline-block; flex-shrink: 0; }
+/* El dock tiene overflow-y:auto (para poder scrollear el panel de
+   herramientas cuando no entra todo) -- eso recorta CUALQUIER
+   descendiente position:absolute/fixed que se salga de su caja. Mientras
+   está abierto, ui.js lo muda a <body> con position:fixed (ver
+   openFloatingPopover) -- por eso este bloque no fija su position acá,
+   la pone JS al abrirlo. */
+.dib-wheel-pop {
+    z-index: 20; background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-lg, 10px);
+    padding: 12px; display: flex; flex-direction: column; align-items: center; gap: 8px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.35); margin-top: 6px;
+}
+.dib-wheel-pop.hidden { display: none; }
+.dib-wheel-canvas-wrap { position: relative; }
+.dib-wheel-pop canvas { border-radius: 50%; cursor: crosshair; display: block; touch-action: none; }
+.dib-wheel-marker {
+    position: absolute; top: 0; left: 0; width: 12px; height: 12px; margin: -6px 0 0 -6px;
+    border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1.5px rgba(0,0,0,.6), 0 1px 4px rgba(0,0,0,.4);
+    pointer-events: none;
+}
+.dib-wheel-current-row { display: flex; align-items: center; gap: 8px; font-size: .74rem; color: var(--text-muted); }
+.dib-wheel-current-row .dib-color-current { width: 26px; height: 26px; }
+#dib-wheel-current-hex { font-family: var(--font-mono, monospace); text-transform: uppercase; color: var(--text-secondary); }
+
+.dib-dock-subtitle {
+    font-size: .72rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em;
+    margin: 10px 0 8px;
+}
+.dib-select {
+    background: var(--bg-base); border: 1px solid var(--border); border-radius: var(--radius, 4px);
+    color: var(--text-primary); font-family: var(--font, inherit); font-size: .78rem; padding: 6px 7px;
+    outline: none; cursor: pointer; width: 100%; box-sizing: border-box;
+}
+.dib-select option { background: var(--bg-surface); }
+.dib-toggle-btn {
+    flex: 1; padding: 5px 6px; background: var(--bg-base); border: 1px solid var(--border); border-radius: var(--radius, 4px);
+    color: var(--text-secondary); font-size: .72rem; cursor: pointer;
+}
+.dib-toggle-btn.active { background: var(--accent); border-color: var(--accent); color: var(--bg-base, #0c0c0c); font-weight: 600; }
+.dib-palette-scope-row { display: flex; gap: 4px; margin-bottom: 8px; }
+.dib-palette-select-row { display: flex; gap: 4px; margin-bottom: 8px; }
+.dib-palette-select-row select { flex: 1; min-width: 0; }
+.dib-palette-list { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+.dib-palette-swatch { width: 20px; height: 20px; border-radius: 4px; border: 1px solid var(--border); padding: 0; cursor: pointer; }
+.dib-palette-swatch:hover { transform: scale(1.12); }
+.dib-palette-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.dib-palette-actions .dib-mini-btn { flex: 1 1 auto; width: auto; font-size: .68rem; padding: 4px 6px; gap: 4px; }
+.dib-placeholder-sm { font-size: .72rem; color: var(--text-muted); }
+
+.dib-input {
+    width: 100%; padding: 6px 8px; background: var(--bg-base); border: 1px solid var(--border);
+    border-radius: var(--radius, 4px); color: var(--text-primary); font-size: .8rem; font-family: var(--font, inherit);
+}
+.dib-row { display: flex; gap: 6px; margin-top: 8px; }
+.dib-btn {
+    padding: 6px 10px; background: var(--bg-base); border: 1px solid var(--border); border-radius: var(--radius, 6px);
+    color: var(--text-primary); font-size: .78rem; cursor: pointer; flex: 1;
+    transition: border-color .15s, background .15s;
+}
+.dib-btn:hover { border-color: var(--accent-dim, var(--accent)); }
+.dib-btn-primary { background: var(--accent); border-color: var(--accent); color: var(--bg-base, #0c0c0c); font-weight: 600; }
+.dib-btn-primary:hover { filter: brightness(1.08); }
+.dib-btn-danger:hover { border-color: var(--error, #f87171); color: var(--error, #f87171); }
+.dib-btn:disabled { opacity: .5; cursor: default; }
+
+/* ── Lista de capas ── */
+.dib-layer-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+.dib-layer-row {
+    display: flex; align-items: center; gap: 6px; padding: 4px 6px;
+    border: 1px solid transparent; border-radius: var(--radius, 4px); cursor: pointer;
+}
+.dib-layer-row:hover { background: var(--bg-hover); }
+.dib-layer-row.active { border-color: var(--accent-dim, var(--accent)); background: var(--bg-active, var(--bg-hover)); }
+.dib-layer-vis {
+    width: 22px; height: 22px; flex-shrink: 0; background: none; border: none; cursor: pointer;
+    color: var(--text-secondary); font-size: 13px; display: flex; align-items: center; justify-content: center;
+}
+.dib-layer-thumb {
+    width: 28px; height: 28px; flex-shrink: 0; border-radius: 3px; border: 1px solid var(--border);
+    background-size: cover; background-position: center;
+    background-color: #e6e6e6;
+}
+.dib-layer-name {
+    flex: 1; min-width: 0; background: none; border: none; color: var(--text-primary);
+    font-size: .78rem; padding: 2px 3px; border-radius: 3px;
+}
+.dib-layer-name:focus { background: var(--bg-base); outline: 1px solid var(--accent-dim, var(--accent)); }
+.dib-layer-opacity { width: 44px; flex-shrink: 0; }
+
+/* ── Modales (nuevo documento / mis dibujos) ── */
+.dib-modal-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 100;
+    display: flex; align-items: center; justify-content: center;
+}
+.dib-modal-overlay.hidden { display: none; }
+.dib-modal {
+    width: 360px; max-height: 70vh; display: flex; flex-direction: column;
+    background: var(--bg-sidebar, var(--bg-surface)); border: 1px solid var(--border); border-radius: var(--radius-lg, 10px);
+    overflow: hidden;
+}
+.dib-modal-header {
+    display: flex; align-items: center; justify-content: space-between; padding: 12px 16px;
+    border-bottom: 1px solid var(--border); font-size: .85rem; font-weight: 600; color: var(--text-primary); flex-shrink: 0;
+}
+.dib-modal-close { background: none; border: none; color: var(--text-secondary); cursor: pointer; font-size: 14px; }
+.dib-modal-close:hover { color: var(--text-primary); }
+.dib-modal-body { padding: 14px 16px; overflow-y: auto; }
+
+.dib-newdoc-presets { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+.dib-preset-opt {
+    padding: 8px; background: var(--bg-base); border: 1px solid var(--border); border-radius: var(--radius, 6px);
+    color: var(--text-primary); font-size: .76rem; cursor: pointer; font-family: var(--font-mono, monospace);
+}
+.dib-preset-opt:hover { border-color: var(--accent-dim, var(--accent)); color: var(--accent); }
+
+.dib-std-row {
+    display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-bottom: 1px solid var(--border);
+    font-size: .8rem; color: var(--text-primary);
+}
+.dib-std-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dib-std-row .dib-btn { flex: 0 0 auto; }
+.dib-placeholder { font-size: .8rem; color: var(--text-muted); padding: 10px 0; text-align: center; }
+.dib-hint { font-size: .72rem; color: var(--text-muted); margin-top: 10px; line-height: 1.4; }

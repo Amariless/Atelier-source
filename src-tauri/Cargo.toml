@@ -40,6 +40,12 @@ strip = true
 # pomodoro/temporizador activos, la app se minimiza a la bandeja en vez de
 # cerrar de verdad -- ver tray.rs / on_window_event en lib.rs.
 tauri = { version = "2", features = ["protocol-asset", "devtools", "tray-icon"] }
+# NUEVO (redimensionar la ventana desde los bordes en Linux -- ver
+# start_resizing en lib.rs): Window::start_resize_dragging pide un
+# tauri_runtime::ResizeDirection -- ese crate ya es dependencia transitiva
+# de `tauri`, pero sus tipos no se reexportan por ningún módulo público
+# de ahí, así que hace falta agregarlo directo para poder nombrar el tipo.
+tauri-runtime = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-fs = "2"
 # NUEVO (Reloj — notificación de escritorio): antes solo sonaba un audio al
@@ -49,6 +55,14 @@ tauri-plugin-fs = "2"
 # el paquete npm -- consistente con que esta app nunca hizo npm install de
 # nada, todo se llama vía window.__TAURI__ / invoke().
 tauri-plugin-notification = "2"
+# NUEVO (Sistema — capturas en Linux): en Windows, copiar texto (OCR) al
+# portapapeles usa la API cruda de Win32 (ver capture.rs, mod clip) -- en
+# Linux no hay un binario garantizado para eso (xclip/wl-copy no vienen
+# instalados de fábrica en casi ninguna distro), así que se usa este plugin
+# oficial en su lugar SOLO para esa ruta -- por dentro habla directo los
+# protocolos de portapapeles de X11/Wayland (crate `arboard`), sin depender
+# de ningún binario externo.
+tauri-plugin-clipboard-manager = "2"
 # NUEVO (Settings > Apariencia -- "Abrir con Windows"): registra/quita la
 # entrada de arranque automático de Alejo Tools en el registro de Windows
 # (HKCU\...\Run) -- ver get_autostart_enabled/set_autostart_enabled en
@@ -98,6 +112,32 @@ regex = "1"
 # dependencia directa propia. Al ya estar resuelta en Cargo.lock, esto no
 # descarga nada nuevo, solo la vuelve utilizable directamente.
 url = "2"
+# NUEVO (Linux -- "las playlists siguen vacías, no muestran ninguna
+# canción"): user_home()/music_dir() en downloader.rs (y downloads_dir() en
+# kdeconnect.rs) leían la variable de entorno USERPROFILE para encontrar la
+# carpeta del usuario -- esa variable es EXCLUSIVA de Windows, en Linux no
+# existe, así que la detección fallaba de entrada (Err/None) y todo lo que
+# depende de "dónde está tu música" (biblioteca del Explorador, destino de
+# "♪ Música", carpeta por defecto del Metadata Editor) se quedaba sin nada
+# que escanear. "dirs" ya llegaba de forma TRANSITIVA (varias dependencias
+# lo usan por dentro, ver Cargo.lock) pero hacía falta declararlo acá para
+# poder `use`-arlo directo -- mismo caso que "open"/"url" más arriba. Da
+# HOME real en cualquier SO, y además dirs::audio_dir() resuelve la carpeta
+# de música ya traducida (ej. "~/Música" en un Linux en español vía
+# XDG_MUSIC_DIR), no un "Music" en inglés a lo bruto que no existiría acá.
+dirs = "6"
+# NUEVO (SyncManager -- "no es posible descargar Syncthing en Linux dentro
+# de Alejo Tools?"): download_and_extract_syncthing (syncthing.rs) solo
+# sabía descomprimir el .zip que Syncthing publica para Windows (con la
+# crate "zip", ya de antes acá) -- para Linux, el release de GitHub
+# publica un .tar.gz (confirmado a mano contra el release real:
+# "syncthing-linux-amd64-vX.Y.Z.tar.gz"), que no es el mismo formato ni
+# remotamente. flate2 ya llegaba de forma TRANSITIVA (varias dependencias
+# lo usan por dentro) pero hacía falta declararlo directo para poder
+# `use`-arlo -- mismo caso que "dirs"/"open"/"url" de más arriba. "tar" en
+# cambio es 100% nueva (no estaba ni de forma transitiva).
+flate2 = "1"
+tar = "0.4"
 imagesize = "0.15.0"
 zip = { version = "8.6.0", default-features = false, features = ["deflate"] }
 qrcode = { version = "0.14.1", default-features = false }

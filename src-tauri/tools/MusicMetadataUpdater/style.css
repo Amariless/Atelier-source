@@ -125,6 +125,14 @@
     border: 1px solid var(--border,#1e1e1e);
     font-family: var(--font-mono,'JetBrains Mono',monospace);
     font-size: 11px; line-height: 1.6;
+    /* FIX (bug reportado -- "el texto pasa muy rápido y no puedo
+       seleccionarlo"): el html/body base de toda la app pone
+       user-select:none (para no seleccionar cosas sin querer clickeando
+       botones) -- este log de errores/actualizaciones es exactamente el
+       lugar donde SÍ hace falta poder copiar texto, así que se lo pisa
+       puntualmente acá. */
+    user-select: text;
+    -webkit-user-select: text;
 }
 .md-update-log::-webkit-scrollbar { width: 3px; }
 .md-update-log::-webkit-scrollbar-thumb { background: var(--border,#2a2a2a); }
@@ -156,6 +164,21 @@
     font-family: var(--font-mono,'JetBrains Mono',monospace);
     font-size: 10px; color: var(--text-muted,#666); cursor: pointer; white-space: nowrap;
 }
+
+/* NUEVO: desplegable de "Forzar re-búsqueda para" -- antes era una fila
+   fija con hasta 8 checkboxes siempre visibles, ahora un botón que abre un
+   panel flotante (mismo patrón visual que cualquier otro popover de la
+   app: absolute + sombra, se cierra solo al clickear afuera). */
+.md-force-dropdown { position: relative; }
+.md-force-panel {
+    position: absolute; top: calc(100% + 4px); left: 0; z-index: 20;
+    background: var(--bg-surface,#161616); border: 1px solid var(--border,#333);
+    border-radius: var(--radius,4px); padding: 10px 12px;
+    display: flex; flex-direction: column; gap: 7px;
+    box-shadow: 0 6px 18px rgba(0,0,0,.35); min-width: 220px;
+}
+.md-force-panel.hidden { display: none; }
+#md-force-count { color: var(--theme-accent,#f0a500); }
 
 /* ── Resultados del scanner ── */
 .md-scan-results { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }

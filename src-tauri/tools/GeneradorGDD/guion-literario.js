@@ -364,6 +364,7 @@
     function renderPersonajesList() {
         return `
             <div class="gn-esc-list-title">Personajes <button type="button" class="gdd-mini-btn" id="gl-add-personaje">${U.icon("add")} Personaje</button></div>
+            <button type="button" class="gdd-mini-btn gn-sync-btn" id="gl-sync-personajes" title="Suma los personajes del proyecto combinado vinculado (si hay uno) con los de acá -- nunca borra ninguno">${U.icon("refresh")} Sincronizar con proyecto combinado</button>
             <div class="gn-esc-list">
                 ${S.personajes.map((p, i) => `
                     <div class="gn-esc-item${i === S.activaPersonajeIdx ? " active" : ""}" data-pidx="${i}">
@@ -475,6 +476,7 @@
                   </div>`}
                 </div>
                 <div class="gn-left-footer">
+                  <button type="button" class="gdd-mini-btn" id="gl-new-btn" title="Guion literario nuevo (no borra ningún archivo ya guardado)">${U.icon("add")}</button>
                   <button type="button" class="gdd-mini-btn gn-footer-del" id="gl-delete-btn" title="Eliminar este guion literario">${U.icon("delete")}</button>
                   <button type="button" class="gdd-mini-btn" id="gl-projects-btn">${U.icon("folder")} Mis guiones</button>
                   <div class="gn-save-menu-wrap">
@@ -543,12 +545,14 @@
 
     function wire() {
         const $ = id => document.getElementById(id);
+        U.makeResizable(root.querySelector(".gn-left"), { key: "alejo-gdd-panelwidth-guion-literario", edge: "right", min: 220, max: 420 });
         $("gl-view-capitulos").onclick = () => { S.vista = "capitulos"; render(); };
         $("gl-view-personajes").onclick = () => { S.vista = "personajes"; render(); };
         $("gl-foco-btn").onclick = toggleFoco;
 
         if (S.vista === "personajes") {
             $("gl-add-personaje").onclick = () => { S.personajes.push(nuevoPersonaje()); S.activaPersonajeIdx = S.personajes.length - 1; scheduleAutosave(); render(); };
+            $("gl-sync-personajes").onclick = sincronizarPersonajesProyecto;
             root.querySelectorAll("[data-pidx]").forEach(el => { el.onclick = ev => { if (ev.target.closest("[data-pdel]")) return; S.activaPersonajeIdx = parseInt(el.dataset.pidx, 10); render(); }; });
             root.querySelectorAll("[data-pdel]").forEach(btn => btn.onclick = ev => {
                 ev.stopPropagation();
@@ -679,6 +683,15 @@
                 else if (btn.dataset.saveact === "combinado") U.openCombinedModal({ tipo: "guion-literario", getCurrent: () => ({ filename: S.archivoActual, titulo: S.titulo || S.archivoActual }) });
             };
         });
+        // NUEVO (pedido del usuario -- "el sistema de guardado necesita
+        // también un botón de 'nuevo'"): a diferencia de "Eliminar", nunca
+        // toca el disco -- solo limpia lo que se está editando ahora,
+        // dejando cualquier guion literario ya guardado intacto.
+        $("gl-new-btn").onclick = () => {
+            if ((S.capitulos.length || S.personajes.length) && !confirm("¿Empezar un guion literario nuevo? Los cambios sin guardar del actual se pierden (esto no borra ningún archivo ya guardado).")) return;
+            S.capitulos = []; S.personajes = []; S.relaciones = []; S.activaIdx = 0; S.archivoActual = null;
+            scheduleAutosave(); render();
+        };
         $("gl-delete-btn").onclick = async () => {
             if (!S.archivoActual) {
                 if (!S.capitulos.length && !S.personajes.length) return;
@@ -695,6 +708,25 @@
             S.capitulos = []; S.personajes = []; S.relaciones = []; S.activaIdx = 0; S.archivoActual = null;
             scheduleAutosave(); render();
         };
+    }
+
+    // NUEVO (pedido del usuario -- "permite compartir datos (listas de
+    // personajes...) entre documentos de un proyecto combinado"): mismo
+    // mecanismo que ya tiene guion.js -- suma (por nombre) el roster de
+    // personajes del proyecto combinado vinculado con el de acá, sin
+    // pisar ni borrar ninguno de los dos lados. Antes esto existía SOLO en
+    // guion.js a pesar de que Guion Literario también tiene su propia
+    // lista de personajes -- quedaba fuera de la sincronización sin
+    // ningún motivo real.
+    async function sincronizarPersonajesProyecto() {
+        if (!S.archivoActual) { alert("Guardá este guion literario primero -- solo se puede sincronizar un documento ya guardado."); return; }
+        const projects = await U.listCombinedProjects();
+        const proj = projects.find(p => p.documentos && p.documentos["guion-literario"] === S.archivoActual);
+        if (!proj) { alert("Este guion literario todavía no está vinculado a ningún proyecto combinado -- usá el botón \"Proyecto combinado\" primero."); return; }
+        S.personajes = U.mergeRosterWithProject(S.personajes, proj);
+        await U.saveCombinedProjectManifest(proj);
+        scheduleAutosave();
+        render();
     }
 
     function onDocClickCloseSaveMenu(ev) {

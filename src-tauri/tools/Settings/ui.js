@@ -9,6 +9,11 @@
     // cada archivo que lo necesita lo toma directo de window.__TAURI__,
     // mismo patrón que ya usa DescargarMusica/ui.js.
     const convertFileSrc = p => window.__TAURI__.core.convertFileSrc(p);
+    // NUEVO: "Abrir con el sistema" es Windows o Linux según la
+    // plataforma -- mismo criterio que ya usa Sistema/KdeConnect (ui.js)
+    // para detectarla del lado del frontend (no hay un comando Tauri
+    // dedicado solo para esto).
+    function isWindows() { return /win/i.test(navigator.platform || navigator.userAgent || ""); }
 
     // ═══════════════════════════════════════════════════════
     //  TEMAS (idéntico a antes)
@@ -373,7 +378,7 @@
         { id: "metadata",   icon: "🏷️", name: "Metadata Editor",     desc: "Carpeta predeterminada y claves de API" },
         { id: "reloj",      icon: "⏱️", name: "Reloj",               desc: "Duraciones predeterminadas y ciudad del clima" },
         { id: "scene",      icon: "🎬", name: "Generador de Escenas",desc: "Cantidad, densidad y sugerencias predeterminadas" },
-        { id: "gdd",        icon: "📋", name: "Documentos de Diseño",desc: "Autor, formato y carpeta de guardado predeterminados" },
+        { id: "gdd",        icon: "📋", name: "Preproducción",       desc: "Autor, formato y carpeta de guardado predeterminados" },
     ];
 
     let _area = null;
@@ -469,36 +474,134 @@
         });
     }
 
-    function renderLanding() {
+    // NUEVO (pedido del usuario -- "saca el resumen, el panel de la
+    // izquierda ya cubre la navegación -- poné ajustes generales de la app
+    // en su lugar"): esto ERA una grilla de tarjetas, una por sección, que
+    // no hacía nada que el propio riel de navegación no hiciera ya (y
+    // encima duplicado -- dos formas de llegar a lo mismo). En su lugar,
+    // el primer ítem del riel ahora es "General": los ajustes que son de
+    // TODA la app (no de una herramienta puntual) -- cerrar ventana,
+    // arranque automático, carpeta de desarrollo. Estos tres vivían antes
+    // mezclados adentro de "Apariencia" (que ahora quedó solo con lo
+    // visual: escala, acento, posición del panel, íconos de herramientas).
+    async function renderLanding() {
         _onLanding = true;
         try { localStorage.setItem(LAST_SECTION_KEY, "__overview"); } catch (e) {}
         selectNavItem("__overview");
+        _area.innerHTML = `<div class="stg-subview"><div class="stg-loading">Cargando…</div></div>`;
+
+        let curCloseMode = "auto";
+        try { curCloseMode = await invoke("get_close_mode"); } catch (e) {}
+        let curAutostart = false;
+        let curStartupMode = "foreground";
+        let curAutostartSync = false, curAutostartKde = false;
+        try { curAutostart = await invoke("get_autostart_enabled"); } catch (e) {}
+        try { curStartupMode = await invoke("get_startup_mode_cmd"); } catch (e) {}
+        try { [curAutostartSync, curAutostartKde] = await invoke("get_autostart_extras"); } catch (e) {}
+        let curDevProjectDir = "";
+        try { curDevProjectDir = await invoke("get_dev_project_dir_cmd"); } catch (e) {}
+
         _area.innerHTML = `
-            <div class="stg-landing">
-                <div class="stg-landing-title">Resumen</div>
-                <div class="stg-landing-sub">Elegí una sección del panel de la izquierda, o entrá directo desde acá.</div>
-                <div class="stg-grid">
-                    ${SECTIONS.map(s => `
-                        <div class="stg-card" data-id="${s.id}">
-                            <div class="stg-card-icon">${sectionIconHtml(s.id, s.icon)}</div>
-                            <div class="stg-card-body">
-                                <div class="stg-card-title">${s.name}<span class="stg-card-badge hidden" data-badge="${s.id}" title="Ya tenés esta sección personalizada">●</span></div>
-                                <div class="stg-card-desc">${s.desc}</div>
-                            </div>
-                            <div class="stg-card-arrow">›</div>
-                        </div>`).join("")}
+            <div class="stg-subview">
+                <div class="stg-subview-header"><span class="stg-subview-title">⚙️ General</span></div>
+
+                <div class="cfg-section-title">Ventana</div>
+                <div class="stg-field-row">
+                    <div class="stg-field">
+                        <label class="stg-label">Al cerrar la ventana</label>
+                        <select class="stg-select" id="stg-gen-close-mode">
+                            <option value="auto" ${curCloseMode === "auto" ? "selected" : ""}>Cerrar normal</option>
+                            <option value="always_background" ${curCloseMode === "always_background" ? "selected" : ""}>Minimizar a la bandeja</option>
+                        </select>
+                        <span class="stg-vocab-hint">Con "Cerrar normal", si Sync, KDE Connect o un pomodoro siguen activos, igual minimiza a la bandeja en vez de cerrar del todo.</span>
+                    </div>
+                </div>
+
+                <div class="cfg-section-title" style="margin-top:18px;">Arranque</div>
+                <div class="stg-field-row">
+                    <div class="stg-field">
+                        <label class="stg-check">
+                            <input type="checkbox" id="stg-gen-autostart" ${curAutostart ? "checked" : ""}>
+                            <span>Abrir Alejo Tools al iniciar el dispositivo</span>
+                        </label>
+                        <div class="stg-row" id="stg-gen-startup-mode-wrap" style="margin-top:8px;${curAutostart ? "" : "display:none;"}">
+                            <select class="stg-select" id="stg-gen-startup-mode">
+                                <option value="foreground" ${curStartupMode === "foreground" ? "selected" : ""}>En primer plano -- la ventana se abre visible</option>
+                                <option value="background" ${curStartupMode === "background" ? "selected" : ""}>En segundo plano -- solo el ícono de la bandeja</option>
+                            </select>
+                        </div>
+                        <div class="stg-row" id="stg-gen-autostart-extras-wrap" style="margin-top:8px;gap:16px;${curAutostart ? "" : "display:none;"}">
+                            <label class="stg-check">
+                                <input type="checkbox" id="stg-gen-autostart-sync" ${curAutostartSync ? "checked" : ""}>
+                                <span>Iniciar Sync también</span>
+                            </label>
+                            <label class="stg-check">
+                                <input type="checkbox" id="stg-gen-autostart-kde" ${curAutostartKde ? "checked" : ""}>
+                                <span>Iniciar KDE Connect también</span>
+                            </label>
+                        </div>
+                        <span class="stg-vocab-hint">Con esas dos tildadas, Sync y/o KDE Connect quedan corriendo apenas prende el dispositivo, sin que tengas que abrir esas herramientas a mano.</span>
+                    </div>
+                </div>
+
+                <div class="cfg-section-title" style="margin-top:18px;">Desarrollo</div>
+                <div class="stg-field-row">
+                    <div class="stg-field">
+                        <label class="stg-label">Carpeta de desarrollo</label>
+                        <div class="stg-row">
+                            <input type="text" class="stg-input" id="stg-gen-dev-dir" style="flex:1;" readonly value="${escAttr(curDevProjectDir)}" placeholder="No configurada -- usando la ubicación por defecto">
+                            <button type="button" class="stg-btn" id="stg-gen-dev-dir-pick">Elegir carpeta…</button>
+                            <button type="button" class="stg-btn" id="stg-gen-dev-dir-clear" ${curDevProjectDir ? "" : "disabled"}>Quitar</button>
+                        </div>
+                        <span class="stg-vocab-hint">Dónde está tu checkout del código fuente de Alejo Tools -- el botón "⟳ Compilar y actualizar" del header compila desde acá. Solo hace falta tocar esto si moviste esa carpeta o clonaste el proyecto en otro lado.</span>
+                    </div>
                 </div>
             </div>`;
-        _area.querySelectorAll(".stg-card").forEach(card => {
-            card.onclick = () => openSection(card.dataset.id);
-        });
-        SECTIONS.forEach(s => {
-            isCustomized(s.id).then(yes => {
-                if (!yes) return;
-                const badge = _area.querySelector(`.stg-card-badge[data-badge="${s.id}"]`);
-                if (badge) badge.classList.remove("hidden");
-            });
-        });
+
+        document.getElementById("stg-gen-close-mode").onchange = async function () {
+            try { await invoke("set_close_mode", { mode: this.value }); }
+            catch (e) { alert("No se pudo guardar: " + (e.message || e)); }
+        };
+        document.getElementById("stg-gen-autostart").onchange = async function () {
+            const enabled = this.checked;
+            const wrap = document.getElementById("stg-gen-startup-mode-wrap");
+            const extrasWrap = document.getElementById("stg-gen-autostart-extras-wrap");
+            try {
+                await invoke("set_autostart_enabled", { enabled });
+                if (wrap) wrap.style.display = enabled ? "" : "none";
+                if (extrasWrap) extrasWrap.style.display = enabled ? "" : "none";
+            } catch (e) {
+                this.checked = !enabled;
+                alert("No se pudo guardar: " + (e.message || e));
+            }
+        };
+        document.getElementById("stg-gen-startup-mode").onchange = async function () {
+            try { await invoke("set_startup_mode", { mode: this.value }); }
+            catch (e) { alert("No se pudo guardar: " + (e.message || e)); }
+        };
+        function saveAutostartExtras() {
+            const sync = document.getElementById("stg-gen-autostart-sync").checked;
+            const kde = document.getElementById("stg-gen-autostart-kde").checked;
+            invoke("set_autostart_extras", { sync, kde }).catch(e => alert("No se pudo guardar: " + (e.message || e)));
+        }
+        document.getElementById("stg-gen-autostart-sync").onchange = saveAutostartExtras;
+        document.getElementById("stg-gen-autostart-kde").onchange = saveAutostartExtras;
+        document.getElementById("stg-gen-dev-dir-pick").onclick = async () => {
+            const picked = await pickFolder();
+            if (!picked) return;
+            try {
+                await invoke("set_dev_project_dir", { path: picked });
+                document.getElementById("stg-gen-dev-dir").value = picked;
+                document.getElementById("stg-gen-dev-dir-clear").disabled = false;
+            } catch (e) { alert("No se pudo guardar: " + (e.message || e)); }
+        };
+        document.getElementById("stg-gen-dev-dir-clear").onclick = async function () {
+            try {
+                await invoke("set_dev_project_dir", { path: "" });
+                document.getElementById("stg-gen-dev-dir").value = "";
+                this.disabled = true;
+            } catch (e) { alert("No se pudo guardar: " + (e.message || e)); }
+        };
     }
 
     // NUEVO: con el riel de navegación siempre visible a la izquierda, un
@@ -507,12 +610,54 @@
     // -- el encabezado de cada sección ahora es solo ícono + título.
     // wireBack() se deja como no-op seguro (ya no hay #stg-back en el DOM)
     // en vez de tocar cada una de las render*View que todavía la llaman.
+    // FIX (pedido del usuario -- "quiero que la opción para cambiar cada
+    // ícono aparezca en el menú de cada herramienta específica, no en una
+    // general con todos los iconos, que esté a la izquierda del título"):
+    // reemplaza la lista centralizada que vivía en Apariencia (ver más
+    // abajo, "Íconos de herramientas" quitada de renderAparienciaView) --
+    // el ícono que YA se mostraba acá, a la izquierda del título de cada
+    // herramienta, pasa a ser el botón para cambiarlo. Solo las 5
+    // secciones que son de verdad una herramienta (ver SECTION_TOOL_ID)
+    // quedan clickeables -- "Temas"/"Apariencia" no son herramientas, así
+    // que su ícono se queda como decoración fija, igual que antes.
     function backHeader(sectionId, title) {
         const section = SECTIONS.find(s => s.id === sectionId);
         const icon = sectionIconHtml(sectionId, section ? section.icon : "");
+        const toolId = SECTION_TOOL_ID[sectionId];
+        const iconEl = toolId
+            ? `<button type="button" class="stg-subview-icon-btn" id="stg-subview-icon-btn" title="Clic: cambiar el ícono. Clic derecho: volver al de siempre.">${icon}</button>`
+            : `<span class="stg-subview-icon-static">${icon}</span>`;
         return `<div class="stg-subview-header">
-            <span class="stg-subview-title">${icon} ${title}</span>
+            <span class="stg-subview-title">${iconEl} ${title}</span>
         </div>`;
+    }
+    // Wireado aparte (no en backHeader, que solo arma el string de HTML) --
+    // llamar después de meter backHeader(sectionId, ...) en el DOM.
+    function wireHeaderIcon(sectionId, title) {
+        const toolId = SECTION_TOOL_ID[sectionId];
+        const btn = document.getElementById("stg-subview-icon-btn");
+        if (!toolId || !btn) return;
+        btn.onclick = async () => {
+            let paths = [];
+            try { paths = await invoke("pick_paths", { folder: false, multiple: false, mode: "icon" }); } catch (e) { paths = []; }
+            if (!paths || !paths.length) return;
+            try {
+                await invoke("set_tool_icon", { toolId, sourcePath: paths[0] });
+                await loadIconOverrides();
+                btn.innerHTML = sectionIconHtml(sectionId, (SECTIONS.find(s => s.id === sectionId) || {}).icon || "");
+                if (window.AlejoRefreshToolIcons) window.AlejoRefreshToolIcons();
+            } catch (e) { alert("No se pudo cambiar el ícono: " + (e.message || e)); }
+        };
+        btn.oncontextmenu = async (ev) => {
+            ev.preventDefault();
+            if (!confirm(`¿Quitar el ícono personalizado de ${title} y volver al de siempre?`)) return;
+            try {
+                await invoke("remove_tool_icon", { toolId });
+                await loadIconOverrides();
+                btn.innerHTML = sectionIconHtml(sectionId, (SECTIONS.find(s => s.id === sectionId) || {}).icon || "");
+                if (window.AlejoRefreshToolIcons) window.AlejoRefreshToolIcons();
+            } catch (e) { alert("No se pudo quitar el ícono: " + (e.message || e)); }
+        };
     }
     function wireBack() {
         const b = document.getElementById("stg-back");
@@ -652,39 +797,10 @@
         }
     }
 
-    // ── Apariencia (general #3): ícono propio por herramienta ──
-    // Lista TODAS las herramientas (list_tools) en vez de retocar cada una
-    // de las secciones de arriba + crear nuevas para las que no tienen —
-    // la mayoría de las herramientas no tenían ningún menú de config
-    // propio donde meter esto.
-    function toolIconHtml(tool) {
-        return tool.custom_icon
-            ? `<img class="stg-tool-icon-img" src="${escAttr(convertFileSrc(tool.custom_icon))}" alt="">`
-            : `<span class="stg-tool-icon-emoji">${tool.icon}</span>`;
-    }
     async function renderAparienciaView() {
         _area.innerHTML = `<div class="stg-subview">${backHeader("apariencia", "Apariencia")}<div class="stg-loading">Cargando…</div></div>`;
-        let allTools = [];
-        try { allTools = await invoke("list_tools"); } catch (e) { allTools = []; }
         const curScale = loadSavedUiScale();
         const curAccent = loadSavedAccentOverride();
-        // NUEVO: modo de cierre de la ventana -- ver tray.rs (set_close_mode/
-        // get_close_mode). "auto" es el de siempre (minimiza a bandeja solo
-        // si Sync o un pomodoro/temporizador están activos); "always_background"
-        // lo hace siempre, pase lo que pase, hasta "Cerrar" desde la bandeja.
-        let curCloseMode = "auto";
-        try { curCloseMode = await invoke("get_close_mode"); } catch (e) {}
-        // NUEVO: "Abrir con Windows" -- el ENCENDIDO en sí (¿arranca con
-        // Windows o no?) lo maneja tauri-plugin-autostart (registro de
-        // Windows, ver get_autostart_enabled/set_autostart_enabled en
-        // tray.rs); "primer plano" vs "segundo plano" es una preferencia
-        // aparte, guardada en nuestro propio config (ver get_startup_mode_cmd/
-        // set_startup_mode). Se leen los dos en paralelo -- son
-        // independientes entre sí.
-        let curAutostart = false;
-        let curStartupMode = "foreground";
-        try { curAutostart = await invoke("get_autostart_enabled"); } catch (e) {}
-        try { curStartupMode = await invoke("get_startup_mode_cmd"); } catch (e) {}
         const curSidebarPos = loadSavedSidebarPosition();
         const SIDEBAR_POS_LABELS = { left: "Izquierda", right: "Derecha", top: "Arriba", bottom: "Abajo" };
         _area.innerHTML = `
@@ -723,38 +839,16 @@
                     </div>
                 </div>
 
-                <div class="stg-field-row">
-                    <div class="stg-field">
-                        <label class="stg-label">Al cerrar la ventana</label>
-                        <select class="stg-select" id="stg-ap-close-mode">
-                            <option value="auto" ${curCloseMode === "auto" ? "selected" : ""}>Cerrar normal -- salvo con Sync o un pomodoro/temporizador activo</option>
-                            <option value="always_background" ${curCloseMode === "always_background" ? "selected" : ""}>Siempre minimizar a la bandeja (nunca cerrar solo)</option>
-                        </select>
-                        <span class="stg-vocab-hint">"Cerrar normal" es el comportamiento de siempre: solo se minimiza a la bandeja del sistema si Syncthing, KDE Connect o un pomodoro/temporizador siguen activos. La otra opción lo hace siempre -- la única forma de cerrar de verdad pasa a ser "Cerrar" desde el ícono de la bandeja.</span>
-                    </div>
-                </div>
-
-                <div class="stg-field-row">
-                    <div class="stg-field">
-                        <label class="stg-check">
-                            <input type="checkbox" id="stg-ap-autostart" ${curAutostart ? "checked" : ""}>
-                            <span>Abrir Alejo Tools al iniciar sesión en Windows</span>
-                        </label>
-                        <div class="stg-row" id="stg-ap-startup-mode-wrap" style="margin-top:8px;${curAutostart ? "" : "display:none;"}">
-                            <select class="stg-select" id="stg-ap-startup-mode">
-                                <option value="foreground" ${curStartupMode === "foreground" ? "selected" : ""}>En primer plano -- la ventana se abre visible</option>
-                                <option value="background" ${curStartupMode === "background" ? "selected" : ""}>En segundo plano -- solo el ícono de la bandeja</option>
-                            </select>
-                        </div>
-                        <span class="stg-vocab-hint">Si tenés Syncthing o KDE Connect corriendo seguido, esto los deja disponibles apenas prende la PC sin que tengas que acordarte de abrir la app a mano.</span>
-                    </div>
-                </div>
-
-                <div class="cfg-section-title" style="margin-top:22px;">Íconos de herramientas</div>
-                <div class="stg-vocab-hint" style="margin-bottom:10px;">
-                    Reemplazá el ícono de cualquier herramienta por una imagen propia (.ico, .png, .jpg, .webp, .svg, .bmp).
-                </div>
-                <div class="stg-tool-icon-list" id="stg-tool-icon-list"></div>
+                <!-- NUEVO: "Al cerrar la ventana"/arranque automático/carpeta
+                     de desarrollo se mudaron a General (primer ítem del
+                     riel) -- no son ajustes "visuales", no pintaban acá.
+                     FIX (pedido del usuario -- "que la opción para cambiar
+                     cada ícono aparezca en el menú de cada herramienta
+                     específica, no en una general con todos los iconos"):
+                     la lista de "Íconos de herramientas" que vivía acá se
+                     sacó -- ahora el ícono a la izquierda del título de
+                     cada herramienta (ver backHeader/wireHeaderIcon) es el
+                     que se clickea para cambiarlo. -->
             </div>`;
         wireBack();
 
@@ -771,65 +865,11 @@
             document.getElementById("stg-ap-accent").value = "#f0a500";
             this.disabled = true;
         };
-        document.getElementById("stg-ap-close-mode").onchange = async function () {
-            try { await invoke("set_close_mode", { mode: this.value }); }
-            catch (e) { alert("No se pudo guardar: " + (e.message || e)); }
-        };
-        document.getElementById("stg-ap-autostart").onchange = async function () {
-            const enabled = this.checked;
-            const wrap = document.getElementById("stg-ap-startup-mode-wrap");
-            try {
-                await invoke("set_autostart_enabled", { enabled });
-                if (wrap) wrap.style.display = enabled ? "" : "none";
-            } catch (e) {
-                this.checked = !enabled; // revertir el check si falló de verdad
-                alert("No se pudo guardar: " + (e.message || e));
-            }
-        };
-        document.getElementById("stg-ap-startup-mode").onchange = async function () {
-            try { await invoke("set_startup_mode", { mode: this.value }); }
-            catch (e) { alert("No se pudo guardar: " + (e.message || e)); }
-        };
         document.querySelectorAll("#stg-ap-sidebar-pos [data-pos]").forEach(btn => {
             btn.onclick = () => {
                 applySidebarPosition(btn.dataset.pos);
                 document.querySelectorAll("#stg-ap-sidebar-pos [data-pos]").forEach(b => b.classList.toggle("active", b === btn));
             };
-        });
-
-        const list = document.getElementById("stg-tool-icon-list");
-        allTools.forEach(tool => {
-            const row = document.createElement("div");
-            row.className = "stg-tool-icon-row";
-            row.innerHTML = `
-                <div class="stg-tool-icon-preview">${toolIconHtml(tool)}</div>
-                <div class="stg-tool-icon-name">${escAttr(tool.name)}</div>
-                <div class="stg-tool-icon-actions">
-                    <button type="button" class="stg-btn" data-act="change">Cambiar</button>
-                    <button type="button" class="stg-btn" data-act="remove" ${tool.custom_icon ? "" : "disabled"}>Quitar</button>
-                </div>`;
-            row.querySelector('[data-act="change"]').onclick = async () => {
-                let paths = [];
-                try { paths = await invoke("pick_paths", { folder: false, multiple: false, mode: "icon" }); } catch (e) { paths = []; }
-                if (!paths || !paths.length) return;
-                try {
-                    const newPath = await invoke("set_tool_icon", { toolId: tool.id, sourcePath: paths[0] });
-                    tool.custom_icon = newPath;
-                    row.querySelector(".stg-tool-icon-preview").innerHTML = toolIconHtml(tool);
-                    row.querySelector('[data-act="remove"]').disabled = false;
-                    if (window.AlejoRefreshToolIcons) window.AlejoRefreshToolIcons();
-                } catch (e) { alert("No se pudo cambiar el ícono: " + (e.message || e)); }
-            };
-            row.querySelector('[data-act="remove"]').onclick = async () => {
-                try {
-                    await invoke("remove_tool_icon", { toolId: tool.id });
-                    tool.custom_icon = null;
-                    row.querySelector(".stg-tool-icon-preview").innerHTML = toolIconHtml(tool);
-                    row.querySelector('[data-act="remove"]').disabled = true;
-                    if (window.AlejoRefreshToolIcons) window.AlejoRefreshToolIcons();
-                } catch (e) { alert("No se pudo quitar el ícono: " + (e.message || e)); }
-            };
-            list.appendChild(row);
         });
     }
 
@@ -868,6 +908,7 @@
                 </div>
             </div>`;
         wireBack();
+        wireHeaderIcon("downloader", "Audio Downloader");
         document.getElementById("stg-dl-pick").onclick = async () => {
             const p = await pickFolder();
             if (p) document.getElementById("stg-dl-folder").value = p;
@@ -915,21 +956,28 @@
     // mayoría de la gente no los necesita). Por ahora esto solo GUARDA cuáles
     // te interesan; todavía no hay una fila propia para cada uno en la tabla
     // de Metadata Editor -- eso queda para cuando se pida esa vista.
+    // FIX (pedido del usuario -- "hay algunos datos que no tienen nada que
+    // ver, asegurate que todos sean datos que se puedan conseguir online"):
+    // se sacaron 3 que nunca tuvo sentido "buscar" en ningún lado --
+    // "comentario" (¿comentario de quién? no es un dato objetivo de la
+    // canción), "calificación" (la pone el propio usuario a mano, no algo
+    // que exista en MusicBrainz/Discogs/etc.), y "codificado por" (un dato
+    // técnico del RIPEO -- "LAME3.100", el nombre de quién lo subió a
+    // internet -- no de la canción en sí, nada que buscar online tiene).
     const EXTRA_FIELDS_LIST = [
         ["composer", "Compositor"], ["conductor", "Director/Conductor"], ["lyricist", "Letrista"],
         ["remixer", "Remixer"], ["publisher", "Editorial / sello"], ["copyright", "Copyright"],
-        ["comment", "Comentario"], ["isrc", "Código ISRC"], ["bpm", "BPM / tempo"],
+        ["isrc", "Código ISRC"], ["bpm", "BPM / tempo"],
         ["initial_key", "Tonalidad inicial"], ["mood", "Estado de ánimo"], ["language", "Idioma"],
         ["disc_number", "N.º de disco"], ["compilation", "Marca de recopilación"],
         ["original_artist", "Artista original"], ["original_album", "Álbum original"],
         ["original_year", "Año original"], ["grouping", "Agrupación"],
-        ["encoded_by", "Codificado por"], ["rating", "Calificación"],
     ];
 
     async function renderMetadataView() {
         _area.innerHTML = `<div class="stg-subview">${backHeader("metadata", "Metadata Editor")}<div class="stg-loading">Cargando…</div></div>`;
         const cfg = await loadJson("MusicMetadataUpdater/config.json", {
-            default_folder: "C:\\Users\\User\\Music",
+            default_folder: "",
             redownload_quality: "320",
             enabled_fields: ENABLED_FIELDS_DEFAULT,
             extra_fields: [],
@@ -942,7 +990,7 @@
                 <div class="stg-field">
                     <label class="stg-label">Carpeta predeterminada</label>
                     <div class="stg-row">
-                        <input type="text" class="stg-input" id="stg-md-folder" value="${escAttr(cfg.default_folder)}">
+                        <input type="text" class="stg-input" id="stg-md-folder" value="${escAttr(cfg.default_folder)}" placeholder="No configurada -- usa la carpeta de Música del sistema">
                         <button type="button" class="stg-btn" id="stg-md-pick">Elegir</button>
                     </div>
                 </div>
@@ -954,17 +1002,23 @@
                 </div>
                 <div class="stg-field">
                     <label class="stg-label">Qué metadatos buscar/actualizar automáticamente</label>
-                    <div class="stg-checks">
-                        ${ENABLED_FIELDS_LABELS.map(([k,l]) => `<label class="stg-check"><input type="checkbox" id="stg-md-ef-${k}" ${enabled[k]?"checked":""}><span>${l}</span></label>`).join("")}
+                    <!-- FIX (pedido del usuario -- "haz el sistema para
+                         añadir/eliminar metadata de manera más intuitiva y
+                         visual, con un dropdown... título y artista siempre
+                         al principio sin botón para quitarlos"): antes eran
+                         dos bloques separados (7 checkboxes fijos + un
+                         <select multiple>) -- ahora es UNA lista con
+                         título/artista fijos primero (sin X -- existen solo
+                         para que la lista nunca pueda quedar vacía) y el
+                         resto de los campos activos con su X, más un
+                         desplegable abajo para agregar cualquiera de los
+                         que falten. Ver wireMetadataFieldsList. -->
+                    <div class="stg-metafields-list" id="stg-md-fields-list"></div>
+                    <div class="stg-metafields-add">
+                        <select class="stg-select" id="stg-md-fields-add-select"></select>
+                        <button type="button" class="stg-btn" id="stg-md-fields-add-btn">+ Agregar</button>
                     </div>
-                    <p class="stg-hint">Artista y título siempre se usan (son la clave de búsqueda) -- lo que desmarques acá nunca se busca ni se sobreescribe, ni siquiera si lo "forzás" al actualizar una carpeta.</p>
-                </div>
-                <div class="stg-field">
-                    <label class="stg-label">Metadatos extra disponibles (desactivados por defecto)</label>
-                    <select class="stg-select stg-select-multi" id="stg-md-extra" multiple size="8">
-                        ${EXTRA_FIELDS_LIST.map(([k,l]) => `<option value="${k}" ${extra.includes(k)?"selected":""}>${l}</option>`).join("")}
-                    </select>
-                    <p class="stg-hint">Ctrl/Cmd + clic para elegir varios. Un mp3 puede guardar muchos más campos que los de arriba -- esto solo marca cuáles te interesan para más adelante, todavía no aparecen como columnas editables en Metadata Editor.</p>
+                    <p class="stg-hint">La X de cada metadato te pregunta si además de dejar de buscarlo, querés borrarlo de las canciones que ya tenés guardadas en tu carpeta.</p>
                 </div>
                 <div class="stg-footer">
                     <button type="button" class="stg-save-btn" id="stg-md-save">Guardar</button>
@@ -974,6 +1028,75 @@
                 <div id="stg-apikeys-mount"></div>
             </div>`;
         wireBack();
+        wireHeaderIcon("metadata", "Metadata Editor");
+
+        // ── Lista unificada de metadatos activos (ver el FIX grande junto
+        // al HTML de arriba) ─────────────────────────────────────────────
+        const CORE_KEYS = ENABLED_FIELDS_LABELS.map(([k]) => k);
+        const coreLabel  = k => (ENABLED_FIELDS_LABELS.find(([kk]) => kk===k) || [null,k])[1];
+        const extraLabel = k => (EXTRA_FIELDS_LIST.find(([kk]) => kk===k) || [null,k])[1];
+        let activeCore  = { ...enabled };          // k -> bool
+        let activeExtra = extra.slice();           // [k, ...]
+
+        function activeFieldKeys() {
+            return [...CORE_KEYS.filter(k => activeCore[k]), ...activeExtra];
+        }
+        function renderMetaFieldsList() {
+            const list = document.getElementById("stg-md-fields-list");
+            const pinned = `
+                <div class="stg-metafield stg-metafield--pinned" title="Siempre se usan -- son la clave de búsqueda">
+                    <span>Artista</span>
+                </div>
+                <div class="stg-metafield stg-metafield--pinned" title="Siempre se usan -- son la clave de búsqueda">
+                    <span>Título</span>
+                </div>`;
+            const rest = activeFieldKeys().map(k => `
+                <div class="stg-metafield" data-key="${k}">
+                    <span>${escAttr(CORE_KEYS.includes(k) ? coreLabel(k) : extraLabel(k))}</span>
+                    <button type="button" class="stg-metafield-x" data-key="${k}" title="Quitar">✕</button>
+                </div>`).join("");
+            list.innerHTML = pinned + rest;
+            list.querySelectorAll(".stg-metafield-x").forEach(btn => {
+                btn.onclick = () => removeField(btn.dataset.key);
+            });
+            renderAddSelect();
+        }
+        function renderAddSelect() {
+            const sel = document.getElementById("stg-md-fields-add-select");
+            const active = new Set(activeFieldKeys());
+            const pool = [...ENABLED_FIELDS_LABELS, ...EXTRA_FIELDS_LIST].filter(([k]) => !active.has(k));
+            sel.innerHTML = pool.length
+                ? pool.map(([k,l]) => `<option value="${k}">${escAttr(l)}</option>`).join("")
+                : `<option value="" disabled>(ya están todos)</option>`;
+        }
+        async function removeField(key) {
+            const label = CORE_KEYS.includes(key) ? coreLabel(key) : extraLabel(key);
+            const folder = document.getElementById("stg-md-folder").value.trim() || cfg.default_folder;
+            // NUEVO: quitarlo de acá SIEMPRE apaga la búsqueda/actualización
+            // automática de ese campo -- el popup es aparte, solo para la
+            // parte "más fuerte" (borrarlo de canciones YA guardadas).
+            if (CORE_KEYS.includes(key)) activeCore[key] = false;
+            else activeExtra = activeExtra.filter(k => k !== key);
+            renderMetaFieldsList();
+            if (confirm(`¿Borrar "${label}" de todas tus canciones ya guardadas en\n${folder}?\n\nSi elegís "Cancelar", igual se deja de buscar/actualizar automáticamente -- solo no se toca lo que ya tenés guardado.`)) {
+                try {
+                    const r = await invoke("md_clear_field_in_folder", { folder, field: key });
+                    if (r.errors && r.errors.length) {
+                        alert(`Se borró "${label}" en ${r.cleared}/${r.total} canciones. ${r.errors.length} tuvieron un error (revisá que no estén abiertas en otro programa).`);
+                    }
+                } catch (e) { alert(`No se pudo borrar "${label}": ` + (e.message || e)); }
+            }
+        }
+        renderMetaFieldsList();
+        document.getElementById("stg-md-fields-add-btn").onclick = () => {
+            const sel = document.getElementById("stg-md-fields-add-select");
+            const key = sel.value;
+            if (!key) return;
+            if (CORE_KEYS.includes(key)) activeCore[key] = true;
+            else if (!activeExtra.includes(key)) activeExtra.push(key);
+            renderMetaFieldsList();
+        };
+
         document.getElementById("stg-md-pick").onclick = async () => {
             const p = await pickFolder();
             if (p) document.getElementById("stg-md-folder").value = p;
@@ -983,20 +1106,19 @@
             // borrando cualquier otro campo (como redownload_quality) que
             // ya estuviera guardado ahí.
             const merged = await loadJson("MusicMetadataUpdater/config.json", cfg);
-            const extraSel = Array.from(document.getElementById("stg-md-extra").selectedOptions).map(o => o.value);
             const data = {
                 ...merged,
-                default_folder: document.getElementById("stg-md-folder").value.trim() || "C:\\Users\\User\\Music",
+                default_folder: document.getElementById("stg-md-folder").value.trim() || "",
                 redownload_quality: document.getElementById("stg-md-quality").value,
-                enabled_fields: Object.fromEntries(ENABLED_FIELDS_LABELS.map(([k]) => [k, document.getElementById(`stg-md-ef-${k}`).checked])),
-                extra_fields: extraSel,
+                enabled_fields: Object.fromEntries(CORE_KEYS.map(k => [k, !!activeCore[k]])),
+                extra_fields: activeExtra,
             };
             const msg = document.getElementById("stg-md-msg");
             try { await saveJson("MusicMetadataUpdater/config.json", data); flashMsg(msg, true); }
             catch (e) { flashMsg(msg, false); }
         };
         wireResetButton("stg-md-reset", "stg-md-msg", "MusicMetadataUpdater/config.json",
-            { default_folder: "C:\\Users\\User\\Music", redownload_quality: "320", enabled_fields: ENABLED_FIELDS_DEFAULT, extra_fields: [] },
+            { default_folder: "", redownload_quality: "320", enabled_fields: ENABLED_FIELDS_DEFAULT, extra_fields: [] },
             renderMetadataView);
         renderApiKeysSection(document.getElementById("stg-apikeys-mount"));
     }
@@ -1049,6 +1171,7 @@
                 </div>
             </div>`;
         wireBack();
+        wireHeaderIcon("reloj", "Reloj");
 
         document.getElementById("stg-rl-city-btn").onclick = async () => {
             const q = document.getElementById("stg-rl-city-search").value.trim();
@@ -1162,6 +1285,7 @@
                 </div>
             </div>`;
         wireBack();
+        wireHeaderIcon("scene", "Generador de Escenas");
         document.getElementById("stg-sc-save").onclick = async () => {
             // FIX (mismo patrón que downloader/metadata arriba): fusionar
             // con lo ya guardado en vez de sobreescribir el archivo entero.
@@ -1206,7 +1330,7 @@
 
     // ── Generador de GDD ──
     async function renderGddView() {
-        _area.innerHTML = `<div class="stg-subview">${backHeader("gdd", "Documentos de Diseño")}<div class="stg-loading">Cargando…</div></div>`;
+        _area.innerHTML = `<div class="stg-subview">${backHeader("gdd", "Preproducción")}<div class="stg-loading">Cargando…</div></div>`;
         const cfg = await loadJson("GeneradorGDD/config.json", {
             default_author: "", default_format: "notion", save_folder: "",
             storyboard_shortcuts: STORYBOARD_SHORTCUTS_DEFAULT,
@@ -1215,7 +1339,7 @@
         const FORMATOS = [["notion","Notion"], ["obsidian","Obsidian"], ["txt","Texto plano"]];
         _area.innerHTML = `
             <div class="stg-subview">
-                ${backHeader("gdd", "Documentos de Diseño")}
+                ${backHeader("gdd", "Preproducción")}
                 <div class="stg-field">
                     <label class="stg-label">Autor predeterminado</label>
                     <input type="text" class="stg-input" id="stg-gdd-author" value="${escAttr(cfg.default_author)}" placeholder="Tu nombre">
@@ -1249,6 +1373,7 @@
                 </div>
             </div>`;
         wireBack();
+        wireHeaderIcon("gdd", "Preproducción");
         document.querySelectorAll(".stg-shortcut-input").forEach(inp => {
             inp.oninput = () => { inp.value = inp.value.slice(-1).toLowerCase(); };
         });
@@ -1330,8 +1455,8 @@
                 <nav class="stg-nav" id="stg-nav">
                     <div class="stg-nav-title">⚙️ Configuración</div>
                     <div class="stg-nav-item stg-nav-item--overview active" data-nav="__overview">
-                        <span class="stg-nav-item-icon">🏠</span>
-                        <span class="stg-nav-item-label">Resumen</span>
+                        <span class="stg-nav-item-icon">⚙️</span>
+                        <span class="stg-nav-item-label">General</span>
                     </div>
                     <div class="stg-nav-sep"></div>
                     ${SECTIONS.map(s => `

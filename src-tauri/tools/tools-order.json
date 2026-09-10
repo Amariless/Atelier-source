@@ -7,6 +7,7 @@
   "Reloj":                30,
   "GeneradorEscenas":     40,
   "GeneradorGDD":         50,
+  "Dibujo":               55,
   "CortarCancion":        60,
   "Compresor":            70,
   "Traductor":            80,

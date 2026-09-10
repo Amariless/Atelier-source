@@ -470,6 +470,38 @@ registerRenderer("folder", {
 });
 
 // ════════════════════════════════════════════════════════
+//  CARGA DINÁMICA DE style.css POR HERRAMIENTA
+// ════════════════════════════════════════════════════════
+// FIX (bug reportado -- "se demora un momento el cargar el css de
+// algunas herramientas al abrirlas al inicio"): selectTool() hacía
+// `await invoke("get_tool_style", ...)` CADA VEZ que se abría una
+// herramienta -- un viaje de ida y vuelta por IPC a Rust que lee el
+// archivo del disco de nuevo, y ese await bloqueaba a render() (nada
+// nuevo aparecía en pantalla hasta que terminaba). Justo al arrancar la
+// app, con el disco todavía "frío" y compitiendo con la carga en
+// paralelo de TODOS los ui.js (ver loadToolUi más abajo), ese primer
+// viaje se sentía. Mismo remedio que ya usa _loadedUiScripts para el
+// JS: precargar el CSS de TODAS las herramientas en paralelo al
+// arrancar (mientras el usuario todavía está mirando la pantalla de
+// bienvenida, sin bloquear nada) y cachearlo -- así selectTool() casi
+// nunca tiene que esperar de verdad. Se cachea para toda la vida del
+// proceso a propósito: "Compilar y actualizar" relanza la app entera
+// (ver update_helper.sh), así que un CSS editado se ve solo con eso, no
+// hace falta invalidar nada acá.
+const _toolStyleCache = new Map(); // tool.id -> CSS (string)
+async function loadToolStyle(tool) {
+    if (!tool.has_style) return;
+    if (_toolStyleCache.has(tool.id)) return;
+    try {
+        const css = await invoke("get_tool_style", { toolId: tool.id });
+        _toolStyleCache.set(tool.id, css || "");
+    } catch (e) {
+        console.error(`Error cargando el CSS de ${tool.id}:`, e);
+        _toolStyleCache.set(tool.id, "");
+    }
+}
+
+// ════════════════════════════════════════════════════════
 //  CARGA DINÁMICA DE ui.js
 // ════════════════════════════════════════════════════════
 const _loadedUiScripts = new Set();
@@ -558,7 +590,13 @@ async function init() {
     // custom_icon; acá se convierte a una URL que el <img> pueda cargar.
     // icon_image es lo que renderSidebar()/selectTool() ya esperaban leer.
     tools.forEach(t => { t.icon_image = t.custom_icon ? convertFileSrc(t.custom_icon) : null; });
-    await Promise.all(tools.filter(t => t.has_ui).map(loadToolUi));
+    // El CSS de cada herramienta se precarga EN PARALELO con su ui.js (no
+    // uno después del otro) -- ver loadToolStyle más arriba para el
+    // porqué completo.
+    await Promise.all([
+        ...tools.filter(t => t.has_ui).map(loadToolUi),
+        ...tools.filter(t => t.has_style).map(loadToolStyle),
+    ]);
     renderSidebar();
     await listen("tool-output", onToolOutput);
     await listen("tool-done",   onToolDone);
@@ -598,8 +636,17 @@ function _applyAccentOverride(color) {
 // atributo.
 function _applySidebarPosition(pos) {
     const validPositions = ["left", "right", "top", "bottom"];
+    const resolved = validPositions.includes(pos) ? pos : "left";
     const app = document.getElementById("app");
-    if (app) app.setAttribute("data-sidebar-pos", validPositions.includes(pos) ? pos : "left");
+    if (app) app.setAttribute("data-sidebar-pos", resolved);
+    // FIX (bug reportado -- "arriba/abajo, la barra para moverme entre
+    // herramientas se sale de la pestaña y no se puede usar porque el
+    // mouse se pone en modo redimensionar"): #app-resize-zones vive FUERA
+    // de #app (hermano anterior en el body, ver index.html), así que un
+    // selector basado en #app[data-sidebar-pos=...] no puede alcanzarlo --
+    // se repite el mismo atributo acá, en <html>, que sí es ancestro común
+    // de los dos (mismo lugar donde ya vive data-theme).
+    document.documentElement.setAttribute("data-sidebar-pos", resolved);
 }
 
 function _applyTheme(theme) {
@@ -622,12 +669,19 @@ function renderSidebar() {
         return;
     }
     tools.forEach(tool=>{
+        // FIX (auditoría de diseño -- anillo de foco global nuevo): esto era
+        // un <div> sin tabindex, así que nunca recibía foco de teclado y el
+        // anillo de :focus-visible (ver styles.css) no tenía nada que
+        // mostrar acá -- ahora es alcanzable con Tab y activable con
+        // Enter/Espacio, como cualquier otro control de la lista.
         const item=el("div",{className:"tool-item"}); item.dataset.id=tool.id;
+        item.setAttribute("role","button"); item.tabIndex=0;
         const iconHtml = tool.icon_image
             ? `<img class="tool-item-icon-img" src="${tool.icon_image}" alt="">`
             : `<span class="tool-item-icon">${tool.icon}</span>`;
         item.innerHTML=`${iconHtml}<span class="tool-item-name">${tool.name}</span>`;
         item.onclick=()=>selectTool(tool);
+        item.onkeydown=(e)=>{ if (e.key==="Enter"||e.key===" ") { e.preventDefault(); selectTool(tool); } };
         toolList.appendChild(item);
     });
 }
@@ -686,7 +740,12 @@ async function selectTool(tool) {
         toolIcon.textContent = tool.icon;
     }
     toolName.textContent=tool.name; toolDesc.textContent=tool.description;
-    styleOverride.textContent = tool.has_style ? await invoke("get_tool_style",{toolId:tool.id}) : "";
+    if (tool.has_style) {
+        await loadToolStyle(tool); // no-op si ya se precargó al arrancar -- ver init()
+        styleOverride.textContent = _toolStyleCache.get(tool.id) || "";
+    } else {
+        styleOverride.textContent = "";
+    }
 
     hideAllPersistentContainersExcept(tool.persistent ? tool.id : null);
 
@@ -883,26 +942,51 @@ document.getElementById("immersive-btn")?.addEventListener("click", () => {
     document.getElementById("sidebar")?.classList.toggle("collapsed");
 });
 
+// NUEVO (pedido del usuario -- "un botón al lado del que esconde la barra
+// lateral que también esconda el panel de arriba (nombre/descripción) Y la
+// tira de pestañas propia de la herramienta si tiene una (como GDD/Reloj)
+// -- que quede una tira fina con menos opacidad que se expande al pasar el
+// mouse"): a diferencia de #tabs-hide-btn (específico de Documentos de
+// Diseño, colapsa SOLO su tira de pestañas), este es genérico -- vive para
+// TODAS las herramientas por igual. Cualquier herramienta que tenga su
+// propia tira de pestañas arriba del todo simplemente le agrega la clase
+// compartida "tool-top-tabs" (ver .gdd-doctabs-row en GeneradorGDD/ui.js y
+// .pomo-tabs en Reloj/ui.js) -- el CSS de acá (styles.css) se encarga del
+// resto sin que main.js tenga que saber nada de la herramienta activa.
+document.getElementById("top-hide-btn")?.addEventListener("click", () => {
+    document.getElementById("tool-view")?.classList.toggle("top-collapsed");
+});
+
 // ── Botones fijos ──────────────────────────────────────
 document.getElementById("open-tools-folder")?.addEventListener("click", async () => {
     try { await invoke("open_tools_folder"); }
     catch(e) { alert("Error abriendo carpeta: " + e); }
 });
 
+// FIX (auditoría de diseño -- set de íconos propio): antes cada estado
+// pisaba el textContent del botón con un glifo suelto (…, ✓, ✗, ⟳), cada
+// uno con su propio grosor. Mismo SVG de refresh que el estado inicial en
+// index.html para "recargando"/"al día"/"error" -- solo cambia el ícono
+// interno (check/x) y si gira o no, currentColor sigue el color del tema.
+const UPDATE_ICON_REFRESH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>';
+const UPDATE_ICON_SPIN    = '<svg class="spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>';
+const UPDATE_ICON_CHECK   = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><path d="M20 6 9 17l-5-5"/></svg>';
+const UPDATE_ICON_ERROR   = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+
 document.getElementById("update-btn")?.addEventListener("click", async function() {
     const btn = this;
-    btn.disabled = true; btn.textContent = "…";
+    btn.disabled = true; btn.innerHTML = UPDATE_ICON_SPIN;
     try {
         const result = await invoke("build_and_restart");
         if (result === "sin_cambios") {
-            btn.textContent = "✓"; btn.title = "Ya está al día";
-            setTimeout(() => { btn.textContent = "⟳"; btn.title = "Compilar y actualizar"; btn.disabled = false; }, 2500);
+            btn.innerHTML = UPDATE_ICON_CHECK; btn.title = "Ya está al día";
+            setTimeout(() => { btn.innerHTML = UPDATE_ICON_REFRESH; btn.title = "Compilar y actualizar"; btn.disabled = false; }, 2500);
         } else {
-            btn.textContent = "⟳"; btn.title = "Compilando... (no cerrar)";
+            btn.innerHTML = UPDATE_ICON_SPIN; btn.title = "Compilando... (no cerrar)";
         }
     } catch(e) {
-        btn.textContent = "✗"; btn.title = "Error: " + e;
-        setTimeout(() => { btn.textContent = "⟳"; btn.title = "Compilar y actualizar"; btn.disabled = false; }, 3000);
+        btn.innerHTML = UPDATE_ICON_ERROR; btn.title = "Error: " + e;
+        setTimeout(() => { btn.innerHTML = UPDATE_ICON_REFRESH; btn.title = "Compilar y actualizar"; btn.disabled = false; }, 3000);
     }
 });
 
@@ -924,5 +1008,42 @@ document.getElementById("titlebar")?.addEventListener("mousedown", e => {
     if (e.button !== 0) return;
     invoke("start_dragging");
 });
+
+// NUEVO: franjas de redimensión de los bordes (ver #app-resize-zones,
+// index.html/styles.css) -- start_resizing (lib.rs) es el mismo patrón que
+// start_dragging de arriba, solo que le pasa una dirección.
+document.querySelectorAll("#app-resize-zones .rz").forEach(zone => {
+    zone.addEventListener("mousedown", e => {
+        if (e.button !== 0) return;
+        invoke("start_resizing", { direction: zone.dataset.dir });
+    });
+});
+
+// NUEVO (pedido del usuario -- "que se pueda scrollear con la rueda del
+// mouse sobre los sliders"): ningún motor basado en Chromium/WebKit mueve
+// un <input type="range"> con la rueda del mouse por su cuenta (a
+// diferencia de Firefox, que sí) -- se agrega acá, UNA sola vez, delegado
+// a nivel documento (así aplica a los sliders de CUALQUIER herramienta,
+// incluso los que todavía no existen, sin que cada una tenga que
+// implementarlo por su cuenta). Dispara "input" Y "change" -- lo mismo que
+// ya escucha cada slider existente (varios, como el brillo de pantalla en
+// Sistema, debouncean su propio oninput -- eso sigue funcionando igual,
+// esto solo simula el mismo evento que ya manejan). Una herramienta puntual
+// puede optar afuera con la clase "no-wheel-scroll" si algún slider
+// concreto no debería reaccionar a esto.
+document.addEventListener("wheel", e => {
+    const el = e.target.closest('input[type="range"]');
+    if (!el || el.disabled || el.classList.contains("no-wheel-scroll")) return;
+    e.preventDefault();
+    const min = parseFloat(el.min) || 0;
+    const max = parseFloat(el.max) || 100;
+    const step = parseFloat(el.step) || 1;
+    const dir = e.deltaY < 0 ? 1 : -1; // rueda hacia arriba = subir el valor
+    const next = Math.min(max, Math.max(min, (parseFloat(el.value) || 0) + dir * step));
+    if (next === parseFloat(el.value)) return;
+    el.value = String(next);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+}, { passive: false });
 
 window.addEventListener("DOMContentLoaded", init);
