@@ -458,6 +458,20 @@ input[type="text"], input[type="number"], select {
   outline: none; transition: border-color .15s; user-select: text;
 }
 input:focus, select:focus { border-color: #444; }
+/* NUEVO (pedido del usuario -- "los temas no genéricos, muy ricos
+   visualmente"): los 20 temas de Apariencia le dan tratamiento propio a
+   titlebar/sidebar/botones/inputs de texto -- pero un checkbox o radio
+   nativo (25 usos repartidos en 8 herramientas: Settings, Sistema,
+   SyncManager, DescargarMusica, MusicMetadataUpdater, GeneradorGDD…)
+   ignora por completo las variables CSS del tema, así que SIEMPRE
+   quedaba con el cuadradito/círculo gris de fábrica del sistema
+   operativo -- rompía la ambientación de cualquier tema (un checkbox
+   gris genérico en medio de "Game Boy" o "Vaporwave" se nota mucho).
+   accent-color es la propiedad estándar para esto (soportada en
+   WebKitGTK/WebView2, los dos motores reales de esta app) -- tiñe el
+   control nativo del sistema con el acento del tema activo sin
+   necesitar re-crear su dibujo a mano. */
+input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 
 /* FIX (auditoría de diseño -- "el foco de teclado casi no existe"): antes
    el único indicador de foco de TODA la app era el border-color de arriba

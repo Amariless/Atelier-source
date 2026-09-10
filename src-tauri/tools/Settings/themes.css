@@ -299,7 +299,13 @@
     --bg-base:#0000aa;--bg-sidebar:#000088;--bg-surface:#0000cc;
     --bg-hover:#4444cc;--bg-active:#0044aa;
     --accent:#aaaaaa;--accent-dim:#555;
-    --text-primary:#aaaaaa;--text-secondary:#777;--text-muted:#333388;
+    /* FIX (auditoría de contraste -- "asegurate que los temas sean
+       ricos visualmente"): #777 sobre este azul BIOS (#0000aa) daba
+       2.97:1 -- por debajo de WCAG AA incluso para texto secundario.
+       #9999cc mantiene el mismo gris apagado (ahora con un tinte azulado
+       coherente con el fondo, más fiel a una pantalla BIOS real) y sube
+       a 4.92:1. */
+    --text-primary:#aaaaaa;--text-secondary:#9999cc;--text-muted:#333388;
     --border:#333388;--success:#00aa00;--error:#aa0000;--warning:#aaaa00;
     --radius:0px;--radius-lg:0px;
     --font:'IBM Plex Mono','Courier New',monospace;--font-mono:'IBM Plex Mono',monospace;--theme-accent:#aaaaaa;
