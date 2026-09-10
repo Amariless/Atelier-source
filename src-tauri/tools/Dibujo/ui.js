@@ -89,6 +89,9 @@
     };
     let root = null;
     let displayCanvas = null, displayCtx = null, marqueeCanvas = null, marqueeCtx = null;
+    // Buffer intermedio para componer las capas ENTRE SÍ (con sus modos de
+    // fusión) antes de volcarlas sobre el lienzo visible -- ver redrawAll().
+    let compositeCanvas = null, compositeCtx = null;
     let history = [], future = [];
     const HISTORY_LIMIT = 40;
 
@@ -137,10 +140,23 @@
     function nuevaCapa(name, w, h, type) {
         const c = document.createElement("canvas");
         c.width = w || S.width; c.height = h || S.height;
-        const layer = { id: "l" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: name || "Capa", canvas: c, visible: true, opacity: 1, type: type || "raster" };
+        const layer = { id: "l" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: name || "Capa", canvas: c, visible: true, opacity: 1, type: type || "raster", blend: "normal" };
         if (layer.type === "vector") layer.objects = [];
         return layer;
     }
+    // Modos de fusión estilo Photoshop/Affinity -- mismo listado que ya usa
+    // GeneradorGDD/storyboard.js (BLEND_MODES/compositeOpFor), portado acá
+    // para que cada capa de Dibujo pueda fusionarse con las de abajo usando
+    // el globalCompositeOperation nativo del canvas (ver redrawAll()).
+    const BLEND_MODES = [
+        ["normal", "Normal", "source-over"], ["multiply", "Multiplicar", "multiply"], ["screen", "Trama", "screen"],
+        ["overlay", "Superponer", "overlay"], ["darken", "Oscurecer", "darken"], ["lighten", "Aclarar", "lighten"],
+        ["color-dodge", "Sobreexponer", "color-dodge"], ["color-burn", "Subexponer", "color-burn"],
+        ["hard-light", "Luz fuerte", "hard-light"], ["soft-light", "Luz suave", "soft-light"],
+        ["difference", "Diferencia", "difference"], ["exclusion", "Exclusión", "exclusion"],
+        ["hue", "Tono", "hue"], ["saturation", "Saturación", "saturation"], ["color", "Color", "color"], ["luminosity", "Luminosidad", "luminosity"],
+    ];
+    function compositeOpFor(blend) { const m = BLEND_MODES.find(b => b[0] === blend); return m ? m[2] : "source-over"; }
     // Redibuja layer.canvas ENTERO a partir de layer.objects -- barato
     // (una capa vectorial típica tiene pocos objetos), se llama cada vez
     // que se agrega/mueve/redimensiona/recolorea/borra uno.
@@ -310,7 +326,7 @@
         return {
             width: S.width, height: S.height, activeLayer: S.activeLayer,
             layers: S.layers.map(l => ({
-                id: l.id, name: l.name, visible: l.visible, opacity: l.opacity, type: l.type || "raster",
+                id: l.id, name: l.name, visible: l.visible, opacity: l.opacity, type: l.type || "raster", blend: l.blend || "normal",
                 objects: l.objects ? JSON.parse(JSON.stringify(l.objects)) : undefined,
                 dataUrl: l.canvas.toDataURL("image/png"),
             })),
@@ -321,7 +337,7 @@
             const c = document.createElement("canvas");
             c.width = snap.width; c.height = snap.height;
             const img = new Image();
-            img.onload = () => { c.getContext("2d").drawImage(img, 0, 0); resolve({ id: ls.id, name: ls.name, visible: ls.visible, opacity: ls.opacity, type: ls.type || "raster", objects: ls.objects, canvas: c }); };
+            img.onload = () => { c.getContext("2d").drawImage(img, 0, 0); resolve({ id: ls.id, name: ls.name, visible: ls.visible, opacity: ls.opacity, type: ls.type || "raster", blend: ls.blend || "normal", objects: ls.objects, canvas: c }); };
             img.src = ls.dataUrl;
         }))).then(layers => {
             S.width = snap.width; S.height = snap.height;
@@ -436,6 +452,9 @@
         if (!displayCanvas) return;
         displayCanvas.width = S.width; displayCanvas.height = S.height;
         marqueeCanvas.width = S.width; marqueeCanvas.height = S.height;
+        if (!compositeCanvas) compositeCanvas = document.createElement("canvas");
+        compositeCanvas.width = S.width; compositeCanvas.height = S.height;
+        compositeCtx = compositeCanvas.getContext("2d");
         const wrap = document.getElementById("dib-canvas-inner");
         if (wrap) { wrap.style.width = S.width + "px"; wrap.style.height = S.height + "px"; }
     }
@@ -466,12 +485,24 @@
         // se distinga de "blanco a propósito" (mismo criterio que
         // cualquier editor de imágenes).
         drawCheckerboard(displayCtx, x, y, w, h);
+        // Las capas se componen ENTRE SÍ primero, sobre un buffer aparte
+        // que arranca transparente -- si se compusieran directo sobre
+        // displayCtx, un modo de fusión no-Normal (Multiplicar, etc.)
+        // terminaría mezclándose también con el tablero de ajedrez de
+        // arriba (que son píxeles opacos de verdad), oscureciendo/
+        // alterando cualquier zona sin contenido debajo. Photoshop/
+        // Affinity fusionan solo contra las capas reales, nunca contra el
+        // indicador visual de transparencia.
+        compositeCtx.clearRect(x, y, w, h);
         for (const layer of S.layers) {
             if (!layer.visible || layer.opacity <= 0) continue;
-            displayCtx.globalAlpha = layer.opacity;
-            displayCtx.drawImage(layer.canvas, x, y, w, h, x, y, w, h);
+            compositeCtx.globalAlpha = layer.opacity;
+            compositeCtx.globalCompositeOperation = compositeOpFor(layer.blend);
+            compositeCtx.drawImage(layer.canvas, x, y, w, h, x, y, w, h);
         }
-        displayCtx.globalAlpha = 1;
+        compositeCtx.globalAlpha = 1;
+        compositeCtx.globalCompositeOperation = "source-over";
+        displayCtx.drawImage(compositeCanvas, x, y, w, h, x, y, w, h);
         // El overlay de selección es un canvas aparte y barato de
         // redibujar entero (un solo trazo punteado) -- no hace falta
         // acotarlo al rectángulo sucio. refreshOverlay() decide si eso
@@ -1449,6 +1480,9 @@
                 ${l.type === "vector" ? `<span class="dib-layer-type-badge" title="Capa vectorial -- las formas siguen siendo objetos editables">${icon("transform")}</span>` : ""}
                 <input type="text" class="dib-layer-name" data-name="${i}" value="${escAttr(l.name)}">
                 <input type="range" class="dib-layer-opacity" data-opacity="${i}" min="0" max="100" value="${Math.round(l.opacity * 100)}" title="Opacidad de la capa">
+                <select class="dib-layer-blend" data-blend="${i}" title="Modo de fusión (como en Photoshop/Affinity)">
+                    ${BLEND_MODES.map(([id, label]) => `<option value="${id}"${(l.blend || "normal") === id ? " selected" : ""}>${label}</option>`).join("")}
+                </select>
             </div>`).reverse().join(""); // arriba de la lista = arriba en el orden de pintado
         // El botón de rasterizar solo tiene sentido con una capa
         // vectorial activa -- para una raster no hace nada.
@@ -1456,7 +1490,7 @@
         if (rasterizeBtn) rasterizeBtn.classList.toggle("hidden", !(S.layers[S.activeLayer] && S.layers[S.activeLayer].type === "vector"));
         list.querySelectorAll(".dib-layer-row").forEach(row => {
             row.addEventListener("click", e => {
-                if (e.target.closest("input") || e.target.closest("button")) return;
+                if (e.target.closest("input") || e.target.closest("button") || e.target.closest("select")) return;
                 S.activeLayer = parseInt(row.dataset.idx, 10);
                 deselectObject(); // la selección de objeto es por-capa -- cambiar de capa la invalida
                 renderLayers();
@@ -1472,6 +1506,10 @@
         });
         list.querySelectorAll("[data-opacity]").forEach(sl => sl.oninput = () => {
             S.layers[parseInt(sl.dataset.opacity, 10)].opacity = parseInt(sl.value, 10) / 100;
+            redrawAll();
+        });
+        list.querySelectorAll("[data-blend]").forEach(sel => sel.onchange = () => {
+            S.layers[parseInt(sel.dataset.blend, 10)].blend = sel.value;
             redrawAll();
         });
         // Miniaturas -- se pintan aparte (no cabían prolijo en el innerHTML
@@ -1511,7 +1549,7 @@
         } else {
             copy.canvas.getContext("2d").drawImage(l.canvas, 0, 0);
         }
-        copy.visible = l.visible; copy.opacity = l.opacity;
+        copy.visible = l.visible; copy.opacity = l.opacity; copy.blend = l.blend || "normal";
         S.layers.splice(S.activeLayer + 1, 0, copy);
         S.activeLayer++;
         deselectObject();
@@ -1555,8 +1593,11 @@
         for (const l of S.layers) {
             if (!l.visible || l.opacity <= 0) continue;
             ctx.globalAlpha = l.opacity;
+            ctx.globalCompositeOperation = compositeOpFor(l.blend);
             ctx.drawImage(l.canvas, 0, 0);
         }
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = "source-over";
         return c;
     }
     function exportPng() {
@@ -1620,7 +1661,7 @@
             const data = {
                 titulo: S.titulo, width: S.width, height: S.height,
                 layers: S.layers.map(l => ({
-                    name: l.name, visible: l.visible, opacity: l.opacity, type: l.type || "raster",
+                    name: l.name, visible: l.visible, opacity: l.opacity, type: l.type || "raster", blend: l.blend || "normal",
                     objects: l.objects, dataUrl: l.canvas.toDataURL("image/png"),
                 })),
                 paletas: S.paletas,
@@ -1648,7 +1689,7 @@
             const data = JSON.parse(bytesToStr(bytes));
             await restoreState({
                 width: data.width, height: data.height, activeLayer: 0,
-                layers: data.layers.map(l => ({ id: "l" + Math.random().toString(36).slice(2), name: l.name, visible: l.visible, opacity: l.opacity, type: l.type, objects: l.objects, dataUrl: l.dataUrl })),
+                layers: data.layers.map(l => ({ id: "l" + Math.random().toString(36).slice(2), name: l.name, visible: l.visible, opacity: l.opacity, type: l.type, blend: l.blend || "normal", objects: l.objects, dataUrl: l.dataUrl })),
             });
             S.titulo = data.titulo || filename;
             S.archivoActual = filename;

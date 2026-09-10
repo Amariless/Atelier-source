@@ -199,7 +199,7 @@
 /* ── Lista de capas ── */
 .dib-layer-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
 .dib-layer-row {
-    display: flex; align-items: center; gap: 6px; padding: 4px 6px;
+    display: flex; align-items: center; gap: 6px; padding: 4px 6px; flex-wrap: wrap;
     border: 1px solid transparent; border-radius: var(--radius, 4px); cursor: pointer;
 }
 .dib-layer-row:hover { background: var(--bg-hover); }
@@ -224,6 +224,15 @@
    siguen siendo objetos editables) de las raster normales. */
 .dib-layer-type-badge { display: flex; flex-shrink: 0; width: 13px; height: 13px; color: var(--accent); }
 .dib-layer-type-badge .dib-icon { width: 100%; height: 100%; }
+/* NUEVO (pedido del usuario -- Photoshop/Affinity): modo de fusión por
+   capa. Va en una segunda línea dentro de la misma fila (gracias al
+   flex-wrap de .dib-layer-row) para no apretar más los controles de
+   arriba, indentado para alinear bajo el nombre de la capa. */
+.dib-layer-blend {
+    flex: 1 0 100%; margin-left: 34px; font-size: .72rem; padding: 1px 4px;
+    border-radius: 3px; border: 1px solid var(--border);
+    background: var(--bg-base); color: var(--text-secondary);
+}
 
 /* ── Modales (nuevo documento / mis dibujos) ── */
 .dib-modal-overlay {
