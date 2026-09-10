@@ -39,7 +39,7 @@
         "zoom_in", "fit_screen", "add", "content_copy", "expand_less", "expand_more",
         "delete", "visibility", "visibility_off", "folder", "save", "download",
         "close", "check", "description", "palette", "call_merge", "image",
-        "contrast", "invert_colors", "tune", "gradient", "gesture", "transform",
+        "contrast", "invert_colors", "tune", "gradient", "gesture", "transform", "crop_free",
     ];
     const _iconCache = {};
     let _toolsDirCache = null;
@@ -71,7 +71,7 @@
         width: 1280, height: 720,
         layers: [],       // { id, name, canvas (offscreen), visible, opacity }
         activeLayer: 0,
-        tool: "brush",    // brush | eraser | select | move | eyedropper | bucket | rect | ellipse | line
+        tool: "brush",    // brush | eraser | select | lasso | move | eyedropper | bucket | rect | ellipse | line | object | crop
         brush: { size: 18, opacity: 1, hardness: 0.75, color: "#1a1a1a" },
         zoom: 1, panX: 0, panY: 0,
         selection: null,  // { x, y, w, h } en espacio del lienzo, o null
@@ -260,16 +260,135 @@
     }
     // Decide qué dibuja el canvas overlay (#dib-marquee): las manijas del
     // objeto vectorial seleccionado si la herramienta activa es
-    // "Seleccionar objeto", o la selección de píxeles de siempre
-    // (rectángulo/lazo) en cualquier otro caso -- son mutuamente
-    // excluyentes, nunca hace falta mostrar los dos a la vez.
+    // "Seleccionar objeto", el recuadro de recorte si es "Recortar", o la
+    // selección de píxeles de siempre (rectángulo/lazo) en cualquier otro
+    // caso -- son mutuamente excluyentes, nunca hace falta mostrar dos a
+    // la vez.
     function refreshOverlay() {
         if (S.tool === "object") {
             marqueeCtx.clearRect(0, 0, S.width, S.height);
             renderObjectHandles();
             return;
         }
+        if (S.tool === "crop") {
+            drawCropOverlay();
+            return;
+        }
         drawMarquee();
+    }
+    // ── Recortar lienzo -- NUEVO (pedido del usuario -- "lo mas
+    // profesional posible... Affinity/Photoshop", herramienta de recorte
+    // estándar en cualquier editor serio) ───────────────────────────────
+    // Reusa el mismo par manija/arrastre que ya tienen los objetos
+    // vectoriales (handlePositions/hitTestHandle/applyHandleDrag) pero
+    // sobre un simple {x,y,w,h} en vez de un objeto con "kind" -- acá no
+    // hace falta nada de eso, solo el rectángulo.
+    let _cropRect = null; // { x, y, w, h } en espacio de lienzo, o null
+    function cropHandlePositions(r) {
+        const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+        return {
+            nw: [r.x, r.y], n: [cx, r.y], ne: [r.x + r.w, r.y],
+            w: [r.x, cy], e: [r.x + r.w, cy],
+            sw: [r.x, r.y + r.h], s: [cx, r.y + r.h], se: [r.x + r.w, r.y + r.h],
+        };
+    }
+    function hitTestCropHandle(r, pt) {
+        const tol = 8 / Math.max(0.1, S.zoom);
+        for (const [name, [hx, hy]] of Object.entries(cropHandlePositions(r))) {
+            if (Math.hypot(pt.x - hx, pt.y - hy) <= tol) return name;
+        }
+        return null;
+    }
+    function applyCropHandleDrag(rect, orig, handle, pt) {
+        let x1 = orig.x, y1 = orig.y, x2 = orig.x + orig.w, y2 = orig.y + orig.h;
+        if (handle.includes("w")) x1 = pt.x;
+        if (handle.includes("e")) x2 = pt.x;
+        if (handle.includes("n")) y1 = pt.y;
+        if (handle.includes("s")) y2 = pt.y;
+        rect.x = Math.min(x1, x2); rect.y = Math.min(y1, y2);
+        rect.w = Math.abs(x2 - x1); rect.h = Math.abs(y2 - y1);
+    }
+    // Oscurece todo lo que quedaría AFUERA del recorte (4 rectángulos
+    // alrededor, más simple y explícito que un path con regla par-impar)
+    // y dibuja el marco + manijas -- mismo criterio visual que cualquier
+    // herramienta de recorte de verdad.
+    function drawCropOverlay() {
+        marqueeCtx.clearRect(0, 0, S.width, S.height);
+        if (!_cropRect) return;
+        const r = _cropRect;
+        marqueeCtx.save();
+        marqueeCtx.fillStyle = "rgba(0,0,0,.55)";
+        marqueeCtx.fillRect(0, 0, S.width, r.y);
+        marqueeCtx.fillRect(0, r.y + r.h, S.width, S.height - (r.y + r.h));
+        marqueeCtx.fillRect(0, r.y, r.x, r.h);
+        marqueeCtx.fillRect(r.x + r.w, r.y, S.width - (r.x + r.w), r.h);
+        marqueeCtx.strokeStyle = "#fff"; marqueeCtx.lineWidth = 1; marqueeCtx.setLineDash([4, 4]);
+        marqueeCtx.strokeRect(r.x + .5, r.y + .5, r.w, r.h);
+        marqueeCtx.strokeStyle = "#000"; marqueeCtx.lineDashOffset = 4;
+        marqueeCtx.strokeRect(r.x + .5, r.y + .5, r.w, r.h);
+        marqueeCtx.setLineDash([]);
+        const hs = 7;
+        marqueeCtx.fillStyle = "#fff"; marqueeCtx.strokeStyle = "#4da3ff"; marqueeCtx.lineWidth = 1.5;
+        Object.values(cropHandlePositions(r)).forEach(([hx, hy]) => {
+            marqueeCtx.fillRect(hx - hs / 2, hy - hs / 2, hs, hs);
+            marqueeCtx.strokeRect(hx - hs / 2, hy - hs / 2, hs, hs);
+        });
+        marqueeCtx.restore();
+    }
+    // Panel chico en el dock -- mismo criterio que #dib-object-panel:
+    // solo visible con la herramienta "Recortar" activa.
+    function renderCropPanel() {
+        const panel = document.getElementById("dib-crop-panel");
+        if (!panel) return;
+        panel.classList.toggle("hidden", S.tool !== "crop");
+        const applyBtn = document.getElementById("dib-crop-apply");
+        const hint = document.getElementById("dib-crop-hint");
+        if (applyBtn) applyBtn.disabled = !_cropRect;
+        if (hint) hint.textContent = _cropRect
+            ? `Área: ${Math.round(_cropRect.w)}×${Math.round(_cropRect.h)}px -- arrastrá los bordes o el centro para ajustar.`
+            : "Arrastrá sobre el lienzo para marcar el área a conservar.";
+    }
+    function cancelCrop() {
+        _cropRect = null;
+        renderCropPanel();
+        drawCropOverlay();
+    }
+    // Aplica el recorte: cambia el tamaño del DOCUMENTO entero (no solo
+    // de una capa) -- cada capa raster se recompone sobre un canvas nuevo
+    // del tamaño final, desplazada; una vectorial mueve sus `objects`
+    // (sigue editable después, no se rasteriza) y se vuelve a renderizar
+    // desde ahí. Un solo pushHistory() ANTES de tocar nada -- mismo
+    // criterio "full" que agregar/borrar una capa (undo revierte tamaño
+    // + todas las capas de una).
+    function applyCrop() {
+        if (!_cropRect) return;
+        let x = Math.max(0, Math.round(_cropRect.x)), y = Math.max(0, Math.round(_cropRect.y));
+        let w = Math.round(_cropRect.w), h = Math.round(_cropRect.h);
+        w = Math.min(w, S.width - x); h = Math.min(h, S.height - y);
+        if (w < 1 || h < 1) return;
+        pushHistory();
+        S.layers.forEach(layer => {
+            if (layer.type === "vector") {
+                (layer.objects || []).forEach(o => { o.x -= x; o.y -= y; });
+                const c = document.createElement("canvas");
+                c.width = w; c.height = h;
+                layer.canvas = c;
+                renderVectorLayer(layer);
+            } else {
+                const c = document.createElement("canvas");
+                c.width = w; c.height = h;
+                c.getContext("2d").drawImage(layer.canvas, -x, -y);
+                layer.canvas = c;
+            }
+        });
+        S.width = w; S.height = h;
+        S.selection = null;
+        _cropRect = null;
+        deselectObject();
+        resizeCanvasesToDoc();
+        redrawAll(); renderLayers();
+        renderCropPanel();
+        notify(`Lienzo recortado a ${w}×${h}px.`);
     }
     function renderObjectHandles() {
         if (!_selectedObjectId) return;
@@ -316,6 +435,7 @@
         S.paletaActivaIdx = 0;
         history = []; future = [];
         _selectedObjectId = null; // documento nuevo -- ninguna capa vieja para tener algo seleccionado
+        _cropRect = null;
     }
 
     // ── Historial (deshacer/rehacer) ────────────────────────────────────
@@ -417,6 +537,7 @@
         }
         future.push({ kind: "full", snap: snapshotState() });
         await restoreState(entry.snap);
+        _cropRect = null; // el tamaño del documento pudo haber cambiado (recorte) -- un recuadro viejo ya no tendría sentido
         resizeCanvasesToDoc();
         redrawAll();
         renderLayers();
@@ -442,6 +563,7 @@
         }
         history.push({ kind: "full", snap: snapshotState() });
         await restoreState(entry.snap);
+        _cropRect = null;
         resizeCanvasesToDoc();
         redrawAll();
         renderLayers();
@@ -722,6 +844,10 @@
     // DragStart solo existen durante un arrastre activo.
     let _selectedObjectId = null;
     let _objDragging = false, _objDragMode = null, _objDragStart = null;
+    // NUEVO (herramienta "Recortar"): mismo trío que _objDragging de
+    // arriba, pero para el recuadro de recorte (_cropRect vive junto al
+    // resto de sus funciones, ver drawCropOverlay más arriba).
+    let _cropping = false, _cropDragMode = null, _cropDragStart = null, _cropStart = null;
     // NUEVO: mantenidas en cada pointermove global (dibuje o no) -- las
     // usa el redimensionado de pincel con F (empieza donde esté el mouse
     // en ESE momento, sin esperar a que se mueva primero) y el paneo con
@@ -774,6 +900,25 @@
         if (S.tool === "lasso") {
             _lassoing = true; _lassoPoints = [[pt.x, pt.y]];
             S.selection = null;
+            return;
+        }
+        // NUEVO (pedido del usuario -- "lo mas profesional posible...
+        // Affinity/Photoshop"): Recortar -- clic en una manija del
+        // recuadro YA marcado redimensiona; clic adentro lo mueve; clic
+        // afuera empieza uno nuevo desde cero (mismo orden de prioridad
+        // que la herramienta "Seleccionar objeto").
+        if (S.tool === "crop") {
+            if (_cropRect) {
+                const handle = hitTestCropHandle(_cropRect, pt);
+                if (handle) { _cropping = true; _cropDragMode = handle; _cropDragStart = { pt, rect: { ..._cropRect } }; return; }
+                if (pt.x >= _cropRect.x && pt.x <= _cropRect.x + _cropRect.w && pt.y >= _cropRect.y && pt.y <= _cropRect.y + _cropRect.h) {
+                    _cropping = true; _cropDragMode = "move"; _cropDragStart = { pt, rect: { ..._cropRect } };
+                    return;
+                }
+            }
+            _cropping = true; _cropDragMode = "new"; _cropStart = pt;
+            _cropRect = { x: pt.x, y: pt.y, w: 0, h: 0 };
+            drawCropOverlay();
             return;
         }
         // NUEVO (herramienta "Seleccionar objeto" -- capas vectoriales,
@@ -852,6 +997,18 @@
             return;
         }
         const pt = canvasPointFromEvent(e);
+        if (_cropping) {
+            if (_cropDragMode === "new" && _cropStart) {
+                _cropRect = { x: Math.min(_cropStart.x, pt.x), y: Math.min(_cropStart.y, pt.y), w: Math.abs(pt.x - _cropStart.x), h: Math.abs(pt.y - _cropStart.y) };
+            } else if (_cropDragMode === "move" && _cropDragStart) {
+                _cropRect = { ..._cropDragStart.rect, x: _cropDragStart.rect.x + (pt.x - _cropDragStart.pt.x), y: _cropDragStart.rect.y + (pt.y - _cropDragStart.pt.y) };
+            } else if (_cropDragStart) {
+                applyCropHandleDrag(_cropRect, _cropDragStart.rect, _cropDragMode, pt);
+            }
+            drawCropOverlay();
+            renderCropPanel();
+            return;
+        }
         if (_objDragging && _objDragStart) {
             const layer = S.layers[S.activeLayer];
             const obj = layer && layer.objects && layer.objects.find(o => o.id === _selectedObjectId);
@@ -949,6 +1106,21 @@
     function onPointerUp(e) {
         _drawing = false; _lastPt = null;
         if (_panning) { _panning = false; _panStart = null; updateCanvasCursor(); }
+        if (_cropping) {
+            _cropping = false; _cropDragMode = null; _cropDragStart = null; _cropStart = null;
+            if (_cropRect) {
+                // Clic sin arrastrar (recuadro casi nulo) -- ninguna
+                // marca todavía, mismo criterio que la selección
+                // rectangular. Clampeado a los bordes del lienzo recién
+                // ACÁ (no en cada frame) para poder arrastrar libremente
+                // durante el gesto sin que se trabe contra el borde.
+                let x = Math.max(0, _cropRect.x), y = Math.max(0, _cropRect.y);
+                let w = Math.min(_cropRect.w, S.width - x), h = Math.min(_cropRect.h, S.height - y);
+                _cropRect = (w >= 2 && h >= 2) ? { x, y, w, h } : null;
+            }
+            renderCropPanel();
+            drawCropOverlay();
+        }
         if (_selecting) {
             _selecting = false;
             if (S.selection && (S.selection.w < 2 || S.selection.h < 2)) S.selection = null; // clic sin arrastrar -- deselecciona
@@ -1368,11 +1540,17 @@
         // herramienta hace rato, y volver a "Seleccionar objeto" mostraba
         // manijas de algo que ya no tenía sentido.
         if (S.tool === "object" && t !== "object") deselectObject();
+        // NUEVO (herramienta "Recortar"): salir de "crop" hacia CUALQUIER
+        // otra herramienta descarta el recuadro marcado todavía sin
+        // confirmar -- mismo criterio que deselectObject() de arriba
+        // (nunca queda una marca "fantasma" de una herramienta vieja).
+        if (S.tool === "crop" && t !== "crop") _cropRect = null;
         S.tool = t;
         root.querySelectorAll("[data-tool]").forEach(b => b.classList.toggle("active", b.dataset.tool === t));
         updateCanvasCursor();
         updateBrushCursor();
         refreshOverlay();
+        renderCropPanel();
     }
     // NUEVO: separado de setTool para que el paneo con barra espaciadora
     // (que no cambia S.tool) también pueda pedir "grab"/"grabbing" sin
@@ -1381,7 +1559,7 @@
         if (!displayCanvas) return;
         if (_panning) { displayCanvas.style.cursor = "grabbing"; return; }
         if (_spaceHeld || S.tool === "move") { displayCanvas.style.cursor = "grab"; return; }
-        if (S.tool === "eyedropper" || S.tool === "select" || S.tool === "lasso" || S.tool === "bucket" || S.tool === "object" || SHAPE_TOOLS.includes(S.tool)) { displayCanvas.style.cursor = "crosshair"; return; }
+        if (S.tool === "eyedropper" || S.tool === "select" || S.tool === "lasso" || S.tool === "bucket" || S.tool === "object" || S.tool === "crop" || SHAPE_TOOLS.includes(S.tool)) { displayCanvas.style.cursor = "crosshair"; return; }
         displayCanvas.style.cursor = "none";
     }
 
@@ -1694,6 +1872,7 @@
             S.titulo = data.titulo || filename;
             S.archivoActual = filename;
             S.selection = null;
+            _cropRect = null;
             deselectObject();
             S.paletas = Array.isArray(data.paletas) && data.paletas.length ? data.paletas : [nuevaPaleta("Paleta 1")];
             S.paletaScope = "proyecto";
@@ -1756,6 +1935,7 @@
             <button type="button" class="dib-tbtn" data-tool="ellipse" title="Elipse rellena (O)">${icon("circle")}</button>
             <button type="button" class="dib-tbtn" data-tool="line" title="Línea recta (N)">${icon("horizontal_rule")}</button>
             <button type="button" class="dib-tbtn" data-tool="object" title="Seleccionar objeto -- mover/redimensionar formas de una capa vectorial (T)">${icon("transform")}</button>
+            <button type="button" class="dib-tbtn" data-tool="crop" title="Recortar lienzo (C)">${icon("crop_free")}</button>
             <div class="dib-tsep"></div>
             <button type="button" class="dib-tbtn" id="dib-undo" title="Deshacer (Ctrl+Z)">${icon("undo")}</button>
             <button type="button" class="dib-tbtn" id="dib-redo" title="Rehacer (Ctrl+Shift+Z)">${icon("undo", "dib-icon-flip")}</button>
@@ -1871,6 +2051,15 @@
                   <input type="color" id="dib-obj-color">
                 </div>
                 <button type="button" class="dib-btn dib-btn-danger" id="dib-obj-delete" style="width:100%;margin-top:8px;">${icon("delete")} Eliminar objeto (Supr)</button>
+              </div>
+
+              <div class="dib-dock-section hidden" id="dib-crop-panel">
+                <div class="dib-dock-title">Recortar lienzo</div>
+                <div class="dib-placeholder-sm" id="dib-crop-hint">Arrastrá sobre el lienzo para marcar el área a conservar.</div>
+                <div class="dib-row">
+                  <button type="button" class="dib-btn dib-btn-primary" id="dib-crop-apply" disabled>${icon("check")} Aplicar</button>
+                  <button type="button" class="dib-btn" id="dib-crop-cancel">${icon("close")} Cancelar</button>
+                </div>
               </div>
             </div>
           </div>
@@ -2072,6 +2261,10 @@
         document.getElementById("dib-obj-color").onchange = () => { objColorHistoryPushed = false; renderLayers(); };
         document.getElementById("dib-obj-delete").onclick = deleteSelectedObject;
 
+        // ── Panel de recorte ──────────────────────────────────────────────
+        document.getElementById("dib-crop-apply").onclick = applyCrop;
+        document.getElementById("dib-crop-cancel").onclick = cancelCrop;
+
         root.querySelectorAll(".dib-modal-close, [data-close]").forEach(b => b.onclick = () => b.closest(".dib-modal-overlay").classList.add("hidden"));
         root.querySelectorAll(".dib-modal-overlay").forEach(ov => ov.onclick = e => { if (e.target === ov) ov.classList.add("hidden"); });
         root.querySelectorAll("[data-w][data-h]").forEach(b => b.onclick = () => {
@@ -2169,6 +2362,13 @@
                     if (e.key === "Escape") { deselectObject(); return; }
                     if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); deleteSelectedObject(); return; }
                 }
+                // NUEVO: mismo par Escape/Enter que cualquier herramienta
+                // de recorte de verdad -- Escape descarta el recuadro
+                // marcado, Enter confirma sin tener que ir hasta el botón.
+                if (S.tool === "crop") {
+                    if (e.key === "Escape") { cancelCrop(); return; }
+                    if (e.key === "Enter" && _cropRect) { e.preventDefault(); applyCrop(); return; }
+                }
                 // NUEVO (atajo -- "que ya tiene el de storyboard"): F
                 // redimensiona el pincel en vivo -- una segunda F lo
                 // confirma (ver beginBrushResize/endBrushResize).
@@ -2177,7 +2377,7 @@
                     return;
                 }
                 if (e.ctrlKey || e.metaKey || e.altKey) return;
-                const map = { b: "brush", e: "eraser", m: "select", l: "lasso", v: "move", g: "bucket", r: "rect", o: "ellipse", n: "line", t: "object" };
+                const map = { b: "brush", e: "eraser", m: "select", l: "lasso", v: "move", g: "bucket", r: "rect", o: "ellipse", n: "line", t: "object", c: "crop" };
                 if (map[e.key.toLowerCase()]) setTool(map[e.key.toLowerCase()]);
             });
             document.addEventListener("keyup", e => {
