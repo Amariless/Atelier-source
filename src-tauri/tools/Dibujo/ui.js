@@ -1569,6 +1569,32 @@
             notify(`Se descargó "${a.download}" a tu carpeta de Descargas`);
         }, "image/png");
     }
+    // NUEVO (pedido del usuario -- "photoshop con su modo de edicion de
+    // fotos"): trae una foto de afuera como capa nueva -- sin esto, los
+    // Ajustes (Brillo/Contraste, etc.) no tenían mucho sentido, ya que
+    // no había forma de editar una imagen real, solo lo dibujado a mano
+    // en la app. Se achica (nunca se agranda) para entrar en el
+    // documento si hace falta, sin deformarla, y queda centrada.
+    function importImageAsLayer(file) {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+            URL.revokeObjectURL(url);
+            const scale = Math.min(1, S.width / img.width, S.height / img.height);
+            const w = Math.round(img.width * scale), h = Math.round(img.height * scale);
+            const x = Math.round((S.width - w) / 2), y = Math.round((S.height - h) / 2);
+            pushHistory();
+            const layer = nuevaCapa(file.name.replace(/\.[^.]+$/, "") || "Imagen importada", S.width, S.height);
+            layer.canvas.getContext("2d").drawImage(img, x, y, w, h);
+            S.layers.splice(S.activeLayer + 1, 0, layer);
+            S.activeLayer++;
+            deselectObject();
+            redrawAll(); renderLayers();
+            notify(`Se importó "${file.name}" como capa nueva.`);
+        };
+        img.onerror = () => alert("No se pudo leer esa imagen.");
+        img.src = url;
+    }
     function notify(text) {
         if (window.AlejoNotify) { window.AlejoNotify(text); return; }
         const el = document.getElementById("dib-status");
@@ -1720,6 +1746,8 @@
                   <button type="button" class="dib-btn dib-btn-primary" id="dib-save-btn">${icon("save")} Guardar</button>
                 </div>
                 <button type="button" class="dib-btn" id="dib-export-btn" style="width:100%;margin-top:6px;">${icon("download")} Exportar PNG</button>
+                <button type="button" class="dib-btn" id="dib-import-btn" style="width:100%;margin-top:6px;" title="Trae una foto como capa nueva -- para retocarla con Ajustes, pincel, etc.">${icon("image")} Importar imagen</button>
+                <input type="file" accept="image/*" id="dib-import-file" class="hidden">
               </div>
 
               <div class="dib-dock-section">
@@ -1870,6 +1898,12 @@
         document.getElementById("dib-open-btn").onclick = abrirModalGuardados;
         document.getElementById("dib-save-btn").onclick = guardarDisco;
         document.getElementById("dib-export-btn").onclick = exportPng;
+        document.getElementById("dib-import-btn").onclick = () => document.getElementById("dib-import-file").click();
+        document.getElementById("dib-import-file").onchange = e => {
+            const file = e.target.files && e.target.files[0];
+            if (file) importImageAsLayer(file);
+            e.target.value = "";
+        };
 
         document.getElementById("dib-size").oninput = e => { S.brush.size = parseInt(e.target.value, 10); document.getElementById("dib-size-val").textContent = S.brush.size + "px"; };
         document.getElementById("dib-opacity").oninput = e => { S.brush.opacity = parseInt(e.target.value, 10) / 100; document.getElementById("dib-opacity-val").textContent = e.target.value + "%"; };
