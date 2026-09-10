@@ -254,3 +254,17 @@
 .dib-std-row .dib-btn { flex: 0 0 auto; }
 .dib-placeholder { font-size: .8rem; color: var(--text-muted); padding: 10px 0; text-align: center; }
 .dib-hint { font-size: .72rem; color: var(--text-muted); margin-top: 10px; line-height: 1.4; }
+
+/* ── Ajustes de imagen (Brillo/Contraste, Tono/Saturación, Invertir,
+   Grises) -- NUEVO (pedido del usuario -- "lo mas profesional posible...
+   Photoshop con su modo de edicion de fotos") ── */
+.dib-adjust-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.dib-adjust-grid .dib-mini-btn { width: auto; height: auto; font-size: .68rem; padding: 6px 5px; gap: 4px; }
+.dib-adjust-pop {
+    width: 220px; z-index: 20; background: var(--bg-surface); border: 1px solid var(--border);
+    border-radius: var(--radius-lg, 10px); padding: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.35);
+}
+.dib-adjust-pop.hidden { display: none; }
+.dib-adjust-title { font-size: .78rem; font-weight: 600; color: var(--text-primary); margin-bottom: 6px; }
+.dib-adjust-pop .dib-row { margin-top: 10px; }
+.dib-adjust-pop .dib-btn { font-size: .74rem; padding: 5px 8px; }

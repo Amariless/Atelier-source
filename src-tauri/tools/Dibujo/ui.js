@@ -39,6 +39,7 @@
         "zoom_in", "fit_screen", "add", "content_copy", "expand_less", "expand_more",
         "delete", "visibility", "visibility_off", "folder", "save", "download",
         "close", "check", "description", "palette", "call_merge", "image",
+        "contrast", "invert_colors", "tune", "gradient", "gesture",
     ];
     const _iconCache = {};
     let _toolsDirCache = null;
@@ -293,18 +294,40 @@
         ctx.fillRect(x, y, w, h);
         ctx.restore();
     }
+    // NUEVO (pedido del usuario -- "lo mas profesional posible... piensa
+    // en Affinity/Photoshop"): la selección ahora puede ser un polígono
+    // libre (lazo), no solo un rectángulo -- S.selection.path (array de
+    // puntos) si es lazo, ausente si es rectangular. x/y/w/h siempre
+    // quedan como el RECUADRO ENVOLVENTE en los dos casos (lo que ya
+    // usaban ajustes/exportado/etc. sigue funcionando igual sin cambios).
+    function selectionPath2D() {
+        if (!S.selection) return null;
+        const p = new Path2D();
+        if (S.selection.path && S.selection.path.length > 2) {
+            const pts = S.selection.path;
+            p.moveTo(pts[0][0], pts[0][1]);
+            for (let i = 1; i < pts.length; i++) p.lineTo(pts[i][0], pts[i][1]);
+            p.closePath();
+        } else {
+            // +.5px -- mismo truco de siempre para que el trazo de 1px
+            // quede nítido en vez de repartido borroso entre dos filas de
+            // píxeles.
+            p.rect(S.selection.x + .5, S.selection.y + .5, S.selection.w, S.selection.h);
+        }
+        return p;
+    }
     function drawMarquee() {
         marqueeCtx.clearRect(0, 0, S.width, S.height);
         if (!S.selection) return;
-        const { x, y, w, h } = S.selection;
+        const path = selectionPath2D();
         marqueeCtx.save();
         marqueeCtx.strokeStyle = "#fff";
         marqueeCtx.lineWidth = 1;
         marqueeCtx.setLineDash([4, 4]);
-        marqueeCtx.strokeRect(x + .5, y + .5, w, h);
+        marqueeCtx.stroke(path);
         marqueeCtx.strokeStyle = "#000";
         marqueeCtx.lineDashOffset = 4;
-        marqueeCtx.strokeRect(x + .5, y + .5, w, h);
+        marqueeCtx.stroke(path);
         marqueeCtx.restore();
     }
 
@@ -320,10 +343,7 @@
     }
     function clampToSelection(ctx) {
         if (!S.selection) return;
-        const { x, y, w, h } = S.selection;
-        ctx.beginPath();
-        ctx.rect(x, y, w, h);
-        ctx.clip();
+        ctx.clip(selectionPath2D());
     }
     function effectiveSize(e) {
         // NUEVO: presión real si el dispositivo la reporta (lápiz óptico) --
@@ -367,10 +387,15 @@
     // recursiva en áreas grandes) con tolerancia de color -- así "relleno
     // sobre un borde con antialiasing" no deja un aro de píxeles sin
     // pintar alrededor.
-    function floodFillLayer(ctx, startX, startY, fillHex) {
+    // NUEVO: mask, si se pasa, es un Uint8Array w*h (1 = dentro de la
+    // selección) -- el relleno nunca se sale de ella, igual que
+    // Photoshop/Affinity. Se rasteriza UNA vez por clic (selectionMask()
+    // más abajo), no por píxel, así que no pesa nada extra en el bucle.
+    function floodFillLayer(ctx, startX, startY, fillHex, mask) {
         const w = ctx.canvas.width, h = ctx.canvas.height;
         startX = Math.round(startX); startY = Math.round(startY);
         if (startX < 0 || startY < 0 || startX >= w || startY >= h) return;
+        if (mask && !mask[startY * w + startX]) return; // se clickeó afuera de la selección
         const img = ctx.getImageData(0, 0, w, h);
         const data = img.data;
         const idx = (startY * w + startX) * 4;
@@ -386,6 +411,7 @@
             if (x < 0 || x >= w || y < 0 || y >= h) continue;
             const px = y * w + x;
             if (seen[px]) continue;
+            if (mask && !mask[px]) continue;
             const i = px * 4;
             if (!matches(i)) continue;
             seen[px] = 1;
@@ -438,6 +464,7 @@
     }
 
     let _drawing = false, _lastPt = null, _panning = false, _panStart = null, _selecting = false, _selStart = null;
+    let _lassoing = false, _lassoPoints = null;
     let _shaping = false, _shapeStart = null;
     // NUEVO: mantenidas en cada pointermove global (dibuje o no) -- las
     // usa el redimensionado de pincel con F (empieza donde esté el mouse
@@ -483,12 +510,22 @@
             drawMarquee();
             return;
         }
+        // NUEVO (pedido del usuario -- "lo mas profesional posible...
+        // Affinity/Photoshop"): lazo -- selección de forma libre,
+        // portado del mismo concepto que ya usa storyboard.js (ahí es
+        // "recortar", acá selecciona para limitar dónde pinta el
+        // pincel/balde/ajustes, igual que la selección rectangular).
+        if (S.tool === "lasso") {
+            _lassoing = true; _lassoPoints = [[pt.x, pt.y]];
+            S.selection = null;
+            return;
+        }
         // NUEVO: relleno (cubo) -- portado de storyboard.js.
         if (S.tool === "bucket") {
             const layer = S.layers[S.activeLayer];
             if (!layer || !layer.visible) return;
             pushLayerHistory();
-            floodFillLayer(layer.canvas.getContext("2d"), pt.x, pt.y, S.brush.color);
+            floodFillLayer(layer.canvas.getContext("2d"), pt.x, pt.y, S.brush.color, selectionMask());
             redrawAll();
             return;
         }
@@ -530,6 +567,21 @@
         if (_selecting && _selStart) {
             S.selection = { x: Math.min(_selStart.x, pt.x), y: Math.min(_selStart.y, pt.y), w: Math.abs(pt.x - _selStart.x), h: Math.abs(pt.y - _selStart.y) };
             drawMarquee();
+            return;
+        }
+        if (_lassoing && _lassoPoints) {
+            _lassoPoints.push([pt.x, pt.y]);
+            // Vista previa en vivo -- dibuja el trazo punteado directo
+            // (no via S.selection/drawMarquee, que esperan un polígono ya
+            // CERRADO) mientras se sigue arrastrando.
+            marqueeCtx.clearRect(0, 0, S.width, S.height);
+            marqueeCtx.save();
+            marqueeCtx.strokeStyle = "#fff"; marqueeCtx.lineWidth = 1; marqueeCtx.setLineDash([4, 4]);
+            marqueeCtx.beginPath();
+            marqueeCtx.moveTo(_lassoPoints[0][0], _lassoPoints[0][1]);
+            for (let i = 1; i < _lassoPoints.length; i++) marqueeCtx.lineTo(_lassoPoints[i][0], _lassoPoints[i][1]);
+            marqueeCtx.stroke();
+            marqueeCtx.restore();
             return;
         }
         if (!_drawing || !_lastPt) return;
@@ -609,6 +661,41 @@
             finalizeShape(e && e.clientX !== undefined ? canvasPointFromEvent(e) : _shapeStart);
             _shapeStart = null;
         }
+        if (_lassoing) {
+            _lassoing = false;
+            // Menos de 3 puntos (clic sin arrastrar) -- no hay área que
+            // cerrar, mismo criterio que un clic sin arrastrar con la
+            // selección rectangular (deselecciona).
+            S.selection = (_lassoPoints && _lassoPoints.length > 2) ? boundsFromPath(_lassoPoints) : null;
+            _lassoPoints = null;
+            drawMarquee();
+        }
+    }
+    // Recuadro envolvente de un polígono -- lo que S.selection.x/y/w/h
+    // necesitan para que todo lo que YA asume "selección = un rectángulo
+    // + opcionalmente un path más preciso adentro" (ajustes, relleno,
+    // exportado de la selección) siga funcionando sin cambios.
+    function boundsFromPath(points) {
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        points.forEach(([x, y]) => { minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, y); });
+        return { x: minX, y: minY, w: maxX - minX, h: maxY - minY, path: points };
+    }
+    // NUEVO: rasteriza la selección actual (rectángulo o lazo) a un
+    // Uint8Array de w*h -- lo usa el relleno (cubo) para no salirse de
+    // ella. null si no hay selección (relleno sin límites, como antes).
+    let _maskCanvas = null;
+    function selectionMask() {
+        if (!S.selection) return null;
+        if (!_maskCanvas) _maskCanvas = document.createElement("canvas");
+        _maskCanvas.width = S.width; _maskCanvas.height = S.height;
+        const mctx = _maskCanvas.getContext("2d");
+        mctx.clearRect(0, 0, S.width, S.height);
+        mctx.fillStyle = "#fff";
+        mctx.fill(selectionPath2D());
+        const data = mctx.getImageData(0, 0, S.width, S.height).data;
+        const mask = new Uint8Array(S.width * S.height);
+        for (let i = 0, px = 0; i < data.length; i += 4, px++) mask[px] = data[i + 3] > 0 ? 1 : 0;
+        return mask;
     }
     function pickColorAt(x, y) {
         // Toma el color de la composición VISIBLE (todas las capas juntas),
@@ -809,6 +896,162 @@
         });
     }
 
+    // ── Ajustes de imagen (estilo Photoshop) -- NUEVO (pedido del usuario
+    // -- "lo mas profesional posible... Photoshop con su modo de edicion
+    // de fotos") ─────────────────────────────────────────────────────────
+    // Brillo/Contraste y Saturación tienen vista previa en vivo (arrastrar
+    // el slider recalcula SIEMPRE desde los píxeles ORIGINALES -- guardados
+    // una vez al tocar el primer slider -- para que no se vayan
+    // acumulando redondeos entre un frame y el siguiente). Invertir y
+    // Escala de grises no tienen parámetros -- se aplican de una.
+    function rgbToHsl(r, g, b) {
+        r /= 255; g /= 255; b /= 255;
+        const max = Math.max(r, g, b), min = Math.min(r, g, b);
+        let h = 0, s = 0; const l = (max + min) / 2;
+        const d = max - min;
+        if (d !== 0) {
+            s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+            if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+            else if (max === g) h = (b - r) / d + 2;
+            else h = (r - g) / d + 4;
+            h *= 60;
+        }
+        return [h, s, l];
+    }
+    function hslToRgb(h, s, l) {
+        h = ((h % 360) + 360) % 360; s = Math.max(0, Math.min(1, s)); l = Math.max(0, Math.min(1, l));
+        const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = l - c / 2;
+        let r, g, b;
+        if (h < 60) [r, g, b] = [c, x, 0];
+        else if (h < 120) [r, g, b] = [x, c, 0];
+        else if (h < 180) [r, g, b] = [0, c, x];
+        else if (h < 240) [r, g, b] = [0, x, c];
+        else if (h < 300) [r, g, b] = [x, 0, c];
+        else [r, g, b] = [c, 0, x];
+        return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
+    }
+    function applyBrightnessContrast(data, brightness, contrast) {
+        // Fórmula estándar de contraste (mantiene 128 como pivote neutro).
+        const factor = (259 * (contrast + 255)) / (255 * (259 - contrast));
+        for (let i = 0; i < data.length; i += 4) {
+            data[i]     = clamp255(factor * (data[i]     - 128) + 128 + brightness);
+            data[i + 1] = clamp255(factor * (data[i + 1] - 128) + 128 + brightness);
+            data[i + 2] = clamp255(factor * (data[i + 2] - 128) + 128 + brightness);
+        }
+    }
+    function applyHueSaturation(data, hueShift, satShift, lightShift) {
+        for (let i = 0; i < data.length; i += 4) {
+            if (data[i + 3] === 0) continue; // transparente -- nada que ajustar
+            let [h, s, l] = rgbToHsl(data[i], data[i + 1], data[i + 2]);
+            h += hueShift;
+            s = Math.max(0, Math.min(1, s + satShift / 100));
+            l = Math.max(0, Math.min(1, l + lightShift / 100));
+            const [r, g, b] = hslToRgb(h, s, l);
+            data[i] = r; data[i + 1] = g; data[i + 2] = b;
+        }
+    }
+    function clamp255(v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
+    function applyInvert(data) {
+        for (let i = 0; i < data.length; i += 4) { data[i] = 255 - data[i]; data[i + 1] = 255 - data[i + 1]; data[i + 2] = 255 - data[i + 2]; }
+    }
+    function applyGrayscale(data) {
+        for (let i = 0; i < data.length; i += 4) {
+            const g = data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114;
+            data[i] = data[i + 1] = data[i + 2] = g;
+        }
+    }
+    // Región afectada: la selección actual si hay una, si no la capa
+    // entera -- mismo criterio que Photoshop (un ajuste respeta la
+    // selección activa).
+    function adjustmentRegion(layer) {
+        const full = { x: 0, y: 0, w: layer.canvas.width, h: layer.canvas.height };
+        if (!S.selection) return full;
+        const x = Math.max(0, Math.floor(S.selection.x)), y = Math.max(0, Math.floor(S.selection.y));
+        const w = Math.min(layer.canvas.width - x, Math.ceil(S.selection.w));
+        const h = Math.min(layer.canvas.height - y, Math.ceil(S.selection.h));
+        return w > 0 && h > 0 ? { x, y, w, h } : full;
+    }
+    function applyInstantAdjustment(kind) {
+        const layer = S.layers[S.activeLayer];
+        if (!layer || !layer.visible) return;
+        if (layer.type === "vector") { notify("Los ajustes son para capas raster -- rasterizá esta capa primero."); return; }
+        const ctx = layer.canvas.getContext("2d");
+        const r = adjustmentRegion(layer);
+        pushLayerHistory();
+        const img = ctx.getImageData(r.x, r.y, r.w, r.h);
+        if (kind === "invert") applyInvert(img.data); else applyGrayscale(img.data);
+        ctx.putImageData(img, r.x, r.y);
+        redrawAll(r);
+    }
+    // Popover con sliders + vista previa en vivo (Brillo/Contraste,
+    // Saturación) -- reusa openFloatingPopover para no quedar recortado
+    // por el overflow:auto del dock.
+    function openAdjustDialog(kind) {
+        const layer = S.layers[S.activeLayer];
+        if (!layer || !layer.visible) return;
+        if (layer.type === "vector") { notify("Los ajustes son para capas raster -- rasterizá esta capa primero."); return; }
+        document.querySelectorAll(".dib-adjust-pop").forEach(el => el.remove());
+        const ctx = layer.canvas.getContext("2d");
+        const r = adjustmentRegion(layer);
+        const original = ctx.getImageData(r.x, r.y, r.w, r.h);
+        let historyPushed = false;
+
+        const fields = kind === "bc"
+            ? [["brillo", "Brillo", -100, 100, 0], ["contraste", "Contraste", -100, 100, 0]]
+            : [["hue", "Tono", -180, 180, 0], ["sat", "Saturación", -100, 100, 0], ["light", "Luminosidad", -100, 100, 0]];
+        const pop = document.createElement("div");
+        pop.className = "dib-adjust-pop hidden";
+        pop.innerHTML = `
+            <div class="dib-adjust-title">${kind === "bc" ? "Brillo / Contraste" : "Tono / Saturación"}</div>
+            ${fields.map(([key, label, min, max]) => `
+                <label class="dib-field-label">${label} <span id="dib-adj-${key}-val">0</span>
+                    <input type="range" id="dib-adj-${key}" min="${min}" max="${max}" value="0">
+                </label>`).join("")}
+            <div class="dib-row">
+                <button type="button" class="dib-btn" id="dib-adj-cancel">Cancelar</button>
+                <button type="button" class="dib-btn dib-btn-primary" id="dib-adj-ok">Aplicar</button>
+            </div>`;
+        document.body.appendChild(pop);
+        const anchorId = kind === "bc" ? "dib-adjust-bc" : "dib-adjust-hsl";
+        const anchor = document.getElementById(anchorId);
+        openFloatingPopover(pop, anchor || document.body);
+
+        const params = {};
+        fields.forEach(([key]) => { params[key] = 0; });
+        function preview() {
+            const img = new ImageData(new Uint8ClampedArray(original.data), r.w, r.h);
+            if (kind === "bc") applyBrightnessContrast(img.data, params.brillo, params.contraste);
+            else applyHueSaturation(img.data, params.hue, params.sat, params.light);
+            ctx.putImageData(img, r.x, r.y);
+            redrawAll(r);
+        }
+        fields.forEach(([key]) => {
+            const inp = document.getElementById(`dib-adj-${key}`);
+            const val = document.getElementById(`dib-adj-${key}-val`);
+            inp.oninput = () => {
+                if (!historyPushed) { pushLayerHistory(); historyPushed = true; }
+                params[key] = parseInt(inp.value, 10);
+                val.textContent = inp.value;
+                preview();
+            };
+        });
+        function closeAndRestore() {
+            ctx.putImageData(original, r.x, r.y);
+            redrawAll(r);
+            pop.remove();
+        }
+        document.getElementById("dib-adj-cancel").onclick = closeAndRestore;
+        document.getElementById("dib-adj-ok").onclick = () => { pop.remove(); };
+        // Clic afuera del popover (pero no en su propio anchor, que ya
+        // tiene su propio manejo de abrir/cerrar) cancela -- mismo
+        // criterio que cualquier diálogo modal chico.
+        setTimeout(() => {
+            document.addEventListener("pointerdown", function onOutside(ev) {
+                if (!pop.contains(ev.target) && ev.target !== anchor) { document.removeEventListener("pointerdown", onOutside); if (document.body.contains(pop)) closeAndRestore(); }
+            });
+        }, 0);
+    }
+
     function setTool(t) {
         S.tool = t;
         root.querySelectorAll("[data-tool]").forEach(b => b.classList.toggle("active", b.dataset.tool === t));
@@ -822,7 +1065,7 @@
         if (!displayCanvas) return;
         if (_panning) { displayCanvas.style.cursor = "grabbing"; return; }
         if (_spaceHeld || S.tool === "move") { displayCanvas.style.cursor = "grab"; return; }
-        if (S.tool === "eyedropper" || S.tool === "select" || S.tool === "bucket" || SHAPE_TOOLS.includes(S.tool)) { displayCanvas.style.cursor = "crosshair"; return; }
+        if (S.tool === "eyedropper" || S.tool === "select" || S.tool === "lasso" || S.tool === "bucket" || SHAPE_TOOLS.includes(S.tool)) { displayCanvas.style.cursor = "crosshair"; return; }
         displayCanvas.style.cursor = "none";
     }
 
@@ -1112,6 +1355,7 @@
             <button type="button" class="dib-tbtn" data-tool="brush" title="Pincel (B) -- Alt+clic para tomar color">${icon("brush")}</button>
             <button type="button" class="dib-tbtn" data-tool="eraser" title="Goma (E)">${icon("eraser")}</button>
             <button type="button" class="dib-tbtn" data-tool="select" title="Selección rectangular (M)">${icon("select")}</button>
+            <button type="button" class="dib-tbtn" data-tool="lasso" title="Lazo -- selección de forma libre (L)">${icon("gesture")}</button>
             <button type="button" class="dib-tbtn" data-tool="move" title="Mover lienzo / paneo (V, rueda del mouse, o mantené apretada la barra espaciadora)">${icon("open_with")}</button>
             <button type="button" class="dib-tbtn" data-tool="eyedropper" title="Gotero -- tomar color">${icon("colorize")}</button>
             <button type="button" class="dib-tbtn" data-tool="bucket" title="Relleno (G)">${icon("format_color_fill")}</button>
@@ -1196,6 +1440,16 @@
                   <button type="button" class="dib-mini-btn" id="dib-palette-import-text" title="Pegar texto con colores en formato #hex">${icon("content_copy")} Desde texto</button>
                   <button type="button" class="dib-mini-btn" id="dib-palette-import-img" title="Sacar los colores dominantes de una imagen">${icon("image")} Desde imagen</button>
                   <input type="file" accept="image/*" id="dib-palette-file" class="hidden">
+                </div>
+              </div>
+
+              <div class="dib-dock-section">
+                <div class="dib-dock-title" title="Se aplican a la selección activa si hay una, o a toda la capa si no hay ninguna -- como en Photoshop">Ajustes</div>
+                <div class="dib-adjust-grid">
+                  <button type="button" class="dib-mini-btn" id="dib-adjust-bc">${icon("contrast")} Brillo/Contraste</button>
+                  <button type="button" class="dib-mini-btn" id="dib-adjust-hsl">${icon("tune")} Tono/Saturación</button>
+                  <button type="button" class="dib-mini-btn" id="dib-adjust-invert">${icon("invert_colors")} Invertir</button>
+                  <button type="button" class="dib-mini-btn" id="dib-adjust-gray">${icon("gradient")} Grises</button>
                 </div>
               </div>
 
@@ -1372,6 +1626,11 @@
             };
         });
 
+        document.getElementById("dib-adjust-bc").onclick = () => openAdjustDialog("bc");
+        document.getElementById("dib-adjust-hsl").onclick = () => openAdjustDialog("hsl");
+        document.getElementById("dib-adjust-invert").onclick = () => applyInstantAdjustment("invert");
+        document.getElementById("dib-adjust-gray").onclick = () => applyInstantAdjustment("gray");
+
         document.getElementById("dib-layer-add").onclick = addLayer;
         document.getElementById("dib-layer-dup").onclick = duplicateLayer;
         document.getElementById("dib-layer-del").onclick = deleteLayer;
@@ -1476,7 +1735,7 @@
                     return;
                 }
                 if (e.ctrlKey || e.metaKey || e.altKey) return;
-                const map = { b: "brush", e: "eraser", m: "select", v: "move", g: "bucket", r: "rect", o: "ellipse", n: "line" };
+                const map = { b: "brush", e: "eraser", m: "select", l: "lasso", v: "move", g: "bucket", r: "rect", o: "ellipse", n: "line" };
                 if (map[e.key.toLowerCase()]) setTool(map[e.key.toLowerCase()]);
             });
             document.addEventListener("keyup", e => {
