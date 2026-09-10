@@ -219,6 +219,11 @@
 }
 .dib-layer-name:focus { background: var(--bg-base); outline: 1px solid var(--accent-dim, var(--accent)); }
 .dib-layer-opacity { width: 44px; flex-shrink: 0; }
+/* NUEVO (pedido del usuario -- "modo mixto con vector" tipo Affinity):
+   distingue de un vistazo cuáles capas son vectoriales (sus formas
+   siguen siendo objetos editables) de las raster normales. */
+.dib-layer-type-badge { display: flex; flex-shrink: 0; width: 13px; height: 13px; color: var(--accent); }
+.dib-layer-type-badge .dib-icon { width: 100%; height: 100%; }
 
 /* ── Modales (nuevo documento / mis dibujos) ── */
 .dib-modal-overlay {

@@ -39,7 +39,7 @@
         "zoom_in", "fit_screen", "add", "content_copy", "expand_less", "expand_more",
         "delete", "visibility", "visibility_off", "folder", "save", "download",
         "close", "check", "description", "palette", "call_merge", "image",
-        "contrast", "invert_colors", "tune", "gradient", "gesture",
+        "contrast", "invert_colors", "tune", "gradient", "gesture", "transform",
     ];
     const _iconCache = {};
     let _toolsDirCache = null;
@@ -122,10 +122,169 @@
         return list[S.paletaActivaIdx];
     }
 
-    function nuevaCapa(name, w, h) {
+    // NUEVO (pedido del usuario -- "lo mas profesional posible... piensa
+    // en affinity by canva con su modo mixto con vector"): una capa
+    // puede ser "raster" (de siempre, un <canvas> con píxeles) o
+    // "vector" -- esta última NO tiene píxeles como fuente de verdad,
+    // sino una lista de objetos (rect/elipse/línea, cada uno con su
+    // posición/tamaño/color propios, editables después de dibujados sin
+    // perder calidad ni tener que rehacerlos). Su `canvas` SIGUE
+    // existiendo y se mantiene sincronizado con `objects` vía
+    // renderVectorLayer() cada vez que algo cambia -- así el resto del
+    // motor (redrawAll, exportar, miniaturas) no necesita saber que esa
+    // capa es distinta, la composición final sigue siendo "dibujar cada
+    // layer.canvas encima del anterior".
+    function nuevaCapa(name, w, h, type) {
         const c = document.createElement("canvas");
         c.width = w || S.width; c.height = h || S.height;
-        return { id: "l" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: name || "Capa", canvas: c, visible: true, opacity: 1 };
+        const layer = { id: "l" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: name || "Capa", canvas: c, visible: true, opacity: 1, type: type || "raster" };
+        if (layer.type === "vector") layer.objects = [];
+        return layer;
+    }
+    // Redibuja layer.canvas ENTERO a partir de layer.objects -- barato
+    // (una capa vectorial típica tiene pocos objetos), se llama cada vez
+    // que se agrega/mueve/redimensiona/recolorea/borra uno.
+    function renderVectorLayer(layer) {
+        const ctx = layer.canvas.getContext("2d");
+        ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
+        (layer.objects || []).forEach(obj => {
+            ctx.save();
+            ctx.globalAlpha = obj.opacity ?? 1;
+            ctx.fillStyle = obj.color; ctx.strokeStyle = obj.color;
+            ctx.lineWidth = obj.lineWidth || 4;
+            drawShapePath(ctx, obj.kind, { x: obj.x, y: obj.y }, { x: obj.x + obj.w, y: obj.y + obj.h });
+            if (obj.kind === "line") ctx.stroke(); else ctx.fill();
+            ctx.restore();
+        });
+    }
+    function objectBounds(obj) {
+        return { x: Math.min(obj.x, obj.x + obj.w), y: Math.min(obj.y, obj.y + obj.h), w: Math.abs(obj.w), h: Math.abs(obj.h) };
+    }
+    // ── Selección/transformación de objetos vectoriales -- NUEVO (pedido
+    // del usuario -- "modo mixto con vector" tipo Affinity) ─────────────
+    function handlePositions(obj) {
+        const b = objectBounds(obj);
+        const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+        return {
+            nw: [b.x, b.y], n: [cx, b.y], ne: [b.x + b.w, b.y],
+            w: [b.x, cy], e: [b.x + b.w, cy],
+            sw: [b.x, b.y + b.h], s: [cx, b.y + b.h], se: [b.x + b.w, b.y + b.h],
+        };
+    }
+    function hitTestHandle(obj, pt) {
+        const tol = 8 / Math.max(0.1, S.zoom); // tolerancia constante en PANTALLA, no en lienzo
+        for (const [name, [hx, hy]] of Object.entries(handlePositions(obj))) {
+            if (Math.hypot(pt.x - hx, pt.y - hy) <= tol) return name;
+        }
+        return null;
+    }
+    function distToSegment(p, a, b) {
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const lenSq = dx * dx + dy * dy;
+        let t = lenSq === 0 ? 0 : ((p.x - a.x) * dx + (p.y - a.y) * dy) / lenSq;
+        t = Math.max(0, Math.min(1, t));
+        return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+    }
+    // De arriba (más al frente) hacia abajo -- el mismo criterio visual
+    // que "clic selecciona lo que se ve encima".
+    function hitTestObject(layer, pt) {
+        const objs = layer.objects || [];
+        for (let i = objs.length - 1; i >= 0; i--) {
+            const obj = objs[i];
+            if (obj.kind === "line") {
+                const tol = Math.max(6, obj.lineWidth || 4);
+                if (distToSegment(pt, { x: obj.x, y: obj.y }, { x: obj.x + obj.w, y: obj.y + obj.h }) <= tol) return obj;
+            } else {
+                const b = objectBounds(obj);
+                if (pt.x >= b.x && pt.x <= b.x + b.w && pt.y >= b.y && pt.y <= b.y + b.h) return obj;
+            }
+        }
+        return null;
+    }
+    // Recalcula x/y/w/h SIEMPRE desde `orig` (el estado al empezar el
+    // arrastre) + el puntero actual -- no incremental, así no se
+    // acumulan errores de redondeo entre un frame y el siguiente (mismo
+    // criterio que la vista previa de los ajustes de imagen).
+    function applyHandleDrag(obj, orig, handle, pt) {
+        const b = objectBounds(orig);
+        let x1 = b.x, y1 = b.y, x2 = b.x + b.w, y2 = b.y + b.h;
+        if (handle.includes("w")) x1 = pt.x;
+        if (handle.includes("e")) x2 = pt.x;
+        if (handle.includes("n")) y1 = pt.y;
+        if (handle.includes("s")) y2 = pt.y;
+        obj.x = Math.min(x1, x2); obj.y = Math.min(y1, y2);
+        obj.w = Math.abs(x2 - x1); obj.h = Math.abs(y2 - y1);
+    }
+    function deleteSelectedObject() {
+        const layer = S.layers[S.activeLayer];
+        if (!layer || !layer.objects || !_selectedObjectId) return;
+        pushVectorHistory(S.activeLayer);
+        layer.objects = layer.objects.filter(o => o.id !== _selectedObjectId);
+        renderVectorLayer(layer);
+        deselectObject();
+        redrawAll(); renderLayers();
+    }
+    function deselectObject() {
+        _selectedObjectId = null;
+        renderObjectPanel();
+        refreshOverlay();
+    }
+    // NUEVO: deshacer/rehacer un cambio de objeto (mover/redimensionar/
+    // recolorear) NO debería hacer perder la selección si ese mismo
+    // objeto sigue existiendo después -- deseleccionar a ciegas en cada
+    // Ctrl+Z era una sorpresa molesta (perdías las manijas aunque el
+    // objeto siguiera ahí, apenas con el color/posición de antes). Solo
+    // deselecciona de verdad cuando el objeto YA NO ESTÁ (deshacer una
+    // creación, rehacer un borrado).
+    function keepOrClearObjectSelection(layerIdx) {
+        const layer = S.layers[layerIdx];
+        const stillExists = _selectedObjectId && layer && layer.objects && layer.objects.some(o => o.id === _selectedObjectId);
+        if (stillExists) { renderObjectPanel(); refreshOverlay(); }
+        else deselectObject();
+    }
+    // Decide qué dibuja el canvas overlay (#dib-marquee): las manijas del
+    // objeto vectorial seleccionado si la herramienta activa es
+    // "Seleccionar objeto", o la selección de píxeles de siempre
+    // (rectángulo/lazo) en cualquier otro caso -- son mutuamente
+    // excluyentes, nunca hace falta mostrar los dos a la vez.
+    function refreshOverlay() {
+        if (S.tool === "object") {
+            marqueeCtx.clearRect(0, 0, S.width, S.height);
+            renderObjectHandles();
+            return;
+        }
+        drawMarquee();
+    }
+    function renderObjectHandles() {
+        if (!_selectedObjectId) return;
+        const layer = S.layers[S.activeLayer];
+        const obj = layer && layer.objects && layer.objects.find(o => o.id === _selectedObjectId);
+        if (!obj) return;
+        const b = objectBounds(obj);
+        marqueeCtx.save();
+        marqueeCtx.strokeStyle = "#4da3ff"; marqueeCtx.lineWidth = 1.5; marqueeCtx.setLineDash([]);
+        marqueeCtx.strokeRect(b.x + .5, b.y + .5, b.w, b.h);
+        const hs = 7;
+        marqueeCtx.fillStyle = "#fff";
+        Object.values(handlePositions(obj)).forEach(([hx, hy]) => {
+            marqueeCtx.fillRect(hx - hs / 2, hy - hs / 2, hs, hs);
+            marqueeCtx.strokeRect(hx - hs / 2, hy - hs / 2, hs, hs);
+        });
+        marqueeCtx.restore();
+    }
+    // Panel chico en el dock (color + eliminar) -- solo visible con la
+    // herramienta "Seleccionar objeto" y algo elegido. Ver el elemento
+    // #dib-object-panel en render() y su wiring (una sola vez) en wire().
+    function renderObjectPanel() {
+        const panel = document.getElementById("dib-object-panel");
+        if (!panel) return;
+        const layer = S.layers[S.activeLayer];
+        const obj = layer && layer.objects && layer.objects.find(o => o.id === _selectedObjectId);
+        if (!obj) { panel.classList.add("hidden"); return; }
+        panel.classList.remove("hidden");
+        const cur = document.getElementById("dib-obj-color-current"), inp = document.getElementById("dib-obj-color");
+        if (cur) cur.style.background = obj.color;
+        if (inp) inp.value = obj.color;
     }
 
     function nuevoDocumento(w, h) {
@@ -140,6 +299,7 @@
         S.paletaScope = "proyecto";
         S.paletaActivaIdx = 0;
         history = []; future = [];
+        _selectedObjectId = null; // documento nuevo -- ninguna capa vieja para tener algo seleccionado
     }
 
     // ── Historial (deshacer/rehacer) ────────────────────────────────────
@@ -149,7 +309,11 @@
     function snapshotState() {
         return {
             width: S.width, height: S.height, activeLayer: S.activeLayer,
-            layers: S.layers.map(l => ({ id: l.id, name: l.name, visible: l.visible, opacity: l.opacity, dataUrl: l.canvas.toDataURL("image/png") })),
+            layers: S.layers.map(l => ({
+                id: l.id, name: l.name, visible: l.visible, opacity: l.opacity, type: l.type || "raster",
+                objects: l.objects ? JSON.parse(JSON.stringify(l.objects)) : undefined,
+                dataUrl: l.canvas.toDataURL("image/png"),
+            })),
         };
     }
     function restoreState(snap) {
@@ -157,7 +321,7 @@
             const c = document.createElement("canvas");
             c.width = snap.width; c.height = snap.height;
             const img = new Image();
-            img.onload = () => { c.getContext("2d").drawImage(img, 0, 0); resolve({ id: ls.id, name: ls.name, visible: ls.visible, opacity: ls.opacity, canvas: c }); };
+            img.onload = () => { c.getContext("2d").drawImage(img, 0, 0); resolve({ id: ls.id, name: ls.name, visible: ls.visible, opacity: ls.opacity, type: ls.type || "raster", objects: ls.objects, canvas: c }); };
             img.src = ls.dataUrl;
         }))).then(layers => {
             S.width = snap.width; S.height = snap.height;
@@ -197,6 +361,25 @@
         if (history.length > HISTORY_LIMIT) history.shift();
         future = [];
     }
+    // NUEVO: equivalente de pushLayerHistory() para capas vectoriales --
+    // clona la lista de objetos ANTES del cambio (agregar/mover/
+    // redimensionar/recolorear/borrar uno) en vez de los píxeles, que acá
+    // no son la fuente de verdad.
+    function pushVectorHistory(layerIdx) {
+        const layer = S.layers[layerIdx];
+        if (!layer) return;
+        history.push({ kind: "vecobjs", layerIdx, objects: JSON.parse(JSON.stringify(layer.objects || [])) });
+        if (history.length > HISTORY_LIMIT) history.shift();
+        future = [];
+    }
+    function swapVectorObjects(layerIdx, objects) {
+        const layer = S.layers[layerIdx];
+        if (!layer) return null;
+        const prev = layer.objects || [];
+        layer.objects = objects;
+        renderVectorLayer(layer);
+        return prev;
+    }
     async function undo() {
         if (!history.length) return;
         const entry = history.pop();
@@ -205,6 +388,14 @@
             if (redoData) future.push({ kind: "layer", layerIdx: entry.layerIdx, data: redoData });
             putLayerImageData(entry.layerIdx, entry.data);
             S.activeLayer = entry.layerIdx;
+            redrawAll(); renderLayers();
+            return;
+        }
+        if (entry.kind === "vecobjs") {
+            const prev = swapVectorObjects(entry.layerIdx, entry.objects);
+            if (prev) future.push({ kind: "vecobjs", layerIdx: entry.layerIdx, objects: prev });
+            S.activeLayer = entry.layerIdx;
+            keepOrClearObjectSelection(entry.layerIdx);
             redrawAll(); renderLayers();
             return;
         }
@@ -222,6 +413,14 @@
             if (undoData) history.push({ kind: "layer", layerIdx: entry.layerIdx, data: undoData });
             putLayerImageData(entry.layerIdx, entry.data);
             S.activeLayer = entry.layerIdx;
+            redrawAll(); renderLayers();
+            return;
+        }
+        if (entry.kind === "vecobjs") {
+            const prev = swapVectorObjects(entry.layerIdx, entry.objects);
+            if (prev) history.push({ kind: "vecobjs", layerIdx: entry.layerIdx, objects: prev });
+            S.activeLayer = entry.layerIdx;
+            keepOrClearObjectSelection(entry.layerIdx);
             redrawAll(); renderLayers();
             return;
         }
@@ -275,8 +474,10 @@
         displayCtx.globalAlpha = 1;
         // El overlay de selección es un canvas aparte y barato de
         // redibujar entero (un solo trazo punteado) -- no hace falta
-        // acotarlo al rectángulo sucio.
-        drawMarquee();
+        // acotarlo al rectángulo sucio. refreshOverlay() decide si eso
+        // es la selección de píxeles de siempre o las manijas de un
+        // objeto vectorial, según la herramienta activa.
+        refreshOverlay();
     }
     let _checkerPattern = null;
     function drawCheckerboard(ctx, x, y, w, h) {
@@ -451,6 +652,24 @@
         const layer = S.layers[S.activeLayer];
         marqueeCtx.clearRect(0, 0, S.width, S.height);
         if (!layer) return;
+        // NUEVO (pedido del usuario -- "modo mixto con vector" tipo
+        // Affinity): en una capa vectorial la forma NO se rasteriza --
+        // queda como un objeto editable (se puede mover/redimensionar/
+        // recolorear después con la herramienta "Seleccionar objeto",
+        // sin perder calidad ni tener que rehacerla de cero).
+        if (layer.type === "vector") {
+            const x = Math.min(_shapeStart.x, pt.x), y = Math.min(_shapeStart.y, pt.y);
+            const w = Math.abs(pt.x - _shapeStart.x), h = Math.abs(pt.y - _shapeStart.y);
+            if (w < 2 && h < 2) return; // clic sin arrastrar -- no crea un objeto de la nada
+            layer.objects.push({
+                id: "o" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+                kind: S.tool, x, y, w, h, color: S.brush.color, opacity: S.brush.opacity,
+                lineWidth: Math.max(2, S.brush.size / 3),
+            });
+            renderVectorLayer(layer);
+            redrawAll();
+            return;
+        }
         const ctx = layer.canvas.getContext("2d");
         ctx.save();
         clampToSelection(ctx);
@@ -466,6 +685,12 @@
     let _drawing = false, _lastPt = null, _panning = false, _panStart = null, _selecting = false, _selStart = null;
     let _lassoing = false, _lassoPoints = null;
     let _shaping = false, _shapeStart = null;
+    // NUEVO (herramienta "Seleccionar objeto" -- capas vectoriales):
+    // _selectedObjectId sobrevive entre eventos (para mostrar los
+    // manijas mientras no se esté arrastrando); _objDragging/DragMode/
+    // DragStart solo existen durante un arrastre activo.
+    let _selectedObjectId = null;
+    let _objDragging = false, _objDragMode = null, _objDragStart = null;
     // NUEVO: mantenidas en cada pointermove global (dibuje o no) -- las
     // usa el redimensionado de pincel con F (empieza donde esté el mouse
     // en ESE momento, sin esperar a que se mueva primero) y el paneo con
@@ -520,10 +745,38 @@
             S.selection = null;
             return;
         }
+        // NUEVO (herramienta "Seleccionar objeto" -- capas vectoriales,
+        // pedido del usuario -- "modo mixto con vector" tipo Affinity):
+        // clic en una manija del objeto YA seleccionado = redimensionar;
+        // clic dentro de OTRO objeto = seleccionarlo (y de una empezar a
+        // moverlo, como en cualquier editor de verdad -- no hace falta
+        // un clic aparte solo para elegirlo); clic en vacío = deseleccionar.
+        if (S.tool === "object") {
+            const layer = S.layers[S.activeLayer];
+            if (!layer || layer.type !== "vector") { notify("Elegí una capa vectorial para seleccionar objetos -- ver el botón de \"+ vector\" en Capas."); return; }
+            const selObj = _selectedObjectId && layer.objects.find(o => o.id === _selectedObjectId);
+            const handle = selObj ? hitTestHandle(selObj, pt) : null;
+            if (selObj && handle) {
+                pushVectorHistory(S.activeLayer);
+                _objDragging = true; _objDragMode = handle; _objDragStart = { pt, obj: { ...selObj } };
+                return;
+            }
+            const hit = hitTestObject(layer, pt);
+            if (hit) {
+                pushVectorHistory(S.activeLayer);
+                _selectedObjectId = hit.id;
+                _objDragging = true; _objDragMode = "move"; _objDragStart = { pt, obj: { ...hit } };
+                renderObjectPanel(); refreshOverlay();
+                return;
+            }
+            deselectObject();
+            return;
+        }
         // NUEVO: relleno (cubo) -- portado de storyboard.js.
         if (S.tool === "bucket") {
             const layer = S.layers[S.activeLayer];
             if (!layer || !layer.visible) return;
+            if (layer.type === "vector") { notify("El balde es para capas raster -- rasterizá esta capa primero, o pintá en otra."); return; }
             pushLayerHistory();
             floodFillLayer(layer.canvas.getContext("2d"), pt.x, pt.y, S.brush.color, selectionMask());
             redrawAll();
@@ -532,6 +785,9 @@
         // NUEVO: formas rellenas (rectángulo/elipse/línea) -- portado de
         // storyboard.js. Se confirman en onPointerUp (finalizeShape),
         // con vista previa en el canvas overlay mientras se arrastra.
+        // Funciona en las dos clases de capa (ver finalizeShape) -- en
+        // una raster se rasteriza como siempre, en una vectorial queda
+        // como objeto editable.
         if (SHAPE_TOOLS.includes(S.tool)) {
             const layer = S.layers[S.activeLayer];
             if (!layer || !layer.visible) return;
@@ -541,6 +797,7 @@
         // brush / eraser
         const layer = S.layers[S.activeLayer];
         if (!layer || !layer.visible) return;
+        if (layer.type === "vector") { notify("El pincel/goma son para capas raster -- rasterizá esta capa primero, o pintá en otra."); return; }
         pushLayerHistory();
         _drawing = true; _lastPt = pt;
         const ctx = layer.canvas.getContext("2d");
@@ -564,6 +821,21 @@
             return;
         }
         const pt = canvasPointFromEvent(e);
+        if (_objDragging && _objDragStart) {
+            const layer = S.layers[S.activeLayer];
+            const obj = layer && layer.objects && layer.objects.find(o => o.id === _selectedObjectId);
+            if (obj) {
+                if (_objDragMode === "move") {
+                    obj.x = _objDragStart.obj.x + (pt.x - _objDragStart.pt.x);
+                    obj.y = _objDragStart.obj.y + (pt.y - _objDragStart.pt.y);
+                } else {
+                    applyHandleDrag(obj, _objDragStart.obj, _objDragMode, pt);
+                }
+                renderVectorLayer(layer);
+                redrawAll();
+            }
+            return;
+        }
         if (_selecting && _selStart) {
             S.selection = { x: Math.min(_selStart.x, pt.x), y: Math.min(_selStart.y, pt.y), w: Math.abs(pt.x - _selStart.x), h: Math.abs(pt.y - _selStart.y) };
             drawMarquee();
@@ -653,11 +925,13 @@
         }
         if (_shaping && _shapeStart) {
             _shaping = false;
-            // El historial se guarda ACÁ (al soltar, con los píxeles
-            // todavía intactos) y no en cada frame de vista previa --
-            // finalizeShape es la única llamada que de verdad modifica
-            // la capa.
-            pushLayerHistory();
+            // El historial se guarda ACÁ (al soltar, con la capa todavía
+            // intacta) y no en cada frame de vista previa -- finalizeShape
+            // es la única llamada que de verdad la modifica. Vectorial vs
+            // raster usan cada una su propio tipo de historial (objetos
+            // vs píxeles), igual que el resto del motor.
+            const layer0 = S.layers[S.activeLayer];
+            if (layer0 && layer0.type === "vector") pushVectorHistory(S.activeLayer); else pushLayerHistory();
             finalizeShape(e && e.clientX !== undefined ? canvasPointFromEvent(e) : _shapeStart);
             _shapeStart = null;
         }
@@ -669,6 +943,10 @@
             S.selection = (_lassoPoints && _lassoPoints.length > 2) ? boundsFromPath(_lassoPoints) : null;
             _lassoPoints = null;
             drawMarquee();
+        }
+        if (_objDragging) {
+            _objDragging = false; _objDragMode = null; _objDragStart = null;
+            renderLayers(); // refresca la miniatura de la capa vectorial
         }
     }
     // Recuadro envolvente de un polígono -- lo que S.selection.x/y/w/h
@@ -1053,10 +1331,17 @@
     }
 
     function setTool(t) {
+        // Salir de "Seleccionar objeto" hacia CUALQUIER otra herramienta
+        // deselecciona -- sin esto, un objeto de una capa quedaba
+        // "elegido" en silencio aunque se hubiera cambiado de capa o de
+        // herramienta hace rato, y volver a "Seleccionar objeto" mostraba
+        // manijas de algo que ya no tenía sentido.
+        if (S.tool === "object" && t !== "object") deselectObject();
         S.tool = t;
         root.querySelectorAll("[data-tool]").forEach(b => b.classList.toggle("active", b.dataset.tool === t));
         updateCanvasCursor();
         updateBrushCursor();
+        refreshOverlay();
     }
     // NUEVO: separado de setTool para que el paneo con barra espaciadora
     // (que no cambia S.tool) también pueda pedir "grab"/"grabbing" sin
@@ -1065,7 +1350,7 @@
         if (!displayCanvas) return;
         if (_panning) { displayCanvas.style.cursor = "grabbing"; return; }
         if (_spaceHeld || S.tool === "move") { displayCanvas.style.cursor = "grab"; return; }
-        if (S.tool === "eyedropper" || S.tool === "select" || S.tool === "lasso" || S.tool === "bucket" || SHAPE_TOOLS.includes(S.tool)) { displayCanvas.style.cursor = "crosshair"; return; }
+        if (S.tool === "eyedropper" || S.tool === "select" || S.tool === "lasso" || S.tool === "bucket" || S.tool === "object" || SHAPE_TOOLS.includes(S.tool)) { displayCanvas.style.cursor = "crosshair"; return; }
         displayCanvas.style.cursor = "none";
     }
 
@@ -1161,13 +1446,19 @@
             <div class="dib-layer-row${i === S.activeLayer ? " active" : ""}" data-idx="${i}">
                 <button type="button" class="dib-layer-vis" data-vis="${i}" title="Mostrar/ocultar">${l.visible ? icon("visibility") : icon("visibility_off")}</button>
                 <span class="dib-layer-thumb" data-thumb="${i}"></span>
+                ${l.type === "vector" ? `<span class="dib-layer-type-badge" title="Capa vectorial -- las formas siguen siendo objetos editables">${icon("transform")}</span>` : ""}
                 <input type="text" class="dib-layer-name" data-name="${i}" value="${escAttr(l.name)}">
                 <input type="range" class="dib-layer-opacity" data-opacity="${i}" min="0" max="100" value="${Math.round(l.opacity * 100)}" title="Opacidad de la capa">
             </div>`).reverse().join(""); // arriba de la lista = arriba en el orden de pintado
+        // El botón de rasterizar solo tiene sentido con una capa
+        // vectorial activa -- para una raster no hace nada.
+        const rasterizeBtn = document.getElementById("dib-layer-rasterize");
+        if (rasterizeBtn) rasterizeBtn.classList.toggle("hidden", !(S.layers[S.activeLayer] && S.layers[S.activeLayer].type === "vector"));
         list.querySelectorAll(".dib-layer-row").forEach(row => {
             row.addEventListener("click", e => {
                 if (e.target.closest("input") || e.target.closest("button")) return;
                 S.activeLayer = parseInt(row.dataset.idx, 10);
+                deselectObject(); // la selección de objeto es por-capa -- cambiar de capa la invalida
                 renderLayers();
             });
         });
@@ -1196,17 +1487,34 @@
         pushHistory();
         S.layers.splice(S.activeLayer + 1, 0, nuevaCapa(`Capa ${S.layers.length + 1}`));
         S.activeLayer++;
+        deselectObject();
+        renderLayers();
+    }
+    // NUEVO (pedido del usuario -- "modo mixto con vector" tipo
+    // Affinity): "Nueva capa vectorial" -- ver nuevaCapa()/
+    // renderVectorLayer() para qué la hace distinta de una raster.
+    function addVectorLayer() {
+        pushHistory();
+        S.layers.splice(S.activeLayer + 1, 0, nuevaCapa(`Vectores ${S.layers.length + 1}`, S.width, S.height, "vector"));
+        S.activeLayer++;
+        deselectObject();
         renderLayers();
     }
     function duplicateLayer() {
         const l = S.layers[S.activeLayer];
         if (!l) return;
         pushHistory();
-        const copy = nuevaCapa(l.name + " copia");
-        copy.canvas.getContext("2d").drawImage(l.canvas, 0, 0);
+        const copy = nuevaCapa(l.name + " copia", S.width, S.height, l.type);
+        if (l.type === "vector") {
+            copy.objects = JSON.parse(JSON.stringify(l.objects || [])).map(o => ({ ...o, id: "o" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) }));
+            renderVectorLayer(copy);
+        } else {
+            copy.canvas.getContext("2d").drawImage(l.canvas, 0, 0);
+        }
         copy.visible = l.visible; copy.opacity = l.opacity;
         S.layers.splice(S.activeLayer + 1, 0, copy);
         S.activeLayer++;
+        deselectObject();
         renderLayers();
     }
     function deleteLayer() {
@@ -1214,7 +1522,21 @@
         pushHistory();
         S.layers.splice(S.activeLayer, 1);
         S.activeLayer = Math.max(0, Math.min(S.activeLayer, S.layers.length - 1));
+        deselectObject();
         redrawAll(); renderLayers();
+    }
+    // NUEVO: convierte una capa vectorial en raster normal -- de ahí en
+    // más las formas ya no son objetos editables, son píxeles como
+    // cualquier otra capa (mismo criterio que "Rasterizar capa" en
+    // Photoshop/Affinity -- un paso sin vuelta atrás salvo deshacer).
+    function rasterizeLayer() {
+        const layer = S.layers[S.activeLayer];
+        if (!layer || layer.type !== "vector") return;
+        pushHistory();
+        layer.type = "raster";
+        delete layer.objects;
+        deselectObject();
+        renderLayers();
     }
     function moveLayer(dir) {
         const i = S.activeLayer, j = i + dir;
@@ -1271,7 +1593,10 @@
             }
             const data = {
                 titulo: S.titulo, width: S.width, height: S.height,
-                layers: S.layers.map(l => ({ name: l.name, visible: l.visible, opacity: l.opacity, dataUrl: l.canvas.toDataURL("image/png") })),
+                layers: S.layers.map(l => ({
+                    name: l.name, visible: l.visible, opacity: l.opacity, type: l.type || "raster",
+                    objects: l.objects, dataUrl: l.canvas.toDataURL("image/png"),
+                })),
                 paletas: S.paletas,
             };
             await invoke("fs_write_file", { path: `${dir}/${filename}.dibujo.json`, data: strToBytes(JSON.stringify(data)) });
@@ -1297,11 +1622,12 @@
             const data = JSON.parse(bytesToStr(bytes));
             await restoreState({
                 width: data.width, height: data.height, activeLayer: 0,
-                layers: data.layers.map(l => ({ id: "l" + Math.random().toString(36).slice(2), name: l.name, visible: l.visible, opacity: l.opacity, dataUrl: l.dataUrl })),
+                layers: data.layers.map(l => ({ id: "l" + Math.random().toString(36).slice(2), name: l.name, visible: l.visible, opacity: l.opacity, type: l.type, objects: l.objects, dataUrl: l.dataUrl })),
             });
             S.titulo = data.titulo || filename;
             S.archivoActual = filename;
             S.selection = null;
+            deselectObject();
             S.paletas = Array.isArray(data.paletas) && data.paletas.length ? data.paletas : [nuevaPaleta("Paleta 1")];
             S.paletaScope = "proyecto";
             S.paletaActivaIdx = 0;
@@ -1362,6 +1688,7 @@
             <button type="button" class="dib-tbtn" data-tool="rect" title="Rectángulo relleno (R)">${icon("crop_square")}</button>
             <button type="button" class="dib-tbtn" data-tool="ellipse" title="Elipse rellena (O)">${icon("circle")}</button>
             <button type="button" class="dib-tbtn" data-tool="line" title="Línea recta (N)">${icon("horizontal_rule")}</button>
+            <button type="button" class="dib-tbtn" data-tool="object" title="Seleccionar objeto -- mover/redimensionar formas de una capa vectorial (T)">${icon("transform")}</button>
             <div class="dib-tsep"></div>
             <button type="button" class="dib-tbtn" id="dib-undo" title="Deshacer (Ctrl+Z)">${icon("undo")}</button>
             <button type="button" class="dib-tbtn" id="dib-redo" title="Rehacer (Ctrl+Shift+Z)">${icon("undo", "dib-icon-flip")}</button>
@@ -1456,7 +1783,8 @@
               <div class="dib-dock-section dib-dock-section--grow">
                 <div class="dib-dock-title">Capas
                     <span class="dib-dock-title-btns">
-                        <button type="button" class="dib-mini-btn" id="dib-layer-add" title="Nueva capa">${icon("add")}</button>
+                        <button type="button" class="dib-mini-btn" id="dib-layer-add" title="Nueva capa raster">${icon("add")}</button>
+                        <button type="button" class="dib-mini-btn" id="dib-layer-add-vector" title="Nueva capa vectorial -- para formas editables (modo mixto, como Affinity)">${icon("transform")}</button>
                         <button type="button" class="dib-mini-btn" id="dib-layer-dup" title="Duplicar capa">${icon("content_copy")}</button>
                         <button type="button" class="dib-mini-btn" id="dib-layer-up" title="Subir">${icon("expand_less")}</button>
                         <button type="button" class="dib-mini-btn" id="dib-layer-down" title="Bajar">${icon("expand_more")}</button>
@@ -1464,6 +1792,16 @@
                     </span>
                 </div>
                 <div class="dib-layer-list" id="dib-layer-list"></div>
+                <button type="button" class="dib-btn hidden" id="dib-layer-rasterize" style="width:100%;margin-top:6px;flex:0 0 auto;" title="Convierte la capa vectorial en píxeles normales -- ya no se pueden editar los objetos por separado después de esto">${icon("crop_square")} Rasterizar capa</button>
+              </div>
+
+              <div class="dib-dock-section hidden" id="dib-object-panel">
+                <div class="dib-dock-title">Objeto seleccionado</div>
+                <div class="dib-color-row">
+                  <span class="dib-color-current" id="dib-obj-color-current" title="Color del objeto"></span>
+                  <input type="color" id="dib-obj-color">
+                </div>
+                <button type="button" class="dib-btn dib-btn-danger" id="dib-obj-delete" style="width:100%;margin-top:8px;">${icon("delete")} Eliminar objeto (Supr)</button>
               </div>
             </div>
           </div>
@@ -1632,10 +1970,32 @@
         document.getElementById("dib-adjust-gray").onclick = () => applyInstantAdjustment("gray");
 
         document.getElementById("dib-layer-add").onclick = addLayer;
+        document.getElementById("dib-layer-add-vector").onclick = addVectorLayer;
         document.getElementById("dib-layer-dup").onclick = duplicateLayer;
         document.getElementById("dib-layer-del").onclick = deleteLayer;
         document.getElementById("dib-layer-up").onclick = () => moveLayer(1);
         document.getElementById("dib-layer-down").onclick = () => moveLayer(-1);
+        document.getElementById("dib-layer-rasterize").onclick = rasterizeLayer;
+
+        // ── Panel del objeto vectorial seleccionado ──────────────────────
+        // NUEVO: oninput = vista previa en vivo mientras se arrastra el
+        // selector nativo de color; onchange (se dispara UNA vez, al
+        // soltar/cerrar el picker) cierra el "gesto" para que el PRÓXIMO
+        // cambio de color abra su propio paso de deshacer -- mismo
+        // criterio que los sliders de Ajustes.
+        let objColorHistoryPushed = false;
+        document.getElementById("dib-obj-color").oninput = e => {
+            const layer = S.layers[S.activeLayer];
+            const obj = layer && layer.objects && layer.objects.find(o => o.id === _selectedObjectId);
+            if (!obj) return;
+            if (!objColorHistoryPushed) { pushVectorHistory(S.activeLayer); objColorHistoryPushed = true; }
+            obj.color = e.target.value;
+            document.getElementById("dib-obj-color-current").style.background = obj.color;
+            renderVectorLayer(layer);
+            redrawAll();
+        };
+        document.getElementById("dib-obj-color").onchange = () => { objColorHistoryPushed = false; renderLayers(); };
+        document.getElementById("dib-obj-delete").onclick = deleteSelectedObject;
 
         root.querySelectorAll(".dib-modal-close, [data-close]").forEach(b => b.onclick = () => b.closest(".dib-modal-overlay").classList.add("hidden"));
         root.querySelectorAll(".dib-modal-overlay").forEach(ov => ov.onclick = e => { if (e.target === ov) ov.classList.add("hidden"); });
@@ -1727,6 +2087,13 @@
                 }
                 if (e.ctrlKey && e.key.toLowerCase() === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
                 if (e.ctrlKey && e.key.toLowerCase() === "y") { e.preventDefault(); redo(); return; }
+                // NUEVO: Escape deselecciona el objeto vectorial elegido;
+                // Supr/Backspace lo borra -- mismo par de atajos que
+                // cualquier editor con objetos seleccionables.
+                if (S.tool === "object" && _selectedObjectId) {
+                    if (e.key === "Escape") { deselectObject(); return; }
+                    if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); deleteSelectedObject(); return; }
+                }
                 // NUEVO (atajo -- "que ya tiene el de storyboard"): F
                 // redimensiona el pincel en vivo -- una segunda F lo
                 // confirma (ver beginBrushResize/endBrushResize).
@@ -1735,7 +2102,7 @@
                     return;
                 }
                 if (e.ctrlKey || e.metaKey || e.altKey) return;
-                const map = { b: "brush", e: "eraser", m: "select", l: "lasso", v: "move", g: "bucket", r: "rect", o: "ellipse", n: "line" };
+                const map = { b: "brush", e: "eraser", m: "select", l: "lasso", v: "move", g: "bucket", r: "rect", o: "ellipse", n: "line", t: "object" };
                 if (map[e.key.toLowerCase()]) setTool(map[e.key.toLowerCase()]);
             });
             document.addEventListener("keyup", e => {
