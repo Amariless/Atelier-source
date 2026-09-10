@@ -1009,6 +1009,7 @@
             await invoke("fs_write_file", { path: `${dir}/${filename}.storyboard.json`, data: U.strToBytes(JSON.stringify(S)) });
             S.archivoActual = filename;
             if (btn) btn.innerHTML = `${U.icon("check")} Guardado`;
+            refreshComboBadge();
         } catch (e) {
             if (btn) btn.innerHTML = `${U.icon("close")} Error`;
         } finally {
@@ -1030,6 +1031,7 @@
             migrateAll();
             S.archivoActual = filename; S.activaIdx = 0;
             render();
+            refreshComboBadge();
         } catch (e) { alert("No se pudo cargar ese storyboard."); }
     }
     async function eliminarDisco(filename) {
@@ -1060,6 +1062,18 @@
         S.autor = meta.autor;
         const label = root && root.querySelector("#sb-proyecto-label");
         if (label) label.innerHTML = `${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? " — " + U.esc(S.autor) : "") : "Sin título -- configuralo en \"Documento de Diseño\""}`;
+        refreshComboBadge();
+    }
+    // NUEVO (pedido del usuario -- "las herramientas de preproducción no
+    // están bien conectadas"): ver la nota gemela en guion.js -- mismo
+    // cartelito de "vinculado a X" junto al título.
+    async function refreshComboBadge() {
+        const label = root && root.querySelector("#sb-proyecto-label");
+        if (!label) return;
+        const proj = await U.findLinkedProject("storyboard", S.archivoActual);
+        const old = label.querySelector(".gn-combo-tag");
+        if (old) old.remove();
+        if (proj) label.insertAdjacentHTML("beforeend", ` <span class="gn-combo-tag" title="Vinculado al proyecto combinado &quot;${U.escAttr(proj.nombre)}&quot;">${U.icon("apps")} ${U.esc(proj.nombre)}</span>`);
     }
 
     // ── Render ───────────────────────────────────────────────────────
@@ -1661,7 +1675,7 @@
                 else if (btn.dataset.saveact === "hoja") $("sb-dl-sheet").click();
                 else if (btn.dataset.saveact === "md") $("sb-dl-md").click();
                 else if (btn.dataset.saveact === "panel") $("sb-dl-panel").click();
-                else if (btn.dataset.saveact === "combinado") U.openCombinedModal({ tipo: "storyboard", getCurrent: () => ({ filename: S.archivoActual, titulo: S.titulo || S.archivoActual }) });
+                else if (btn.dataset.saveact === "combinado") U.openCombinedModal({ tipo: "storyboard", getCurrent: () => ({ filename: S.archivoActual, titulo: S.titulo || S.archivoActual }), onChange: refreshComboBadge });
             };
         });
         // NUEVO (pedido del usuario -- "el sistema de guardado necesita
@@ -1726,8 +1740,10 @@
             document.addEventListener("contextmenu", onGlobalContextMenu);
             document.addEventListener("click", onDocClickCloseSaveMenu);
             render();
+            refreshComboBadge(); // ver la nota gemela en guion.js
         },
         onShow: syncProyecto,
+        open(filename) { return cargarDisco(filename); },
         unmount() {
             clearTimeout(saveDebounce);
             closeAnim();

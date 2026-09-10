@@ -272,6 +272,7 @@
             await invoke("fs_write_file", { path: `${dir}/${filename}.sound.json`, data: U.strToBytes(JSON.stringify(S, null, 2)) });
             S.archivoActual = filename;
             if (btn) btn.innerHTML = `${U.icon("check")} Guardado`;
+            refreshComboBadge();
         } catch (e) {
             if (btn) btn.innerHTML = `${U.icon("close")} Error`;
         } finally {
@@ -293,6 +294,7 @@
             normalizeAll();
             S.archivoActual = filename; S.activaIdx = 0;
             render();
+            refreshComboBadge();
         } catch (e) { alert("No se pudo cargar ese documento de diseño sonoro."); }
     }
     async function eliminarDisco(filename) {
@@ -323,6 +325,18 @@
         S.autor = meta.autor;
         const label = root && root.querySelector("#ds-proyecto-label");
         if (label) label.innerHTML = `${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? " — " + U.esc(S.autor) : "") : "Sin título -- configuralo en \"Documento de Diseño\""}`;
+        refreshComboBadge();
+    }
+    // NUEVO (pedido del usuario -- "las herramientas de preproducción no
+    // están bien conectadas"): ver la nota gemela en guion.js -- mismo
+    // cartelito de "vinculado a X" junto al título.
+    async function refreshComboBadge() {
+        const label = root && root.querySelector("#ds-proyecto-label");
+        if (!label) return;
+        const proj = await U.findLinkedProject("diseno-sonoro", S.archivoActual);
+        const old = label.querySelector(".gn-combo-tag");
+        if (old) old.remove();
+        if (proj) label.insertAdjacentHTML("beforeend", ` <span class="gn-combo-tag" title="Vinculado al proyecto combinado &quot;${U.escAttr(proj.nombre)}&quot;">${U.icon("apps")} ${U.esc(proj.nombre)}</span>`);
     }
 
     // ── Tabla de cues (campos dinámicos por categoría) ──────────────────
@@ -572,7 +586,7 @@
                 $("ds-save-menu").classList.add("hidden");
                 if (btn.dataset.saveact === "proyecto") guardarDisco();
                 else if (btn.dataset.saveact === "descargar") $("ds-dl-btn").click();
-                else if (btn.dataset.saveact === "combinado") U.openCombinedModal({ tipo: "diseno-sonoro", getCurrent: () => ({ filename: S.archivoActual, titulo: S.titulo || S.archivoActual }) });
+                else if (btn.dataset.saveact === "combinado") U.openCombinedModal({ tipo: "diseno-sonoro", getCurrent: () => ({ filename: S.archivoActual, titulo: S.titulo || S.archivoActual }), onChange: refreshComboBadge });
             };
         });
         // NUEVO (pedido del usuario -- "el sistema de guardado necesita
@@ -615,8 +629,10 @@
             await U.preloadIcons(ICONS);
             document.addEventListener("click", onDocClickCloseSaveMenu);
             render();
+            refreshComboBadge(); // ver la nota gemela en guion.js
         },
         onShow: syncProyecto,
+        open(filename) { return cargarDisco(filename); },
         unmount() { clearTimeout(saveDebounce); document.removeEventListener("click", onDocClickCloseSaveMenu); },
     });
 })();

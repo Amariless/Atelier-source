@@ -686,6 +686,22 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     cursor: default;
 }
+/* NUEVO (pedido del usuario -- "las herramientas de preproducción no
+   están bien conectadas"): cartelito que aparece solo, adentro de
+   .gn-proyecto-label, cuando ESTE documento ya está vinculado a un
+   proyecto combinado (ver refreshComboBadge en cada uno de los 4
+   documentos) -- antes la única forma de saberlo era abrir el modal de
+   "Proyecto combinado" a ciegas. white-space pasa a normal en el padre
+   (en vez de una sola línea con "…") porque el título YA se corta con
+   ellipsis por su cuenta si hace falta -- dejar que el cartel baje a su
+   propia línea evita que se lo coma el recorte del padre. */
+.gn-proyecto-label { white-space: normal; line-height: 1.5; }
+.gn-combo-tag {
+    display: inline-flex; align-items: center; gap: 3px; margin-left: 2px;
+    padding: 1px 6px; border-radius: 999px; background: var(--accent-dim, var(--accent));
+    color: var(--bg-base, #0c0c0c); font-size: .68rem; font-weight: 600; white-space: nowrap;
+}
+.gn-combo-tag .gdd-icon { width: 11px; height: 11px; }
 /* FIX (bug reportado -- "el botón de guardar queda comido por la ventana
    donde está el canvas"): con 3 botones de texto completo (Reproducir /
    Mis storyboards / Guardar) en una columna angosta de min 220px, sin

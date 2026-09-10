@@ -280,6 +280,7 @@
             await invoke("fs_write_file", { path: `${dir}/${filename}.guion.json`, data: U.strToBytes(JSON.stringify(S, null, 2)) });
             S.archivoActual = filename;
             if (btn) btn.innerHTML = `${U.icon("check")} Guardado`;
+            refreshComboBadge();
         } catch (e) {
             console.error("Guion: error guardando", e);
             if (btn) btn.innerHTML = `${U.icon("close")} Error`;
@@ -303,6 +304,7 @@
             S.archivoActual = filename;
             S.activaIdx = 0;
             render();
+            refreshComboBadge();
         } catch (e) { alert("No se pudo cargar ese guion."); }
     }
     async function eliminarDisco(filename) {
@@ -346,6 +348,20 @@
         S.autor = meta.autor;
         const label = root && root.querySelector("#gn-proyecto-label");
         if (label) label.innerHTML = `${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? " — " + U.esc(S.autor) : "") : "Sin título -- configuralo en \"Documento de Diseño\""}`;
+        refreshComboBadge();
+    }
+    // NUEVO (pedido del usuario -- "las herramientas de preproducción no
+    // están bien conectadas"): antes la única forma de saber si ESTE
+    // guion ya estaba vinculado a un proyecto combinado era abrir ese
+    // modal a ciegas. Este cartelito aparece solo, al lado del título,
+    // apenas detecta el vínculo -- y desaparece solo si se desvincula.
+    async function refreshComboBadge() {
+        const label = root && root.querySelector("#gn-proyecto-label");
+        if (!label) return;
+        const proj = await U.findLinkedProject("guion", S.archivoActual);
+        const old = label.querySelector(".gn-combo-tag");
+        if (old) old.remove();
+        if (proj) label.insertAdjacentHTML("beforeend", ` <span class="gn-combo-tag" title="Vinculado al proyecto combinado &quot;${U.escAttr(proj.nombre)}&quot;">${U.icon("apps")} ${U.esc(proj.nombre)}</span>`);
     }
 
     // ── Render ───────────────────────────────────────────────────────
@@ -623,7 +639,7 @@
                 $("gn-save-menu").classList.add("hidden");
                 if (btn.dataset.saveact === "proyecto") guardarDisco();
                 else if (btn.dataset.saveact === "descargar") $("gn-dl-btn").click();
-                else if (btn.dataset.saveact === "combinado") U.openCombinedModal({ tipo: "guion", getCurrent: () => ({ filename: S.archivoActual, titulo: S.titulo || S.archivoActual }) });
+                else if (btn.dataset.saveact === "combinado") U.openCombinedModal({ tipo: "guion", getCurrent: () => ({ filename: S.archivoActual, titulo: S.titulo || S.archivoActual }), onChange: refreshComboBadge });
             };
         });
         // NUEVO (pedido del usuario -- "el sistema de guardado necesita
@@ -693,8 +709,18 @@
             await U.preloadIcons(ICONS);
             document.addEventListener("click", onDocClickCloseSaveMenu);
             render();
+            // syncProyecto() de arriba corrió ANTES de este render() (el
+            // template inicial ya arranca con el título/autor correctos
+            // sin necesitarlo) -- pero #gn-proyecto-label todavía no
+            // existía en ese momento, así que el cartel de proyecto
+            // combinado se perdió esa primera pasada. Se repite acá, ya
+            // con el DOM armado.
+            refreshComboBadge();
         },
         onShow: syncProyecto,
+        // NUEVO: puente para "Abrir" desde el modal de Proyecto combinado
+        // de OTRA pestaña -- ver openLinkedDoc en ui.js.
+        open(filename) { return cargarDisco(filename); },
         unmount() { clearTimeout(saveDebounce); document.removeEventListener("click", onDocClickCloseSaveMenu); },
     });
 })();

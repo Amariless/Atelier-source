@@ -250,6 +250,38 @@ window.GDD_DOCS = window.GDD_DOCS || {
             await U.saveCombinedProjectManifest(proj);
             return proj;
         },
+        // NUEVO (pedido del usuario -- "las herramientas de preproducción
+        // no están bien conectadas, revisa todo el workflow"): antes la
+        // ÚNICA forma de saber si el documento abierto ya estaba
+        // vinculado a un proyecto combinado era abrir este modal a
+        // ciegas y buscarlo a mano en la lista. Esto lo busca directo por
+        // tipo+nombre de archivo -- lo usan los 4 documentos para pintar
+        // un cartelito junto al título (ver refreshComboBadge en cada
+        // uno) apenas se abren, sin que el usuario tenga que preguntar.
+        async findLinkedProject(tipo, filename) {
+            if (!filename) return null;
+            const U = window.GDD_DOCS.utils;
+            const projects = await U.listCombinedProjects();
+            return projects.find(p => p.documentos && p.documentos[tipo] === filename) || null;
+        },
+        // NUEVO: salta a OTRA pestaña de Preproducción y abre ahí mismo
+        // el documento vinculado -- antes, para ver el storyboard de un
+        // guion que estabas editando, había que acordarte el nombre del
+        // archivo, ir a la pestaña de Storyboard a mano, y buscarlo en
+        // "Mis storyboards" uno por uno. Ahora el botón "Abrir" de cada
+        // casillero vinculado en este mismo modal lo hace directo.
+        // `window.GDD_DOCS.activateTab` lo expone registerRenderer("gdd",
+        // ...) en cuanto esa pestaña se monta la primera vez -- siempre
+        // va a estar disponible acá porque este modal solo se puede abrir
+        // DESDE una de las 4 sub-pestañas, que ya implica que "gdd" está
+        // montado.
+        async openLinkedDoc(tipo, filename) {
+            const overlay = document.getElementById("gdd-combo-modal");
+            if (overlay) overlay.remove();
+            if (window.GDD_DOCS.activateTab) await window.GDD_DOCS.activateTab(tipo);
+            const mod = window.GDD_DOCS.modules[tipo];
+            if (mod && typeof mod.open === "function") await mod.open(filename);
+        },
         async deleteCombinedProject(id, alsoDeleteMembers) {
             const U = window.GDD_DOCS.utils;
             const dir = await U.combinedProjectsDir();
@@ -333,7 +365,14 @@ window.GDD_DOCS = window.GDD_DOCS || {
                         const linked = p.documentos && p.documentos[slotTipo];
                         const isHere = slotTipo === tipo;
                         let action;
-                        if (linked) {
+                        if (linked && !isHere) {
+                            // NUEVO: saltar directo a la otra pestaña con
+                            // ese documento ya cargado -- antes solo se
+                            // podía desvincular desde acá, para VERLO
+                            // había que ir a mano a la otra herramienta y
+                            // buscarlo en su lista de guardados.
+                            action = `<span class="gdd-combo-slot-file" title="${U.escAttr(linked)}">${U.esc(linked)}</span><button type="button" class="gdd-mini-btn gdd-combo-open" data-tipo="${slotTipo}" data-filename="${U.escAttr(linked)}" title="Abrir en la pestaña de ${slotMeta.label}">${U.icon("folder")} Abrir</button><button type="button" class="gdd-mini-btn gdd-combo-unlink" data-id="${p.id}" data-tipo="${slotTipo}">Desvincular</button>`;
+                        } else if (linked) {
                             action = `<span class="gdd-combo-slot-file" title="${U.escAttr(linked)}">${U.esc(linked)}</span><button type="button" class="gdd-mini-btn gdd-combo-unlink" data-id="${p.id}" data-tipo="${slotTipo}">Desvincular</button>`;
                         } else if (isHere && current.filename) {
                             action = `<button type="button" class="gdd-mini-btn gdd-combo-link" data-id="${p.id}" data-tipo="${slotTipo}" data-filename="${U.escAttr(current.filename)}">${U.icon("add")} Vincular el actual</button>`;
@@ -365,6 +404,7 @@ window.GDD_DOCS = window.GDD_DOCS || {
                     if (opts.onChange) opts.onChange(proj);
                     refresh();
                 });
+                body.querySelectorAll(".gdd-combo-open").forEach(btn => btn.onclick = () => U.openLinkedDoc(btn.dataset.tipo, btn.dataset.filename));
                 body.querySelectorAll(".gdd-combo-link").forEach(btn => btn.onclick = async () => {
                     const proj = await U.linkDocToProject(btn.dataset.id, btn.dataset.tipo, btn.dataset.filename);
                     if (opts.onChange) opts.onChange(proj);
@@ -1875,34 +1915,48 @@ registerRenderer("gdd", (() => {
     // Storyboard) para ganar espacio vertical -- el botón para volver a
     // mostrarla queda siempre visible.
     const TABS_COLLAPSED_KEY = "alejo-gdd-tabs-collapsed";
+    // NUEVO (pedido del usuario -- "las herramientas de preproducción no
+    // están bien conectadas, revisa todo el workflow para proyectos
+    // compartidos"): esto ERA el cuerpo de arriba del .onclick, en línea
+    // -- se separa a una función propia, async, para poder llamarla
+    // también desde afuera (ver window.GDD_DOCS.activateTab más abajo,
+    // que usa openLinkedDoc del modal de "Proyecto combinado" para saltar
+    // de una pestaña a otra con el documento correcto ya cargado).
+    async function activateDocTab(id) {
+        const btn = document.querySelector(`.gdd-doctab[data-doc="${id}"]`);
+        if (!btn) return;
+        try { localStorage.setItem(LAST_TAB_KEY, id); } catch (e) {}
+        document.querySelectorAll(".gdd-doctab").forEach(b => b.classList.toggle("active", b === btn));
+        document.querySelectorAll(".gdd-doc-panel").forEach(p => p.classList.remove("active"));
+        const panel = $(`gdd-doc-panel-${id}`);
+        if (!panel) return;
+        panel.classList.add("active");
+        const mod = window.GDD_DOCS.modules[id];
+        if (!_mountedDocs.has(id)) {
+            _mountedDocs.add(id);
+            if (mod && typeof mod.mount === "function") {
+                try { await mod.mount(panel); }
+                catch (e) { console.error(`GDD: no se pudo montar el documento "${id}"`, e); panel.innerHTML = `<div class="gdd-doc-error">No se pudo cargar esta pestaña.</div>`; }
+            } else {
+                panel.innerHTML = `<div class="gdd-doc-error">Esta pestaña no está disponible (falta ${id}.js).</div>`;
+            }
+        } else if (mod && typeof mod.onShow === "function") {
+            // NUEVO: ya estaba montada -- solo resincroniza el
+            // título/autor (de solo lectura, ver getProyectoMeta)
+            // por si se editó en "Documento de Diseño" mientras
+            // esta pestaña no estaba a la vista.
+            try { await mod.onShow(); } catch (e) { /* no crítico */ }
+        }
+    }
     function wireDocTabs() {
         document.querySelectorAll(".gdd-doctab").forEach(btn => {
-            btn.onclick = () => {
-                const id = btn.dataset.doc;
-                try { localStorage.setItem(LAST_TAB_KEY, id); } catch (e) {}
-                document.querySelectorAll(".gdd-doctab").forEach(b => b.classList.toggle("active", b === btn));
-                document.querySelectorAll(".gdd-doc-panel").forEach(p => p.classList.remove("active"));
-                const panel = $(`gdd-doc-panel-${id}`);
-                if (!panel) return;
-                panel.classList.add("active");
-                const mod = window.GDD_DOCS.modules[id];
-                if (!_mountedDocs.has(id)) {
-                    _mountedDocs.add(id);
-                    if (mod && typeof mod.mount === "function") {
-                        try { mod.mount(panel); }
-                        catch (e) { console.error(`GDD: no se pudo montar el documento "${id}"`, e); panel.innerHTML = `<div class="gdd-doc-error">No se pudo cargar esta pestaña.</div>`; }
-                    } else {
-                        panel.innerHTML = `<div class="gdd-doc-error">Esta pestaña no está disponible (falta ${id}.js).</div>`;
-                    }
-                } else if (mod && typeof mod.onShow === "function") {
-                    // NUEVO: ya estaba montada -- solo resincroniza el
-                    // título/autor (de solo lectura, ver getProyectoMeta)
-                    // por si se editó en "Documento de Diseño" mientras
-                    // esta pestaña no estaba a la vista.
-                    try { mod.onShow(); } catch (e) { /* no crítico */ }
-                }
-            };
+            btn.onclick = () => activateDocTab(btn.dataset.doc);
         });
+        // Disponible para cualquier documento (openCombinedModal vive
+        // afuera de este IIFE, en GDD_DOCS.utils) -- "saltar a la pestaña
+        // X" es útil más allá de los proyectos combinados, así que queda
+        // expuesto acá una sola vez, no atado a esa única llamada.
+        window.GDD_DOCS.activateTab = activateDocTab;
     }
 
     return {
