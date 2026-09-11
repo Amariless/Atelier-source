@@ -39,7 +39,7 @@
         "zoom_in", "fit_screen", "add", "content_copy", "expand_less", "expand_more",
         "delete", "visibility", "visibility_off", "folder", "save", "download",
         "close", "check", "description", "palette", "call_merge", "image",
-        "contrast", "invert_colors", "tune", "gradient", "gesture", "transform", "crop_free", "text_fields", "wand", "gradient_tool", "content_cut", "content_paste",
+        "contrast", "invert_colors", "tune", "gradient", "gesture", "transform", "crop_free", "text_fields", "wand", "gradient_tool", "content_cut", "content_paste", "blur_on", "sharpen",
     ];
     const _iconCache = {};
     let _toolsDirCache = null;
@@ -2103,6 +2103,77 @@
             data[i] = data[i + 1] = data[i + 2] = g;
         }
     }
+    // NUEVO (pedido del usuario -- "lo mas profesional posible...
+    // Affinity/Photoshop"): Enfoque -- convolución 3×3 de máscara de
+    // enfoque clásica (realza el propio píxel contra el promedio de sus
+    // 4 vecinos ortogonales). Solo RGB -- el alpha queda igual, así no
+    // se erosiona/expande el borde de una forma con transparencia.
+    function applySharpen(data, w, h) {
+        const src = new Uint8ClampedArray(data); // copia de solo lectura -- si mutara `data` en el mismo lugar, los vecinos ya "enfocados" ensuciarían el cálculo del siguiente píxel
+        const kernel = [0, -1, 0, -1, 5, -1, 0, -1, 0];
+        for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+                for (let c = 0; c < 3; c++) {
+                    let sum = 0, k = 0;
+                    for (let ky = -1; ky <= 1; ky++) {
+                        for (let kx = -1; kx <= 1; kx++) {
+                            const sx = Math.min(w - 1, Math.max(0, x + kx));
+                            const sy = Math.min(h - 1, Math.max(0, y + ky));
+                            sum += src[(sy * w + sx) * 4 + c] * kernel[k];
+                            k++;
+                        }
+                    }
+                    data[(y * w + x) * 4 + c] = sum;
+                }
+            }
+        }
+    }
+    // NUEVO: Desenfoque -- box blur separable de 3 pasadas (horizontal +
+    // vertical cada una), aproxima bastante bien a un gaussiano real y
+    // es mucho más simple/rápido que una convolución 2D directa. Trabaja
+    // con alpha PREMULTIPLICADO durante el blur -- sin esto, el borde de
+    // cualquier zona transparente sale con un "halo" oscuro (mezcla el
+    // RGB de píxeles totalmente transparentes, que puede ser cualquier
+    // cosa vieja, con los de al lado que sí importan).
+    function boxBlur1D(src, dst, w, h, r, horizontal) {
+        const size = horizontal ? w : h, lines = horizontal ? h : w;
+        const idxAt = (line, pos) => {
+            const clamped = Math.min(size - 1, Math.max(0, pos));
+            return (horizontal ? line * w + clamped : clamped * w + line) * 4;
+        };
+        const windowSize = r * 2 + 1;
+        for (let line = 0; line < lines; line++) {
+            let rSum = 0, gSum = 0, bSum = 0, aSum = 0;
+            for (let k = -r; k <= r; k++) {
+                const i = idxAt(line, k);
+                rSum += src[i]; gSum += src[i + 1]; bSum += src[i + 2]; aSum += src[i + 3];
+            }
+            for (let pos = 0; pos < size; pos++) {
+                const i = idxAt(line, pos);
+                dst[i] = rSum / windowSize; dst[i + 1] = gSum / windowSize; dst[i + 2] = bSum / windowSize; dst[i + 3] = aSum / windowSize;
+                const outI = idxAt(line, pos - r), inI = idxAt(line, pos + r + 1);
+                rSum += src[inI] - src[outI]; gSum += src[inI + 1] - src[outI + 1];
+                bSum += src[inI + 2] - src[outI + 2]; aSum += src[inI + 3] - src[outI + 3];
+            }
+        }
+    }
+    function applyBoxBlur(data, w, h, radius) {
+        if (radius < 1) return;
+        const n = data.length;
+        for (let i = 0; i < n; i += 4) {
+            const a = data[i + 3] / 255;
+            data[i] *= a; data[i + 1] *= a; data[i + 2] *= a;
+        }
+        const tmp = new Uint8ClampedArray(n);
+        for (let pass = 0; pass < 3; pass++) {
+            boxBlur1D(data, tmp, w, h, radius, true);
+            boxBlur1D(tmp, data, w, h, radius, false);
+        }
+        for (let i = 0; i < n; i += 4) {
+            const a = data[i + 3] / 255;
+            if (a > 0) { data[i] /= a; data[i + 1] /= a; data[i + 2] /= a; }
+        }
+    }
     // Región afectada: la selección actual si hay una, si no la capa
     // entera -- mismo criterio que Photoshop (un ajuste respeta la
     // selección activa).
@@ -2143,7 +2214,9 @@
         pushLayerHistory();
         const img = ctx.getImageData(r.x, r.y, r.w, r.h);
         const originalData = img.data.slice();
-        if (kind === "invert") applyInvert(img.data); else applyGrayscale(img.data);
+        if (kind === "invert") applyInvert(img.data);
+        else if (kind === "gray") applyGrayscale(img.data);
+        else applySharpen(img.data, r.w, r.h);
         blendAdjustToMask(img.data, originalData, r);
         ctx.putImageData(img, r.x, r.y);
         redrawAll(r);
@@ -2161,13 +2234,14 @@
         const original = ctx.getImageData(r.x, r.y, r.w, r.h);
         let historyPushed = false;
 
-        const fields = kind === "bc"
-            ? [["brillo", "Brillo", -100, 100, 0], ["contraste", "Contraste", -100, 100, 0]]
-            : [["hue", "Tono", -180, 180, 0], ["sat", "Saturación", -100, 100, 0], ["light", "Luminosidad", -100, 100, 0]];
+        const fields = kind === "bc" ? [["brillo", "Brillo", -100, 100, 0], ["contraste", "Contraste", -100, 100, 0]]
+            : kind === "hsl" ? [["hue", "Tono", -180, 180, 0], ["sat", "Saturación", -100, 100, 0], ["light", "Luminosidad", -100, 100, 0]]
+            : [["radio", "Radio", 0, 30, 0]]; // "blur"
+        const title = kind === "bc" ? "Brillo / Contraste" : kind === "hsl" ? "Tono / Saturación" : "Desenfoque";
         const pop = document.createElement("div");
         pop.className = "dib-adjust-pop hidden";
         pop.innerHTML = `
-            <div class="dib-adjust-title">${kind === "bc" ? "Brillo / Contraste" : "Tono / Saturación"}</div>
+            <div class="dib-adjust-title">${title}</div>
             ${fields.map(([key, label, min, max]) => `
                 <label class="dib-field-label">${label} <span id="dib-adj-${key}-val">0</span>
                     <input type="range" id="dib-adj-${key}" min="${min}" max="${max}" value="0">
@@ -2177,7 +2251,7 @@
                 <button type="button" class="dib-btn dib-btn-primary" id="dib-adj-ok">Aplicar</button>
             </div>`;
         document.body.appendChild(pop);
-        const anchorId = kind === "bc" ? "dib-adjust-bc" : "dib-adjust-hsl";
+        const anchorId = kind === "bc" ? "dib-adjust-bc" : kind === "hsl" ? "dib-adjust-hsl" : "dib-adjust-blur";
         const anchor = document.getElementById(anchorId);
         openFloatingPopover(pop, anchor || document.body);
 
@@ -2186,7 +2260,8 @@
         function preview() {
             const img = new ImageData(new Uint8ClampedArray(original.data), r.w, r.h);
             if (kind === "bc") applyBrightnessContrast(img.data, params.brillo, params.contraste);
-            else applyHueSaturation(img.data, params.hue, params.sat, params.light);
+            else if (kind === "hsl") applyHueSaturation(img.data, params.hue, params.sat, params.light);
+            else applyBoxBlur(img.data, r.w, r.h, params.radio);
             blendAdjustToMask(img.data, original.data, r);
             ctx.putImageData(img, r.x, r.y);
             redrawAll(r);
@@ -2723,6 +2798,8 @@
                   <button type="button" class="dib-mini-btn" id="dib-adjust-hsl">${icon("tune")} Tono/Saturación</button>
                   <button type="button" class="dib-mini-btn" id="dib-adjust-invert">${icon("invert_colors")} Invertir</button>
                   <button type="button" class="dib-mini-btn" id="dib-adjust-gray">${icon("gradient")} Grises</button>
+                  <button type="button" class="dib-mini-btn" id="dib-adjust-blur">${icon("blur_on")} Desenfoque</button>
+                  <button type="button" class="dib-mini-btn" id="dib-adjust-sharpen">${icon("sharpen")} Enfoque</button>
                 </div>
               </div>
 
@@ -2948,6 +3025,8 @@
         document.getElementById("dib-adjust-hsl").onclick = () => openAdjustDialog("hsl");
         document.getElementById("dib-adjust-invert").onclick = () => applyInstantAdjustment("invert");
         document.getElementById("dib-adjust-gray").onclick = () => applyInstantAdjustment("gray");
+        document.getElementById("dib-adjust-blur").onclick = () => openAdjustDialog("blur");
+        document.getElementById("dib-adjust-sharpen").onclick = () => applyInstantAdjustment("sharpen");
 
         document.getElementById("dib-layer-add").onclick = addLayer;
         document.getElementById("dib-layer-add-vector").onclick = addVectorLayer;
