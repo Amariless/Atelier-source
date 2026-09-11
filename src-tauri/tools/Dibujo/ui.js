@@ -39,7 +39,7 @@
         "zoom_in", "fit_screen", "add", "content_copy", "expand_less", "expand_more",
         "delete", "visibility", "visibility_off", "folder", "save", "download",
         "close", "check", "description", "palette", "call_merge", "image",
-        "contrast", "invert_colors", "tune", "gradient", "gesture", "transform", "crop_free", "text_fields",
+        "contrast", "invert_colors", "tune", "gradient", "gesture", "transform", "crop_free", "text_fields", "wand",
     ];
     const _iconCache = {};
     let _toolsDirCache = null;
@@ -71,7 +71,7 @@
         width: 1280, height: 720,
         layers: [],       // { id, name, canvas (offscreen), visible, opacity }
         activeLayer: 0,
-        tool: "brush",    // brush | eraser | select | lasso | move | eyedropper | bucket | rect | ellipse | line | object | crop | text
+        tool: "brush",    // brush | eraser | select | lasso | wand | move | eyedropper | bucket | rect | ellipse | line | object | crop | text
         brush: { size: 18, opacity: 1, hardness: 0.75, color: "#1a1a1a" },
         zoom: 1, panX: 0, panY: 0,
         selection: null,  // { x, y, w, h } en espacio del lienzo, o null
@@ -668,25 +668,36 @@
     // puntos) si es lazo, ausente si es rectangular. x/y/w/h siempre
     // quedan como el RECUADRO ENVOLVENTE en los dos casos (lo que ya
     // usaban ajustes/exportado/etc. sigue funcionando igual sin cambios).
-    function selectionPath2D() {
-        if (!S.selection) return null;
+    // NUEVO: acepta un descriptor de selección explícito (para combinar
+    // con una selección VIEJA que todavía no está en S.selection durante
+    // un gesto de sumar/restar, ver _selBaseMask más abajo) -- sin
+    // argumento sigue leyendo S.selection como antes, así que todos los
+    // llamadores existentes no necesitaron tocarse.
+    function selectionPath2D(sel) {
+        sel = sel || S.selection;
+        if (!sel) return null;
         const p = new Path2D();
-        if (S.selection.path && S.selection.path.length > 2) {
-            const pts = S.selection.path;
+        if (sel.path && sel.path.length > 2) {
+            const pts = sel.path;
             p.moveTo(pts[0][0], pts[0][1]);
             for (let i = 1; i < pts.length; i++) p.lineTo(pts[i][0], pts[i][1]);
             p.closePath();
         } else {
             // +.5px -- mismo truco de siempre para que el trazo de 1px
             // quede nítido en vez de repartido borroso entre dos filas de
-            // píxeles.
-            p.rect(S.selection.x + .5, S.selection.y + .5, S.selection.w, S.selection.h);
+            // píxeles. (Una selección con `mask` -- varita mágica o
+            // cualquier combinación sumada/restada -- nunca llega hasta
+            // acá: rasterizeSelToMask/clampToSelection/drawMaskTint la
+            // interceptan antes por su forma real, este rect es solo un
+            // respaldo razonable si algo llamara a esto directo.)
+            p.rect(sel.x + .5, sel.y + .5, sel.w, sel.h);
         }
         return p;
     }
     function drawMarquee() {
         marqueeCtx.clearRect(0, 0, S.width, S.height);
         if (!S.selection) return;
+        if (S.selection.mask) { drawMaskTint(S.selection); return; }
         const path = selectionPath2D();
         marqueeCtx.save();
         marqueeCtx.strokeStyle = "#fff";
@@ -696,6 +707,39 @@
         marqueeCtx.strokeStyle = "#000";
         marqueeCtx.lineDashOffset = 4;
         marqueeCtx.stroke(path);
+        marqueeCtx.restore();
+    }
+    // NUEVO (varita mágica + sumar/restar selección -- pedido del usuario
+    // "lo mas profesional posible"): una selección con `mask` puede tener
+    // cualquier forma (cóncava, con agujeros, varias regiones sueltas
+    // tras restar) -- en vez de trazar su contorno exacto (mucho más
+    // trabajo y frágil para una forma arbitraria), se tiñe cada píxel
+    // seleccionado con un velo semitransparente + un recuadro punteado
+    // de referencia alrededor del área envolvente. Cacheado por
+    // identidad de objeto (ver S.selection = {...} en cada combine) para
+    // no reconstruir la imagen entera en cada redrawAll durante, por
+    // ejemplo, una pincelada larga con esa selección activa.
+    let _maskTintCache = null; // { forSelection, canvas }
+    function maskTintCanvas(sel) {
+        if (_maskTintCache && _maskTintCache.forSelection === sel) return _maskTintCache.canvas;
+        const w = S.width, h = S.height;
+        const c = document.createElement("canvas");
+        c.width = w; c.height = h;
+        const tctx = c.getContext("2d");
+        const img = tctx.createImageData(w, h);
+        const mask = sel.mask;
+        for (let px = 0; px < mask.length; px++) {
+            if (mask[px]) { const i = px * 4; img.data[i] = 77; img.data[i + 1] = 163; img.data[i + 2] = 255; img.data[i + 3] = 90; }
+        }
+        tctx.putImageData(img, 0, 0);
+        _maskTintCache = { forSelection: sel, canvas: c };
+        return c;
+    }
+    function drawMaskTint(sel) {
+        marqueeCtx.drawImage(maskTintCanvas(sel), 0, 0);
+        marqueeCtx.save();
+        marqueeCtx.strokeStyle = "#4da3ff"; marqueeCtx.lineWidth = 1; marqueeCtx.setLineDash([4, 4]);
+        marqueeCtx.strokeRect(sel.x + .5, sel.y + .5, sel.w, sel.h);
         marqueeCtx.restore();
     }
 
@@ -709,8 +753,37 @@
         const y = (e.clientY - rect.top) * (S.height / rect.height);
         return { x, y };
     }
+    // NUEVO: recorte de una selección con `mask` (varita mágica, o
+    // cualquier sumar/restar) -- convierte el mask en un Path2D EXACTO a
+    // nivel de píxel armando un rectángulo de 1px de alto por cada
+    // tramo contiguo de cada fila (descomposición por líneas de barrido),
+    // así ctx.clip() recorta la forma real (cóncava, con agujeros, varias
+    // regiones sueltas) sin aproximarla con un polígono. Cacheado por
+    // identidad de objeto -- se arma UNA vez por selección, no en cada
+    // pincelada de un mismo trazo (clampToSelection se llama por cada
+    // segmento mientras se dibuja).
+    let _maskClipCache = null; // { forSelection, path }
+    function maskClipPath(sel) {
+        if (_maskClipCache && _maskClipCache.forSelection === sel) return _maskClipCache.path;
+        const { mask, x: bx, y: by, w: bw, h: bh } = sel;
+        const path = new Path2D();
+        const W = S.width;
+        const x0 = Math.max(0, Math.floor(bx)), y0 = Math.max(0, Math.floor(by));
+        const x1 = Math.min(S.width, Math.ceil(bx + bw)), y1 = Math.min(S.height, Math.ceil(by + bh));
+        for (let y = y0; y < y1; y++) {
+            let runStart = -1;
+            for (let x = x0; x <= x1; x++) {
+                const on = x < x1 && mask[y * W + x];
+                if (on && runStart === -1) runStart = x;
+                else if (!on && runStart !== -1) { path.rect(runStart, y, x - runStart, 1); runStart = -1; }
+            }
+        }
+        _maskClipCache = { forSelection: sel, path };
+        return path;
+    }
     function clampToSelection(ctx) {
         if (!S.selection) return;
+        if (S.selection.mask) { ctx.clip(maskClipPath(S.selection)); return; }
         ctx.clip(selectionPath2D());
     }
     function effectiveSize(e) {
@@ -979,6 +1052,15 @@
 
     let _drawing = false, _lastPt = null, _panning = false, _panStart = null, _selecting = false, _selStart = null;
     let _lassoing = false, _lassoPoints = null;
+    // NUEVO (sumar/restar selección -- pedido del usuario "lo mas
+    // profesional posible"): Shift+clic suma, Ctrl+clic resta -- Alt ya
+    // significaba "tomar color" para CUALQUIER herramienta (ver el
+    // primer chequeo de onPointerDown), así que no podía reusarse acá
+    // sin romper eso. _selModifier/_selBaseMask se capturan al EMPEZAR
+    // el gesto (select/lasso/varita) y se consumen en combineSelection()
+    // al terminarlo -- select y lasso terminan el gesto en pointerup, la
+    // varita en el mismo pointerdown (un solo clic, no hay arrastre).
+    let _selModifier = null, _selBaseMask = null;
     let _shaping = false, _shapeStart = null;
     // NUEVO (herramienta "Seleccionar objeto" -- capas vectoriales):
     // _selectedObjectId sobrevive entre eventos (para mostrar los
@@ -1030,6 +1112,8 @@
         }
         if (S.tool === "select") {
             _selecting = true; _selStart = pt;
+            _selModifier = e.shiftKey ? "add" : (e.ctrlKey ? "subtract" : null);
+            _selBaseMask = _selModifier ? rasterizeSelToMask(S.selection) : null;
             S.selection = { x: pt.x, y: pt.y, w: 0, h: 0 };
             drawMarquee();
             return;
@@ -1041,7 +1125,28 @@
         // pincel/balde/ajustes, igual que la selección rectangular).
         if (S.tool === "lasso") {
             _lassoing = true; _lassoPoints = [[pt.x, pt.y]];
-            S.selection = null;
+            _selModifier = e.shiftKey ? "add" : (e.ctrlKey ? "subtract" : null);
+            _selBaseMask = _selModifier ? rasterizeSelToMask(S.selection) : null;
+            if (!_selModifier) S.selection = null;
+            return;
+        }
+        // NUEVO (pedido del usuario -- "lo mas profesional posible...
+        // Affinity/Photoshop"): Varita mágica -- selecciona la región
+        // contigua del mismo color, con la MISMA tolerancia que ya usa
+        // el balde (mismo criterio de "qué cuenta como parecido").
+        // Shift/Ctrl suman/restan a lo que ya había, igual que
+        // Selección/Lazo. Un solo clic, sin arrastre -- se resuelve acá
+        // mismo, no hace falta nada en pointermove/pointerup.
+        if (S.tool === "wand") {
+            const layer = S.layers[S.activeLayer];
+            if (!layer || !layer.visible) return;
+            if (layer.type === "vector") { notify("La varita mágica es para capas raster -- rasterizá esta capa primero, o elegí otra."); return; }
+            const result = computeWandMask(layer.canvas.getContext("2d"), pt.x, pt.y, 24);
+            if (!result) return; // clic afuera del lienzo
+            const modifier = e.shiftKey ? "add" : (e.ctrlKey ? "subtract" : null);
+            const baseMask = modifier ? rasterizeSelToMask(S.selection) : null;
+            S.selection = combineSelection({ ...result.bounds, mask: result.mask }, modifier, baseMask);
+            drawMarquee();
             return;
         }
         // NUEVO (pedido del usuario -- "lo mas profesional posible...
@@ -1290,7 +1395,15 @@
         }
         if (_selecting) {
             _selecting = false;
-            if (S.selection && (S.selection.w < 2 || S.selection.h < 2)) S.selection = null; // clic sin arrastrar -- deselecciona
+            if (S.selection && (S.selection.w < 2 || S.selection.h < 2)) {
+                // clic sin arrastrar -- sin modificador deselecciona (como
+                // siempre); CON Shift/Ctrl no debería borrar lo que ya
+                // había, así que se restaura tal cual estaba.
+                S.selection = _selModifier ? selFromMask(_selBaseMask) : null;
+            } else if (_selModifier) {
+                S.selection = combineSelection(S.selection, _selModifier, _selBaseMask);
+            }
+            _selModifier = null; _selBaseMask = null;
             drawMarquee();
         }
         if (_shaping && _shapeStart) {
@@ -1309,8 +1422,13 @@
             _lassoing = false;
             // Menos de 3 puntos (clic sin arrastrar) -- no hay área que
             // cerrar, mismo criterio que un clic sin arrastrar con la
-            // selección rectangular (deselecciona).
-            S.selection = (_lassoPoints && _lassoPoints.length > 2) ? boundsFromPath(_lassoPoints) : null;
+            // selección rectangular (deselecciona, salvo con Shift/Ctrl,
+            // que restaura la selección de base sin tocarla).
+            const newSel = (_lassoPoints && _lassoPoints.length > 2) ? boundsFromPath(_lassoPoints) : null;
+            S.selection = _selModifier
+                ? (newSel ? combineSelection(newSel, _selModifier, _selBaseMask) : selFromMask(_selBaseMask))
+                : newSel;
+            _selModifier = null; _selBaseMask = null;
             _lassoPoints = null;
             drawMarquee();
         }
@@ -1328,22 +1446,115 @@
         points.forEach(([x, y]) => { minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, y); });
         return { x: minX, y: minY, w: maxX - minX, h: maxY - minY, path: points };
     }
-    // NUEVO: rasteriza la selección actual (rectángulo o lazo) a un
-    // Uint8Array de w*h -- lo usa el relleno (cubo) para no salirse de
-    // ella. null si no hay selección (relleno sin límites, como antes).
+    // NUEVO: rasteriza CUALQUIER descriptor de selección (rectángulo,
+    // lazo, o ya con `mask` -- varita mágica/combinada) a un Uint8Array
+    // de w*h -- lo usa el relleno (cubo), los ajustes de imagen, y el
+    // recorte de pincel/goma/formas para no salirse de la selección.
+    // null si no hay selección (sin límites, como antes). Si `sel` ya
+    // trae `mask` (varita mágica o el resultado de sumar/restar) se
+    // devuelve tal cual -- ya es la fuente de verdad, nada que rasterizar.
     let _maskCanvas = null;
-    function selectionMask() {
-        if (!S.selection) return null;
+    function rasterizeSelToMask(sel) {
+        if (!sel) return null;
+        if (sel.mask) return sel.mask;
         if (!_maskCanvas) _maskCanvas = document.createElement("canvas");
         _maskCanvas.width = S.width; _maskCanvas.height = S.height;
         const mctx = _maskCanvas.getContext("2d");
         mctx.clearRect(0, 0, S.width, S.height);
         mctx.fillStyle = "#fff";
-        mctx.fill(selectionPath2D());
+        mctx.fill(selectionPath2D(sel));
         const data = mctx.getImageData(0, 0, S.width, S.height).data;
         const mask = new Uint8Array(S.width * S.height);
         for (let i = 0, px = 0; i < data.length; i += 4, px++) mask[px] = data[i + 3] > 0 ? 1 : 0;
         return mask;
+    }
+    function selectionMask() { return rasterizeSelToMask(S.selection); }
+    // ── Varita mágica + sumar/restar selección -- NUEVO (pedido del
+    // usuario -- "lo mas profesional posible... Affinity/Photoshop") ────
+    // Mismo algoritmo de relleno por pila que floodFillLayer (evita el
+    // desborde de una versión recursiva), pero en vez de PINTAR píxeles
+    // arma un mask booleano -- la selección resultante, como cualquier
+    // otra, respeta el recuadro/mask/lazo que hubiera antes al combinar
+    // con Shift (sumar) o Alt (restar).
+    function computeWandMask(ctx, startX, startY, tolerance) {
+        const w = ctx.canvas.width, h = ctx.canvas.height;
+        startX = Math.round(startX); startY = Math.round(startY);
+        if (startX < 0 || startY < 0 || startX >= w || startY >= h) return null;
+        const data = ctx.getImageData(0, 0, w, h).data;
+        const idx = (startY * w + startX) * 4;
+        const tR = data[idx], tG = data[idx + 1], tB = data[idx + 2], tA = data[idx + 3];
+        const matches = i => Math.abs(data[i] - tR) <= tolerance && Math.abs(data[i + 1] - tG) <= tolerance && Math.abs(data[i + 2] - tB) <= tolerance && Math.abs(data[i + 3] - tA) <= tolerance;
+        const mask = new Uint8Array(w * h);
+        const stack = [[startX, startY]];
+        let minX = startX, minY = startY, maxX = startX, maxY = startY;
+        while (stack.length) {
+            const [x, y] = stack.pop();
+            if (x < 0 || x >= w || y < 0 || y >= h) continue;
+            const px = y * w + x;
+            if (mask[px]) continue;
+            const i = px * 4;
+            if (!matches(i)) continue;
+            mask[px] = 1;
+            if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y;
+            stack.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+        }
+        return { mask, bounds: { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 } };
+    }
+    // NUEVO: combina dos masks (unión/diferencia) -- lo que Shift/Alt
+    // necesitan para sumar/restar una selección nueva a la que ya había,
+    // sea cual sea el tipo de cada una (rectángulo/lazo/varita/otra
+    // combinación -- rasterizeSelToMask ya las normaliza a esto).
+    function unionMasks(a, b) {
+        if (!a) return b ? b.slice() : null;
+        if (!b) return a.slice();
+        const out = new Uint8Array(a.length);
+        for (let i = 0; i < a.length; i++) out[i] = (a[i] || b[i]) ? 1 : 0;
+        return out;
+    }
+    function subtractMasks(a, b) {
+        if (!a) return null; // nada de lo que restar
+        if (!b) return a.slice();
+        const out = new Uint8Array(a.length);
+        for (let i = 0; i < a.length; i++) out[i] = (a[i] && !b[i]) ? 1 : 0;
+        return out;
+    }
+    // Recuadro envolvente REAL de un mask (puede haberse achicado al
+    // restar, o quedar con varias regiones sueltas) -- null si no quedó
+    // ningún píxel adentro (p.ej. restar todo lo que había).
+    function maskBounds(mask) {
+        if (!mask) return null;
+        const w = S.width, h = S.height;
+        let minX = w, minY = h, maxX = -1, maxY = -1;
+        for (let y = 0; y < h; y++) {
+            const row = y * w;
+            for (let x = 0; x < w; x++) {
+                if (mask[row + x]) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+            }
+        }
+        if (maxX < 0) return null;
+        return { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 };
+    }
+    // Aplica el modificador de teclado (Shift=sumar, Ctrl=restar, ninguno
+    // =reemplaza) de un gesto de selección recién terminado -- `newSel`
+    // es el descriptor de la forma que se acaba de dibujar/clickear (SIN
+    // combinar todavía). Devuelve el S.selection final (puede ser null
+    // si se restó todo). Un solo punto de combinación para select/lasso/
+    // varita, así los tres se comportan exactamente igual.
+    function combineSelection(newSel, modifier, baseMask) {
+        if (!modifier) return newSel;
+        const newMask = rasterizeSelToMask(newSel);
+        const combined = modifier === "add" ? unionMasks(baseMask, newMask) : subtractMasks(baseMask, newMask);
+        const bounds = maskBounds(combined);
+        return bounds ? { ...bounds, mask: combined } : null;
+    }
+    // Reconstruye un descriptor de selección a partir de un mask puro --
+    // lo que hace falta cuando un gesto con Shift/Ctrl termina SIN haber
+    // dibujado nada de verdad (clic sin arrastrar) y hay que dejar la
+    // selección de base intacta tal cual estaba.
+    function selFromMask(mask) {
+        if (!mask) return null;
+        const b = maskBounds(mask);
+        return b ? { ...b, mask } : null;
     }
     function pickColorAt(x, y) {
         // Toma el color de la composición VISIBLE (todas las capas juntas),
@@ -1619,6 +1830,26 @@
         const h = Math.min(layer.canvas.height - y, Math.ceil(S.selection.h));
         return w > 0 && h > 0 ? { x, y, w, h } : full;
     }
+    // NUEVO (precisión -- selección de lazo/varita/combinada ya no era
+    // rectangular desde que existen, pero adjustmentRegion() de arriba
+    // solo devuelve el RECUADRO ENVOLVENTE -- sin esto, un ajuste se
+    // aplicaba también a las esquinas de fuera de la forma real de la
+    // selección. Mezcla el resultado con el original píxel a píxel
+    // fuera del mask -- un rectángulo simple no tiene ni `path` ni
+    // `mask` (su mask ES el rectángulo entero) así que no hay nada que
+    // mezclar y esto es un no-op barato para el caso más común.
+    function blendAdjustToMask(resultData, originalData, r) {
+        if (!S.selection || (!S.selection.path && !S.selection.mask)) return;
+        const mask = rasterizeSelToMask(S.selection);
+        const W = S.width;
+        for (let ry = 0; ry < r.h; ry++) {
+            for (let rx = 0; rx < r.w; rx++) {
+                if (mask[(r.y + ry) * W + (r.x + rx)]) continue; // adentro -- se queda con el resultado
+                const i = (ry * r.w + rx) * 4;
+                resultData[i] = originalData[i]; resultData[i + 1] = originalData[i + 1]; resultData[i + 2] = originalData[i + 2]; resultData[i + 3] = originalData[i + 3];
+            }
+        }
+    }
     function applyInstantAdjustment(kind) {
         const layer = S.layers[S.activeLayer];
         if (!layer || !layer.visible) return;
@@ -1627,7 +1858,9 @@
         const r = adjustmentRegion(layer);
         pushLayerHistory();
         const img = ctx.getImageData(r.x, r.y, r.w, r.h);
+        const originalData = img.data.slice();
         if (kind === "invert") applyInvert(img.data); else applyGrayscale(img.data);
+        blendAdjustToMask(img.data, originalData, r);
         ctx.putImageData(img, r.x, r.y);
         redrawAll(r);
     }
@@ -1670,6 +1903,7 @@
             const img = new ImageData(new Uint8ClampedArray(original.data), r.w, r.h);
             if (kind === "bc") applyBrightnessContrast(img.data, params.brillo, params.contraste);
             else applyHueSaturation(img.data, params.hue, params.sat, params.light);
+            blendAdjustToMask(img.data, original.data, r);
             ctx.putImageData(img, r.x, r.y);
             redrawAll(r);
         }
@@ -1730,7 +1964,7 @@
         if (!displayCanvas) return;
         if (_panning) { displayCanvas.style.cursor = "grabbing"; return; }
         if (_spaceHeld || S.tool === "move") { displayCanvas.style.cursor = "grab"; return; }
-        if (S.tool === "eyedropper" || S.tool === "select" || S.tool === "lasso" || S.tool === "bucket" || S.tool === "object" || S.tool === "crop" || S.tool === "text" || SHAPE_TOOLS.includes(S.tool)) { displayCanvas.style.cursor = "crosshair"; return; }
+        if (S.tool === "eyedropper" || S.tool === "select" || S.tool === "lasso" || S.tool === "wand" || S.tool === "bucket" || S.tool === "object" || S.tool === "crop" || S.tool === "text" || SHAPE_TOOLS.includes(S.tool)) { displayCanvas.style.cursor = "crosshair"; return; }
         displayCanvas.style.cursor = "none";
     }
 
@@ -2097,8 +2331,9 @@
           <div class="dib-toolbar">
             <button type="button" class="dib-tbtn" data-tool="brush" title="Pincel (B) -- Alt+clic para tomar color">${icon("brush")}</button>
             <button type="button" class="dib-tbtn" data-tool="eraser" title="Goma (E)">${icon("eraser")}</button>
-            <button type="button" class="dib-tbtn" data-tool="select" title="Selección rectangular (M)">${icon("select")}</button>
-            <button type="button" class="dib-tbtn" data-tool="lasso" title="Lazo -- selección de forma libre (L)">${icon("gesture")}</button>
+            <button type="button" class="dib-tbtn" data-tool="select" title="Selección rectangular (M) -- Shift suma, Ctrl resta">${icon("select")}</button>
+            <button type="button" class="dib-tbtn" data-tool="lasso" title="Lazo -- selección de forma libre (L) -- Shift suma, Ctrl resta">${icon("gesture")}</button>
+            <button type="button" class="dib-tbtn" data-tool="wand" title="Varita mágica -- selecciona por color (W) -- Shift suma, Ctrl resta">${icon("wand")}</button>
             <button type="button" class="dib-tbtn" data-tool="move" title="Mover lienzo / paneo (V, rueda del mouse, o mantené apretada la barra espaciadora)">${icon("open_with")}</button>
             <button type="button" class="dib-tbtn" data-tool="eyedropper" title="Gotero -- tomar color">${icon("colorize")}</button>
             <button type="button" class="dib-tbtn" data-tool="bucket" title="Relleno (G)">${icon("format_color_fill")}</button>
@@ -2561,7 +2796,7 @@
                     return;
                 }
                 if (e.ctrlKey || e.metaKey || e.altKey) return;
-                const map = { b: "brush", e: "eraser", m: "select", l: "lasso", v: "move", g: "bucket", r: "rect", o: "ellipse", n: "line", t: "object", c: "crop", x: "text" };
+                const map = { b: "brush", e: "eraser", m: "select", l: "lasso", w: "wand", v: "move", g: "bucket", r: "rect", o: "ellipse", n: "line", t: "object", c: "crop", x: "text" };
                 if (map[e.key.toLowerCase()]) setTool(map[e.key.toLowerCase()]);
             });
             document.addEventListener("keyup", e => {
