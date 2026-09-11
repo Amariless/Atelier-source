@@ -39,7 +39,7 @@
         "zoom_in", "fit_screen", "add", "content_copy", "expand_less", "expand_more",
         "delete", "visibility", "visibility_off", "folder", "save", "download",
         "close", "check", "description", "palette", "call_merge", "image",
-        "contrast", "invert_colors", "tune", "gradient", "gesture", "transform", "crop_free", "text_fields", "wand", "gradient_tool",
+        "contrast", "invert_colors", "tune", "gradient", "gesture", "transform", "crop_free", "text_fields", "wand", "gradient_tool", "content_cut", "content_paste",
     ];
     const _iconCache = {};
     let _toolsDirCache = null;
@@ -984,35 +984,20 @@
     // marquee + Mover. Ver el chequeo en onPointerDown más abajo.
     function beginMoveSelection(layer, mask, pt, duplicate) {
         pushLayerHistory();
-        const b = maskBounds(mask) || { x: Math.floor(S.selection.x), y: Math.floor(S.selection.y), w: Math.ceil(S.selection.w), h: Math.ceil(S.selection.h) };
-        // FIX: maskClipPath() da por sentado que el descriptor que recibe
-        // YA tiene `.mask` (así lo usan crop/varita, las únicas que lo
-        // llamaban hasta ahora) -- una selección rectangular/lazo simple
-        // NO lo trae (solo x/y/w/h o x/y/w/h/path). Acá SIEMPRE tenemos
-        // un mask a mano (`mask`, ya rasterizado por el llamador), así
-        // que se arma un descriptor propio en vez de pasarle S.selection
-        // directo -- mismo objeto reusado en las dos llamadas de abajo
-        // para que el cache interno de maskClipPath no lo reconstruya dos veces.
-        const maskSel = { ...b, mask };
+        // Mismo recorte exacto a nivel de píxel que copiar/cortar/pegar
+        // (extractCutout, ver más abajo) -- comparten la implementación
+        // así no pueden divergir en cómo interpretan la selección.
+        const cut = extractCutout(layer, mask);
+        if (!cut) return;
+        const b = { x: cut.maskSel.x, y: cut.maskSel.y, w: cut.w, h: cut.h };
+        const cutout = cut.canvas;
         const ctx = layer.canvas.getContext("2d");
-        // Recorta el contenido a un canvas del tamaño del recuadro
-        // envolvente -- SOLO los píxeles del mask (afuera queda
-        // transparente), vía el mismo Path2D de recorte exacto a nivel
-        // de píxel que ya usa el resto del recorte por selección.
-        const cutout = document.createElement("canvas");
-        cutout.width = Math.max(1, b.w); cutout.height = Math.max(1, b.h);
-        const cctx = cutout.getContext("2d");
-        cctx.save();
-        cctx.translate(-b.x, -b.y);
-        cctx.clip(maskClipPath(maskSel));
-        cctx.drawImage(layer.canvas, 0, 0);
-        cctx.restore();
         if (!duplicate) {
             // Corta de verdad -- borra esos mismos píxeles de la capa
             // ORIGINAL con el mismo recorte exacto, así el "agujero"
             // tiene la forma real de la selección, no su recuadro.
             ctx.save();
-            ctx.clip(maskClipPath(maskSel));
+            ctx.clip(maskClipPath(cut.maskSel));
             ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
             ctx.restore();
         }
@@ -1056,6 +1041,87 @@
             }
         }
         return selFromMask(out);
+    }
+
+    // ── Copiar/cortar/pegar -- NUEVO (pedido del usuario -- "lo mas
+    // profesional posible... Affinity/Photoshop") ────────────────────────
+    // Portapapeles INTERNO de la app (no el del sistema operativo -- más
+    // simple y confiable dentro de un WebView de Tauri) -- un canvas del
+    // tamaño justo del recorte, mismo mecanismo de recorte exacto a
+    // nivel de píxel (maskClipPath) que ya usa mover selección.
+    let _clipboard = null; // { canvas, w, h } o null
+    function extractCutout(layer, mask) {
+        const b = maskBounds(mask);
+        if (!b) return null;
+        const maskSel = { ...b, mask };
+        const cutout = document.createElement("canvas");
+        cutout.width = Math.max(1, b.w); cutout.height = Math.max(1, b.h);
+        const cctx = cutout.getContext("2d");
+        cctx.save();
+        cctx.translate(-b.x, -b.y);
+        cctx.clip(maskClipPath(maskSel));
+        cctx.drawImage(layer.canvas, 0, 0);
+        cctx.restore();
+        return { canvas: cutout, w: b.w, h: b.h, maskSel };
+    }
+    function copySelection() {
+        if (!S.selection) { notify("No hay selección para copiar."); return; }
+        const layer = S.layers[S.activeLayer];
+        if (!layer || layer.type === "vector") { notify("Copiar es para capas raster -- rasterizá esta capa primero, o elegí otra."); return; }
+        const mask = rasterizeSelToMask(S.selection);
+        const cut = extractCutout(layer, mask);
+        if (!cut) return;
+        _clipboard = { canvas: cut.canvas, w: cut.w, h: cut.h };
+        notify("Copiado.");
+    }
+    function cutSelection() {
+        if (!S.selection) { notify("No hay selección para cortar."); return; }
+        const layer = S.layers[S.activeLayer];
+        if (!layer || layer.type === "vector") { notify("Cortar es para capas raster -- rasterizá esta capa primero, o elegí otra."); return; }
+        const mask = rasterizeSelToMask(S.selection);
+        const cut = extractCutout(layer, mask);
+        if (!cut) return;
+        pushLayerHistory();
+        const ctx = layer.canvas.getContext("2d");
+        ctx.save();
+        ctx.clip(maskClipPath(cut.maskSel));
+        ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
+        ctx.restore();
+        _clipboard = { canvas: cut.canvas, w: cut.w, h: cut.h };
+        redrawAll(); renderLayers();
+        notify("Cortado.");
+    }
+    // Pega centrado en el lienzo -- simple y predecible (no hay cursor
+    // de "dónde pegar" en un lienzo, a diferencia de un cuadro de texto).
+    // Deja lo recién pegado SELECCIONADO (con la forma real del recorte,
+    // no su recuadro -- pegar un círculo copiado no selecciona sus
+    // esquinas transparentes), listo para reposicionarlo con "Mover" sin
+    // tener que volver a marcarlo a mano.
+    function pasteClipboard() {
+        if (!_clipboard) { notify("No hay nada copiado."); return; }
+        const layer = S.layers[S.activeLayer];
+        if (!layer || !layer.visible) { notify("Elegí una capa visible para pegar."); return; }
+        if (layer.type === "vector") { notify("Pegar es para capas raster -- rasterizá esta capa primero, o elegí otra."); return; }
+        pushLayerHistory();
+        const x = Math.round((S.width - _clipboard.w) / 2), y = Math.round((S.height - _clipboard.h) / 2);
+        const ctx = layer.canvas.getContext("2d");
+        ctx.drawImage(_clipboard.canvas, x, y);
+        const cctx = _clipboard.canvas.getContext("2d");
+        const cdata = cctx.getImageData(0, 0, _clipboard.w, _clipboard.h).data;
+        const mask = new Uint8Array(S.width * S.height);
+        for (let ry = 0; ry < _clipboard.h; ry++) {
+            const gy = y + ry;
+            if (gy < 0 || gy >= S.height) continue;
+            for (let rx = 0; rx < _clipboard.w; rx++) {
+                const gx = x + rx;
+                if (gx < 0 || gx >= S.width) continue;
+                if (cdata[(ry * _clipboard.w + rx) * 4 + 3] > 0) mask[gy * S.width + gx] = 1;
+            }
+        }
+        S.selection = selFromMask(mask);
+        deselectObject();
+        redrawAll(); renderLayers();
+        notify("Pegado.");
     }
 
     // ── Texto -- NUEVO (pedido del usuario -- "lo mas profesional
@@ -2568,6 +2634,10 @@
             <button type="button" class="dib-tbtn" id="dib-redo" title="Rehacer (Ctrl+Shift+Z)">${icon("undo", "dib-icon-flip")}</button>
             <button type="button" class="dib-tbtn" id="dib-deselect" title="Deseleccionar">${icon("deselect")}</button>
             <div class="dib-tsep"></div>
+            <button type="button" class="dib-tbtn" id="dib-copy" title="Copiar la selección (Ctrl+C)">${icon("content_copy")}</button>
+            <button type="button" class="dib-tbtn" id="dib-cut" title="Cortar la selección (Ctrl+X)">${icon("content_cut")}</button>
+            <button type="button" class="dib-tbtn" id="dib-paste" title="Pegar -- queda centrado y seleccionado, listo para mover (Ctrl+V)">${icon("content_paste")}</button>
+            <div class="dib-tsep"></div>
             <button type="button" class="dib-tbtn" id="dib-zoom-out" title="Alejar">${icon("zoom_out")}</button>
             <span class="dib-zoom-label" id="dib-zoom-label">100%</span>
             <button type="button" class="dib-tbtn" id="dib-zoom-in" title="Acercar">${icon("zoom_in")}</button>
@@ -2762,6 +2832,9 @@
         document.getElementById("dib-undo").onclick = undo;
         document.getElementById("dib-redo").onclick = redo;
         document.getElementById("dib-deselect").onclick = () => { S.selection = null; drawMarquee(); };
+        document.getElementById("dib-copy").onclick = copySelection;
+        document.getElementById("dib-cut").onclick = cutSelection;
+        document.getElementById("dib-paste").onclick = pasteClipboard;
         document.getElementById("dib-zoom-in").onclick = () => setZoom(S.zoom * 1.25);
         document.getElementById("dib-zoom-out").onclick = () => setZoom(S.zoom / 1.25);
         document.getElementById("dib-zoom-reset").onclick = () => { S.panX = 0; S.panY = 0; setZoom(1); };
@@ -3024,6 +3097,12 @@
                 }
                 if (e.ctrlKey && e.key.toLowerCase() === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
                 if (e.ctrlKey && e.key.toLowerCase() === "y") { e.preventDefault(); redo(); return; }
+                // NUEVO (pedido del usuario -- "lo mas profesional posible...
+                // Affinity/Photoshop"): copiar/cortar/pegar el contenido de
+                // la selección -- mismos atajos universales de siempre.
+                if (e.ctrlKey && e.key.toLowerCase() === "c") { e.preventDefault(); copySelection(); return; }
+                if (e.ctrlKey && e.key.toLowerCase() === "x") { e.preventDefault(); cutSelection(); return; }
+                if (e.ctrlKey && e.key.toLowerCase() === "v") { e.preventDefault(); pasteClipboard(); return; }
                 // NUEVO: Escape deselecciona el objeto vectorial elegido;
                 // Supr/Backspace lo borra -- mismo par de atajos que
                 // cualquier editor con objetos seleccionables.
