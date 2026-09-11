@@ -976,6 +976,88 @@
         redrawAll();
     }
 
+    // ── Mover contenido de la selección -- NUEVO (pedido del usuario --
+    // "lo mas profesional posible... Affinity/Photoshop") ────────────────
+    // Con la herramienta "Mover" y una selección activa, arrastrar
+    // ADENTRO de ella corta+mueve esos píxeles (Ctrl deja el original,
+    // mueve una copia) -- mismo criterio que cualquier editor con
+    // marquee + Mover. Ver el chequeo en onPointerDown más abajo.
+    function beginMoveSelection(layer, mask, pt, duplicate) {
+        pushLayerHistory();
+        const b = maskBounds(mask) || { x: Math.floor(S.selection.x), y: Math.floor(S.selection.y), w: Math.ceil(S.selection.w), h: Math.ceil(S.selection.h) };
+        // FIX: maskClipPath() da por sentado que el descriptor que recibe
+        // YA tiene `.mask` (así lo usan crop/varita, las únicas que lo
+        // llamaban hasta ahora) -- una selección rectangular/lazo simple
+        // NO lo trae (solo x/y/w/h o x/y/w/h/path). Acá SIEMPRE tenemos
+        // un mask a mano (`mask`, ya rasterizado por el llamador), así
+        // que se arma un descriptor propio en vez de pasarle S.selection
+        // directo -- mismo objeto reusado en las dos llamadas de abajo
+        // para que el cache interno de maskClipPath no lo reconstruya dos veces.
+        const maskSel = { ...b, mask };
+        const ctx = layer.canvas.getContext("2d");
+        // Recorta el contenido a un canvas del tamaño del recuadro
+        // envolvente -- SOLO los píxeles del mask (afuera queda
+        // transparente), vía el mismo Path2D de recorte exacto a nivel
+        // de píxel que ya usa el resto del recorte por selección.
+        const cutout = document.createElement("canvas");
+        cutout.width = Math.max(1, b.w); cutout.height = Math.max(1, b.h);
+        const cctx = cutout.getContext("2d");
+        cctx.save();
+        cctx.translate(-b.x, -b.y);
+        cctx.clip(maskClipPath(maskSel));
+        cctx.drawImage(layer.canvas, 0, 0);
+        cctx.restore();
+        if (!duplicate) {
+            // Corta de verdad -- borra esos mismos píxeles de la capa
+            // ORIGINAL con el mismo recorte exacto, así el "agujero"
+            // tiene la forma real de la selección, no su recuadro.
+            ctx.save();
+            ctx.clip(maskClipPath(maskSel));
+            ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
+            ctx.restore();
+        }
+        _movingSelection = true;
+        _moveDragStart = pt;
+        _moveCutout = cutout;
+        _moveOrigBounds = b;
+        _moveMask = mask;
+        _moveLayerIdx = S.activeLayer;
+        redrawAll();
+        previewMoveSelection(pt);
+    }
+    function previewMoveSelection(pt) {
+        const dx = Math.round(pt.x - _moveDragStart.x), dy = Math.round(pt.y - _moveDragStart.y);
+        marqueeCtx.clearRect(0, 0, S.width, S.height);
+        marqueeCtx.drawImage(_moveCutout, _moveOrigBounds.x + dx, _moveOrigBounds.y + dy);
+        marqueeCtx.save();
+        marqueeCtx.strokeStyle = "#fff"; marqueeCtx.lineWidth = 1; marqueeCtx.setLineDash([4, 4]);
+        marqueeCtx.strokeRect(_moveOrigBounds.x + dx + .5, _moveOrigBounds.y + dy + .5, _moveOrigBounds.w, _moveOrigBounds.h);
+        marqueeCtx.strokeStyle = "#000"; marqueeCtx.lineDashOffset = 4;
+        marqueeCtx.strokeRect(_moveOrigBounds.x + dx + .5, _moveOrigBounds.y + dy + .5, _moveOrigBounds.w, _moveOrigBounds.h);
+        marqueeCtx.restore();
+    }
+    // Desplaza un mask entero (dx,dy) -- lo que necesita la selección
+    // para "viajar con" el contenido que se acaba de mover, preservando
+    // agujeros/formas cóncavas exactamente (más simple y correcto que
+    // reconstruir un rectángulo nuevo desde el recuadro envolvente).
+    // Los píxeles que quedan fuera del lienzo al desplazarse se pierden
+    // de la selección, igual que se pierden del propio dibujo.
+    function shiftMask(mask, dx, dy) {
+        const w = S.width, h = S.height;
+        const out = new Uint8Array(w * h);
+        for (let y = 0; y < h; y++) {
+            const ny = y + dy;
+            if (ny < 0 || ny >= h) continue;
+            for (let x = 0; x < w; x++) {
+                if (!mask[y * w + x]) continue;
+                const nx = x + dx;
+                if (nx < 0 || nx >= w) continue;
+                out[ny * w + nx] = 1;
+            }
+        }
+        return selFromMask(out);
+    }
+
     // ── Texto -- NUEVO (pedido del usuario -- "lo mas profesional
     // posible... Affinity/Photoshop... y demas"): a diferencia de las
     // otras herramientas, escribir texto no es un gesto de arrastre --
@@ -1117,6 +1199,10 @@
     let _selModifier = null, _selBaseMask = null;
     let _shaping = false, _shapeStart = null;
     let _gradienting = false, _gradientStart = null;
+    // NUEVO (herramienta "Mover" + selección activa): mismo trío que el
+    // resto de los gestos de arrastre, más el "recorte" flotante y el
+    // recuadro envolvente/mask originales (ver beginMoveSelection).
+    let _movingSelection = false, _moveDragStart = null, _moveCutout = null, _moveOrigBounds = null, _moveMask = null, _moveLayerIdx = null;
     // NUEVO (herramienta "Seleccionar objeto" -- capas vectoriales):
     // _selectedObjectId sobrevive entre eventos (para mostrar los
     // manijas mientras no se esté arrastrando); _objDragging/DragMode/
@@ -1150,6 +1236,29 @@
         displayCanvas.setPointerCapture(e.pointerId);
         const pt = canvasPointFromEvent(e);
 
+        // NUEVO (pedido del usuario -- "lo mas profesional posible...
+        // Affinity/Photoshop"): con la herramienta "Mover" Y una
+        // selección activa, un clic ADENTRO de ella corta+mueve el
+        // contenido de la capa en vez de panear el lienzo -- mismo
+        // criterio que cualquier editor con marquee + Mover. Clic AFUERA
+        // de la selección (o sin selección, o en una capa vectorial)
+        // sigue paneando como siempre. Ctrl deja el original intacto
+        // (mueve una COPIA, no lo corta) -- Alt ya significaba "tomar
+        // color" así que no podía reusarse acá (mismo motivo que
+        // Shift/Ctrl para sumar/restar selección más abajo).
+        if (S.tool === "move" && e.button === 0 && !_spaceHeld && S.selection) {
+            const layer = S.layers[S.activeLayer];
+            if (layer && layer.visible && layer.type !== "vector") {
+                const mx = Math.round(pt.x), my = Math.round(pt.y);
+                if (mx >= 0 && mx < S.width && my >= 0 && my < S.height) {
+                    const mask = rasterizeSelToMask(S.selection);
+                    if (mask[my * S.width + mx]) {
+                        beginMoveSelection(layer, mask, pt, e.ctrlKey);
+                        return;
+                    }
+                }
+            }
+        }
         if (S.tool === "move" || e.button === 1 || e.buttons === 4 /* botón central */ || _spaceHeld) {
             _panning = true; _panStart = { x: e.clientX, y: e.clientY, panX: S.panX, panY: S.panY };
             updateCanvasCursor();
@@ -1323,6 +1432,10 @@
         }
         if (_gradienting && _gradientStart) {
             previewGradient(canvasPointFromEvent(e));
+            return;
+        }
+        if (_movingSelection && _moveDragStart) {
+            previewMoveSelection(canvasPointFromEvent(e));
             return;
         }
         const pt = canvasPointFromEvent(e);
@@ -1504,6 +1617,24 @@
                 marqueeCtx.clearRect(0, 0, S.width, S.height);
             }
             _gradientStart = null;
+        }
+        if (_movingSelection && _moveDragStart) {
+            _movingSelection = false;
+            const pt = e && e.clientX !== undefined ? canvasPointFromEvent(e) : _moveDragStart;
+            const dx = Math.round(pt.x - _moveDragStart.x), dy = Math.round(pt.y - _moveDragStart.y);
+            const layer = S.layers[_moveLayerIdx];
+            marqueeCtx.clearRect(0, 0, S.width, S.height);
+            if (layer) {
+                const ctx = layer.canvas.getContext("2d");
+                ctx.drawImage(_moveCutout, _moveOrigBounds.x + dx, _moveOrigBounds.y + dy);
+                // La selección viaja CON el contenido -- desplaza el
+                // mask entero (preserva agujeros/formas cóncavas exacto,
+                // más simple y correcto que reconstruir un rectángulo
+                // nuevo desde el recuadro envolvente).
+                S.selection = shiftMask(_moveMask, dx, dy);
+            }
+            _moveDragStart = null; _moveCutout = null; _moveOrigBounds = null; _moveMask = null; _moveLayerIdx = null;
+            redrawAll(); renderLayers();
         }
         if (_lassoing) {
             _lassoing = false;
@@ -2422,7 +2553,7 @@
             <button type="button" class="dib-tbtn" data-tool="select" title="Selección rectangular (M) -- Shift suma, Ctrl resta">${icon("select")}</button>
             <button type="button" class="dib-tbtn" data-tool="lasso" title="Lazo -- selección de forma libre (L) -- Shift suma, Ctrl resta">${icon("gesture")}</button>
             <button type="button" class="dib-tbtn" data-tool="wand" title="Varita mágica -- selecciona por color (W) -- Shift suma, Ctrl resta">${icon("wand")}</button>
-            <button type="button" class="dib-tbtn" data-tool="move" title="Mover lienzo / paneo (V, rueda del mouse, o mantené apretada la barra espaciadora)">${icon("open_with")}</button>
+            <button type="button" class="dib-tbtn" data-tool="move" title="Mover lienzo / paneo (V, rueda del mouse, o mantené apretada la barra espaciadora) -- con una selección activa, arrastrar adentro mueve su contenido (Ctrl = mover una copia)">${icon("open_with")}</button>
             <button type="button" class="dib-tbtn" data-tool="eyedropper" title="Gotero -- tomar color">${icon("colorize")}</button>
             <button type="button" class="dib-tbtn" data-tool="bucket" title="Relleno (G)">${icon("format_color_fill")}</button>
             <button type="button" class="dib-tbtn" data-tool="gradient" title="Degradado -- arrastrá para definir dirección/alcance (U)">${icon("gradient_tool")}</button>
