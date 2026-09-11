@@ -39,7 +39,7 @@
         "zoom_in", "fit_screen", "add", "content_copy", "expand_less", "expand_more",
         "delete", "visibility", "visibility_off", "folder", "save", "download",
         "close", "check", "description", "palette", "call_merge", "image",
-        "contrast", "invert_colors", "tune", "gradient", "gesture", "transform", "crop_free", "text_fields", "wand",
+        "contrast", "invert_colors", "tune", "gradient", "gesture", "transform", "crop_free", "text_fields", "wand", "gradient_tool",
     ];
     const _iconCache = {};
     let _toolsDirCache = null;
@@ -71,8 +71,13 @@
         width: 1280, height: 720,
         layers: [],       // { id, name, canvas (offscreen), visible, opacity }
         activeLayer: 0,
-        tool: "brush",    // brush | eraser | select | lasso | wand | move | eyedropper | bucket | rect | ellipse | line | object | crop | text
+        tool: "brush",    // brush | eraser | select | lasso | wand | move | eyedropper | bucket | rect | ellipse | line | object | crop | text | gradient
         brush: { size: 18, opacity: 1, hardness: 0.75, color: "#1a1a1a" },
+        // NUEVO (pedido del usuario -- "lo mas profesional posible...
+        // Affinity/Photoshop"): preferencias de la herramienta Degradado
+        // -- igual que S.brush, es preferencia de HERRAMIENTA, no
+        // contenido del documento (no viaja en guardarDisco/snapshotState).
+        gradient: { type: "linear", fade: true, endColor: "#ffffff" },
         zoom: 1, panX: 0, panY: 0,
         selection: null,  // { x, y, w, h } en espacio del lienzo, o null
         titulo: "Sin título",
@@ -366,6 +371,13 @@
         _cropRect = null;
         renderCropPanel();
         drawCropOverlay();
+    }
+    // Panel chico en el dock -- mismo criterio que #dib-crop-panel: solo
+    // visible con la herramienta "Degradado" activa.
+    function renderGradientPanel() {
+        const panel = document.getElementById("dib-gradient-panel");
+        if (!panel) return;
+        panel.classList.toggle("hidden", S.tool !== "gradient");
     }
     // Aplica el recorte: cambia el tamaño del DOCUMENTO entero (no solo
     // de una capa) -- cada capa raster se recompone sobre un canvas nuevo
@@ -922,6 +934,48 @@
         redrawAll();
     }
 
+    // ── Degradado -- NUEVO (pedido del usuario -- "lo mas profesional
+    // posible... Affinity/Photoshop") ───────────────────────────────────
+    // Arrastrar define la dirección/alcance -- de S.brush.color (con la
+    // opacidad del pincel) a S.gradient.endColor, o a transparente si
+    // "fade" está tildado (el preset más común, "de color a nada").
+    // Radial usa la distancia arrastrada como radio, centrado en el
+    // punto de partida. La vista previa mientras se arrastra usa el
+    // mismo canvas overlay que ya usan las formas (#dib-marquee).
+    function buildGradient(ctx, start, end) {
+        let grad;
+        if (S.gradient.type === "radial") {
+            const r = Math.max(1, Math.hypot(end.x - start.x, end.y - start.y));
+            grad = ctx.createRadialGradient(start.x, start.y, 0, start.x, start.y, r);
+        } else {
+            grad = ctx.createLinearGradient(start.x, start.y, end.x, end.y);
+        }
+        grad.addColorStop(0, colorWithAlpha(S.brush.color, S.brush.opacity));
+        const endColor = S.gradient.fade ? colorWithAlpha(S.brush.color, 0) : colorWithAlpha(S.gradient.endColor, S.brush.opacity);
+        grad.addColorStop(1, endColor);
+        return grad;
+    }
+    function previewGradient(pt) {
+        marqueeCtx.clearRect(0, 0, S.width, S.height);
+        marqueeCtx.save();
+        clampToSelection(marqueeCtx);
+        marqueeCtx.fillStyle = buildGradient(marqueeCtx, _gradientStart, pt);
+        marqueeCtx.fillRect(0, 0, S.width, S.height);
+        marqueeCtx.restore();
+    }
+    function finalizeGradient(pt) {
+        const layer = S.layers[S.activeLayer];
+        marqueeCtx.clearRect(0, 0, S.width, S.height);
+        if (!layer || layer.type === "vector") return;
+        const ctx = layer.canvas.getContext("2d");
+        ctx.save();
+        clampToSelection(ctx);
+        ctx.fillStyle = buildGradient(ctx, _gradientStart, pt);
+        ctx.fillRect(0, 0, S.width, S.height);
+        ctx.restore();
+        redrawAll();
+    }
+
     // ── Texto -- NUEVO (pedido del usuario -- "lo mas profesional
     // posible... Affinity/Photoshop... y demas"): a diferencia de las
     // otras herramientas, escribir texto no es un gesto de arrastre --
@@ -1062,6 +1116,7 @@
     // varita en el mismo pointerdown (un solo clic, no hay arrastre).
     let _selModifier = null, _selBaseMask = null;
     let _shaping = false, _shapeStart = null;
+    let _gradienting = false, _gradientStart = null;
     // NUEVO (herramienta "Seleccionar objeto" -- capas vectoriales):
     // _selectedObjectId sobrevive entre eventos (para mostrar los
     // manijas mientras no se esté arrastrando); _objDragging/DragMode/
@@ -1226,6 +1281,20 @@
             _shaping = true; _shapeStart = pt;
             return;
         }
+        // NUEVO (pedido del usuario -- "lo mas profesional posible...
+        // Affinity/Photoshop"): Degradado -- arrastrar define dirección
+        // (lineal) o radio (radial), con vista previa en vivo en el
+        // mismo overlay que ya usan las formas. Solo capas raster --
+        // rellenar un degradado como "objeto vectorial" no encajaría con
+        // el resto de los objetos (rect/ellipse/línea/texto), que son
+        // todos formas con un color sólido.
+        if (S.tool === "gradient") {
+            const layer = S.layers[S.activeLayer];
+            if (!layer || !layer.visible) return;
+            if (layer.type === "vector") { notify("El degradado es para capas raster -- rasterizá esta capa primero, o pintá en otra."); return; }
+            _gradienting = true; _gradientStart = pt;
+            return;
+        }
         // brush / eraser
         const layer = S.layers[S.activeLayer];
         if (!layer || !layer.visible) return;
@@ -1250,6 +1319,10 @@
         }
         if (_shaping && _shapeStart) {
             previewShape(canvasPointFromEvent(e));
+            return;
+        }
+        if (_gradienting && _gradientStart) {
+            previewGradient(canvasPointFromEvent(e));
             return;
         }
         const pt = canvasPointFromEvent(e);
@@ -1417,6 +1490,20 @@
             if (layer0 && layer0.type === "vector") pushVectorHistory(S.activeLayer); else pushLayerHistory();
             finalizeShape(e && e.clientX !== undefined ? canvasPointFromEvent(e) : _shapeStart);
             _shapeStart = null;
+        }
+        if (_gradienting && _gradientStart) {
+            _gradienting = false;
+            const pt = e && e.clientX !== undefined ? canvasPointFromEvent(e) : _gradientStart;
+            // Clic sin arrastrar (o arrastre casi nulo) -- un degradado
+            // de largo/radio cero no tiene sentido, mismo criterio que
+            // "clic sin arrastrar" en selección/formas: no hace nada.
+            if (Math.hypot(pt.x - _gradientStart.x, pt.y - _gradientStart.y) >= 2) {
+                pushLayerHistory();
+                finalizeGradient(pt);
+            } else {
+                marqueeCtx.clearRect(0, 0, S.width, S.height);
+            }
+            _gradientStart = null;
         }
         if (_lassoing) {
             _lassoing = false;
@@ -1956,6 +2043,7 @@
         updateBrushCursor();
         refreshOverlay();
         renderCropPanel();
+        renderGradientPanel();
     }
     // NUEVO: separado de setTool para que el paneo con barra espaciadora
     // (que no cambia S.tool) también pueda pedir "grab"/"grabbing" sin
@@ -1964,7 +2052,7 @@
         if (!displayCanvas) return;
         if (_panning) { displayCanvas.style.cursor = "grabbing"; return; }
         if (_spaceHeld || S.tool === "move") { displayCanvas.style.cursor = "grab"; return; }
-        if (S.tool === "eyedropper" || S.tool === "select" || S.tool === "lasso" || S.tool === "wand" || S.tool === "bucket" || S.tool === "object" || S.tool === "crop" || S.tool === "text" || SHAPE_TOOLS.includes(S.tool)) { displayCanvas.style.cursor = "crosshair"; return; }
+        if (S.tool === "eyedropper" || S.tool === "select" || S.tool === "lasso" || S.tool === "wand" || S.tool === "bucket" || S.tool === "object" || S.tool === "crop" || S.tool === "text" || S.tool === "gradient" || SHAPE_TOOLS.includes(S.tool)) { displayCanvas.style.cursor = "crosshair"; return; }
         displayCanvas.style.cursor = "none";
     }
 
@@ -2337,6 +2425,7 @@
             <button type="button" class="dib-tbtn" data-tool="move" title="Mover lienzo / paneo (V, rueda del mouse, o mantené apretada la barra espaciadora)">${icon("open_with")}</button>
             <button type="button" class="dib-tbtn" data-tool="eyedropper" title="Gotero -- tomar color">${icon("colorize")}</button>
             <button type="button" class="dib-tbtn" data-tool="bucket" title="Relleno (G)">${icon("format_color_fill")}</button>
+            <button type="button" class="dib-tbtn" data-tool="gradient" title="Degradado -- arrastrá para definir dirección/alcance (U)">${icon("gradient_tool")}</button>
             <button type="button" class="dib-tbtn" data-tool="rect" title="Rectángulo relleno (R)">${icon("crop_square")}</button>
             <button type="button" class="dib-tbtn" data-tool="ellipse" title="Elipse rellena (O)">${icon("circle")}</button>
             <button type="button" class="dib-tbtn" data-tool="line" title="Línea recta (N)">${icon("horizontal_rule")}</button>
@@ -2466,6 +2555,22 @@
                 <div class="dib-row">
                   <button type="button" class="dib-btn dib-btn-primary" id="dib-crop-apply" disabled>${icon("check")} Aplicar</button>
                   <button type="button" class="dib-btn" id="dib-crop-cancel">${icon("close")} Cancelar</button>
+                </div>
+              </div>
+
+              <div class="dib-dock-section hidden" id="dib-gradient-panel">
+                <div class="dib-dock-title">Degradado</div>
+                <div class="dib-palette-scope-row">
+                  <button type="button" class="dib-toggle-btn${S.gradient.type !== "radial" ? " active" : ""}" data-gradtype="linear">Lineal</button>
+                  <button type="button" class="dib-toggle-btn${S.gradient.type === "radial" ? " active" : ""}" data-gradtype="radial">Radial</button>
+                </div>
+                <div class="dib-placeholder-sm" style="margin-top:6px;">Arranca del color del pincel (con su opacidad) -- arrastrá para definir dirección o radio.</div>
+                <label class="dib-field-label" style="display:flex;align-items:center;gap:6px;margin-top:8px;cursor:pointer;">
+                  <input type="checkbox" id="dib-grad-fade" ${S.gradient.fade ? "checked" : ""}> Terminar en transparente
+                </label>
+                <div class="dib-color-row${S.gradient.fade ? " hidden" : ""}" id="dib-grad-end-row" style="margin-top:6px;">
+                  <span class="dib-color-current" id="dib-grad-end-current" style="background:${S.gradient.endColor}" title="Color final"></span>
+                  <input type="color" id="dib-grad-end" value="${S.gradient.endColor}">
                 </div>
               </div>
             </div>
@@ -2672,6 +2777,20 @@
         document.getElementById("dib-crop-apply").onclick = applyCrop;
         document.getElementById("dib-crop-cancel").onclick = cancelCrop;
 
+        // ── Panel de degradado ──────────────────────────────────────────
+        root.querySelectorAll("[data-gradtype]").forEach(btn => btn.onclick = () => {
+            S.gradient.type = btn.dataset.gradtype;
+            root.querySelectorAll("[data-gradtype]").forEach(b => b.classList.toggle("active", b === btn));
+        });
+        document.getElementById("dib-grad-fade").onchange = e => {
+            S.gradient.fade = e.target.checked;
+            document.getElementById("dib-grad-end-row").classList.toggle("hidden", S.gradient.fade);
+        };
+        document.getElementById("dib-grad-end").oninput = e => {
+            S.gradient.endColor = e.target.value;
+            document.getElementById("dib-grad-end-current").style.background = e.target.value;
+        };
+
         root.querySelectorAll(".dib-modal-close, [data-close]").forEach(b => b.onclick = () => b.closest(".dib-modal-overlay").classList.add("hidden"));
         root.querySelectorAll(".dib-modal-overlay").forEach(ov => ov.onclick = e => { if (e.target === ov) ov.classList.add("hidden"); });
         root.querySelectorAll("[data-w][data-h]").forEach(b => b.onclick = () => {
@@ -2796,7 +2915,7 @@
                     return;
                 }
                 if (e.ctrlKey || e.metaKey || e.altKey) return;
-                const map = { b: "brush", e: "eraser", m: "select", l: "lasso", w: "wand", v: "move", g: "bucket", r: "rect", o: "ellipse", n: "line", t: "object", c: "crop", x: "text" };
+                const map = { b: "brush", e: "eraser", m: "select", l: "lasso", w: "wand", v: "move", g: "bucket", u: "gradient", r: "rect", o: "ellipse", n: "line", t: "object", c: "crop", x: "text" };
                 if (map[e.key.toLowerCase()]) setTool(map[e.key.toLowerCase()]);
             });
             document.addEventListener("keyup", e => {
