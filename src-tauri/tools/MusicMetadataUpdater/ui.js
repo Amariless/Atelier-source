@@ -769,6 +769,16 @@ registerRenderer("metadata", {
   onOutput() {},
   onDone() {},
 
+  // NUEVO (mismo bug del overlay de portada flotando sobre otra
+  // herramienta): Metadata Editor es "persistent" -- cambiar de
+  // herramienta no destruye su DOM/JS, solo lo oculta (ver
+  // hideAllPersistentContainersExcept en main.js), así que la única capa
+  // realmente confiable para "se está por ir de esta herramienta" es
+  // este hook, sin importar si el cambio vino de un clic, del teclado o
+  // de la bandeja (ninguno de esos dos últimos dispara el "clic en
+  // cualquier lado" que usan las otras capas de seguridad).
+  onHide() { hideCoverZoomPortal(); },
+
 }); // registerRenderer
 
 function onEngineEvent(msg, helpers) {
@@ -1624,6 +1634,23 @@ function showCoverZoomPortal(candidate) {
     _coverZoomLifeTimer = setTimeout(() => hideCoverZoomPortal(), 8000);
 }
 function hideCoverZoomPortal() {
+    // FIX (bug reportado -- "todavía existe el bug de que si busco una
+    // portada con clic derecho en el escáner, al entrar a otra
+    // herramienta, me puede aparecer esa portada en vez de la
+    // herramienta en sí"): las tres capas de arriba solo cancelaban
+    // _coverZoomLifeTimer (el que auto-oculta el overlay YA abierto), no
+    // _coverHoverTimer (el que arma el hover a 1s y recién crea/abre el
+    // overlay). Si el usuario pasaba el mouse sobre una candidata y
+    // cambiaba de herramienta ANTES de que se cumpliera ese segundo,
+    // ninguna de las tres capas cancelaba ese timer pendiente -- seguía
+    // corriendo de fondo y, ~1s más tarde, abría el overlay recién
+    // encima de lo que fuera que estuviera a la vista en ese momento
+    // (Metadata Editor es una herramienta "persistente": cambiar de
+    // pestaña solo la oculta con display:none, no destruye su JS ni
+    // cancela sus timers). Cancelarlo acá, en el único punto por el que
+    // pasan las tres capas, lo cierra de raíz sin tener que repetir este
+    // clearTimeout en cada call site.
+    clearTimeout(_coverHoverTimer);
     clearTimeout(_coverZoomLifeTimer);
     if (_coverZoomEl) _coverZoomEl.classList.remove("open");
 }
