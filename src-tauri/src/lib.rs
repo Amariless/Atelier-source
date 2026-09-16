@@ -1848,6 +1848,7 @@ pub fn run() {
             systool::sys_list_startup_apps,
             systool::sys_set_startup_app_enabled,
             systool::sys_health_check,
+            systool::sys_take_pending_tab,
             systool::sys_list_installed_programs,
             systool::sys_launch_uninstaller,
             systool::sys_find_leftovers,

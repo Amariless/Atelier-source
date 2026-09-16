@@ -34,6 +34,24 @@ const S = {
     gpuPerProcess: {},
     gpuPollTimer: null,
     suspiciousOnly: false,
+    // NUEVO (pedido del usuario -- "que yo pueda hacer clic en cada
+    // columna para poder filtrar por esa columna en orden alfabético/
+    // menor a mayor o viceversa"): reemplaza el arrastrar-para-reordenar
+    // de antes (esa "mano" que aparecía al pasar el mouse era el cursor
+    // "grab" de esa función) -- un clic en un encabezado ordena por esa
+    // columna, otro clic invierte el sentido.
+    procSortCol: "cpu",
+    procSortDir: "desc", // "asc" | "desc"
+    // NUEVO (pedido del usuario -- "separa los procesos del sistema en
+    // una pestaña separada"): sub-pestaña DENTRO de "Procesos" -- ver
+    // p.is_system (systool.rs).
+    procSubTab: "user", // "user" | "system"
+    // NUEVO (pedido del usuario -- "un panel visual que me permita ver
+    // los procesos en tiempo real... como el de Windows"): historial en
+    // memoria (últimos N puntos) de cada snapshot para dibujar las
+    // gráficas de Recursos -- se descarta al cerrar la app, no hace
+    // falta persistirlo en ningún lado.
+    perfHistory: { cpu: [], mem: [], gpu: [], disk: [] },
     tempInfo: null,
     cleaningTemp: false,
     startupApps: [],
@@ -43,6 +61,12 @@ const S = {
     selectedProgram: null,
     leftovers: null,
     hotkey: "Ctrl+Alt+S",
+    // NUEVO (pedido del usuario -- "ordena las opciones en pestañas"):
+    // pestaña activa del panel principal -- se guarda en localStorage
+    // para que la próxima vez que se abra esta herramienta arranque
+    // donde el usuario la dejó, salvo que la bandeja pida una puntual
+    // (ver wireTraySectionListener).
+    activeTab: "recursos",
 };
 
 const q = id => document.getElementById(id);
@@ -145,15 +169,170 @@ function debounce(fn, ms) {
     };
 }
 
+// ══════════════════════════════════════════════════════════════════════════
+//  Pestañas -- NUEVO (pedido del usuario -- "hay tantas opciones en la
+//  herramienta de sistema, ordénalas en pestañas, como administrador de
+//  tareas, apariencia y demás"): todas las secciones existentes siguen
+//  siendo las mismas (mismos ids, mismo renderizado) -- lo único nuevo acá
+//  es un panel por pestaña que las agrupa y un selector arriba, en vez de
+//  una sola columna larguísima con todo junto. Los íconos de las 8
+//  pestañas son todos reciclados de ICON_NAMES -- ya existía uno para cada
+//  tema (developer_board para recursos, list para procesos, etc.), no
+//  hizo falta agregar ninguno nuevo.
+// ══════════════════════════════════════════════════════════════════════════
+const TABS = [
+    { id: "recursos", label: "Recursos", icon: "developer_board" },
+    { id: "procesos", label: "Administrador de tareas", icon: "list" },
+    { id: "pantalla", label: "Pantalla", icon: "monitor" },
+    { id: "energia", label: "Energía", icon: "power_settings_new" },
+    { id: "impulsar", label: "Impulsar", icon: "rocket_launch" },
+    { id: "salud", label: "Salud", icon: "health_and_safety" },
+    { id: "desinstalar", label: "Desinstalar", icon: "delete_sweep" },
+    { id: "capturas", label: "Capturas", icon: "photo_camera" },
+];
+const TAB_STORAGE_KEY = "sis-active-tab";
+
+function renderTabBar() {
+    const wrap = q("sis-tabs");
+    if (!wrap) return;
+    wrap.innerHTML = TABS.map(t => `
+        <button type="button" class="sis-tab-btn${S.activeTab === t.id ? " active" : ""}" data-tab-btn="${t.id}">
+            ${icon(t.icon)}<span>${t.label}</span>
+        </button>`).join("");
+    wrap.querySelectorAll("[data-tab-btn]").forEach(btn => {
+        btn.onclick = () => switchTab(btn.dataset.tabBtn);
+    });
+}
+
+function switchTab(tabId) {
+    if (!TABS.some(t => t.id === tabId)) return;
+    S.activeTab = tabId;
+    try { localStorage.setItem(TAB_STORAGE_KEY, tabId); } catch (e) { /* modo privado, sin acceso a localStorage -- no pasa nada, simplemente no se recuerda para la próxima */ }
+    document.querySelectorAll("[data-tab-panel]").forEach(panel => {
+        panel.classList.toggle("sis-tab-panel--active", panel.dataset.tabPanel === tabId);
+    });
+    document.querySelectorAll("[data-tab-btn]").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.tabBtn === tabId);
+    });
+}
+
+// NUEVO ("Administrador de tareas" desde la bandeja): consulta (PULL, no
+// evento) si tray.rs dejó pedida una pestaña puntual -- ver
+// sys_take_pending_tab/PENDING_SISTEMA_TAB en systool.rs para el porqué
+// de este mecanismo en vez de un segundo evento Tauri. Se llama en los
+// tres momentos en que Sistema puede volver a quedar a la vista (ver los
+// call sites), así no importa si ya estaba abierta, si estaba oculta, o
+// si es la primerísima vez que se abre esta sesión.
+async function applyPendingTabJump() {
+    try {
+        const pending = await invoke("sys_take_pending_tab");
+        if (pending && TABS.some(t => t.id === pending)) switchTab(pending);
+    } catch (e) { /* no debería fallar nunca -- si pasa, simplemente se queda en la pestaña que ya tenía */ }
+}
+// Cubre el caso "Sistema YA era la herramienta activa cuando se clickeó
+// el acceso directo de la bandeja" -- ahí main.js corta camino en
+// selectTool() (activeTool?.id===tool.id) y ni render() ni onShow()
+// llegan a correr de nuevo, así que la única señal que SÍ llega es este
+// mismo evento que tray.rs ya manda para CUALQUIER "Abrir panel".
+let _trayTabListenerWired = false;
+function wireTrayTabListener() {
+    if (_trayTabListenerWired) return;
+    _trayTabListenerWired = true;
+    window.__TAURI__.event.listen("tray-open-tool", e => {
+        if (e.payload === "Sistema") applyPendingTabJump();
+    });
+}
+
 // ── Monitor de recursos ───────────────────────────────────────────────────
 function fmtGb(v) { return `${v.toFixed(1)} GB`; }
 function pctClass(p) { return p >= 90 ? "danger" : p >= 70 ? "warn" : ""; }
+
+// ══════════════════════════════════════════════════════════════════════════
+//  Gráficas en vivo -- NUEVO (pedido del usuario -- "un panel visual que me
+//  permita ver los procesos en tiempo real de cosas como la GPU (y su % de
+//  uso total), CPU, discos, etc. (Como el de Windows)"). Historial chico en
+//  memoria (S.perfHistory, ver arriba) -- se pierde al cerrar la pestaña,
+//  no hace falta guardarlo en ningún lado, es solo "los últimos minutos".
+//  Canvas simple a mano (sin ninguna librería de gráficos) -- una sola
+//  línea rellena por gráfica, exactamente lo que hace falta acá.
+// ══════════════════════════════════════════════════════════════════════════
+const PERF_HISTORY_MAX = 60; // ~90s a 1.5s por muestra (CPU/RAM/GPU) -- de sobra para ver una tendencia reciente
+const PERF_SERIES = [
+    { key: "cpu", label: "CPU", color: "#4da3ff", fixedMax: 100, fmt: v => `${v.toFixed(0)}%` },
+    { key: "mem", label: "RAM", color: "#22c55e", fixedMax: 100, fmt: v => `${v.toFixed(0)}%` },
+    { key: "gpu", label: "GPU", color: "#f59e0b", fixedMax: 100, fmt: v => `${v.toFixed(0)}%` },
+    { key: "disk", label: "Disco", color: "#a78bfa", fixedMax: null, fmt: v => fmtKbps(v) },
+];
+
+function pushPerfSample(key, value) {
+    if (value === null || value === undefined || Number.isNaN(value)) return;
+    const arr = S.perfHistory[key];
+    if (!arr) return;
+    arr.push(value);
+    if (arr.length > PERF_HISTORY_MAX) arr.shift();
+    renderPerfGraphs();
+}
+
+function drawPerfGraph(canvas, data, color, fixedMax) {
+    if (!canvas) return;
+    const dpr = window.devicePixelRatio || 1;
+    const cw = canvas.clientWidth || 1, ch = canvas.clientHeight || 1;
+    canvas.width = cw * dpr;
+    canvas.height = ch * dpr;
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cw, ch);
+    // Grilla de referencia (25/50/75%) -- mismo criterio visual que
+    // cualquier monitor de recursos real, ayuda a leer la escala de un
+    // vistazo sin números encima de la línea.
+    ctx.strokeStyle = "rgba(255,255,255,.08)";
+    ctx.lineWidth = 1;
+    [0.25, 0.5, 0.75].forEach(f => {
+        const y = Math.round(ch - f * ch) + 0.5;
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(cw, y); ctx.stroke();
+    });
+    if (!data.length) return;
+    const max = fixedMax !== null && fixedMax !== undefined ? fixedMax : Math.max(1, ...data) * 1.15;
+    const stepX = data.length > 1 ? cw / (PERF_HISTORY_MAX - 1) : 0;
+    // Se dibuja alineado a la DERECHA (la muestra más nueva pegada al
+    // borde derecho, como cualquier gráfica de actividad en vivo) -- si
+    // todavía hay menos de PERF_HISTORY_MAX muestras, el trazo arranca
+    // más adentro en vez de estirarse para ocupar todo el ancho.
+    const offsetX = cw - (data.length - 1) * stepX;
+    ctx.beginPath();
+    data.forEach((v, i) => {
+        const x = offsetX + i * stepX;
+        const y = ch - Math.min(1, v / max) * ch;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.75;
+    ctx.lineJoin = "round";
+    ctx.stroke();
+    ctx.lineTo(offsetX + (data.length - 1) * stepX, ch);
+    ctx.lineTo(offsetX, ch);
+    ctx.closePath();
+    ctx.fillStyle = color + "26"; // mismo color, alpha bajo -- relleno sutil debajo de la línea
+    ctx.fill();
+}
+
+function renderPerfGraphs() {
+    PERF_SERIES.forEach(s => {
+        const data = S.perfHistory[s.key] || [];
+        drawPerfGraph(q(`sis-perf-${s.key}`), data, s.color, s.fixedMax);
+        const valEl = q(`sis-perf-${s.key}-val`);
+        if (valEl) valEl.textContent = data.length ? s.fmt(data[data.length - 1]) : "—";
+    });
+}
 
 function renderSnapshot(snap) {
     const grid = q("sis-stat-grid");
     if (!grid) return;
     const memPct = snap.mem_total_gb > 0 ? (snap.mem_used_gb / snap.mem_total_gb) * 100 : 0;
     const gpuKnown = snap.gpu_percent !== null && snap.gpu_percent !== undefined;
+    pushPerfSample("cpu", snap.cpu_percent);
+    pushPerfSample("mem", memPct);
+    if (gpuKnown) pushPerfSample("gpu", snap.gpu_percent);
 
     grid.innerHTML = `
         <div class="sis-stat">
@@ -567,6 +746,16 @@ async function refreshProcesses() {
     let procs = [];
     try { procs = await invoke("sys_list_processes"); } catch (e) { return; }
     S.processes = procs;
+    // NUEVO (pedido del usuario -- panel visual de disco en tiempo real):
+    // no hay un contador de "disco total del sistema" del lado del
+    // backend (sysinfo no lo expone) -- se aproxima sumando el KB/s de
+    // CADA proceso, que ya se pedía de todos modos para la columna de
+    // Disco de esta misma lista. No cuenta actividad de procesos sin
+    // permiso para leer su E/S (ver disk_kbps en systool.rs), así que es
+    // un piso, no un número exacto -- aun así, sirve perfecto como
+    // indicador de actividad relativa en el tiempo.
+    const totalDiskKbps = procs.reduce((sum, p) => sum + (p.disk_kbps || 0), 0);
+    pushPerfSample("disk", totalDiskKbps);
     renderProcesses();
 }
 
@@ -597,41 +786,55 @@ function stopProcessPolling() {
     S.gpuPollTimer = null;
 }
 
-// NUEVO (pedido del usuario -- "poder mover esas columnas desde su |"):
-// cada encabezado es "draggable" -- arrastrarlo y soltarlo sobre otro
-// intercambia sus posiciones en S.procColumns, que es lo que decide en
-// qué orden se pintan las celdas de cada fila.
+// FIX (bug reportado -- "sale una mano al poner el mouse encima de un
+// proceso"): eso era el cursor "grab" del arrastrar-para-reordenar
+// columnas -- reemplazado por lo que el usuario pidió en su lugar: un
+// clic en un encabezado ordena la lista por esa columna (alfabético para
+// Nombre, numérico para el resto), otro clic invierte el sentido. El
+// orden de las columnas en sí queda fijo (ya no hace falta arrastrar
+// nada).
+function setProcSort(col) {
+    if (S.procSortCol === col) {
+        S.procSortDir = S.procSortDir === "asc" ? "desc" : "asc";
+    } else {
+        S.procSortCol = col;
+        S.procSortDir = col === "name" ? "asc" : "desc"; // texto arranca A-Z, números arrancan de mayor a menor (lo más útil de entrada)
+    }
+    renderProcessHeader();
+    renderProcesses();
+}
+
 function renderProcessHeader() {
     const head = q("sis-proc-head");
     if (!head) return;
-    head.innerHTML = S.procColumns.map(col => `
-        <div class="sis-proc-col-head" draggable="true" data-col="${col}">
-            <span class="sis-proc-col-grip">⋮⋮</span>${escHtml(PROC_COLUMN_LABELS[col] || col)}
-        </div>`).join("") + `<div class="sis-proc-col-head sis-proc-col-head--actions">Acciones</div>`;
-
-    let dragCol = null;
+    head.innerHTML = S.procColumns.map(col => {
+        const active = S.procSortCol === col;
+        const arrow = active ? (S.procSortDir === "asc" ? "▲" : "▼") : "";
+        return `<div class="sis-proc-col-head${active ? " sis-proc-col-head--active" : ""}" data-col="${col}" title="Ordenar por ${escHtml((PROC_COLUMN_LABELS[col] || col).toLowerCase())}">
+            <span>${escHtml(PROC_COLUMN_LABELS[col] || col)}</span>${arrow ? `<span class="sis-proc-sort-arrow">${arrow}</span>` : ""}
+        </div>`;
+    }).join("") + `<div class="sis-proc-col-head sis-proc-col-head--actions">Acciones</div>`;
     head.querySelectorAll("[data-col]").forEach(el => {
-        el.addEventListener("dragstart", e => {
-            dragCol = el.dataset.col;
-            el.classList.add("dragging");
-            e.dataTransfer.effectAllowed = "move";
-        });
-        el.addEventListener("dragend", () => el.classList.remove("dragging"));
-        el.addEventListener("dragover", e => { e.preventDefault(); el.classList.add("drag-over"); });
-        el.addEventListener("dragleave", () => el.classList.remove("drag-over"));
-        el.addEventListener("drop", e => {
-            e.preventDefault();
-            el.classList.remove("drag-over");
-            const targetCol = el.dataset.col;
-            if (!dragCol || dragCol === targetCol) return;
-            const from = S.procColumns.indexOf(dragCol);
-            const to = S.procColumns.indexOf(targetCol);
-            if (from === -1 || to === -1) return;
-            S.procColumns.splice(from, 1);
-            S.procColumns.splice(to, 0, dragCol);
-            renderProcessHeader();
-            renderProcesses();
-        });
+        el.onclick = () => setProcSort(el.dataset.col);
+    });
+}
+
+// NUEVO (pedido del usuario -- "añádele los iconos a cada proceso"):
+// mismo mecanismo "pista + caché compartida" que ya usaba Desinstalación
+// profunda (_programIconCache, ver renderInstalledPrograms) -- p.path si
+// se pudo resolver (más preciso), si no p.name como respaldo. Reusar la
+// MISMA caché entre las dos secciones es a propósito: si "firefox" está
+// instalado Y corriendo a la vez, el ícono ya extraído para una sirve
+// gratis para la otra.
+function paintProcessIcons(wrap) {
+    wrap.querySelectorAll("[data-proc-icon]").forEach(slot => {
+        const key = slot.dataset.procIcon;
+        if (!key) return;
+        const paint = dataUrl => { if (dataUrl) slot.innerHTML = `<img src="${dataUrl}" alt="">`; };
+        if (_programIconCache[key] !== undefined) { paint(_programIconCache[key]); return; }
+        invoke("sys_program_icon", { iconSource: key })
+            .then(dataUrl => { _programIconCache[key] = dataUrl || null; paint(dataUrl); })
+            .catch(() => { _programIconCache[key] = null; });
     });
 }
 
@@ -649,10 +852,13 @@ function procCellHtml(p, col) {
             // pasar el mouse (title=), en vez de compartir una sola línea
             // angosta entre los dos.
             return `<div class="sis-proc-name-cell">
-                <div class="sis-proc-name" title="${escHtml(p.path || "")}">
-                    ${p.suspicious ? icon("warning") : ""}${escHtml(p.name)}
+                <span class="sis-proc-icon" data-proc-icon="${escHtml(p.path || p.name)}">${icon("apps")}</span>
+                <div class="sis-proc-name-text">
+                    <div class="sis-proc-name" title="${escHtml(p.path || "")}">
+                        ${p.suspicious ? icon("warning") : ""}${escHtml(p.name)}
+                    </div>
+                    ${p.suspicious ? `<div class="sis-proc-reason" title="${escHtml(p.suspicious_reason || "")}">${escHtml(p.suspicious_reason || "")}</div>` : ""}
                 </div>
-                ${p.suspicious ? `<div class="sis-proc-reason" title="${escHtml(p.suspicious_reason || "")}">${escHtml(p.suspicious_reason || "")}</div>` : ""}
             </div>`;
         case "cpu":
             return `<div class="sis-proc-num">${p.cpu_percent.toFixed(0)}%</div>`;
@@ -669,18 +875,50 @@ function procCellHtml(p, col) {
     }
 }
 
+// NUEVO (pedido del usuario -- click-to-sort): compara dos procesos por
+// la columna/sentido activos -- texto se compara como texto, todo lo
+// demás como número (GPU/Disco sin dato -- undefined/null -- se tratan
+// como -1, así quedan siempre al final sea cual sea el sentido).
+function compareProcesses(a, b) {
+    const col = S.procSortCol;
+    const dir = S.procSortDir === "asc" ? 1 : -1;
+    let va, vb;
+    switch (col) {
+        case "name": va = a.name.toLowerCase(); vb = b.name.toLowerCase(); break;
+        case "cpu": va = a.cpu_percent; vb = b.cpu_percent; break;
+        case "gpu": va = S.gpuPerProcess[a.pid] ?? -1; vb = S.gpuPerProcess[b.pid] ?? -1; break;
+        case "ram": va = a.mem_mb; vb = b.mem_mb; break;
+        case "disk": va = a.disk_kbps ?? -1; vb = b.disk_kbps ?? -1; break;
+        default: return 0;
+    }
+    if (va < vb) return -1 * dir;
+    if (va > vb) return 1 * dir;
+    return 0;
+}
+
 function renderProcesses() {
     const wrap = q("sis-proc-list");
     if (!wrap) return;
     const filter = S.procFilter.trim().toLowerCase();
     let rows = S.processes.filter(p => !filter || p.name.toLowerCase().includes(filter));
     if (S.suspiciousOnly) rows = rows.filter(p => p.suspicious);
-    const susCount = S.processes.filter(p => p.suspicious).length;
+    // NUEVO (pedido del usuario -- "separa los procesos del sistema en
+    // una pestaña separada"): sub-pestaña DENTRO de esta sección -- ver
+    // p.is_system (systool.rs) y el selector "Mis procesos"/"Procesos
+    // del sistema" en el HTML (render()).
+    rows = rows.filter(p => (S.procSubTab === "system") === !!p.is_system);
+    rows = [...rows].sort(compareProcesses);
+    const susCount = rows.filter(p => p.suspicious).length;
     const badge = q("sis-proc-susbadge");
     if (badge) {
         badge.textContent = susCount > 0 ? `${susCount} para revisar` : "";
         badge.classList.toggle("hidden", susCount === 0);
     }
+    const userCount = S.processes.filter(p => !p.is_system).length;
+    const systemCount = S.processes.filter(p => p.is_system).length;
+    const userBtn = q("sis-procsub-user"), sysBtn = q("sis-procsub-system");
+    if (userBtn) userBtn.textContent = `Mis procesos (${userCount})`;
+    if (sysBtn) sysBtn.textContent = `Procesos del sistema (${systemCount})`;
     if (!rows.length) {
         wrap.innerHTML = `<div class="sis-empty">Sin procesos que coincidan.</div>`;
         return;
@@ -694,6 +932,8 @@ function renderProcesses() {
                 <button type="button" class="sis-btn sis-btn-danger sis-btn-small" data-killpid="${p.pid}">Terminar</button>
             </div>
         </div>`).join("");
+
+    paintProcessIcons(wrap);
 
     wrap.querySelectorAll("[data-killpid]").forEach(btn => {
         btn.onclick = async () => {
@@ -785,19 +1025,24 @@ function renderStartupApps() {
     const wrap = q("sis-startup-list");
     if (!wrap) return;
     if (!S.startupApps.length) {
-        wrap.innerHTML = `<div class="sis-empty">No se encontró ninguna app configurada para iniciar con Windows.</div>`;
+        wrap.innerHTML = `<div class="sis-empty">No se encontró ninguna app configurada para iniciar junto con el sistema.</div>`;
         return;
     }
+    // NUEVO (pedido del usuario -- "añade un icono frente a cada app que
+    // inicia junto al sistema"): mismo mecanismo de siempre -- pista +
+    // caché compartida con Desinstalación/Procesos (_programIconCache).
     wrap.innerHTML = S.startupApps.map(a => `
         <div class="sis-startup-row">
             <button type="button" class="sis-toggle-btn" data-toggle-id="${escHtml(a.id)}" title="${a.enabled ? "Deshabilitar" : "Habilitar"}">
                 ${icon(a.enabled ? "toggle_on" : "toggle_off")}
             </button>
+            <span class="sis-startup-icon" data-proc-icon="${escHtml(a.icon_source || a.name)}">${icon("apps")}</span>
             <div class="sis-startup-info">
                 <div class="sis-startup-name">${escHtml(a.name)}</div>
                 <div class="sis-startup-source">${escHtml(a.source)}</div>
             </div>
         </div>`).join("");
+    paintProcessIcons(wrap);
     wrap.querySelectorAll("[data-toggle-id]").forEach(btn => {
         btn.onclick = async () => {
             const id = btn.dataset.toggleId;
@@ -837,11 +1082,20 @@ async function doHealthCheck() {
 // scroll suave hasta esa sección y la resalta un instante para que quede
 // claro adónde saltó.
 function jumpToSection(sectionId) {
-    const el = q(`sis-section-${sectionId}`);
-    if (!el) return;
-    el.scrollIntoView({ behavior: "smooth", block: "start" });
-    el.classList.add("sis-section--flash");
-    setTimeout(() => el.classList.remove("sis-section--flash"), 1500);
+    // NUEVO (pestañas): "sectionId" (recursos/impulsar/procesos) coincide
+    // 1 a 1 con el id de la pestaña que contiene esa sección -- primero
+    // hay que cambiar a esa pestaña (si no, el panel está oculto y
+    // scrollIntoView no tiene ningún efecto visible), y RECIÉN AHÍ medir
+    // la posición para el scroll -- de ahí el requestAnimationFrame, para
+    // esperar a que el cambio de pestaña ya haya pintado.
+    switchTab(sectionId);
+    requestAnimationFrame(() => {
+        const el = q(`sis-section-${sectionId}`);
+        if (!el) return;
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+        el.classList.add("sis-section--flash");
+        setTimeout(() => el.classList.remove("sis-section--flash"), 1500);
+    });
 }
 
 function renderHealth() {
@@ -1165,204 +1419,292 @@ registerRenderer("sistema", {
       <button type="button" class="sis-btn" id="sis-elevate-btn">Reabrir como administrador</button>
     </div>
 
-    <div class="sis-section" id="sis-section-recursos">
-      <div class="sis-section-header">${icon("developer_board")} Recursos del sistema</div>
-      <div class="sis-section-body">
-        <div class="sis-stat-grid" id="sis-stat-grid"></div>
-        <div class="sis-disks" id="sis-disks"></div>
-      </div>
-    </div>
+    <!-- NUEVO (pedido del usuario -- "hay tantas opciones en la
+         herramienta de sistema, ordénalas en pestañas, como administrador
+         de tareas, apariencia y demás"): selector de pestañas + un panel
+         por pestaña (ver TABS/switchTab más arriba) -- las secciones de
+         acá abajo son las mismas de siempre, solo agrupadas. -->
+    <div class="sis-tabs" id="sis-tabs"></div>
 
-    <div class="sis-section">
-      <div class="sis-section-header">${icon("brightness_6")} Brillo de pantalla</div>
-      <div class="sis-section-body" id="sis-monitors"></div>
-    </div>
-
-    <div class="sis-section">
-      <div class="sis-section-header">${icon("visibility_off")} Pantallas</div>
-      <div class="sis-section-body">
-        <div class="sis-hint">Pone todas las pantallas en negro hasta que hagas clic o toques una tecla -- ningún clic accidental le llega a lo que tengas abierto debajo.</div>
-        <div class="sis-row">
-          <button type="button" class="sis-btn sis-btn-primary" id="sis-suspend-btn">${icon("visibility_off")} Suspender pantallas</button>
-        </div>
-        <div class="sis-hint" style="margin-top:6px;">Filtro de color de pantalla (se apaga solo al cerrar Alejo Tools):</div>
-        <div class="sis-segmented" id="sis-color-modes"></div>
-        <!-- NUEVO (pedido del usuario -- "arreglar píxeles muertos"): abre
-             una ventanita aparte, sin bordes y siempre encima (ver
-             sys_open_dead_pixel_fixer, systool.rs), con ruido de colores
-             cambiando todo el tiempo -- se arrastra tomándola de
-             cualquier punto (no solo un borde) para ponerla justo sobre
-             el píxel sospechoso, y con doble clic pasa a pantalla
-             completa de verdad (un clic, espacio o Enter la vuelve a
-             bajar). Ver deadpixel.html para el detalle. -->
-        <div class="sis-hint" style="margin-top:6px;">Ruido de colores para intentar destrabar un píxel muerto/pegado:</div>
-        <div class="sis-row">
-          <button type="button" class="sis-btn" id="sis-deadpixel-btn">${icon("monitor")} Arreglar píxeles muertos</button>
+    <div class="sis-tab-panel" data-tab-panel="recursos">
+      <div class="sis-section" id="sis-section-recursos">
+        <div class="sis-section-header">${icon("developer_board")} Recursos del sistema</div>
+        <div class="sis-section-body">
+          <div class="sis-stat-grid" id="sis-stat-grid"></div>
+          <div class="sis-disks" id="sis-disks"></div>
         </div>
       </div>
-    </div>
 
-    <div class="sis-section">
-      <div class="sis-section-header">${icon("local_cafe")} Energía</div>
-      <div class="sis-section-body">
-        <label class="sis-check">
-          <input type="checkbox" id="sis-keep-awake">
-          <span>Mantener la PC despierta (no suspender ni apagar la pantalla) mientras Alejo Tools esté abierto</span>
-        </label>
-      </div>
-    </div>
-
-    <!-- NUEVO (pedido del usuario -- botón para apagar el PC en X tiempo,
-         con contador y opción de cancelar desde acá mismo). A propósito
-         programa el apagado REAL del sistema operativo (ver
-         sys_schedule_shutdown, systool.rs) en vez de un timer interno de
-         esta app -- así sigue en pie aunque cierres Alejo Tools antes de
-         que llegue la hora, que es todo el sentido de "programar" un
-         apagado. El contador de acá es solo visual. -->
-    <div class="sis-section">
-      <div class="sis-section-header">${icon("power_settings_new")} Apagar el equipo</div>
-      <div class="sis-section-body">
-        <div class="sis-hint">Programa un apagado real -- sigue en pie aunque cierres Alejo Tools. Se puede cancelar en cualquier momento desde acá.</div>
-
-        <div id="sis-shutdown-idle">
-          <div class="sis-segmented" id="sis-shutdown-presets"></div>
-          <div class="sis-row" style="margin-top:8px;">
-            <input type="number" min="1" step="1" class="sis-input" id="sis-shutdown-custom" placeholder="Minutos" style="max-width:110px;">
-            <button type="button" class="sis-btn sis-btn-primary" id="sis-shutdown-start-btn">${icon("power_settings_new")} Programar apagado</button>
+      <!-- NUEVO (pedido del usuario -- "un panel visual que me permita ver
+           los procesos en tiempo real de cosas como la GPU (y su % total
+           de uso), CPU, discos, etc. (Como el de Windows)"): cuatro
+           gráficas en vivo, mismos datos que ya se pedían de todos modos
+           (sys_snapshot + la suma de disk_kbps de cada proceso) -- ver
+           pushPerfSample/renderPerfGraphs más arriba. -->
+      <div class="sis-section">
+        <div class="sis-section-header">${icon("monitor")} Actividad en tiempo real</div>
+        <div class="sis-section-body">
+          <div class="sis-perf-grid" id="sis-perf-grid">
+            ${PERF_SERIES.map(s => `
+              <div class="sis-perf-graph">
+                <div class="sis-perf-graph-head">
+                  <span class="sis-perf-graph-label" style="--sis-perf-color:${s.color}">${s.label}</span>
+                  <span class="sis-perf-graph-val" id="sis-perf-${s.key}-val">—</span>
+                </div>
+                <canvas class="sis-perf-canvas" id="sis-perf-${s.key}"></canvas>
+              </div>`).join("")}
           </div>
         </div>
+      </div>
 
-        <div id="sis-shutdown-active" class="hidden">
-          <div class="sis-shutdown-countdown" id="sis-shutdown-countdown">--:--</div>
+      <div class="sis-section" id="sis-section-drivers">
+        <div class="sis-section-header">${icon("system_update")} Actualizaciones de drivers</div>
+        <div class="sis-section-body">
+          <div class="sis-hint">Busca de verdad contra Windows Update (lo mismo que "Actualizaciones opcionales" en Configuración) -- "Instalar" necesita permisos de administrador; si Alejo Tools no corre elevado, usá "Abrir Windows Update" como alternativa (Windows pide el permiso él mismo).</div>
           <div class="sis-row">
-            <button type="button" class="sis-btn sis-btn-danger" id="sis-shutdown-cancel-btn">${icon("stop_circle")} Cancelar apagado</button>
+            <button type="button" class="sis-btn sis-btn-primary" id="sis-driver-search-btn">${icon("system_update")} Buscar actualizaciones</button>
+            <button type="button" class="sis-btn" id="sis-driver-winupdate-btn">${icon("link")} Abrir Windows Update</button>
+          </div>
+          <div class="sis-driver-list" id="sis-driver-list"></div>
+        </div>
+      </div>
+
+      <!-- NUEVO: en Linux los drivers se actualizan junto con el resto del
+           sistema -- no hay "Windows Update" que buscar por separado, así
+           que en vez de la sección de arriba (oculta ahí, ver isWindows()
+           más abajo) se muestra este aviso corto señalando el camino real. -->
+      <div class="sis-section hidden" id="sis-section-drivers-linux">
+        <div class="sis-section-header">${icon("system_update")} Actualizaciones de drivers</div>
+        <div class="sis-section-body">
+          <div class="sis-hint">En Linux los drivers se actualizan junto con el resto del sistema, no por separado -- usá el actualizador de tu distro (ej. <code>sudo pacman -Syu</code> en Arch/CachyOS, <code>sudo apt upgrade</code> en Debian/Ubuntu, <code>sudo dnf upgrade</code> en Fedora).</div>
+        </div>
+      </div>
+
+      <div class="sis-section">
+        <div class="sis-section-header">${icon("content_copy")} Info del sistema</div>
+        <div class="sis-section-body">
+          <div class="sis-row">
+            <button type="button" class="sis-btn" id="sis-copy-specs-btn">${icon("content_copy")} Copiar info del sistema</button>
+          </div>
+          <div class="sis-specs-box" id="sis-specs-box">Tocá "Copiar info del sistema" para verla acá.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sis-tab-panel" data-tab-panel="procesos">
+      <div class="sis-section" id="sis-section-procesos">
+        <div class="sis-section-header">${icon("list")} Procesos activos <span class="sis-badge hidden" id="sis-proc-susbadge"></span></div>
+        <div class="sis-section-body">
+          <!-- NUEVO (pedido del usuario -- "separa los procesos del
+               sistema en una pestaña separada más abajo, para que no se
+               mezclen con los procesos con los que uno sí suele
+               trabajar"): sub-selector -- ver p.is_system (systool.rs). -->
+          <div class="sis-segmented" id="sis-proc-subtabs">
+            <button type="button" class="sis-btn sis-btn-toggle active" id="sis-procsub-user" data-procsub="user">Mis procesos</button>
+            <button type="button" class="sis-btn sis-btn-toggle" id="sis-procsub-system" data-procsub="system">Procesos del sistema</button>
+          </div>
+          <div class="sis-row">
+            <input type="text" class="sis-input" id="sis-proc-filter" placeholder="Filtrar por nombre…" style="flex:1;">
+            <label class="sis-check" style="white-space:nowrap;">
+              <input type="checkbox" id="sis-proc-sus-only">
+              <span>Solo sospechosos</span>
+            </label>
+          </div>
+          <div class="sis-hint">Los marcados en amarillo tienen un nombre o una ruta inusual para lo que dicen ser -- no es un antivirus, es una señal para mirar más de cerca. Hacé clic en un encabezado para ordenar por esa columna (de nuevo invierte el sentido).</div>
+          <div class="sis-proc-table">
+            <div class="sis-proc-head" id="sis-proc-head"></div>
+            <div class="sis-proc-list" id="sis-proc-list"></div>
           </div>
         </div>
       </div>
     </div>
 
-    <div class="sis-section" id="sis-section-drivers">
-      <div class="sis-section-header">${icon("system_update")} Actualizaciones de drivers</div>
-      <div class="sis-section-body">
-        <div class="sis-hint">Busca de verdad contra Windows Update (lo mismo que "Actualizaciones opcionales" en Configuración) -- "Instalar" necesita permisos de administrador; si Alejo Tools no corre elevado, usá "Abrir Windows Update" como alternativa (Windows pide el permiso él mismo).</div>
-        <div class="sis-row">
-          <button type="button" class="sis-btn sis-btn-primary" id="sis-driver-search-btn">${icon("system_update")} Buscar actualizaciones</button>
-          <button type="button" class="sis-btn" id="sis-driver-winupdate-btn">${icon("link")} Abrir Windows Update</button>
+    <div class="sis-tab-panel" data-tab-panel="pantalla">
+      <div class="sis-section">
+        <div class="sis-section-header">${icon("brightness_6")} Brillo de pantalla</div>
+        <div class="sis-section-body" id="sis-monitors"></div>
+      </div>
+
+      <div class="sis-section">
+        <div class="sis-section-header">${icon("visibility_off")} Pantallas</div>
+        <div class="sis-section-body">
+          <div class="sis-hint">Pone todas las pantallas en negro hasta que hagas clic o toques una tecla -- ningún clic accidental le llega a lo que tengas abierto debajo.</div>
+          <div class="sis-row">
+            <button type="button" class="sis-btn sis-btn-primary" id="sis-suspend-btn">${icon("visibility_off")} Suspender pantallas</button>
+          </div>
+          <div class="sis-hint" style="margin-top:6px;">Filtro de color de pantalla (se apaga solo al cerrar Alejo Tools):</div>
+          <div class="sis-segmented" id="sis-color-modes"></div>
+          <!-- NUEVO (pedido del usuario -- "arreglar píxeles muertos"): abre
+               una ventanita aparte, sin bordes y siempre encima (ver
+               sys_open_dead_pixel_fixer, systool.rs), con ruido de colores
+               cambiando todo el tiempo -- se arrastra tomándola de
+               cualquier punto (no solo un borde) para ponerla justo sobre
+               el píxel sospechoso, y con doble clic pasa a pantalla
+               completa de verdad (un clic, espacio o Enter la vuelve a
+               bajar). Ver deadpixel.html para el detalle. -->
+          <div class="sis-hint" style="margin-top:6px;">Ruido de colores para intentar destrabar un píxel muerto/pegado:</div>
+          <div class="sis-row">
+            <button type="button" class="sis-btn" id="sis-deadpixel-btn">${icon("monitor")} Arreglar píxeles muertos</button>
+          </div>
         </div>
-        <div class="sis-driver-list" id="sis-driver-list"></div>
       </div>
     </div>
 
-    <!-- NUEVO: en Linux los drivers se actualizan junto con el resto del
-         sistema -- no hay "Windows Update" que buscar por separado, así
-         que en vez de la sección de arriba (oculta ahí, ver isWindows()
-         más abajo) se muestra este aviso corto señalando el camino real. -->
-    <div class="sis-section hidden" id="sis-section-drivers-linux">
-      <div class="sis-section-header">${icon("system_update")} Actualizaciones de drivers</div>
-      <div class="sis-section-body">
-        <div class="sis-hint">En Linux los drivers se actualizan junto con el resto del sistema, no por separado -- usá el actualizador de tu distro (ej. <code>sudo pacman -Syu</code> en Arch/CachyOS, <code>sudo apt upgrade</code> en Debian/Ubuntu, <code>sudo dnf upgrade</code> en Fedora).</div>
-      </div>
-    </div>
-
-    <div class="sis-section">
-      <div class="sis-section-header">${icon("content_copy")} Info del sistema</div>
-      <div class="sis-section-body">
-        <div class="sis-row">
-          <button type="button" class="sis-btn" id="sis-copy-specs-btn">${icon("content_copy")} Copiar info del sistema</button>
-        </div>
-        <div class="sis-specs-box" id="sis-specs-box">Tocá "Copiar info del sistema" para verla acá.</div>
-      </div>
-    </div>
-
-    <div class="sis-section" id="sis-section-procesos">
-      <div class="sis-section-header">${icon("list")} Procesos activos <span class="sis-badge hidden" id="sis-proc-susbadge"></span></div>
-      <div class="sis-section-body">
-        <div class="sis-row">
-          <input type="text" class="sis-input" id="sis-proc-filter" placeholder="Filtrar por nombre…" style="flex:1;">
-          <label class="sis-check" style="white-space:nowrap;">
-            <input type="checkbox" id="sis-proc-sus-only">
-            <span>Solo sospechosos</span>
+    <div class="sis-tab-panel" data-tab-panel="energia">
+      <div class="sis-section">
+        <div class="sis-section-header">${icon("local_cafe")} Energía</div>
+        <div class="sis-section-body">
+          <label class="sis-check">
+            <input type="checkbox" id="sis-keep-awake">
+            <span>Mantener la PC despierta (no suspender ni apagar la pantalla) mientras Alejo Tools esté abierto</span>
           </label>
         </div>
-        <div class="sis-hint">Los marcados en amarillo tienen un nombre o una ruta inusual para lo que dicen ser -- no es un antivirus, es una señal para mirar más de cerca. Arrastrá los encabezados para reordenar las columnas.</div>
-        <div class="sis-proc-table">
-          <div class="sis-proc-head" id="sis-proc-head"></div>
-          <div class="sis-proc-list" id="sis-proc-list"></div>
-        </div>
       </div>
-    </div>
 
-    <div class="sis-section" id="sis-section-impulsar">
-      <div class="sis-section-header">${icon("rocket_launch")} Impulsar</div>
-      <div class="sis-section-body">
-        <div class="sis-field">
-          <label class="sis-label">Archivos temporales</label>
-          <div class="sis-row">
-            <span class="sis-hint" id="sis-temp-info">Calculando…</span>
+      <!-- NUEVO (pedido del usuario -- botón para apagar el PC en X tiempo,
+           con contador y opción de cancelar desde acá mismo). A propósito
+           programa el apagado REAL del sistema operativo (ver
+           sys_schedule_shutdown, systool.rs) en vez de un timer interno de
+           esta app -- así sigue en pie aunque cierres Alejo Tools antes de
+           que llegue la hora, que es todo el sentido de "programar" un
+           apagado. El contador de acá es solo visual. -->
+      <div class="sis-section">
+        <div class="sis-section-header">${icon("power_settings_new")} Apagar el equipo</div>
+        <div class="sis-section-body">
+          <div class="sis-hint">Programa un apagado real -- sigue en pie aunque cierres Alejo Tools. Se puede cancelar en cualquier momento desde acá.</div>
+
+          <div id="sis-shutdown-idle">
+            <div class="sis-segmented" id="sis-shutdown-presets"></div>
+            <div class="sis-row" style="margin-top:8px;">
+              <input type="number" min="1" step="1" class="sis-input" id="sis-shutdown-custom" placeholder="Minutos" style="max-width:110px;">
+              <button type="button" class="sis-btn sis-btn-primary" id="sis-shutdown-start-btn">${icon("power_settings_new")} Programar apagado</button>
+            </div>
           </div>
-          <div class="sis-row">
-            <button type="button" class="sis-btn sis-btn-primary" id="sis-clean-temp-btn">${icon("cleaning_services")} Limpiar temporales</button>
+
+          <div id="sis-shutdown-active" class="hidden">
+            <div class="sis-shutdown-countdown" id="sis-shutdown-countdown">--:--</div>
+            <div class="sis-row">
+              <button type="button" class="sis-btn sis-btn-danger" id="sis-shutdown-cancel-btn">${icon("stop_circle")} Cancelar apagado</button>
+            </div>
           </div>
         </div>
-        <div class="sis-field">
-          <label class="sis-label">Apps al iniciar Windows</label>
-          <div class="sis-startup-list" id="sis-startup-list"></div>
-        </div>
       </div>
     </div>
 
-    <div class="sis-section">
-      <div class="sis-section-header">${icon("health_and_safety")} Chequeo de salud</div>
-      <div class="sis-section-body">
-        <div class="sis-row">
-          <button type="button" class="sis-btn sis-btn-primary" id="sis-health-btn">${icon("health_and_safety")} Revisar todo</button>
-        </div>
-        <div class="sis-health-list" id="sis-health-list"></div>
-      </div>
-    </div>
-
-    <div class="sis-section">
-      <div class="sis-section-header">${icon("delete_sweep")} Desinstalación profunda</div>
-      <div class="sis-section-body">
-        <div class="sis-hint">Abre el desinstalador propio de cada programa (nunca uno silencioso) y, si querés, busca después carpetas que le hayan quedado sueltas.</div>
-        <div class="sis-uninstall-list" id="sis-uninstall-list"></div>
-        <div class="sis-leftovers" id="sis-leftovers"></div>
-      </div>
-    </div>
-
-    <div class="sis-section">
-      <div class="sis-section-header">${icon("photo_camera")} Capturas, texto y códigos QR</div>
-      <div class="sis-section-body">
-        <div class="sis-hint">Todo va directo al portapapeles -- nunca se guarda un archivo en el disco (salvo un PNG temporal y efímero que el reconocimiento de texto necesita para leer la imagen, borrado apenas termina).</div>
-        <!-- NUEVO (pedido del usuario -- "no quiero tener que ir hasta la
-             herramienta para capturar una ventana"): la selección de
-             ventana ahora vive DENTRO de la superposición oscura misma
-             (capture.html) -- pasás el mouse por encima y se resalta, clic
-             para capturarla -- así que el desplegable aparte que había acá
-             (elegir de una lista + botón "Copiar") quedó redundante, era
-             una segunda forma de hacer lo mismo pero más lenta. Se sacó. -->
-        <div class="sis-row">
-          <button type="button" class="sis-btn sis-btn-primary" id="sis-cap-screenshot-btn" data-capbtn>${icon("photo_camera")} Capturar pantalla</button>
-          <button type="button" class="sis-btn" id="sis-cap-ocr-btn" data-capbtn>${icon("text_fields")} Escanear texto (OCR)</button>
-          <button type="button" class="sis-btn" id="sis-cap-qr-btn" data-capbtn>${icon("qr_code_scanner")} Escanear código QR</button>
-        </div>
-        <div class="sis-hint">Cada botón abre la misma superposición oscura, con un selector arriba para elegir entre región (arrastrar) o ventana (pasar el mouse y hacer clic).</div>
-        <span class="sis-hint" id="sis-capture-status"></span>
-        <div class="sis-specs-box hidden" id="sis-capture-result-box"></div>
-
-        <div class="sis-field">
-          <label class="sis-label">${icon("keyboard")} Atajo global para "Capturar región"</label>
-          <div class="sis-row">
-            <button type="button" class="sis-btn" id="sis-hotkey-record-btn">${icon("keyboard")} <span id="sis-hotkey-current">Ctrl+Alt+S</span></button>
-            <span class="sis-hint" id="sis-hotkey-msg"></span>
+    <div class="sis-tab-panel" data-tab-panel="impulsar">
+      <div class="sis-section" id="sis-section-impulsar">
+        <div class="sis-section-header">${icon("rocket_launch")} Impulsar</div>
+        <div class="sis-section-body">
+          <div class="sis-field">
+            <label class="sis-label">Archivos temporales</label>
+            <div class="sis-row">
+              <span class="sis-hint" id="sis-temp-info">Calculando…</span>
+            </div>
+            <div class="sis-row">
+              <button type="button" class="sis-btn sis-btn-primary" id="sis-clean-temp-btn">${icon("cleaning_services")} Limpiar temporales</button>
+            </div>
           </div>
-          <div class="sis-hint">Funciona aunque Alejo Tools no tenga el foco. Tocá el botón y presioná la combinación que quieras usar (con al menos una tecla modificadora -- Ctrl, Alt, Shift o Super).</div>
+          <div class="sis-field">
+            <label class="sis-label">Apps al iniciar el sistema</label>
+            <!-- NUEVO (pedido del usuario -- "no sé si esto realmente se
+                 aplica a mi Linux, pues cuando enciendo el PC se reabren
+                 todas las apps que ya tenía abiertas"): esa reapertura es
+                 la RESTAURACIÓN DE SESIÓN de tu escritorio (KDE/GNOME/etc
+                 recuerdan qué tenías abierto y lo vuelven a abrir solos) --
+                 un mecanismo TOTALMENTE distinto de esta lista, que son
+                 las apps registradas para arrancar SOLAS vía el estándar
+                 de "autostart" (.desktop en autostart) sin depender de
+                 qué tenías abierto la vez anterior. Por eso esta lista
+                 puede verse corta/vacía aunque tu PC "abra todo de
+                 nuevo" -- son dos cosas separadas, no un error de acá. -->
+            <div class="sis-hint">Estas son las apps registradas para iniciar SOLAS junto con el sistema (el estándar "autostart" de Linux) -- si además notás que se reabren las apps que tenías abiertas la última vez, eso es la RESTAURACIÓN DE SESIÓN de tu escritorio (KDE/GNOME/etc.), un mecanismo aparte que no se controla desde acá.</div>
+            <div class="sis-startup-list" id="sis-startup-list"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sis-tab-panel" data-tab-panel="salud">
+      <div class="sis-section">
+        <div class="sis-section-header">${icon("health_and_safety")} Chequeo de salud</div>
+        <div class="sis-section-body">
+          <div class="sis-row">
+            <button type="button" class="sis-btn sis-btn-primary" id="sis-health-btn">${icon("health_and_safety")} Revisar todo</button>
+          </div>
+          <div class="sis-health-list" id="sis-health-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sis-tab-panel" data-tab-panel="desinstalar">
+      <div class="sis-section">
+        <div class="sis-section-header">${icon("delete_sweep")} Desinstalación profunda</div>
+        <div class="sis-section-body">
+          <div class="sis-hint">Abre el desinstalador propio de cada programa (nunca uno silencioso) y, si querés, busca después carpetas que le hayan quedado sueltas.</div>
+          <div class="sis-uninstall-list" id="sis-uninstall-list"></div>
+          <div class="sis-leftovers" id="sis-leftovers"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sis-tab-panel" data-tab-panel="capturas">
+      <div class="sis-section">
+        <div class="sis-section-header">${icon("photo_camera")} Capturas, texto y códigos QR</div>
+        <div class="sis-section-body">
+          <div class="sis-hint">Todo va directo al portapapeles -- nunca se guarda un archivo en el disco (salvo un PNG temporal y efímero que el reconocimiento de texto necesita para leer la imagen, borrado apenas termina).</div>
+          <!-- NUEVO (pedido del usuario -- "no quiero tener que ir hasta la
+               herramienta para capturar una ventana"): la selección de
+               ventana ahora vive DENTRO de la superposición oscura misma
+               (capture.html) -- pasás el mouse por encima y se resalta, clic
+               para capturarla -- así que el desplegable aparte que había acá
+               (elegir de una lista + botón "Copiar") quedó redundante, era
+               una segunda forma de hacer lo mismo pero más lenta. Se sacó. -->
+          <div class="sis-row">
+            <button type="button" class="sis-btn sis-btn-primary" id="sis-cap-screenshot-btn" data-capbtn>${icon("photo_camera")} Capturar pantalla</button>
+            <button type="button" class="sis-btn" id="sis-cap-ocr-btn" data-capbtn>${icon("text_fields")} Escanear texto (OCR)</button>
+            <button type="button" class="sis-btn" id="sis-cap-qr-btn" data-capbtn>${icon("qr_code_scanner")} Escanear código QR</button>
+          </div>
+          <div class="sis-hint">Cada botón abre la misma superposición oscura, con un selector arriba para elegir entre región (arrastrar) o ventana (pasar el mouse y hacer clic).</div>
+          <span class="sis-hint" id="sis-capture-status"></span>
+          <div class="sis-specs-box hidden" id="sis-capture-result-box"></div>
+
+          <div class="sis-field">
+            <label class="sis-label">${icon("keyboard")} Atajo global para "Capturar región"</label>
+            <div class="sis-row">
+              <button type="button" class="sis-btn" id="sis-hotkey-record-btn">${icon("keyboard")} <span id="sis-hotkey-current">Ctrl+Alt+S</span></button>
+              <span class="sis-hint" id="sis-hotkey-msg"></span>
+            </div>
+            <div class="sis-hint">Funciona aunque Alejo Tools no tenga el foco. Tocá el botón y presioná la combinación que quieras usar (con al menos una tecla modificadora -- Ctrl, Alt, Shift o Super).</div>
+          </div>
         </div>
       </div>
     </div>
 
   </div>
 </div>`;
+
+        // NUEVO (pestañas): arranca en la última pestaña que el usuario
+        // dejó abierta (localStorage).
+        let initialTab = "recursos";
+        try {
+            const saved = localStorage.getItem(TAB_STORAGE_KEY);
+            if (saved && TABS.some(t => t.id === saved)) initialTab = saved;
+        } catch (e) { /* sin acceso a localStorage -- se queda con el default */ }
+        S.activeTab = initialTab;
+        renderTabBar();
+        switchTab(initialTab);
+        // NUEVO ("Administrador de tareas" desde la bandeja): Sistema es
+        // una herramienta "persistente" -- este render() corre UNA sola
+        // vez por sesión, después de eso mostrar el panel de vuelta pasa
+        // por onShow() (ver más abajo), o directamente por NADA si ya
+        // estaba a la vista cuando se clickeó la bandeja (main.js corta
+        // camino ahí, ver selectTool). applyPendingTabJump() se llama
+        // acá Y en esos otros dos casos para cubrir los tres -- es un
+        // PULL (sys_take_pending_tab), no un evento más, así que no
+        // importa el orden de llegada ni si esto corre antes de que la
+        // pestaña siquiera exista.
+        applyPendingTabJump();
+        wireTrayTabListener();
 
         q("sis-revert-btn").onclick = doRevertAll;
         q("sis-elevate-btn").onclick = doRestartElevated;
@@ -1393,6 +1735,13 @@ registerRenderer("sistema", {
         q("sis-shutdown-cancel-btn").onclick = cancelShutdownTimer;
         q("sis-proc-filter").oninput = e => { S.procFilter = e.target.value; renderProcesses(); };
         q("sis-proc-sus-only").onchange = e => { S.suspiciousOnly = e.target.checked; renderProcesses(); };
+        q("sis-proc-subtabs").querySelectorAll("[data-procsub]").forEach(btn => {
+            btn.onclick = () => {
+                S.procSubTab = btn.dataset.procsub;
+                q("sis-proc-subtabs").querySelectorAll("[data-procsub]").forEach(b => b.classList.toggle("active", b === btn));
+                renderProcesses();
+            };
+        });
         renderProcessHeader();
         q("sis-clean-temp-btn").onclick = doCleanTemp;
         q("sis-health-btn").onclick = doHealthCheck;
@@ -1434,6 +1783,7 @@ registerRenderer("sistema", {
     onShow() {
         startPolling();
         startProcessPolling();
+        applyPendingTabJump();
     },
 });
 

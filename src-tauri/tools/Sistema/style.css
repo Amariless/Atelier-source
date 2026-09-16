@@ -182,10 +182,13 @@
 .sis-btn-danger:hover:not(:disabled) { border-color: var(--error, #f87171); color: var(--error, #f87171); }
 
 /* ── Procesos ── */
-/* NUEVO (pedido del usuario -- columnas reordenables): cada celda numérica
-   comparte la clase .sis-proc-num (ancho fijo) sin importar en qué orden
-   JS las haya puesto, y .sis-proc-name siempre se estira -- así el layout
-   funciona igual sin importar el orden real de S.procColumns. */
+/* FIX (bug reportado -- "sale una mano al poner el mouse encima de un
+   proceso, cámbialo por que yo pueda hacer clic en cada columna para
+   ordenar"): antes cada encabezado era arrastrable (cursor "grab", esa
+   era la "mano") para reordenar columnas -- ahora un clic ordena por esa
+   columna (cursor "pointer", el afordance correcto para "esto se
+   clickea"), y .sis-proc-col-head--active + la flechita (▲/▼) muestran
+   cuál está activa y en qué sentido. */
 .sis-proc-table { display: flex; flex-direction: column; }
 .sis-proc-head {
     display: flex; align-items: center; gap: 8px;
@@ -194,15 +197,15 @@
 .sis-proc-col-head {
     width: 64px; flex-shrink: 0;
     font-size: .62rem; text-transform: uppercase; letter-spacing: .05em; font-weight: 700;
-    color: var(--text-muted); cursor: grab; user-select: none;
+    color: var(--text-muted); cursor: pointer; user-select: none;
     display: flex; align-items: center; justify-content: flex-end; gap: 4px;
     transition: color .15s;
 }
+.sis-proc-col-head:hover { color: var(--text-primary); }
+.sis-proc-col-head--active { color: var(--accent); }
+.sis-proc-sort-arrow { font-size: .55rem; }
 .sis-proc-col-head[data-col="name"] { flex: 1; width: auto; justify-content: flex-start; }
 .sis-proc-col-head--actions { width: 140px; flex-shrink: 0; cursor: default; justify-content: flex-end; }
-.sis-proc-col-grip { opacity: .35; font-size: .6rem; letter-spacing: -1px; }
-.sis-proc-col-head.dragging { opacity: .35; }
-.sis-proc-col-head.drag-over { color: var(--accent); }
 
 .sis-proc-list { display: flex; flex-direction: column; gap: 2px; max-height: 320px; overflow-y: auto; }
 .sis-proc-row {
@@ -211,7 +214,19 @@
 }
 .sis-proc-row:hover { background: var(--bg-hover); }
 .sis-proc-row--sus { background: rgba(251,191,36,.08); }
-.sis-proc-name-cell { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 1px; }
+.sis-proc-name-cell { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+/* NUEVO (pedido del usuario -- "añádele los iconos a cada proceso"):
+   mismo tamaño/criterio visual que .sis-uninstall-icon (Desinstalación
+   profunda) y .sis-startup-icon (Impulsar) -- las tres comparten el
+   mismo mecanismo de extracción (ver paintProcessIcons, ui.js). */
+.sis-proc-icon {
+    width: 22px; height: 22px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--text-muted); opacity: .6;
+}
+.sis-proc-icon img { width: 100%; height: 100%; object-fit: contain; }
+.sis-proc-icon svg { width: 16px; height: 16px; }
+.sis-proc-name-text { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 1px; }
 .sis-proc-name {
     font-size: .78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     display: flex; align-items: center; gap: 4px;
@@ -246,6 +261,16 @@
 .sis-startup-info { flex: 1; min-width: 0; }
 .sis-startup-name { font-size: .78rem; font-weight: 600; }
 .sis-startup-source { font-size: .68rem; color: var(--text-muted); }
+/* NUEVO (pedido del usuario -- "añade un ícono frente a cada app que
+   inicia junto al sistema"), mismo criterio visual que .sis-uninstall-icon
+   y .sis-proc-icon. */
+.sis-startup-icon {
+    width: 24px; height: 24px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--text-muted); opacity: .6;
+}
+.sis-startup-icon img { width: 100%; height: 100%; object-fit: contain; }
+.sis-startup-icon svg { width: 17px; height: 17px; }
 
 /* ── Chequeo de salud ── */
 .sis-health-list { display: flex; flex-direction: column; gap: 6px; }
@@ -287,6 +312,52 @@
     25% { box-shadow: 0 0 0 2px var(--accent); }
 }
 .sis-section--flash { animation: sis-flash 1.4s ease; }
+
+/* ── Pestañas (pedido del usuario -- "hay tantas opciones, ordenalas en
+   pestañas") ── */
+.sis-tabs {
+    display: flex; flex-wrap: wrap; gap: 4px;
+    padding: 4px; flex-shrink: 0;
+    background: var(--bg-surface); border: 1px solid var(--border);
+    border-radius: var(--radius-lg, 10px);
+}
+.sis-tab-btn {
+    display: flex; align-items: center; gap: 6px;
+    padding: 7px 12px; border: none; border-radius: var(--radius, 4px);
+    background: transparent; color: var(--text-muted);
+    font-size: .76rem; font-weight: 600; font-family: inherit; cursor: pointer;
+    transition: background .15s, color .15s;
+}
+.sis-tab-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+.sis-tab-btn.active { background: var(--accent); color: var(--bg-base, #111); }
+.sis-tab-btn svg { width: 15px; height: 15px; flex-shrink: 0; }
+
+.sis-tab-panel { display: none; flex-direction: column; gap: 14px; }
+.sis-tab-panel--active { display: flex; }
+
+/* ── Panel de actividad en tiempo real (pedido del usuario -- "un panel
+   visual que me permita ver los procesos en tiempo real... como el de
+   windows") ── */
+.sis-perf-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 12px;
+}
+.sis-perf-graph {
+    display: flex; flex-direction: column; gap: 6px;
+    padding: 10px; background: var(--bg-hover); border-radius: var(--radius, 4px);
+}
+.sis-perf-graph-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sis-perf-graph-label {
+    font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
+    color: var(--sis-perf-color, var(--text-muted));
+    display: flex; align-items: center; gap: 6px;
+}
+.sis-perf-graph-label::before {
+    content: ""; width: 8px; height: 8px; border-radius: 50%;
+    background: var(--sis-perf-color, var(--accent)); flex-shrink: 0;
+}
+.sis-perf-graph-val { font-size: .78rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sis-perf-canvas { width: 100%; height: 56px; display: block; }
 
 /* ── Desinstalación profunda ── */
 .sis-uninstall-list { display: flex; flex-direction: column; gap: 2px; max-height: 260px; overflow-y: auto; }

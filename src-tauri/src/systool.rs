@@ -63,6 +63,31 @@ async fn run_powershell(_script: &str) -> Result<String, String> {
 // menos mientras la pestaña está abierta, ver ui.js).
 static SYS: Mutex<Option<sysinfo::System>> = Mutex::new(None);
 
+// ══════════════════════════════════════════════════════════════════════════
+//  Acceso directo al Administrador de tareas desde la bandeja -- NUEVO
+//  (pedido del usuario -- "añade un acceso directo al administrador de
+//  tareas desde el tray icon, eso no significa que quiero que esté activo
+//  siempre, simplemente poder abrirlo más fácil"). "Recordatorio" de una
+//  sola lectura -- tray.rs lo deja puesto ANTES de emitir el evento que
+//  abre/enfoca la ventana principal, y el frontend lo consulta por PULL
+//  (este comando), no por otro evento Tauri más -- render() de Sistema es
+//  asíncrono (precarga íconos antes de armar el DOM), así que un segundo
+//  evento que asuma "ya está todo armado" podría llegar antes de que en
+//  verdad lo esté. Consultar directo evita esa carrera por completo.
+// ══════════════════════════════════════════════════════════════════════════
+static PENDING_SISTEMA_TAB: Mutex<Option<String>> = Mutex::new(None);
+
+pub fn set_pending_sistema_tab(tab: &str) {
+    if let Ok(mut g) = PENDING_SISTEMA_TAB.lock() {
+        *g = Some(tab.to_string());
+    }
+}
+
+#[tauri::command]
+pub fn sys_take_pending_tab() -> Option<String> {
+    PENDING_SISTEMA_TAB.lock().ok().and_then(|mut g| g.take())
+}
+
 #[derive(Serialize, Clone)]
 pub struct DiskInfo {
     pub name: String,
@@ -127,6 +152,7 @@ pub async fn sys_snapshot() -> Result<SysSnapshot, String> {
     Ok(SysSnapshot { cpu_percent, cpu_name, cpu_cores, mem_used_gb, mem_total_gb, disks, gpu_percent, gpu_name })
 }
 
+#[cfg(windows)]
 async fn gpu_snapshot() -> (Option<f32>, Option<String>) {
     let script = r#"
 $ErrorActionPreference = 'SilentlyContinue'
@@ -149,6 +175,36 @@ try {
         .and_then(|s| s.trim().parse::<f32>().ok())
         .filter(|v| *v >= 0.0)
         .map(|v| v.min(100.0));
+    (percent, name)
+}
+
+// FIX (bug reportado -- "no detecta GPU/discos, aparecen como -"):
+// best-effort para GPUs NVIDIA vía nvidia-smi (el binario que el propio
+// driver propietario instala) -- no hay un equivalente tan directo para
+// AMD/Intel (necesitarían leer contadores específicos de cada driver en
+// /sys/class/drm, bastante más frágil entre versiones de kernel) así que
+// por ahora se cubre el caso más común de GPU dedicada en un escritorio
+// Linux. Si nvidia-smi no está instalado (no hay GPU NVIDIA, o son los
+// drivers open-source nouveau), se sigue devolviendo (None, None) como
+// antes -- la UI ya lo maneja mostrando "no disponible".
+#[cfg(not(windows))]
+async fn gpu_snapshot() -> (Option<f32>, Option<String>) {
+    let out = tokio::process::Command::new("nvidia-smi")
+        .args(["--query-gpu=utilization.gpu,name", "--format=csv,noheader,nounits"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .stdin(Stdio::null())
+        .output()
+        .await;
+    let Ok(out) = out else { return (None, None) };
+    if !out.status.success() {
+        return (None, None);
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let line = text.lines().next().unwrap_or("").trim();
+    let mut parts = line.splitn(2, ',');
+    let percent = parts.next().and_then(|s| s.trim().parse::<f32>().ok());
+    let name = parts.next().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
     (percent, name)
 }
 
@@ -1535,6 +1591,12 @@ pub struct ProcInfo {
     pub disk_kbps: Option<f64>,
     pub suspicious: bool,
     pub suspicious_reason: Option<String>,
+    // NUEVO (pedido del usuario -- "separa los procesos del sistema en
+    // una pestaña separada, para que no se mezclen con los procesos con
+    // los que uno sí suele trabajar"): heurística por plataforma -- ver
+    // is_system_process() más abajo. No es infalible (nada que dependa
+    // de nombres/UID lo es del todo), pero cubre bien el caso general.
+    pub is_system: bool,
 }
 
 // Procesos "sensibles" de Windows/apps comunes -- si alguno de ESTOS
@@ -1612,6 +1674,67 @@ fn check_suspicious(name: &str, path: &Option<String>) -> (bool, Option<String>)
     (false, None)
 }
 
+// NUEVO (pedido del usuario -- "separa los procesos del sistema en una
+// pestaña separada, para que no se mezclen con los procesos con los que
+// uno sí suele trabajar"): heurística de "esto es de fondo/del sistema
+// operativo" -- necesariamente distinta por plataforma, no hay una única
+// señal universal.
+//  - Windows: nombre conocido (misma lista que ya usa check_suspicious)
+//    o corre desde \Windows\ -- el mismo criterio de "esto no lo abriste
+//    vos a propósito" que separa Task Manager real en su pestaña
+//    "Procesos en segundo plano".
+//  - Linux: corre con OTRO usuario (root, un daemon con su propia cuenta
+//    de servicio) -- la señal más confiable de "no es tuyo, es del
+//    sistema" en un escritorio Linux normal, donde CASI todo lo que el
+//    usuario abre a propósito corre con su propia sesión. Si por lo que
+//    sea no se pudo leer el UID (proceso ya cerrado, /proc con permisos
+//    raros), se cae a mirar si corre desde una carpeta típica del
+//    sistema (/usr/lib, /usr/libexec, etc.) o si ni siquiera tiene un
+//    ejecutable resoluble (threads de kernel, como "[kworker/0:1]").
+#[cfg(windows)]
+fn is_system_process(_pid: u32, name: &str, path: &Option<String>) -> bool {
+    let lower_name = name.to_lowercase();
+    if KNOWN_SYSTEM_PROCESSES.iter().any(|(n, _)| *n == lower_name) {
+        return true;
+    }
+    match path {
+        Some(p) => {
+            let lp = p.to_lowercase();
+            lp.starts_with("c:\\windows\\") || lp.contains("\\windows\\system32") || lp.contains("\\windows\\syswow64")
+        }
+        None => false,
+    }
+}
+
+#[cfg(not(windows))]
+fn read_proc_uid(pid_segment: &str) -> Option<u32> {
+    let status = std::fs::read_to_string(format!("/proc/{pid_segment}/status")).ok()?;
+    for line in status.lines() {
+        if let Some(rest) = line.strip_prefix("Uid:") {
+            // "Uid:\treal\tefectivo\tguardado\tfs" -- el real alcanza acá.
+            return rest.split_whitespace().next()?.parse().ok();
+        }
+    }
+    None
+}
+
+#[cfg(not(windows))]
+fn is_system_process(pid: u32, _name: &str, path: &Option<String>) -> bool {
+    static MY_UID: once_cell::sync::Lazy<Option<u32>> = once_cell::sync::Lazy::new(|| read_proc_uid("self"));
+    if let Some(my_uid) = *MY_UID {
+        if let Some(uid) = read_proc_uid(&pid.to_string()) {
+            return uid != my_uid;
+        }
+    }
+    match path {
+        None => true, // sin ejecutable resoluble -- típico de un thread de kernel
+        Some(p) => {
+            p.starts_with("/usr/lib") || p.starts_with("/usr/libexec") || p.starts_with("/lib")
+                || p.starts_with("/usr/sbin") || p.starts_with("/sbin")
+        }
+    }
+}
+
 // FIX (bug reportado -- "la info de CPU da saltos demasiado grandes cuando
 // no se ha abierto nada"): sysinfo devuelve cpu_usage() normalizado "a la
 // Linux/top" -- 100% es UN núcleo lleno, así que puede llegar a 100 ×
@@ -1647,6 +1770,7 @@ pub fn sys_list_processes() -> Vec<ProcInfo> {
                 .map(|p| p.to_string_lossy().to_string())
                 .or_else(|| query_full_image_path(pid_u32));
             let (suspicious, suspicious_reason) = check_suspicious(&name, &path);
+            let is_system = is_system_process(pid_u32, &name, &path);
             ProcInfo {
                 pid: pid_u32,
                 name,
@@ -1656,6 +1780,7 @@ pub fn sys_list_processes() -> Vec<ProcInfo> {
                 disk_kbps: disk_kbps(pid_u32),
                 suspicious,
                 suspicious_reason,
+                is_system,
             }
         })
         .collect();
@@ -1735,9 +1860,29 @@ fn process_io_bytes(pid: u32) -> Option<u64> {
         }
     }
 }
+// FIX (bug reportado -- "los procesos de disco no los detecta, aparecen
+// como -"): esto devolvía None siempre en Linux -- /proc/[pid]/io existe
+// para cualquier proceso PROPIO (y para procesos ajenos si Alejo Tools
+// corre como el mismo usuario, que es el caso normal de escritorio;
+// procesos de otro usuario/root siguen devolviendo None acá, mismo
+// criterio de "protegido, no se pudo leer" que ya tenía la versión de
+// Windows). read_bytes/write_bytes son los contadores de I/O real a
+// disco que el kernel reporta (a diferencia de rchar/wchar, que también
+// cuentan lecturas que salieron de caché sin tocar el disco) -- mismo
+// concepto que GetProcessIoCounters del lado de Windows.
 #[cfg(not(windows))]
-fn process_io_bytes(_pid: u32) -> Option<u64> {
-    None
+fn process_io_bytes(pid: u32) -> Option<u64> {
+    let text = std::fs::read_to_string(format!("/proc/{pid}/io")).ok()?;
+    let mut read_bytes = 0u64;
+    let mut write_bytes = 0u64;
+    for line in text.lines() {
+        if let Some(v) = line.strip_prefix("read_bytes:") {
+            read_bytes = v.trim().parse().unwrap_or(0);
+        } else if let Some(v) = line.strip_prefix("write_bytes:") {
+            write_bytes = v.trim().parse().unwrap_or(0);
+        }
+    }
+    Some(read_bytes + write_bytes)
 }
 
 fn disk_kbps(pid: u32) -> Option<f64> {
@@ -1772,15 +1917,48 @@ struct GpuProcEntry {
     percent: f32,
 }
 
-// NUEVO: en Linux no hay un equivalente directo a Get-Counter '\GPU Engine'
-// que funcione igual de bien para NVIDIA/AMD/Intel a la vez -- se devuelve
-// vacío de una en vez de spawnear un "powershell" que no existe en cada
-// refresco (el frontend ya tolera bien un mapa vacío, simplemente no
-// muestra la columna de % de GPU por proceso).
+// FIX (bug reportado -- "los procesos de GPU no los detecta, aparecen
+// como -"): best-effort para NVIDIA vía "nvidia-smi pmon" (mismo criterio
+// que gpu_snapshot de arriba) -- "-c 1" pide UNA sola muestra y termina
+// solo, no hay que matar ningún proceso colgado esperando. La columna
+// "sm" (uso del "streaming multiprocessor", el motor de cómputo/3D) es
+// el equivalente más cercano a lo que Windows llama "% de GPU" por
+// proceso. Sin nvidia-smi (no hay GPU NVIDIA, o drivers nouveau) se
+// devuelve un mapa vacío, igual que antes -- el frontend ya lo tolera
+// bien, simplemente no muestra ese dato para ningún proceso.
 #[cfg(not(windows))]
 #[tauri::command]
 pub async fn sys_gpu_per_process() -> std::collections::HashMap<u32, f32> {
-    std::collections::HashMap::new()
+    let mut map = std::collections::HashMap::new();
+    let out = tokio::process::Command::new("nvidia-smi")
+        .args(["pmon", "-c", "1", "-s", "u"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .stdin(Stdio::null())
+        .output()
+        .await;
+    let Ok(out) = out else { return map };
+    if !out.status.success() {
+        return map;
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue; // encabezados/comentarios -- "# gpu pid type sm mem enc dec command"
+        }
+        let cols: Vec<&str> = line.split_whitespace().collect();
+        if cols.len() < 4 {
+            continue;
+        }
+        let Ok(pid) = cols[1].parse::<u32>() else { continue };
+        // "sm" viene como "-" en un proceso sin actividad medible en esa
+        // muestra puntual -- no parsea como número, se saltea solo (no
+        // inserta 0% engañoso, simplemente no hay dato para ese PID).
+        let Ok(sm) = cols[3].parse::<f32>() else { continue };
+        map.insert(pid, sm);
+    }
+    map
 }
 
 #[cfg(windows)]
@@ -1836,12 +2014,61 @@ pub fn sys_process_file_hash(path: String) -> Result<String, String> {
     Ok(format!("{:x}", hasher.finalize()))
 }
 
+#[cfg(windows)]
 #[tauri::command]
 pub fn sys_open_file_location(path: String) -> Result<(), String> {
     std::process::Command::new("explorer")
         .arg(format!("/select,{path}"))
         .spawn()
         .map_err(|e| format!("No se pudo abrir el explorador: {e}"))?;
+    Ok(())
+}
+
+// FIX (bug reportado -- "la función de abrir la carpeta del proceso no
+// funciona en Linux"): esto SIEMPRE shelleaba "explorer" (el Explorador
+// de archivos de Windows), que directamente no existe en Linux -- fallaba
+// con un ENOENT crudo cada vez. org.freedesktop.FileManager1 es el
+// estándar de verdad de freedesktop.org para "mostrame este archivo
+// seleccionado en tu administrador de archivos" -- lo implementan Dolphin
+// (KDE), Nautilus/Files (GNOME), Nemo (Cinnamon) y varios más, cada uno
+// como servicio DBus de sesión con esa misma interfaz. Si ninguno
+// responde (o dbus-send no está instalado), el respaldo es simplemente
+// abrir la carpeta CONTENEDORA con xdg-open -- no deja el archivo
+// puntual resaltado, pero funciona en cualquier escritorio.
+#[cfg(not(windows))]
+#[tauri::command]
+pub fn sys_open_file_location(path: String) -> Result<(), String> {
+    let uri = format!("file://{path}");
+    // --print-reply hace que dbus-send de verdad ESPERE la respuesta del
+    // método (y refleje un error en el código de salida si el servicio no
+    // existe) -- sin esto, dbus-send devuelve éxito con solo haber podido
+    // ENVIAR el mensaje, sin importar si algo del otro lado lo atendió.
+    let via_dbus = std::process::Command::new("dbus-send")
+        .args([
+            "--session",
+            "--print-reply",
+            "--dest=org.freedesktop.FileManager1",
+            "/org/freedesktop/FileManager1",
+            "org.freedesktop.FileManager1.ShowItems",
+            &format!("array:string:{uri}"),
+            "string:",
+        ])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    if via_dbus {
+        return Ok(());
+    }
+    let parent = std::path::Path::new(&path)
+        .parent()
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or(path);
+    std::process::Command::new("xdg-open")
+        .arg(&parent)
+        .spawn()
+        .map_err(|e| format!("No se pudo abrir la carpeta: {e}"))?;
     Ok(())
 }
 
@@ -2084,11 +2311,34 @@ pub struct StartupApp {
     pub command: String,
     pub enabled: bool,
     pub source: String,
+    // NUEVO (pedido del usuario -- "añade un icono frente a cada app que
+    // inicia junto al sistema"): mismo criterio "pista, no el ícono ya
+    // extraído" que ya usa InstalledProgram.icon_source -- el frontend
+    // pide cada uno por separado con sys_program_icon a medida que la
+    // fila entra en pantalla.
+    pub icon_source: Option<String>,
+}
+
+/// El "Command" de una entrada de inicio de Windows puede venir entre
+/// comillas (con espacios en la ruta) o sin ellas -- se queda con el
+/// primer token real, el ejecutable en sí, dejando afuera cualquier
+/// argumento que lo acompañe.
+fn extract_exe_from_command(command: &str) -> Option<String> {
+    let trimmed = command.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if let Some(rest) = trimmed.strip_prefix('"') {
+        let end = rest.find('"')?;
+        return Some(rest[..end].to_string());
+    }
+    trimmed.split_whitespace().next().map(|s| s.to_string())
 }
 
 impl From<StartupAppPs> for StartupApp {
     fn from(p: StartupAppPs) -> Self {
-        StartupApp { id: p.id, name: p.name, command: p.command, enabled: p.enabled, source: p.source }
+        let icon_source = extract_exe_from_command(&p.command);
+        StartupApp { id: p.id, name: p.name, command: p.command, enabled: p.enabled, source: p.source, icon_source }
     }
 }
 
@@ -2185,6 +2435,7 @@ mod linux_autostart {
                     command: fields.get("Exec").cloned().unwrap_or_default(),
                     enabled: is_enabled(&fields),
                     source: if path.starts_with(system_dir()) { "Sistema".to_string() } else { "Usuario".to_string() },
+                    icon_source: fields.get("Icon").cloned(),
                 }
             })
             .collect()
@@ -2417,6 +2668,63 @@ pub struct HealthItem {
     pub category: String, // "recursos" | "impulsar" | "procesos"
 }
 
+// NUEVO: batería (si el equipo tiene una -- lee directo de
+// /sys/class/power_supply/BAT*, el mismo lugar del que se alimentan los
+// applets de batería de cualquier escritorio Linux, sin depender de
+// ningún gestor de energía puntual). Reporta carga actual + un
+// porcentaje de "salud" estimado (capacidad máxima real contra la de
+// fábrica -- toda batería de litio pierde capacidad con el tiempo, esto
+// es justo lo que "salud de la batería" mide en cualquier laptop/celular
+// moderno) cuando el driver expone esos contadores.
+#[cfg(not(windows))]
+fn battery_health_check() -> Option<HealthItem> {
+    let base = std::path::Path::new("/sys/class/power_supply");
+    let entries = std::fs::read_dir(base).ok()?;
+    for e in entries.flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        if !name.starts_with("BAT") {
+            continue;
+        }
+        let dir = e.path();
+        let read_num = |file: &str| -> Option<f64> { std::fs::read_to_string(dir.join(file)).ok()?.trim().parse().ok() };
+        let capacity = read_num("capacity"); // 0-100
+        let status = std::fs::read_to_string(dir.join("status")).ok().map(|s| s.trim().to_string());
+        let health_pct = read_num("energy_full")
+            .zip(read_num("energy_full_design"))
+            .or_else(|| read_num("charge_full").zip(read_num("charge_full_design")))
+            .filter(|(_, design)| *design > 0.0)
+            .map(|(full, design)| (full / design * 100.0).min(100.0));
+
+        let mut parts = Vec::new();
+        if let Some(c) = capacity {
+            parts.push(format!("{c:.0}% de carga"));
+        }
+        if let Some(s) = &status {
+            if !s.is_empty() && s != "Unknown" {
+                parts.push(s.clone());
+            }
+        }
+        if let Some(h) = health_pct {
+            parts.push(format!("{h:.0}% de salud"));
+        }
+        if parts.is_empty() {
+            continue;
+        }
+        let status_level = match (capacity, health_pct) {
+            (Some(c), _) if c <= 15.0 => "warn",
+            (_, Some(h)) if h < 60.0 => "warn",
+            _ => "ok",
+        };
+        return Some(HealthItem {
+            label: "Batería".to_string(),
+            status: status_level.to_string(),
+            detail: parts.join(" · "),
+            category: "recursos".to_string(),
+        });
+    }
+    None
+}
+
 #[tauri::command]
 pub async fn sys_health_check(app: AppHandle) -> Vec<HealthItem> {
     let mut items = Vec::new();
@@ -2442,6 +2750,87 @@ pub async fn sys_health_check(app: AppHandle) -> Vec<HealthItem> {
         });
     }
 
+    // NUEVO (pedido del usuario -- "añade más funciones de chequeo de
+    // salud"): memoria SWAP -- uso alto y sostenido es la señal clásica
+    // de que la RAM física ya no alcanza (el sistema está "paginando" a
+    // disco, mucho más lento). Sin swap configurada (0 total) no tiene
+    // sentido reportar nada -- ni bien ni mal, directamente se omite.
+    {
+        let mut guard = SYS.lock().ok();
+        if let Some(guard) = guard.as_mut() {
+            let sys = guard.get_or_insert_with(sysinfo::System::new_all);
+            sys.refresh_memory();
+            let total_swap = sys.total_swap();
+            if total_swap > 0 {
+                const GB: f64 = 1024.0 * 1024.0 * 1024.0;
+                let used_gb = sys.used_swap() as f64 / GB;
+                let total_gb = total_swap as f64 / GB;
+                let pct = used_gb / total_gb * 100.0;
+                items.push(HealthItem {
+                    label: "Memoria de intercambio (swap)".to_string(),
+                    status: (if pct >= 80.0 { "warn" } else { "ok" }).to_string(),
+                    detail: format!("{pct:.0}% usado ({used_gb:.1} de {total_gb:.1} GB)"),
+                    category: "recursos".to_string(),
+                });
+            }
+        }
+    }
+
+    // NUEVO: temperatura de CPU, si el sensor correspondiente está
+    // disponible (no todos los equipos lo exponen igual -- portátiles y
+    // placas de escritorio varían mucho acá). Se toma la lectura MÁS ALTA
+    // entre todos los sensores con "cpu"/"core"/"package" en su nombre en
+    // vez de listar cada núcleo por separado, que sería ruido para esto.
+    {
+        let components = sysinfo::Components::new_with_refreshed_list();
+        let hottest = components
+            .iter()
+            .filter(|c| {
+                let l = c.label().to_lowercase();
+                l.contains("cpu") || l.contains("core") || l.contains("package") || l.contains("tctl") || l.contains("tdie")
+            })
+            .filter(|c| !c.temperature().is_nan())
+            .max_by(|a, b| a.temperature().partial_cmp(&b.temperature()).unwrap_or(std::cmp::Ordering::Equal));
+        if let Some(c) = hottest {
+            let t = c.temperature();
+            let status = if t >= 90.0 { "bad" } else if t >= 80.0 { "warn" } else { "ok" };
+            items.push(HealthItem {
+                label: "Temperatura de CPU".to_string(),
+                status: status.to_string(),
+                detail: format!("{t:.0}°C ({})", c.label()),
+                category: "recursos".to_string(),
+            });
+        }
+    }
+
+    // NUEVO: tiempo encendido sin reiniciar -- muchos problemas raros
+    // (fugas de memoria acumuladas, drivers colgados) se resuelven solos
+    // con un reinicio; no es "malo" tener uptime alto, pero vale la pena
+    // señalarlo como sugerencia después de varios días seguidos.
+    {
+        let uptime_days = sysinfo::System::uptime() as f64 / 86400.0;
+        items.push(HealthItem {
+            label: "Tiempo encendido".to_string(),
+            status: (if uptime_days >= 14.0 { "warn" } else { "ok" }).to_string(),
+            detail: if uptime_days >= 1.0 {
+                format!("{uptime_days:.0} días -- {}", if uptime_days >= 14.0 { "un reinicio de vez en cuando no viene mal" } else { "todo en orden" })
+            } else {
+                format!("{:.0} horas", sysinfo::System::uptime() as f64 / 3600.0)
+            },
+            category: "recursos".to_string(),
+        });
+    }
+
+    // NUEVO: batería (si el equipo tiene una -- una PC de escritorio
+    // simplemente no reporta nada acá). Lee directo de
+    // /sys/class/power_supply, el mismo lugar del que se alimentan los
+    // applets de batería de cualquier escritorio Linux -- no hace falta
+    // ninguna dependencia nueva para esto.
+    #[cfg(not(windows))]
+    if let Some(item) = battery_health_check() {
+        items.push(item);
+    }
+
     let temp = sys_scan_temp().await;
     items.push(HealthItem {
         label: "Archivos temporales".to_string(),
@@ -2453,7 +2842,7 @@ pub async fn sys_health_check(app: AppHandle) -> Vec<HealthItem> {
     if let Ok(apps) = sys_list_startup_apps(app.clone()).await {
         let enabled_count = apps.iter().filter(|a| a.enabled).count();
         items.push(HealthItem {
-            label: "Apps al iniciar Windows".to_string(),
+            label: "Apps al iniciar el sistema".to_string(),
             status: (if enabled_count >= 12 { "warn" } else { "ok" }).to_string(),
             detail: format!("{enabled_count} activas"),
             category: "impulsar".to_string(),
@@ -2689,9 +3078,168 @@ fn extract_icon_png(icon_source: &str) -> Option<String> {
         Some(format!("data:image/png;base64,{b64}"))
     }
 }
+// ══════════════════════════════════════════════════════════════════════════
+//  Ícono real de una app en Linux -- pedido del usuario ("añade los iconos
+//  de las apps también en desinstalación profunda", y reusado acá también
+//  para los procesos del administrador de tareas y las apps de inicio, que
+//  pedían lo mismo). No hay nada parecido a "extraer el ícono embebido en
+//  el ejecutable" en Linux (los .exe/.dll de Windows lo llevan adentro,
+//  los binarios ELF no) -- la convención real es freedesktop.org: cada app
+//  que se instala con un .desktop declara su ícono ahí (Icon=, un nombre
+//  temático como "firefox" o directo una ruta absoluta), y ESE ícono se
+//  busca después en los directorios de temas de íconos estándar.
+//
+//  El índice de .desktop -> Icon se arma UNA sola vez por sesión (queda en
+//  memoria) -- recorrer /usr/share/applications entero en cada fila de una
+//  lista de 100+ programas sería lento sin necesidad; el costo de que no
+//  se entere de una app instalada DESPUÉS de abrir Alejo Tools (hasta el
+//  próximo reinicio de la app) es un trade-off razonable.
+// ══════════════════════════════════════════════════════════════════════════
 #[cfg(not(windows))]
-fn extract_icon_png(_icon_source: &str) -> Option<String> {
-    None
+mod linux_icon {
+    use std::collections::HashMap;
+    use std::path::{Path, PathBuf};
+    use std::sync::OnceLock;
+
+    static INDEX: OnceLock<HashMap<String, String>> = OnceLock::new();
+
+    fn app_dirs() -> Vec<PathBuf> {
+        let mut dirs = vec![
+            PathBuf::from("/usr/share/applications"),
+            PathBuf::from("/usr/local/share/applications"),
+        ];
+        if let Some(d) = dirs::data_dir() {
+            dirs.push(d.join("applications")); // ~/.local/share/applications
+        }
+        dirs
+    }
+
+    /// Lee SOLO el campo Icon= del grupo [Desktop Entry] -- alcanza para
+    /// esto, no hace falta el resto del archivo (acciones, MimeType, etc).
+    fn parse_icon_field(path: &Path) -> Option<(String, String)> {
+        let text = std::fs::read_to_string(path).ok()?;
+        let mut icon = None;
+        let mut in_main_group = false;
+        for line in text.lines() {
+            let line = line.trim();
+            if line.starts_with('[') {
+                in_main_group = line == "[Desktop Entry]";
+                continue;
+            }
+            if !in_main_group {
+                continue;
+            }
+            if let Some(v) = line.strip_prefix("Icon=") {
+                icon = Some(v.trim().to_string());
+            }
+        }
+        let stem = path.file_stem()?.to_str()?.to_string();
+        Some((stem, icon?))
+    }
+
+    fn build_index() -> HashMap<String, String> {
+        let mut map = HashMap::new();
+        for dir in app_dirs() {
+            let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+            for e in entries.flatten() {
+                let path = e.path();
+                if path.extension().and_then(|s| s.to_str()) != Some("desktop") {
+                    continue;
+                }
+                if let Some((stem, icon)) = parse_icon_field(&path) {
+                    map.entry(stem.to_lowercase()).or_insert(icon);
+                }
+            }
+        }
+        map
+    }
+
+    fn icon_index() -> &'static HashMap<String, String> {
+        INDEX.get_or_init(build_index)
+    }
+
+    /// De un nombre de paquete/proceso o una ruta cualquiera, a la RUTA
+    /// real del archivo de ícono -- coincidencia exacta primero (rápida,
+    /// el caso común: el paquete "firefox" tiene "firefox.desktop"),
+    /// después una búsqueda "uno contiene al otro" más floja para
+    /// paquetes cuyo .desktop no se llama exactamente igual (ej. el
+    /// paquete "code" con "visual-studio-code.desktop").
+    pub fn resolve_icon_file(app_key: &str) -> Option<PathBuf> {
+        // Si vino una ruta completa (ej. el .exe de un proceso), solo
+        // importa el nombre de archivo sin extensión para buscarlo.
+        let base = Path::new(app_key).file_name().and_then(|s| s.to_str()).unwrap_or(app_key);
+        let key = base.trim_end_matches(".desktop").to_lowercase();
+        if key.is_empty() {
+            return None;
+        }
+        let index = icon_index();
+        let icon_value = index.get(&key).cloned().or_else(|| {
+            index.iter().find(|(k, _)| k.contains(&key) || key.contains(k.as_str())).map(|(_, v)| v.clone())
+        })?;
+        icon_value_to_path(&icon_value)
+    }
+
+    /// Público a propósito -- StartupApp/InstalledProgram a veces ya
+    /// traen el valor CRUDO del campo Icon= de un .desktop propio (no un
+    /// nombre de app para buscar en el índice), así que extract_icon_png
+    /// necesita poder probar esto DIRECTO antes de caer al índice.
+    pub fn icon_value_to_path(icon_value: &str) -> Option<PathBuf> {
+        let p = Path::new(icon_value);
+        if p.is_absolute() {
+            return p.is_file().then(|| p.to_path_buf());
+        }
+        // Nombre temático (sin ruta) -- se busca en los directorios de
+        // íconos estándar, por tamaño/tema, más el fallback clásico
+        // /usr/share/pixmaps que usan bastantes apps más viejas.
+        let name = icon_value.trim_end_matches(".png").trim_end_matches(".svg").trim_end_matches(".xpm");
+        const SIZES: &[&str] = &["256x256", "128x128", "96x96", "64x64", "48x48", "32x32"];
+        const THEMES: &[&str] = &["hicolor", "breeze", "Adwaita", "Papirus"];
+        for theme in THEMES {
+            for size in SIZES {
+                for ext in ["png", "svg"] {
+                    let candidate = PathBuf::from(format!("/usr/share/icons/{theme}/{size}/apps/{name}.{ext}"));
+                    if candidate.is_file() {
+                        return Some(candidate);
+                    }
+                }
+            }
+            let scalable = PathBuf::from(format!("/usr/share/icons/{theme}/scalable/apps/{name}.svg"));
+            if scalable.is_file() {
+                return Some(scalable);
+            }
+        }
+        for ext in ["png", "svg", "xpm"] {
+            let candidate = PathBuf::from(format!("/usr/share/pixmaps/{name}.{ext}"));
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+        None
+    }
+
+    pub fn icon_file_to_data_url(path: &Path) -> Option<String> {
+        use base64::Engine as _;
+        let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
+        let mime = match ext.as_str() {
+            "svg" => "image/svg+xml",
+            "png" => "image/png",
+            _ => return None, // .xpm no vale la pena parsear para esto
+        };
+        let bytes = std::fs::read(path).ok()?;
+        Some(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(&bytes)))
+    }
+}
+
+// NUEVO: `icon_source` puede ser DOS cosas bien distintas según quién lo
+// mande -- un nombre de app/paquete/proceso a buscar en el índice de
+// .desktop (ProcInfo, InstalledProgram de pacman), o el valor CRUDO del
+// campo Icon= que un .desktop de autostart YA declaró (StartupApp) --
+// probar la resolución DIRECTA primero cubre el segundo caso sin
+// confundirlo con una búsqueda de nombre de app.
+#[cfg(not(windows))]
+fn extract_icon_png(icon_source: &str) -> Option<String> {
+    let path = linux_icon::icon_value_to_path(icon_source).or_else(|| linux_icon::resolve_icon_file(icon_source))?;
+    linux_icon::icon_file_to_data_url(&path)
 }
 
 #[tauri::command]
@@ -2771,13 +3319,20 @@ mod linux_packages {
                 }
             }
             if let Some(name) = name {
+                // NUEVO (pedido del usuario -- "añade los iconos de las
+                // apps también en desinstalación profunda"): el nombre
+                // del PAQUETE es la mejor pista que hay acá para
+                // encontrar su ícono -- coincide con el nombre del
+                // .desktop en la enorme mayoría de los casos (ver
+                // linux_icon::resolve_icon_file, extract_icon_png).
+                let icon_source = Some(name.clone());
                 result.push(super::InstalledProgram {
                     uninstall_string: Some(format!("pacman:{name}")),
                     name,
                     publisher: packager,
                     version,
                     install_location: None,
-                    icon_source: None,
+                    icon_source,
                 });
             }
         }

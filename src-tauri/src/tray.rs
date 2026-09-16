@@ -223,6 +223,18 @@ pub fn create_tray(app: &AppHandle) {
                 show_main_window(app);
             } else if id == "quit" {
                 quit_from_tray(app);
+            } else if id == "open-taskmgr" {
+                // NUEVO (pedido del usuario -- "añade un acceso directo al
+                // administrador de tareas desde el tray icon, eso no
+                // significa que quiero que esté activo siempre, simplemente
+                // poder abrirlo más fácil"): abre Sistema y le deja pedido a
+                // su frontend que salte directo a la pestaña de Procesos
+                // (ver PENDING_SISTEMA_TAB/sys_take_pending_tab, systool.rs)
+                // -- NO activa ningún sondeo de fondo por su cuenta, es
+                // exactamente el mismo "abrir el panel" de siempre, solo que
+                // ya en la pestaña correcta.
+                crate::systool::set_pending_sistema_tab("procesos");
+                open_specific_tool(app, "Sistema");
             } else if let Some(tool_id) = id.strip_prefix("open-tool:") {
                 open_specific_tool(app, tool_id);
             } else if id == "st-stop" {
@@ -305,6 +317,12 @@ fn build_tool_submenu(app: &AppHandle, label: &str, tool_id: &str, status_line: 
 /// ítems del submenú uno por uno a mano cada vez que algo cambia.
 fn rebuild_menu(app: &AppHandle) {
     let Ok(open_item) = MenuItem::with_id(app, "open", "Abrir Alejo Tools", true, None::<&str>) else { return };
+    // NUEVO (pedido del usuario -- "añade un acceso directo al
+    // administrador de tareas desde el tray icon"): siempre visible (a
+    // diferencia del submenú "Sistema" de más abajo, que solo aparece si
+    // hay algo de fondo activo -- filtro de color, mantener despierta) --
+    // no activa nada por su cuenta, solo abre el panel ya en esa pestaña.
+    let Ok(taskmgr_item) = MenuItem::with_id(app, "open-taskmgr", "Administrador de tareas", true, None::<&str>) else { return };
     let Ok(sep1) = PredefinedMenuItem::separator(app) else { return };
     let Ok(sep2) = PredefinedMenuItem::separator(app) else { return };
     let Ok(quit_item) = MenuItem::with_id(app, "quit", "Cerrar", true, None::<&str>) else { return };
@@ -357,7 +375,7 @@ fn rebuild_menu(app: &AppHandle) {
         None
     };
 
-    let mut items: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = vec![&open_item, &status_item, &sep1];
+    let mut items: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = vec![&open_item, &taskmgr_item, &status_item, &sep1];
     for sm in &submenus {
         items.push(sm);
     }
