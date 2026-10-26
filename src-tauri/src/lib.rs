@@ -846,237 +846,81 @@ fn get_monitor_size(window: tauri::Window) -> Result<(u32, u32), String> {
 }
 
 // ══════════════════════════════════════════════════════
-//  BUILD & OPEN
+//  ACTUALIZACIONES
 // ══════════════════════════════════════════════════════
+// Compara la versión de esta build con la última release publicada en
+// Amariless/Alejo-Tools-releases (latest.json firmado, ver tauri.conf.json).
+// No mira ninguna carpeta local.
 
-// FIX (mystery resuelto -- "__update_build.bat se revertía solo a la
-// versión lenta cada tanto, sin causa aparente"): NO era Syncthing ni
-// OneDrive tocando el archivo -- era ESTE comando. Cada vez que se
-// apretaba "Compilar y actualizar" DESDE LA APP, este código reescribía
-// __update_build.bat entero desde una plantilla vieja embebida acá (la
-// que corría "npm run tauri build" completo, armando de paso un .msi y un
-// .exe de NSIS que nunca se usan) -- pisando por encima la versión rápida
-// (cargo build --release + update_helper.ps1) que se había ido afinando a
-// mano en el proyecto. Ahora la plantilla embebida ES la versión rápida
-// -- ya no hay dos copias divergentes del mismo script peleando entre sí.
-//
-// NUEVO (compatibilidad Linux): antes esto era 100% Windows (cmd/robocopy/
-// taskkill, ruta de instalación C:\Programas\Misc\...) sin ninguna rama
-// para otro sistema -- apretar este botón en Linux no habría hecho nada
-// utilizable. Ahora genera un script equivalente en bash + un
-// update_helper.sh (mismo rol que update_helper.ps1, pero con rsync/diff
-// en vez de robocopy) para esa plataforma. OJO: esto se escribió sin
-// poder probarlo contra una instalación Linux real -- si algo no anda tal
-// cual, decime el error y lo ajusto.
-#[cfg(windows)]
-async fn build_and_restart_impl(app: AppHandle) -> Result<String, String> {
-    // NUEVO (Settings > Apariencia -- "que yo pueda elegir dónde está mi
-    // carpeta dev"): la ruta ya no está hardcodeada acá -- se guarda en
-    // window_behavior.json (ver tray::get_dev_project_dir/
-    // set_dev_project_dir) y si nunca se configuró, se cae al mismo
-    // default fijo de siempre (mismo comportamiento que antes de que
-    // existiera este ajuste, cero cambio para quien nunca lo toca).
-    let configured = tray::get_dev_project_dir(&app);
-    let project_dir = if configured.trim().is_empty() {
-        r"C:\Users\User\alejo-tools".to_string()
-    } else {
-        configured
-    };
-    let install_dir = r"C:\Programas\Misc\alejo-tools";
-
-    let bat_path = format!(r"{project_dir}\__update_build.bat");
-    let bat_content = format!(
-        "@echo off\r\n\
-         title Actualizando alejoTools\r\n\
-         cd /d \"{project_dir}\"\r\n\
-         echo [1/2] Compilando...\r\n\
-         cd src-tauri\r\n\
-         call cargo build --release > \"%TEMP%\\alejo_cargo_out.txt\" 2>&1\r\n\
-         set BUILD_RC=%errorlevel%\r\n\
-         type \"%TEMP%\\alejo_cargo_out.txt\"\r\n\
-         if %BUILD_RC% neq 0 (\r\n\
-           echo.\r\n\
-           echo ERROR: Fallo la compilacion\r\n\
-           cd ..\r\n\
-           pause\r\n\
-           exit /b 1\r\n\
-         )\r\n\
-         cd ..\r\n\
-         findstr /C:\"Compiling alejo-tools\" \"%TEMP%\\alejo_cargo_out.txt\" >nul\r\n\
-         if errorlevel 1 (set ALEJO_RECOMPILED=0) else (set ALEJO_RECOMPILED=1)\r\n\
-         echo [2/2] Verificando si hay algo para instalar...\r\n\
-         powershell -NoProfile -ExecutionPolicy Bypass -File \"%~dp0update_helper.ps1\" -Recompiled %ALEJO_RECOMPILED%\r\n\
-         if errorlevel 1 (\r\n\
-           echo.\r\n\
-           echo ERROR: Fallo la instalacion\r\n\
-           pause\r\n\
-           exit /b 1\r\n\
-         )\r\n\
-         exit /b 0\r\n",
-    );
-
-    std::fs::write(&bat_path, bat_content)
-        .map_err(|e| format!("No se pudo crear script: {e}"))?;
-
-    // El helper .ps1 en sí (la parte "inteligente" -- diff real contra lo
-    // instalado, solo cierra/copia/reabre si hizo falta) es un archivo
-    // aparte que ya vive en el proyecto -- ver update_helper.ps1. Si por
-    // lo que sea no está (checkout nuevo, clon parcial), se avisa acá en
-    // vez de fallar en silencio adentro del .bat.
-    let helper_path = format!(r"{project_dir}\update_helper.ps1");
-    if !std::path::Path::new(&helper_path).exists() {
-        return Err(format!(
-            "Falta {helper_path} -- este archivo tiene que existir junto a __update_build.bat (viene versionado en el repo)."
-        ));
-    }
-    let _ = install_dir; // usado dentro de update_helper.ps1, no acá directo
-
-    std::process::Command::new("cmd")
-        .args(["/C", "start", "Compilando alejoTools", &bat_path])
-        .spawn()
-        .map_err(|e| format!("Error lanzando build: {e}"))?;
-
-    let app_handle = app.clone();
-    tokio::spawn(async move {
-        tokio::time::sleep(std::time::Duration::from_millis(800)).await;
-        app_handle.exit(0);
-    });
-
-    Ok("compilando".to_string())
+#[derive(Serialize)]
+struct UpdateInfo {
+    current: String,
+    available: bool,
+    version: Option<String>,
+    notes: Option<String>,
+    can_install: bool,
 }
 
-#[cfg(not(windows))]
-async fn build_and_restart_impl(app: AppHandle) -> Result<String, String> {
-    // FIX (Linux -- "me pide compilar primero, y al compilar me da el
-    // error de npm"): esto asumía $HOME/alejo-tools como ubicación fija
-    // del checkout (mismo espíritu que la ruta fija de Windows más
-    // arriba), pero el checkout real vive en
-    // "$HOME/Documentos/Mis apps/Alejo-Tools" -- con ese path incorrecto,
-    // std::fs::write de más abajo fallaba (la carpeta $HOME/alejo-tools ni
-    // existe), lo que dejaba a Instalar_AlejoTools.sh sin ninguna build en
-    // target/release/ para copiar, y de ahí terminabas en "npm run tauri
-    // build" a mano (que si te falta patchelf para el paso de empaquetado
-    // de AppImage, tira un error que se ve como si fuera "de npm" aunque
-    // en realidad viene de tauri-bundler).
-    //
-    // NUEVO (Settings > Apariencia -- "que yo pueda elegir dónde está mi
-    // carpeta dev"): en vez de quedar hardcodeada acá (frágil apenas el
-    // checkout se mueve, como recién pasó), primero se busca lo que el
-    // usuario haya guardado desde Settings (ver
-    // tray::get_dev_project_dir/set_dev_project_dir) -- si nunca lo
-    // configuró, se cae a la ruta real de esta PC como default, mismo
-    // comportamiento de siempre.
-    let home = std::env::var("HOME").map_err(|_| "No se pudo leer $HOME".to_string())?;
-    let configured = tray::get_dev_project_dir(&app);
-    let project_dir = if configured.trim().is_empty() {
-        format!("{home}/Documentos/Mis apps/Alejo-Tools")
-    } else {
-        configured
-    };
-    // FIX (Linux -- "le doy a actualizar y compilar pero... sigo sin
-    // poder descargar el sync"): install_dir acá era OTRA ruta fija
-    // inventada ($HOME/.local/share/alejo-tools) que no tenía nada que
-    // ver con dónde el usuario haya elegido instalar de verdad
-    // (Instalar_AlejoTools.sh deja elegir CUALQUIER carpeta, a mano, con
-    // zenity/kdialog -- acá terminó siendo "~/Documentos/Programas/Alejo
-    // Tools"). update_helper.sh copiaba lo recién compilado a ese destino
-    // fantasma, que nada abre nunca -- la app relanzada seguía siendo la
-    // instalación vieja de siempre, sin el fix nuevo adentro. En vez de
-    // adivinar OTRA ruta fija, se usa la carpeta del propio ejecutable que
-    // está corriendo AHORA MISMO -- es, por definición, la instalación
-    // real que hay que actualizar, sin importar dónde haya sido.
-    let install_dir = std::env::current_exe()
-        .ok()
-        .and_then(|p| p.parent().map(|p| p.display().to_string()))
-        .unwrap_or_else(|| format!("{home}/.local/share/alejo-tools"));
-
-    let sh_path = format!("{project_dir}/__update_build.sh");
-    let sh_content = format!(
-        "#!/bin/bash\n\
-         set -uo pipefail\n\
-         cd \"{project_dir}\" || exit 1\n\
-         echo \"[1/2] Compilando...\"\n\
-         cd src-tauri || exit 1\n\
-         cargo build --release 2>&1 | tee /tmp/alejo_cargo_out.txt\n\
-         BUILD_RC=${{PIPESTATUS[0]}}\n\
-         if [ \"$BUILD_RC\" -ne 0 ]; then\n\
-           echo\n\
-           echo \"ERROR: Fallo la compilacion\"\n\
-           cd ..\n\
-           read -rp \"Presiona Enter para cerrar...\"\n\
-           exit 1\n\
-         fi\n\
-         cd ..\n\
-         if grep -q \"Compiling alejo-tools\" /tmp/alejo_cargo_out.txt; then RECOMPILED=1; else RECOMPILED=0; fi\n\
-         echo \"[2/2] Verificando si hay algo para instalar...\"\n\
-         bash \"{project_dir}/update_helper.sh\" \"$RECOMPILED\" \"{project_dir}\" \"{install_dir}\"\n\
-         RC=$?\n\
-         if [ \"$RC\" -ne 0 ]; then\n\
-           echo\n\
-           echo \"ERROR: Fallo la instalacion\"\n\
-           read -rp \"Presiona Enter para cerrar...\"\n\
-           exit 1\n\
-         fi\n\
-         exit 0\n",
-    );
-    std::fs::write(&sh_path, sh_content).map_err(|e| format!("No se pudo crear script: {e}"))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        if let Ok(meta) = std::fs::metadata(&sh_path) {
-            let mut perms = meta.permissions();
-            perms.set_mode(0o755);
-            let _ = std::fs::set_permissions(&sh_path, perms);
-        }
-    }
-
-    let helper_path = format!("{project_dir}/update_helper.sh");
-    if !std::path::Path::new(&helper_path).exists() {
-        return Err(format!(
-            "Falta {helper_path} -- este archivo tiene que existir junto a __update_build.sh (viene versionado en el repo)."
-        ));
-    }
-    let _ = install_dir; // usado dentro de update_helper.sh, no acá directo
-
-    // Abre una terminal real para que se vea el progreso (mismo espíritu
-    // que la ventana de cmd en Windows) -- prueba unas cuantas terminales
-    // conocidas en orden, la primera que exista gana. Si ninguna existe
-    // (WM minimalista sin ninguna instalada), corre el script sin ventana
-    // visible como último recurso.
-    let terminals: [(&str, Vec<&str>); 5] = [
-        ("x-terminal-emulator", vec!["-e", "bash", &sh_path]),
-        ("gnome-terminal", vec!["--", "bash", &sh_path]),
-        ("konsole", vec!["-e", "bash", &sh_path]),
-        ("xfce4-terminal", vec!["-e", "bash", &sh_path]),
-        ("xterm", vec!["-e", "bash", &sh_path]),
-    ];
-    let mut launched = false;
-    for (bin, args) in &terminals {
-        if std::process::Command::new(bin).args(args).spawn().is_ok() {
-            launched = true;
-            break;
-        }
-    }
-    if !launched {
-        std::process::Command::new("bash")
-            .arg(&sh_path)
-            .spawn()
-            .map_err(|e| format!("Error lanzando build: {e}"))?;
-    }
-
-    let app_handle = app.clone();
-    tokio::spawn(async move {
-        tokio::time::sleep(std::time::Duration::from_millis(800)).await;
-        app_handle.exit(0);
-    });
-
-    Ok("compilando".to_string())
+// En Linux el updater solo sabe reemplazar un AppImage en ejecución.
+fn can_self_install() -> bool {
+    #[cfg(target_os = "linux")]
+    { std::env::var_os("APPIMAGE").is_some() }
+    #[cfg(not(target_os = "linux"))]
+    { true }
 }
 
 #[tauri::command]
-async fn build_and_restart(app: AppHandle) -> Result<String, String> {
-    build_and_restart_impl(app).await
+async fn check_update(app: AppHandle) -> Result<UpdateInfo, String> {
+    use tauri_plugin_updater::UpdaterExt;
+    let update = app
+        .updater()
+        .map_err(|e| e.to_string())?
+        .check()
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(UpdateInfo {
+        current: app.package_info().version.to_string(),
+        available: update.is_some(),
+        version: update.as_ref().map(|u| u.version.clone()),
+        notes: update.as_ref().and_then(|u| u.body.clone()),
+        can_install: can_self_install(),
+    })
 }
+
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), String> {
+    use tauri_plugin_updater::UpdaterExt;
+    if !can_self_install() {
+        return Err("Esta instalación no es un AppImage: bajá la versión nueva desde la página de descargas".to_string());
+    }
+    let update = app
+        .updater()
+        .map_err(|e| e.to_string())?
+        .check()
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or("Ya estás en la última versión")?;
+    let progress_app = app.clone();
+    let mut downloaded: u64 = 0;
+    update
+        .download_and_install(
+            move |chunk, total| {
+                downloaded += chunk as u64;
+                let pct = total.filter(|t| *t > 0).map(|t| (downloaded * 100 / t) as u32);
+                let _ = progress_app.emit("update-progress", pct);
+            },
+            || {},
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+    systool::cleanup_on_exit(&app);
+    capture::cleanup_on_exit(&app);
+    app.restart()
+}
+
+// ══════════════════════════════════════════════════════
+//  ABRIR
+// ══════════════════════════════════════════════════════
 
 // FIX (compatibilidad Linux): antes invocaba "explorer" directo -- ese
 // binario ni existe en Linux (el explorador de archivos del sistema varía
@@ -1563,6 +1407,7 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -1887,8 +1732,6 @@ pub fn run() {
             tray::set_autostart_enabled,
             tray::get_autostart_extras,
             tray::set_autostart_extras,
-            tray::get_dev_project_dir_cmd,
-            tray::set_dev_project_dir,
             // ventana
             minimize_window,
             maximize_window,
@@ -1900,8 +1743,9 @@ pub fn run() {
             set_window_bounds,
             get_monitor_size,
             // misc
-            build_and_restart,
             open_tools_folder,
+            check_update,
+            install_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

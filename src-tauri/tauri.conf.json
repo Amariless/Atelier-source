@@ -24,7 +24,9 @@
       "csp": null,
       "assetProtocol": {
         "enable": true,
-        "scope": ["**"]
+        "scope": [
+          "**"
+        ]
       }
     }
   },
@@ -32,7 +34,7 @@
     "active": true,
     "targets": "all",
     "resources": {
-  "tools": "tools"
+      "tools": "tools"
     },
     "icon": [
       "icons/icon.ico",
@@ -41,7 +43,20 @@
     ],
     "windows": {
       "nsis": {
-        "installMode": "perMachine"
+        "installMode": "currentUser"
+      }
+    },
+    "shortDescription": "Herramientas de escritorio",
+    "category": "Utility"
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEUyMDQyQUQ5MjNCOUYwMDUKUldRRjhMa2oyU29FNG5sdEQyY0E5TUxaNkhHcWdDempNalplZjdZcUsySUNqR0RodkNMV1JFNloK",
+      "endpoints": [
+        "https://github.com/Amariless/Alejo-Tools-releases/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
       }
     }
   }

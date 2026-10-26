@@ -973,22 +973,74 @@ const UPDATE_ICON_SPIN    = '<svg class="spin" viewBox="0 0 24 24" fill="none" s
 const UPDATE_ICON_CHECK   = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><path d="M20 6 9 17l-5-5"/></svg>';
 const UPDATE_ICON_ERROR   = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 
-document.getElementById("update-btn")?.addEventListener("click", async function() {
-    const btn = this;
-    btn.disabled = true; btn.innerHTML = UPDATE_ICON_SPIN;
+// Busca la última release publicada y la compara con la versión de esta
+// build. `manual` = el usuario apretó el botón (avisa el resultado); si no,
+// es el chequeo silencioso de fondo (solo marca el botón).
+const _updateBtn = document.getElementById("update-btn");
+let _pendingUpdate = null;
+function _resetUpdateBtn() {
+    if (!_updateBtn) return;
+    _updateBtn.innerHTML = UPDATE_ICON_REFRESH;
+    _updateBtn.classList.toggle("has-update", !!_pendingUpdate);
+    _updateBtn.title = _pendingUpdate ? `Actualización disponible: ${_pendingUpdate.version}` : "Buscar actualizaciones";
+    _updateBtn.disabled = false;
+}
+async function _installUpdate(info) {
+    if (!info.can_install) {
+        invoke("open_url", { url: "https://github.com/Amariless/Alejo-Tools-releases/releases/latest" }).catch(() => {});
+        return;
+    }
+    _updateBtn.disabled = true;
+    _updateBtn.innerHTML = UPDATE_ICON_SPIN;
+    const unlisten = await listen("update-progress", e => {
+        _updateBtn.title = e.payload != null ? `Descargando... ${e.payload}%` : "Descargando...";
+    });
     try {
-        const result = await invoke("build_and_restart");
-        if (result === "sin_cambios") {
-            btn.innerHTML = UPDATE_ICON_CHECK; btn.title = "Ya está al día";
-            setTimeout(() => { btn.innerHTML = UPDATE_ICON_REFRESH; btn.title = "Compilar y actualizar"; btn.disabled = false; }, 2500);
+        await invoke("install_update");
+    } catch (e) {
+        unlisten();
+        _updateBtn.innerHTML = UPDATE_ICON_ERROR;
+        _updateBtn.title = "Error: " + e;
+        setTimeout(_resetUpdateBtn, 4000);
+    }
+}
+async function checkForUpdate(manual) {
+    if (!_updateBtn || _updateBtn.disabled) return;
+    if (manual) { _updateBtn.disabled = true; _updateBtn.innerHTML = UPDATE_ICON_SPIN; _updateBtn.title = "Buscando..."; }
+    try {
+        const info = await invoke("check_update");
+        _pendingUpdate = info.available ? info : null;
+        if (info.available && manual) {
+            _resetUpdateBtn();
+            const notes = info.notes ? `\n\n${info.notes}` : "";
+            const how = info.can_install ? "La app se reinicia al terminar." : "Se abre la página de descargas.";
+            if (confirm(`Versión ${info.version} disponible (tenés la ${info.current}).${notes}\n\n¿Instalar? ${how}`)) await _installUpdate(info);
+        } else if (manual && !info.available) {
+            _updateBtn.innerHTML = UPDATE_ICON_CHECK;
+            _updateBtn.title = `Ya está al día (versión ${info.current})`;
+            setTimeout(_resetUpdateBtn, 2500);
         } else {
-            btn.innerHTML = UPDATE_ICON_SPIN; btn.title = "Compilando... (no cerrar)";
+            _resetUpdateBtn();
         }
-    } catch(e) {
-        btn.innerHTML = UPDATE_ICON_ERROR; btn.title = "Error: " + e;
-        setTimeout(() => { btn.innerHTML = UPDATE_ICON_REFRESH; btn.title = "Compilar y actualizar"; btn.disabled = false; }, 3000);
+    } catch (e) {
+        if (manual) {
+            _updateBtn.innerHTML = UPDATE_ICON_ERROR;
+            _updateBtn.title = "No se pudo buscar actualizaciones: " + e;
+            setTimeout(_resetUpdateBtn, 4000);
+        } else {
+            _resetUpdateBtn();
+        }
+    }
+}
+_updateBtn?.addEventListener("click", () => {
+    if (_pendingUpdate && !_updateBtn.disabled) {
+        if (confirm(`Versión ${_pendingUpdate.version} disponible. ¿Instalar?`)) _installUpdate(_pendingUpdate);
+    } else {
+        checkForUpdate(true);
     }
 });
+setTimeout(() => checkForUpdate(false), 8000);
+setInterval(() => checkForUpdate(false), 6 * 60 * 60 * 1000);
 
 // ── Titlebar ───────────────────────────────────────────
 // Reemplazar el texto de los botones por spans vacíos para que los temas pongan iconos con CSS

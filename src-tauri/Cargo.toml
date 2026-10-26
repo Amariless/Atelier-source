@@ -1,8 +1,8 @@
 [package]
 name = "alejo-tools"
 version = "0.1.0"
-description = "A Tauri App"
-authors = ["you"]
+description = "Herramientas de escritorio"
+authors = ["Alejo"]
 edition = "2021"
 
 [lib]
@@ -80,6 +80,7 @@ tauri-plugin-autostart = "2"
 # apertura manual, etc.) simplemente enfoque la ventana ya abierta en vez
 # de arrancar una instancia nueva por completo.
 tauri-plugin-single-instance = "2"
+tauri-plugin-updater = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["full"] }

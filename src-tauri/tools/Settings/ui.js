@@ -498,8 +498,6 @@
         try { curAutostart = await invoke("get_autostart_enabled"); } catch (e) {}
         try { curStartupMode = await invoke("get_startup_mode_cmd"); } catch (e) {}
         try { [curAutostartSync, curAutostartKde] = await invoke("get_autostart_extras"); } catch (e) {}
-        let curDevProjectDir = "";
-        try { curDevProjectDir = await invoke("get_dev_project_dir_cmd"); } catch (e) {}
 
         _area.innerHTML = `
             <div class="stg-subview">
@@ -543,19 +541,6 @@
                         <span class="stg-vocab-hint">Con esas dos tildadas, Sync y/o KDE Connect quedan corriendo apenas prende el dispositivo, sin que tengas que abrir esas herramientas a mano.</span>
                     </div>
                 </div>
-
-                <div class="cfg-section-title" style="margin-top:18px;">Desarrollo</div>
-                <div class="stg-field-row">
-                    <div class="stg-field">
-                        <label class="stg-label">Carpeta de desarrollo</label>
-                        <div class="stg-row">
-                            <input type="text" class="stg-input" id="stg-gen-dev-dir" style="flex:1;" readonly value="${escAttr(curDevProjectDir)}" placeholder="No configurada -- usando la ubicación por defecto">
-                            <button type="button" class="stg-btn" id="stg-gen-dev-dir-pick">Elegir carpeta…</button>
-                            <button type="button" class="stg-btn" id="stg-gen-dev-dir-clear" ${curDevProjectDir ? "" : "disabled"}>Quitar</button>
-                        </div>
-                        <span class="stg-vocab-hint">Dónde está tu checkout del código fuente de Alejo Tools -- el botón "⟳ Compilar y actualizar" del header compila desde acá. Solo hace falta tocar esto si moviste esa carpeta o clonaste el proyecto en otro lado.</span>
-                    </div>
-                </div>
             </div>`;
 
         document.getElementById("stg-gen-close-mode").onchange = async function () {
@@ -586,22 +571,6 @@
         }
         document.getElementById("stg-gen-autostart-sync").onchange = saveAutostartExtras;
         document.getElementById("stg-gen-autostart-kde").onchange = saveAutostartExtras;
-        document.getElementById("stg-gen-dev-dir-pick").onclick = async () => {
-            const picked = await pickFolder();
-            if (!picked) return;
-            try {
-                await invoke("set_dev_project_dir", { path: picked });
-                document.getElementById("stg-gen-dev-dir").value = picked;
-                document.getElementById("stg-gen-dev-dir-clear").disabled = false;
-            } catch (e) { alert("No se pudo guardar: " + (e.message || e)); }
-        };
-        document.getElementById("stg-gen-dev-dir-clear").onclick = async function () {
-            try {
-                await invoke("set_dev_project_dir", { path: "" });
-                document.getElementById("stg-gen-dev-dir").value = "";
-                this.disabled = true;
-            } catch (e) { alert("No se pudo guardar: " + (e.message || e)); }
-        };
     }
 
     // NUEVO: con el riel de navegación siempre visible a la izquierda, un

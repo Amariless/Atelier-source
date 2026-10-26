@@ -297,6 +297,8 @@ html, body {
 #open-tools-folder:hover, #update-btn:hover { color: var(--text-primary); background: var(--bg-hover); }
 #update-btn:disabled { opacity: .35; cursor: not-allowed; background: none; }
 #update-btn svg.spin { animation: chrome-icon-spin 1s linear infinite; }
+#update-btn { position: relative; }
+#update-btn.has-update::after { content: ""; position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 @media (prefers-reduced-motion: reduce) { #update-btn svg.spin { animation: none; } }
 @keyframes chrome-icon-spin { to { transform: rotate(360deg); } }
 

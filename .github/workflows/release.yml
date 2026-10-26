@@ -1,0 +1,67 @@
+name: Release
+
+# Compila los instaladores de Windows (NSIS) y Linux (AppImage, en Ubuntu
+# 22.04 para que funcione en distros antiguas) al subir una etiqueta `v*`.
+# Los deja como artefactos del workflow: `scripts/release.sh` los descarga,
+# los firma en local para el actualizador (la clave nunca sube a GitHub) y
+# los publica en Amariless/Alejo-Tools-releases.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            bundles: appimage
+          - os: windows-latest
+            bundles: nsis
+    runs-on: ${{ matrix.os }}
+    env:
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: '3'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+      CARGO_PROFILE_RELEASE_INCREMENTAL: 'false'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Dependencias de Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+
+      - name: Quitar datos personales
+        shell: bash
+        run: bash scripts/clean-user-data.sh
+
+      - run: npm ci
+
+      - name: Compilar
+        env:
+          NO_STRIP: 'true'
+        run: npx tauri build --bundles ${{ matrix.bundles }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alejo-tools-${{ matrix.bundles }}
+          path: |
+            src-tauri/target/release/bundle/appimage/*.AppImage
+            src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
