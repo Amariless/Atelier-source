@@ -1,5 +1,5 @@
 #!/bin/bash
-# Instalar_AlejoTools.sh -- equivalente Linux de Instalar_AlejoTools.bat
+# Instalar_Atelier.sh -- equivalente Linux de Instalar_Atelier.bat
 # (ver ese archivo para el diseño completo). Mismo comportamiento: SIEMPRE
 # copia la build que esté AHORA MISMO en src-tauri/target/release -- nada
 # queda empaquetado adentro de este script, así que corrés esto de nuevo
@@ -34,7 +34,7 @@ if [ ! -t 0 ]; then
 fi
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-EXE_PATH="$PROJECT_DIR/src-tauri/target/release/alejo-tools"
+EXE_PATH="$PROJECT_DIR/src-tauri/target/release/atelier"
 TOOLS_SRC="$PROJECT_DIR/src-tauri/target/release/tools"
 RES_SRC="$PROJECT_DIR/src-tauri/target/release/resources"
 ICON_SRC="$PROJECT_DIR/src-tauri/icons/icon.png"
@@ -50,14 +50,14 @@ if [ ! -f "$EXE_PATH" ]; then
 fi
 
 echo ""
-echo "Elegi la carpeta donde queres crear \"Alejo Tools\"..."
+echo "Elegi la carpeta donde queres crear \"Atelier\"..."
 echo ""
 
 DEST_PARENT=""
 if command -v zenity >/dev/null 2>&1; then
-    DEST_PARENT="$(zenity --file-selection --directory --title="Elegi donde queres crear la carpeta Alejo Tools" 2>/dev/null || true)"
+    DEST_PARENT="$(zenity --file-selection --directory --title="Elegi donde queres crear la carpeta Atelier" 2>/dev/null || true)"
 elif command -v kdialog >/dev/null 2>&1; then
-    DEST_PARENT="$(kdialog --getexistingdirectory "$HOME" --title "Elegi donde queres crear la carpeta Alejo Tools" 2>/dev/null || true)"
+    DEST_PARENT="$(kdialog --getexistingdirectory "$HOME" --title "Elegi donde queres crear la carpeta Atelier" 2>/dev/null || true)"
 else
     read -rp "No se encontro zenity ni kdialog -- escribi la ruta a mano (ej. /home/vos/Programas): " DEST_PARENT
 fi
@@ -68,7 +68,7 @@ if [ -z "$DEST_PARENT" ]; then
     exit 0
 fi
 
-DEST="$DEST_PARENT/Alejo Tools"
+DEST="$DEST_PARENT/Atelier"
 
 echo ""
 echo "[1/3] Creando \"$DEST\"..."
@@ -81,8 +81,8 @@ if [ ! -d "$DEST" ]; then
 fi
 
 echo "[2/3] Copiando el programa y las herramientas (ultima build compilada)..."
-cp -f "$EXE_PATH" "$DEST/alejo-tools"
-chmod +x "$DEST/alejo-tools"
+cp -f "$EXE_PATH" "$DEST/atelier"
+chmod +x "$DEST/atelier"
 
 if command -v rsync >/dev/null 2>&1; then
     rsync -a --delete "$TOOLS_SRC/" "$DEST/tools/"
@@ -107,13 +107,13 @@ fi
 # archivo .desktop registrado, Dolphin/el explorador solo ve "un
 # ejecutable random" (de ahí el cartel de confirmación cada vez que lo
 # abrís a mano) y ni Plasma ni el menú de aplicaciones tienen forma de
-# saber que esto es "Alejo Tools" ni con qué ícono mostrarlo en la barra
+# saber que esto es "Atelier" ni con qué ícono mostrarlo en la barra
 # de tareas -- el ícono del tray se ve igual porque ESE lo arma la propia
 # app en tiempo de ejecución (ver tray.rs), no depende de nada de esto.
 # $HOME/.local/share/applications/ no necesita permisos de administrador
 # y Plasma/GNOME ya lo leen por default -- writeable + reconocido de
 # entrada, sin tocar nada del sistema. StartupWMClass tiene que calzar
-# con el WM_CLASS real de la ventana (confirmado con xprop: "alejo-tools")
+# con el WM_CLASS real de la ventana (confirmado con xprop: "atelier")
 # para que la barra de tareas conecte el ícono correcto con la ventana
 # corriendo, no solo con la entrada del menú.
 echo "[3/4] Registrando la app en el menu (icono + entrada de escritorio)..."
@@ -122,16 +122,16 @@ if [ -f "$ICON_SRC" ]; then
 fi
 DESKTOP_DIR="$HOME/.local/share/applications"
 mkdir -p "$DESKTOP_DIR"
-cat > "$DESKTOP_DIR/alejo-tools.desktop" << EOF
+cat > "$DESKTOP_DIR/atelier.desktop" << EOF
 [Desktop Entry]
 Type=Application
-Name=Alejo Tools
+Name=Atelier
 Comment=Caja de herramientas de escritorio
-Exec="$DEST/alejo-tools"
+Exec="$DEST/atelier"
 Icon=$DEST/icon.png
 Terminal=false
 Categories=Utility;
-StartupWMClass=alejo-tools
+StartupWMClass=atelier
 EOF
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$DESKTOP_DIR" >/dev/null 2>&1
 # Best-effort -- si no está este comando no pasa nada, el .desktop ya
@@ -139,10 +139,10 @@ command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$
 
 echo "[4/4] Listo."
 echo ""
-echo "Alejo Tools se instalo en:"
+echo "Atelier se instalo en:"
 echo "  $DEST"
 echo ""
-echo "Ya deberia aparecer en el menu de aplicaciones como \"Alejo Tools\" --"
+echo "Ya deberia aparecer en el menu de aplicaciones como \"Atelier\" --"
 echo "abrila desde ahi de ahora en mas (no haciendo doble clic al binario"
 echo "adentro de la carpeta, eso es lo que te tiraba el cartel de"
 echo "confirmacion cada vez)."

@@ -1,5 +1,5 @@
-// syncthing.rs — panel de control para Syncthing, manejado 100% por Alejo
-// Tools (no depende de tener SyncTrayzor corriendo).
+// syncthing.rs — panel de control para Syncthing, manejado 100% por Atelier
+// (no depende de tener SyncTrayzor corriendo).
 //
 // Reutiliza la MISMA carpeta "home" de Syncthing que ya usa SyncTrayzor
 // (%LOCALAPPDATA%\Syncthing, la que Syncthing usa por default si no se le
@@ -12,7 +12,7 @@
 // SyncTrayzor es una versión vieja que no puede leer el config.xml ya
 // existente (v52) porque solo entiende hasta v51 ("config file version is
 // newer than supported version"). En vez de depender de que SyncTrayzor
-// esté actualizado, Alejo Tools descarga y administra su PROPIA copia
+// esté actualizado, Atelier descarga y administra su PROPIA copia
 // (siempre la última versión oficial de GitHub), guardada en su propia
 // carpeta de datos -- así esto no depende de SyncTrayzor para nada, ni
 // para correr ni para estar al día.
@@ -26,7 +26,7 @@ static SYNCTHING_CHILD: Mutex<Option<std::process::Child>> = Mutex::new(None);
 
 static HTTP_ST: once_cell::sync::Lazy<reqwest::Client> = once_cell::sync::Lazy::new(|| {
     reqwest::Client::builder()
-        .user_agent("AlejoTools-SyncManager/1.0")
+        .user_agent("Atelier-SyncManager/1.0")
         .timeout(std::time::Duration::from_secs(20))
         .build()
         .expect("no se pudo construir el cliente HTTP de Syncthing")
@@ -278,7 +278,7 @@ async fn download_and_extract_syncthing(dest_dir: &Path) -> Result<PathBuf, Stri
 }
 
 // NUEVO (compatibilidad Linux -- "no es posible descargar Syncthing en
-// Linux dentro de Alejo Tools?"): esto devolvía un error fijo pidiendo
+// Linux dentro de Atelier?"): esto devolvía un error fijo pidiendo
 // instalar Syncthing con el gestor de paquetes de la distro, porque
 // escribir esto sin poder probarlo de verdad contra Linux hubiera sido
 // arriesgarse a código roto en silencio. Ya con una instalación Linux
@@ -560,7 +560,7 @@ pub async fn st_update_folder(id: String, folder_type: Option<String>, fs_watche
 // ofrece sin que el lado que la recibe la acepte explícitamente primero
 // (elige una ruta local) -- mientras tanto queda "pendiente", visible en
 // la GUI real de Syncthing (por eso ahí sí se veía) pero invisible en
-// Alejo Tools hasta ahora, que nunca consultaba este endpoint. Confirmado
+// Atelier hasta ahora, que nunca consultaba este endpoint. Confirmado
 // en vivo: probando esto apareció de verdad una carpeta "Libros" ofrecida
 // desde el celular, pendiente de aceptar.
 #[tauri::command]
@@ -686,10 +686,10 @@ pub async fn st_my_id_qr() -> Result<String, String> {
 }
 
 // ══════════════════════════════════════════════════════════════════════════
-//  ÍCONOS DE CARPETA (punto 4 -- puramente cosmético, propio de Alejo Tools)
+//  ÍCONOS DE CARPETA (punto 4 -- puramente cosmético, propio de Atelier)
 // ══════════════════════════════════════════════════════════════════════════
 // Syncthing no tiene ningún concepto de "ícono de carpeta" en su config --
-// esto es 100% de Alejo Tools, guardado aparte (mismo patrón que
+// esto es 100% de Atelier, guardado aparte (mismo patrón que
 // api_keys.rs: un JSON en la carpeta de config de la app, por fuera de
 // Syncthing) como un mapa {folder_id: emoji}. Se usa un emoji fijo por
 // categoría en vez de bajar imágenes reales de internet -- consistente con

@@ -20,13 +20,13 @@
     // ═══════════════════════════════════════════════════════
     function applyTheme(id) {
         document.documentElement.setAttribute("data-theme", id);
-        localStorage.setItem("alejo-tools-theme", id);
+        localStorage.setItem("atelier-theme", id);
         window.dispatchEvent(new StorageEvent("storage", {
-            key: "alejo-tools-theme", newValue: id
+            key: "atelier-theme", newValue: id
         }));
     }
     function loadSavedTheme() {
-        return localStorage.getItem("alejo-tools-theme") || "industrial";
+        return localStorage.getItem("atelier-theme") || "industrial";
     }
     function getAllThemeIds() {
         const themes = new Set();
@@ -111,7 +111,7 @@
     //  iframe -- así que tocarlo de acá ya alcanza para que se vea al
     //  toque en cualquier herramienta, sin esperar a nada más.)
     // ═══════════════════════════════════════════════════════
-    const UI_SCALE_KEY = "alejo-tools-ui-scale";
+    const UI_SCALE_KEY = "atelier-ui-scale";
     function applyUiScale(pct) {
         localStorage.setItem(UI_SCALE_KEY, String(pct));
         document.documentElement.style.zoom = pct + "%";
@@ -121,7 +121,7 @@
         return localStorage.getItem(UI_SCALE_KEY) || "100";
     }
 
-    const ACCENT_KEY = "alejo-tools-accent-override";
+    const ACCENT_KEY = "atelier-accent-override";
     function applyAccentOverride(color) {
         if (color) {
             localStorage.setItem(ACCENT_KEY, color);
@@ -144,7 +144,7 @@
     // sin tener que recargar nada). El trabajo visual real (incluida la
     // reconversión en pestañas horizontales para arriba/abajo) vive en
     // styles.css, ver [data-sidebar-pos=...].
-    const SIDEBAR_POS_KEY = "alejo-tools-sidebar-pos";
+    const SIDEBAR_POS_KEY = "atelier-sidebar-pos";
     function applySidebarPosition(pos) {
         localStorage.setItem(SIDEBAR_POS_KEY, pos);
         const app = document.getElementById("app");
@@ -447,7 +447,7 @@
     };
     async function isCustomized(sectionId) {
         if (sectionId === "temas") {
-            const saved = localStorage.getItem("alejo-tools-theme");
+            const saved = localStorage.getItem("atelier-theme");
             return !!saved && saved !== "industrial";
         }
         if (sectionId === "apariencia") {
@@ -520,7 +520,7 @@
                     <div class="stg-field">
                         <label class="stg-check">
                             <input type="checkbox" id="stg-gen-autostart" ${curAutostart ? "checked" : ""}>
-                            <span>Abrir Alejo Tools al iniciar el dispositivo</span>
+                            <span>Abrir Atelier al iniciar el dispositivo</span>
                         </label>
                         <div class="stg-row" id="stg-gen-startup-mode-wrap" style="margin-top:8px;${curAutostart ? "" : "display:none;"}">
                             <select class="stg-select" id="stg-gen-startup-mode">
@@ -715,7 +715,7 @@
                         <div style="background:${tbColors.bgSurface}; padding:4px 6px;
                                     display:flex; justify-content:space-between; align-items:center;
                                     border-bottom:1px solid ${tbColors.border};">
-                            <span style="color:${tbColors.textPrimary}; font-size:7px; font-weight:500; opacity:0.7;">alejo-tools</span>
+                            <span style="color:${tbColors.textPrimary}; font-size:7px; font-weight:500; opacity:0.7;">atelier</span>
                             <div style="display:flex; gap:2px;">
                                 <div style="width:5px; height:5px; background:${tbColors.accent}; opacity:0.6;"></div>
                                 <div style="width:5px; height:5px; background:${tbColors.accent}; opacity:0.6;"></div>

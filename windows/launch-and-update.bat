@@ -8,8 +8,8 @@ if %errorlevel% neq 0 (
     exit /b 1
 )
 echo Desinstalando version anterior...
-taskkill /f /im alejoTools.exe 2>nul
-"C:\Program Files\alejoTools\uninstall.exe" /S 2>nul
+taskkill /f /im Atelier.exe 2>nul
+"C:\Program Files\Atelier\uninstall.exe" /S 2>nul
 timeout /t 2 /nobreak >nul
 echo Instalando nueva version...
 for %%f in ("C:\Users\User\alejo-tools\src-tauri\target\release\bundle\nsis\*.exe") do (
@@ -17,5 +17,5 @@ for %%f in ("C:\Users\User\alejo-tools\src-tauri\target\release\bundle\nsis\*.ex
 )
 echo Listo. Abriendo app...
 timeout /t 3 /nobreak >nul
-start "" "C:\Program Files\alejoTools\alejoTools.exe"
+start "" "C:\Program Files\Atelier\Atelier.exe"
 pause

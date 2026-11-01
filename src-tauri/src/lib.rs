@@ -180,12 +180,12 @@ fn remove_tool_icon(app: AppHandle, tool_id: String) -> Result<(), String> {
 // desde target/debug|release durante desarrollo, o adentro de un
 // AppImage) -- para cualquier otro caso (justo el nuestro: copiaste el
 // .exe -- perdón, el binario -- + tools/ + resources/ juntos a mano a
-// donde quisiste, portable, como hace Instalar_AlejoTools.sh, MISMO
+// donde quisiste, portable, como hace Instalar_Atelier.sh, MISMO
 // espíritu que la instalación de Windows) cae directo a un fijo
-// "/usr/lib/alejo-tools" -- la ruta que usaría un paquete .deb/.rpm de
+// "/usr/lib/atelier" -- la ruta que usaría un paquete .deb/.rpm de
 // verdad instalado por el gestor de paquetes del sistema, que acá nunca
 // existió. Esa ruta no existe, tools_dir() apuntaba a
-// "/usr/lib/alejo-tools/tools" (que tampoco existe) y list_tools() (junto
+// "/usr/lib/atelier/tools" (que tampoco existe) y list_tools() (junto
 // con get_themes_css -- de ahí los íconos de la barra de título rotos
 // también, es el mismo themes.css que vive en tools/Settings/) se
 // quedaban sin nada que leer, en silencio. En Windows el mismo
@@ -193,16 +193,27 @@ fn remove_tool_icon(app: AppHandle, tool_id: String) -> Result<(), String> {
 // cómo llegó ahí (por eso ahí "simplemente andaba") -- para tratar Linux
 // igual (portable, al lado del binario) se resuelve directo desde
 // std::env::current_exe() en vez de confiar en resource_dir().
+//
+// FIX (AppImage -- "abre con Sin herramientas"): adentro del AppImage el
+// binario vive en usr/bin/ y Tauri empaqueta tools/ en usr/lib/<app>/tools,
+// así que al lado del ejecutable no hay nada. Si ahí no está, se usa
+// resource_dir(), que en el AppImage (y en un .deb) sí apunta a esa carpeta.
 pub(crate) fn tools_dir(app: &AppHandle) -> PathBuf {
     if cfg!(dev) {
         return PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tools");
     }
-    let _ = app; // ya no hace falta para esto -- se deja el parámetro para no romper todos los call sites.
-    std::env::current_exe()
+    let beside_exe = std::env::current_exe()
         .ok()
         .and_then(|p| p.parent().map(|p| p.to_path_buf()))
         .unwrap_or_else(|| std::env::current_dir().unwrap())
-        .join("tools")
+        .join("tools");
+    if beside_exe.is_dir() {
+        return beside_exe;
+    }
+    match app.path().resource_dir() {
+        Ok(res) if res.join("tools").is_dir() => res.join("tools"),
+        _ => beside_exe,
+    }
 }
 
 #[cfg(windows)]
@@ -849,7 +860,7 @@ fn get_monitor_size(window: tauri::Window) -> Result<(u32, u32), String> {
 //  ACTUALIZACIONES
 // ══════════════════════════════════════════════════════
 // Compara la versión de esta build con la última release publicada en
-// Amariless/Alejo-Tools-releases (latest.json firmado, ver tauri.conf.json).
+// Amariless/Atelier-releases (latest.json firmado, ver tauri.conf.json).
 // No mira ninguna carpeta local.
 
 #[derive(Serialize)]
@@ -1337,7 +1348,25 @@ fn set_screenshot_hotkey(app: AppHandle, hotkey: String) -> Result<(), String> {
 // ══════════════════════════════════════════════════════
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+// La app se llamaba "Alejo Tools" (identifier com.alejo.tools). Al cambiar el
+// identifier, Tauri y el WebView buscan sus datos en otra carpeta; esto mueve
+// las carpetas viejas a las nuevas una sola vez, antes de que nada las lea
+// (llaves de API, almacenamiento del WebView, elementos de arranque
+// deshabilitados).
+fn migrate_legacy_app_dirs() {
+    const OLD: &str = "com.alejo.tools";
+    const NEW: &str = "com.alejo.atelier";
+    let bases = [dirs::config_dir(), dirs::data_dir(), dirs::data_local_dir(), dirs::cache_dir()];
+    for base in bases.into_iter().flatten() {
+        let (old, new) = (base.join(OLD), base.join(NEW));
+        if old.exists() && !new.exists() {
+            let _ = std::fs::rename(&old, &new);
+        }
+    }
+}
+
 pub fn run() {
+    migrate_legacy_app_dirs();
     // FIX (Linux -- "la ventana se abre y se cierra sola" con GPU NVIDIA
     // propietaria sobre Wayland, reproducido en una instalación real de
     // CachyOS/KDE Plasma): WebKitGTK intenta usar su renderer por
@@ -1389,7 +1418,7 @@ pub fn run() {
         .manage(process_map)
         // NUEVO (bug encontrado depurando KDE Connect -- ver el comentario
         // grande junto a la dependencia en Cargo.toml): sin esto, abrir
-        // Alejo Tools una segunda vez (doble clic de nuevo, un acceso
+        // Atelier una segunda vez (doble clic de nuevo, un acceso
         // directo, "Abrir con Windows" mientras ya está corriendo, etc.)
         // arrancaba una instancia SEPARADA por completo -- con su propio
         // reloj de fondo, su propio ícono de bandeja, su propio vigía de
@@ -1412,7 +1441,7 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         // NUEVO (Settings > Apariencia -- "Abrir con Windows"): el arranque
-        // automático en sí (agregar/sacar a Alejo Tools del arranque de la
+        // automático en sí (agregar/sacar a Atelier del arranque de la
         // sesión de Windows) lo maneja este plugin -- ver
         // tray::get_autostart_enabled/set_autostart_enabled. Se registra
         // SIEMPRE con el mismo argumento fijo "--autostart"; qué hacer con
@@ -1423,7 +1452,7 @@ pub fn run() {
         // JSON.
         .plugin(tauri_plugin_autostart::Builder::new().args(["--autostart"]).build())
         // NUEVO (herramienta Sistema -- captura de pantalla al portapapeles):
-        // atajo global configurable (funciona aunque Alejo Tools no tenga
+        // atajo global configurable (funciona aunque Atelier no tenga
         // el foco) -- el handler dispara la MISMA selección libre que el
         // botón de la herramienta, en modo "screenshot". Se registra un
         // handler fijo acá (Builder time); el atajo EN SÍ (qué combinación
@@ -1479,7 +1508,7 @@ pub fn run() {
             let start_hidden = launched_via_autostart && tray::get_startup_mode(app.handle()) == "background";
 
             // NUEVO (Settings > General -- "iniciar Sync y/o KDE Connect al
-            // abrir Alejo Tools al iniciar el dispositivo"): solo aplica en
+            // abrir Atelier al iniciar el dispositivo"): solo aplica en
             // un arranque disparado por el autoinicio del sistema, nunca al
             // abrir la app a mano -- mismo criterio que start_hidden, arriba.
             // Mejor esfuerzo: si Syncthing todavía no está descargado o KDE
@@ -1539,7 +1568,7 @@ pub fn run() {
                     // NUEVO (punto 6, ya existente): si la ventana principal
                     // se cierra DE VERDAD (o la mini-ventana de búsqueda del
                     // escáner sigue abierta), esa mini-ventana no debe
-                    // quedar viva de fondo -- "cerrar Alejo Tools" siempre
+                    // quedar viva de fondo -- "cerrar Atelier" siempre
                     // cierra TODO, sin procesos ni ventanas sueltas.
                     if matches!(
                         event,

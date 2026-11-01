@@ -1,4 +1,4 @@
-# update_helper.ps1 -- parte "inteligente" del actualizador de Alejo Tools.
+# update_helper.ps1 -- parte "inteligente" del actualizador de Atelier.
 #
 # NUEVO (pedido del usuario -- "quiero un sistema mas inteligente, rapida y
 # eficiente para actualizar, que tambien me diga que la app ya esta al dia
@@ -14,7 +14,7 @@
 # (salteando por completo el empaquetado de instaladores que nunca se usa
 # -- Cargo ya sabe recompilar solo lo que cambio, asi que cuando no hay
 # cambios de Rust esto tarda segundos, no minutos), y este script se ocupa
-# de la parte inteligente: si Cargo tuvo que recompilar alejo-tools de
+# de la parte inteligente: si Cargo tuvo que recompilar atelier de
 # verdad (-Recompiled, decidido por el .bat mirando la salida de Cargo) y
 # las carpetas tools/resources (con un robocopy en modo "solo listar", sin
 # tocar nada todavia) contra lo que ya esta instalado. Si NADA cambio, avisa
@@ -30,14 +30,14 @@
 # build, orden del linker, etc.) -- comparar por hash hacia que esto
 # pensara "cambio algo" en CADA corrida, sin importar si de verdad habia
 # algo nuevo. La señal confiable es la que ya tiene Cargo: si no hizo
-# falta recompilar, ni siquiera imprime la linea "Compiling alejo-tools".
+# falta recompilar, ni siquiera imprime la linea "Compiling atelier".
 param(
     [int]$Recompiled = 1
 )
 
 $ErrorActionPreference = 'Stop'
 $src = "C:\Users\User\alejo-tools\src-tauri\target\release"
-$dst = "C:\Programas\Misc\alejo-tools"
+$dst = "C:\Programas\Misc\atelier"
 
 # robocopy en modo /L (solo lista, no copia nada) para saber si habria
 # cambios sin arriesgarse a tocar archivos mientras la app los tiene
@@ -62,25 +62,25 @@ if (-not $exeChanged -and -not $toolsChanged -and -not $resourcesChanged) {
     Write-Host "Ya estas al dia -- no hay cambios para instalar." -ForegroundColor Green
     # Si por lo que sea la app no esta corriendo (se cerro a mano), la abre --
     # "actualizar" tambien deberia dejarte con la app abierta.
-    if (-not (Get-Process -Name alejo-tools -ErrorAction SilentlyContinue)) {
-        if (Test-Path "$dst\alejo-tools.exe") {
-            Start-Process -FilePath "$dst\alejo-tools.exe"
+    if (-not (Get-Process -Name atelier -ErrorAction SilentlyContinue)) {
+        if (Test-Path "$dst\atelier.exe") {
+            Start-Process -FilePath "$dst\atelier.exe"
         }
     }
     exit 0
 }
 
-Write-Host "[2/3] Cerrando alejoTools..."
-Get-Process -Name alejo-tools -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Write-Host "[2/3] Cerrando Atelier..."
+Get-Process -Name atelier -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 $deadline = (Get-Date).AddSeconds(10)
-while ((Get-Process -Name alejo-tools -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) {
+while ((Get-Process -Name atelier -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) {
     Start-Sleep -Milliseconds 300
 }
 
 Write-Host "[3/3] Instalando lo que cambio..."
 if (-not (Test-Path $dst)) { New-Item -ItemType Directory -Path $dst -Force | Out-Null }
 if ($exeChanged) {
-    Copy-Item "$src\alejo-tools.exe" "$dst\alejo-tools.exe" -Force
+    Copy-Item "$src\atelier.exe" "$dst\atelier.exe" -Force
 }
 if ($toolsChanged) {
     robocopy "$src\tools" "$dst\tools" /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
@@ -89,7 +89,7 @@ if ($resourcesChanged) {
     robocopy "$src\resources" "$dst\resources" /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
 }
 
-Start-Process -FilePath "$dst\alejo-tools.exe"
+Start-Process -FilePath "$dst\atelier.exe"
 
 $parts = @()
 if ($exeChanged)       { $parts += "el programa" }

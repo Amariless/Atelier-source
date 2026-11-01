@@ -2,8 +2,8 @@
 # build.sh -- equivalente Linux de "crear build" (lo que en Windows hacen
 # launch-and-update.bat / __update_build.bat con npm run tauri build).
 # Compila la versión release completa -- deja el binario en
-# src-tauri/target/release/alejo-tools (más los bundles .deb/.rpm que
-# tauri arme) -- y de ahí Instalar_AlejoTools.sh copia esa build a donde
+# src-tauri/target/release/atelier (más los bundles .deb/.rpm que
+# tauri arme) -- y de ahí Instalar_Atelier.sh copia esa build a donde
 # elijas. Se ubica solo a partir de dónde está este script, así que
 # funciona sin importar dónde hayas clonado el repo.
 #
@@ -29,7 +29,7 @@ if [ ! -t 0 ]; then
     # Ninguna terminal conocida instalada -- sigue sin una, mejor que nada.
 fi
 
-echo "Compilando Alejo Tools (release)..."
+echo "Compilando Atelier (release)..."
 npm run tauri build
 RC=$?
 
@@ -41,6 +41,6 @@ if [ "$RC" -ne 0 ]; then
 fi
 
 echo
-echo "Listo -- build en src-tauri/target/release/alejo-tools"
-echo "Corre ./Instalar_AlejoTools.sh para instalarla donde quieras."
+echo "Listo -- build en src-tauri/target/release/atelier"
+echo "Corre ./Instalar_Atelier.sh para instalarla donde quieras."
 read -rp "Presiona Enter para cerrar..."

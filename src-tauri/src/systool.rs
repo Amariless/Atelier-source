@@ -1,7 +1,7 @@
 // systool.rs — herramienta "Sistema": controles del sistema pensados para
 // NO dejar nada permanente atrás -- todo lo que activa esta herramienta
 // (filtro de color de pantalla, "mantener despierta la PC", pantallas
-// suspendidas) se deshace solo si el proceso de Alejo Tools muere, sin
+// suspendidas) se deshace solo si el proceso de Atelier muere, sin
 // tocar ninguna configuración de Windows de forma duradera. Ver
 // cleanup_on_exit(), llamado desde el handler de cierre de ventana y desde
 // "Cerrar" en la bandeja (lib.rs/tray.rs) -- así ni siquiera hace falta
@@ -1111,7 +1111,7 @@ pub fn sys_get_color_mode() -> String {
 // caso de que fallen cosas así"): deshace todo lo que esta herramienta
 // puede haber dejado activo -- filtro de color, "mantener despierta",
 // pantallas suspendidas y cualquier selección de captura en curso -- SIN
-// cerrar Alejo Tools (a diferencia de cleanup_on_exit, que hace lo mismo
+// cerrar Atelier (a diferencia de cleanup_on_exit, que hace lo mismo
 // pero al salir). Útil como botón de pánico si algo quedó a medias -- no
 // hace falta reiniciar la app entera para volver todo a la normalidad.
 #[tauri::command]
@@ -1291,7 +1291,7 @@ try {
 // buscar por criterio (una sesión COM no se puede "guardar" entre llamadas
 // de PowerShell distintas) y se filtra por UpdateID para instalar SOLO el
 // que el usuario eligió, no todo lo pendiente. Instalar un driver requiere
-// privilegios de administrador -- si Alejo Tools no corre elevado, la
+// privilegios de administrador -- si Atelier no corre elevado, la
 // propia API COM devuelve un error claro (no hace falta que este código
 // intente elevarse él solo); el frontend ofrece igual un botón para abrir
 // Windows Update de forma nativa como alternativa siempre disponible (ver
@@ -1301,7 +1301,7 @@ try {
 // Update -- un número pelado ahí no dice nada útil. La causa más común de
 // que la DESCARGA en sí falle (no la instalación, que ya avisaba de la
 // elevación) es que instalar/descargar drivers por esta vía necesita
-// privilegios de administrador -- si Alejo Tools no corre elevado, WUA
+// privilegios de administrador -- si Atelier no corre elevado, WUA
 // puede fallar en este paso silenciosamente en vez de tirar una excepción
 // clara. Ahora se chequea la elevación ANTES de intentar nada (evita
 // perder tiempo en un intento condenado) y, además, cualquier ResultCode
@@ -1333,7 +1333,7 @@ function Describe-Result($code) {{
 try {{
     $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
     if (-not $isAdmin) {{
-        "ERROR:Esto necesita permisos de administrador y Alejo Tools no está corriendo como tal ahora mismo -- cerrala y volvé a abrirla con 'Ejecutar como administrador', o usá 'Abrir Windows Update' acá al lado (Windows pide el permiso él solo)."
+        "ERROR:Esto necesita permisos de administrador y Atelier no está corriendo como tal ahora mismo -- cerrala y volvé a abrirla con 'Ejecutar como administrador', o usá 'Abrir Windows Update' acá al lado (Windows pide el permiso él solo)."
         return
     }}
     $session = New-Object -ComObject Microsoft.Update.Session
@@ -1369,7 +1369,7 @@ try {{
         "ERROR:La instalación $(Describe-Result $instResult.ResultCode) -- probá desde Windows Update directamente."
     }}
 }} catch {{
-    "ERROR:" + $_.Exception.Message + " -- si Alejo Tools no está corriendo como administrador, probá abrir Windows Update directamente."
+    "ERROR:" + $_.Exception.Message + " -- si Atelier no está corriendo como administrador, probá abrir Windows Update directamente."
 }}
 "#,
         escaped_id = escaped_id
@@ -1439,7 +1439,7 @@ fn is_process_elevated() -> bool {
 
 // NUEVO (pedido implícito -- "actualizar drivers" y "verificar procesos
 // sospechosos" fallan silenciosamente sin admin): en vez de que el
-// usuario tenga que acordarse de cerrar Alejo Tools y reabrirla a mano con
+// usuario tenga que acordarse de cerrar Atelier y reabrirla a mano con
 // "Ejecutar como administrador" cada vez que hace falta, este botón lo
 // hace por él -- relanza el mismo .exe con el verbo "runas" (Windows
 // muestra el UAC de siempre) y cierra esta instancia. Si el usuario
@@ -1566,7 +1566,7 @@ $cs = Get-CimInstance Win32_ComputerSystem
 }
 
 // ══════════════════════════════════════════════════════════════════════════
-//  Limpieza al cerrar Alejo Tools -- garantiza que nada de esto quede
+//  Limpieza al cerrar Atelier -- garantiza que nada de esto quede
 //  activo más allá de la vida del proceso, sin depender de que Windows lo
 //  deshaga solo.
 // ══════════════════════════════════════════════════════════════════════════
@@ -1862,7 +1862,7 @@ fn process_io_bytes(pid: u32) -> Option<u64> {
 }
 // FIX (bug reportado -- "los procesos de disco no los detecta, aparecen
 // como -"): esto devolvía None siempre en Linux -- /proc/[pid]/io existe
-// para cualquier proceso PROPIO (y para procesos ajenos si Alejo Tools
+// para cualquier proceso PROPIO (y para procesos ajenos si Atelier
 // corre como el mismo usuario, que es el caso normal de escritorio;
 // procesos de otro usuario/root siguen devolviendo None acá, mismo
 // criterio de "protegido, no se pudo leer" que ya tenía la versión de
@@ -2229,7 +2229,7 @@ pub async fn sys_clean_temp() -> TempScanResult {
 // Explorador. O sea: el propio mecanismo pensado para dejar accesos
 // directos inertes terminaba siendo, él mismo, una entrada de inicio más
 // (que encima no hace nada útil, solo abre una ventana molesta). Ahora la
-// carpeta de guardado vive en los datos propios de Alejo Tools
+// carpeta de guardado vive en los datos propios de Atelier
 // (app_config_dir, ver disabled_startup_dir) -- afuera por completo de
 // cualquier carpeta que Windows recorra al iniciar sesión -- y
 // migrate_legacy_disabled_startup_folder() se encarga, una sola vez al
@@ -2549,7 +2549,7 @@ $out | ConvertTo-Json -Compress
         // Ruta ABSOLUTA de verdad (no un nombre relativo a resolver con
         // Join-Path adentro del propio Startup, como pasaba antes -- ver
         // el comentario grande junto a STARTUP_DISABLED_PREFIX) -- vive en
-        // los datos propios de Alejo Tools, afuera de cualquier carpeta
+        // los datos propios de Atelier, afuera de cualquier carpeta
         // que Windows recorra al iniciar sesión.
         disabled_folder = disabled_startup_dir(&app)
             .map(|p| p.to_string_lossy().replace('\'', "''"))
@@ -2617,7 +2617,7 @@ if ($v) {{
             // se arma con Join-Path adentro de $startupFolder.
             let disabled_folder = disabled_startup_dir(&app)
                 .map(|p| p.to_string_lossy().replace('\'', "''"))
-                .ok_or_else(|| "No se pudo resolver la carpeta de datos de Alejo Tools".to_string())?;
+                .ok_or_else(|| "No se pudo resolver la carpeta de datos de Atelier".to_string())?;
             format!(
                 r#"$startupFolder = [Environment]::GetFolderPath('Startup')
 $disabledFolder = '{disabled_folder}'
@@ -3092,7 +3092,7 @@ fn extract_icon_png(icon_source: &str) -> Option<String> {
 //  El índice de .desktop -> Icon se arma UNA sola vez por sesión (queda en
 //  memoria) -- recorrer /usr/share/applications entero en cada fila de una
 //  lista de 100+ programas sería lento sin necesidad; el costo de que no
-//  se entere de una app instalada DESPUÉS de abrir Alejo Tools (hasta el
+//  se entere de una app instalada DESPUÉS de abrir Atelier (hasta el
 //  próximo reinicio de la app) es un trade-off razonable.
 // ══════════════════════════════════════════════════════════════════════════
 #[cfg(not(windows))]
@@ -3496,11 +3496,11 @@ pub fn sys_delete_leftover(path: String) -> Result<(), String> {
 // NUEVO (pedido del usuario -- botón en Sistema para apagar el PC en X
 // tiempo, con contador y opción de cancelar). A propósito NO es un timer
 // interno de esta app (setTimeout/tokio::sleep) que dispare el apagado él
-// mismo -- eso se perdería apenas cerrás Alejo Tools, que es exactamente lo
+// mismo -- eso se perdería apenas cerrás Atelier, que es exactamente lo
 // contrario de lo que alguien espera de "programar un apagado" (la gracia
 // es poder cerrar todo y que el equipo se apague solo más tarde). En cambio,
 // esto delega en el apagado programado que el propio sistema operativo ya
-// sabe hacer -- sigue en pie sin importar qué le pase a Alejo Tools después.
+// sabe hacer -- sigue en pie sin importar qué le pase a Atelier después.
 // El contador que se ve en la UI (Sistema/ui.js) es solo visual, calculado
 // contra la hora en la que se programó; cancelar de verdad pasa por acá.
 #[cfg(windows)]
@@ -3529,7 +3529,7 @@ pub fn sys_cancel_shutdown() -> Result<(), String> {
 // comando de systemd que ya usa el propio menú de apagado de KDE/GNOME --
 // en una sesión gráfica activa, la política de polkit por defecto
 // (org.freedesktop.login1.power-off) lo permite sin pedir contraseña, así
-// que no hace falta relanzar Alejo Tools con privilegios para esto (a
+// que no hace falta relanzar Atelier con privilegios para esto (a
 // diferencia de instalar drivers en Windows, ver sys_restart_elevated).
 // "+N" son minutos para systemd -- 0 no es un valor válido ahí, así que ese
 // caso puntual (apagar "ya") usa "now" en su lugar.

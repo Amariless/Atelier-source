@@ -18,49 +18,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "alejo-tools"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "dirs 6.0.0",
- "flate2",
- "id3",
- "image",
- "imagesize",
- "lofty",
- "once_cell",
- "open",
- "qrcode",
- "regex",
- "reqwest",
- "rfd",
- "rqrr",
- "rustfft",
- "serde",
- "serde_json",
- "sha2",
- "symphonia",
- "sysinfo",
- "tar",
- "tauri",
- "tauri-build",
- "tauri-plugin-autostart",
- "tauri-plugin-clipboard-manager",
- "tauri-plugin-fs",
- "tauri-plugin-global-shortcut",
- "tauri-plugin-notification",
- "tauri-plugin-opener",
- "tauri-plugin-single-instance",
- "tauri-plugin-updater",
- "tauri-runtime",
- "tokio",
- "url",
- "webview2-com",
- "windows 0.61.3",
- "zip 8.6.0",
-]
-
-[[package]]
 name = "alloc-no-stdlib"
 version = "2.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -301,6 +258,49 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.117",
+]
+
+[[package]]
+name = "atelier"
+version = "0.1.1"
+dependencies = [
+ "base64 0.22.1",
+ "dirs 6.0.0",
+ "flate2",
+ "id3",
+ "image",
+ "imagesize",
+ "lofty",
+ "once_cell",
+ "open",
+ "qrcode",
+ "regex",
+ "reqwest",
+ "rfd",
+ "rqrr",
+ "rustfft",
+ "serde",
+ "serde_json",
+ "sha2",
+ "symphonia",
+ "sysinfo",
+ "tar",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-autostart",
+ "tauri-plugin-clipboard-manager",
+ "tauri-plugin-fs",
+ "tauri-plugin-global-shortcut",
+ "tauri-plugin-notification",
+ "tauri-plugin-opener",
+ "tauri-plugin-single-instance",
+ "tauri-plugin-updater",
+ "tauri-runtime",
+ "tokio",
+ "url",
+ "webview2-com",
+ "windows 0.61.3",
+ "zip 8.6.0",
 ]
 
 [[package]]

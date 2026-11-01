@@ -1,3 +1,15 @@
+// Migración única desde el nombre anterior (Alejo Tools): las preferencias
+// guardadas como "alejo-tools-*" pasan a "atelier-*" antes de leerlas.
+try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (!k || !k.startsWith("alejo-tools-")) continue;
+        const nk = "atelier-" + k.slice("alejo-tools-".length);
+        if (localStorage.getItem(nk) === null) localStorage.setItem(nk, localStorage.getItem(k));
+        localStorage.removeItem(k);
+    }
+} catch (e) {}
+
 const { invoke, convertFileSrc } = window.__TAURI__.core;
 const { listen }  = window.__TAURI__.event;
 
@@ -550,9 +562,9 @@ async function init() {
     } catch(e) { console.warn("No se pudo cargar themes.css:", e); }
 
     // Aplicar tema y escuchar cambios futuros
-    _applyTheme(localStorage.getItem("alejo-tools-theme") || "industrial");
+    _applyTheme(localStorage.getItem("atelier-theme") || "industrial");
     window.addEventListener("storage", e => {
-        if (e.key === "alejo-tools-theme") _applyTheme(e.newValue || "industrial");
+        if (e.key === "atelier-theme") _applyTheme(e.newValue || "industrial");
     });
 
     // NUEVO (Apariencia): tamaño general de la interfaz -- a diferencia de
@@ -561,9 +573,9 @@ async function init() {
     // botones) parejo. "zoom" es propiedad de Chromium -- WebView2 lo es,
     // así que funciona sin tener que convertir cada medida px del CSS a
     // unidades relativas.
-    _applyUiScale(localStorage.getItem("alejo-tools-ui-scale") || "100");
+    _applyUiScale(localStorage.getItem("atelier-ui-scale") || "100");
     window.addEventListener("storage", e => {
-        if (e.key === "alejo-tools-ui-scale") _applyUiScale(e.newValue || "100");
+        if (e.key === "atelier-ui-scale") _applyUiScale(e.newValue || "100");
     });
 
     // NUEVO (Apariencia): color de acento propio, pisa el del tema activo
@@ -571,16 +583,16 @@ async function init() {
     // gana a la regla [data-theme="x"]{--accent:...} del stylesheet de
     // temas sin importar cuál esté activa, así que sigue funcionando
     // aunque el usuario cambie de tema después.
-    _applyAccentOverride(localStorage.getItem("alejo-tools-accent-override") || "");
+    _applyAccentOverride(localStorage.getItem("atelier-accent-override") || "");
     window.addEventListener("storage", e => {
-        if (e.key === "alejo-tools-accent-override") _applyAccentOverride(e.newValue || "");
+        if (e.key === "atelier-accent-override") _applyAccentOverride(e.newValue || "");
     });
 
     // NUEVO (Apariencia): posición del panel lateral (izquierda/derecha/
     // arriba/abajo) -- ver reglas [data-sidebar-pos=...] en styles.css.
-    _applySidebarPosition(localStorage.getItem("alejo-tools-sidebar-pos") || "left");
+    _applySidebarPosition(localStorage.getItem("atelier-sidebar-pos") || "left");
     window.addEventListener("storage", e => {
-        if (e.key === "alejo-tools-sidebar-pos") _applySidebarPosition(e.newValue || "left");
+        if (e.key === "atelier-sidebar-pos") _applySidebarPosition(e.newValue || "left");
     });
 
     tools = await invoke("list_tools");
@@ -987,7 +999,7 @@ function _resetUpdateBtn() {
 }
 async function _installUpdate(info) {
     if (!info.can_install) {
-        invoke("open_url", { url: "https://github.com/Amariless/Alejo-Tools-releases/releases/latest" }).catch(() => {});
+        invoke("open_url", { url: "https://github.com/Amariless/Atelier-releases/releases/latest" }).catch(() => {});
         return;
     }
     _updateBtn.disabled = true;

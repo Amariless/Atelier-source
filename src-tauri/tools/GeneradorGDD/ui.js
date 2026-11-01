@@ -46,7 +46,7 @@ window.GDD_DOCS = window.GDD_DOCS || {
         // Generador de GDD > "Carpeta de guardado") -- cada documento
         // nuevo agrega su PROPIA subcarpeta adentro (Guiones/, etc.), así
         // quedan todos organizados juntos si el usuario configuró una
-        // carpeta fuera de Alejo Tools, pero nunca mezclados entre sí.
+        // carpeta fuera de Atelier, pero nunca mezclados entre sí.
         async getBaseDir(subfolder) {
             let base = null;
             try {

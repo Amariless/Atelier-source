@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    alejo_tools_lib::run();
+    atelier_lib::run();
 }

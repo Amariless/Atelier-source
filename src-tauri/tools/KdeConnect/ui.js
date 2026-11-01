@@ -89,11 +89,11 @@ function renderGate() {
         // FIX (pedido del usuario -- "dice que no está empaquetado, si es
         // el caso, permite simplemente descargarlo, Linux viene con KDE
         // pero igual lo quiero dentro de la app"): el texto de arriba
-        // ("puede que el build esté incompleto -- reinstalá Alejo Tools")
+        // ("puede que el build esté incompleto -- reinstalá Atelier")
         // solo tiene sentido en Windows -- ahí SIEMPRE viene vendorizado,
         // así que si falta es de verdad un build roto. En Linux es
         // normal y esperable que todavía no esté -- se ofrece instalarlo
-        // con un clic en vez de mandar a "reinstalá Alejo Tools" (que acá
+        // con un clic en vez de mandar a "reinstalá Atelier" (que acá
         // no arreglaría nada).
         const txt = q("kc-download-prompt-text");
         const installBtn = q("kc-install-btn");
@@ -527,14 +527,14 @@ registerRenderer("kdeconnect", {
 
         area.innerHTML = `
 <div class="kc-root">
-  <!-- NUEVO: en Windows, KDE Connect viene EMPAQUETADO dentro de Alejo
-       Tools (ver tools/KdeConnect/vendor/ y kdeconnect.rs) -- este cartel
+  <!-- NUEVO: en Windows, KDE Connect viene EMPAQUETADO dentro de Atelier
+       (ver tools/KdeConnect/vendor/ y kdeconnect.rs) -- este cartel
        ahí es solo una red de seguridad por si un build quedara incompleto.
        En Linux, en cambio, es normal que todavía no esté instalado -- ahí
        SÍ tiene sentido ofrecer instalarlo (ver kc-install-btn, botón
        nuevo, solo visible fuera de Windows -- ver isWindows()/render). -->
   <div class="kc-download-prompt hidden" id="kc-download-prompt">
-    <p id="kc-download-prompt-text">No se encuentra la copia empaquetada de KDE Connect dentro de Alejo Tools (tools/KdeConnect/vendor/). Puede que el build esté incompleto -- probá reinstalar Alejo Tools.</p>
+    <p id="kc-download-prompt-text">No se encuentra la copia empaquetada de KDE Connect dentro de Atelier (tools/KdeConnect/vendor/). Puede que el build esté incompleto -- probá reinstalar Atelier.</p>
     <div class="kc-row">
       <button type="button" class="kc-btn kc-btn-primary hidden" id="kc-install-btn">Instalar KDE Connect</button>
       <button type="button" class="kc-btn" id="kc-recheck-btn">Revisar de nuevo</button>

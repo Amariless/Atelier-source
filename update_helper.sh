@@ -18,7 +18,7 @@
 #   $1 = 1 si cargo SÍ recompiló el binario esta vez (ver __update_build.sh,
 #        que decide esto mirando su propia salida).
 #   $2 = carpeta del checkout (de donde sale lo recién compilado). Antes
-#        estaba hardcodeada acá a "$HOME/alejo-tools" -- un lugar que en
+#        estaba hardcodeada acá a "$HOME/atelier" -- un lugar que en
 #        una instalación real nunca fue el checkout de nadie ("actualizar"
 #        no actualizaba nada, sin ningún error visible: cp -f fallaba en
 #        silencio contra un $SRC que no existía). build_and_restart_impl
@@ -26,8 +26,8 @@
 #        de desarrollo", o su default) y te la pasa acá -- si corrés este
 #        script a mano sin el argumento, cae al viejo default como antes.
 #   $3 = carpeta de instalación a actualizar (el destino real). Antes
-#        TAMBIÉN estaba hardcodeada a "$HOME/.local/share/alejo-tools" --
-#        una ruta que Instalar_AlejoTools.sh NUNCA usa (ese script te deja
+#        TAMBIÉN estaba hardcodeada a "$HOME/.local/share/atelier" --
+#        una ruta que Instalar_Atelier.sh NUNCA usa (ese script te deja
 #        elegir cualquier carpeta a mano) así que ahí tampoco se estaba
 #        actualizando la instalación real, sino una copia fantasma que
 #        nada abre. build_and_restart_impl te pasa la carpeta del propio
@@ -37,9 +37,9 @@
 set -uo pipefail
 
 RECOMPILED="${1:-1}"
-PROJECT_DIR="${2:-$HOME/alejo-tools}"
+PROJECT_DIR="${2:-$HOME/atelier}"
 SRC="$PROJECT_DIR/src-tauri/target/release"
-DST="${3:-$HOME/.local/share/alejo-tools}"
+DST="${3:-$HOME/.local/share/atelier}"
 
 # rsync --dry-run --delete: como robocopy /MIR /L en el .ps1 -- no toca
 # nada, solo informa si HABRÍA cambios (archivos nuevos, distintos, o que
@@ -75,27 +75,27 @@ if ! $exe_changed && ! $tools_changed && ! $resources_changed; then
     echo "Ya estas al dia -- no hay cambios para instalar."
     # Si por lo que sea la app no esta corriendo (se cerro a mano),
     # "actualizar" tambien deberia dejarte con la app abierta.
-    if ! pgrep -x alejo-tools >/dev/null 2>&1; then
-        if [ -x "$DST/alejo-tools" ]; then
-            nohup "$DST/alejo-tools" >/dev/null 2>&1 &
+    if ! pgrep -x atelier >/dev/null 2>&1; then
+        if [ -x "$DST/atelier" ]; then
+            nohup "$DST/atelier" >/dev/null 2>&1 &
             disown
         fi
     fi
     exit 0
 fi
 
-echo "[2/3] Cerrando alejoTools..."
-pkill -x alejo-tools >/dev/null 2>&1 || true
+echo "[2/3] Cerrando Atelier..."
+pkill -x atelier >/dev/null 2>&1 || true
 deadline=$(( $(date +%s) + 10 ))
-while pgrep -x alejo-tools >/dev/null 2>&1 && [ "$(date +%s)" -lt "$deadline" ]; do
+while pgrep -x atelier >/dev/null 2>&1 && [ "$(date +%s)" -lt "$deadline" ]; do
     sleep 0.3
 done
 
 echo "[3/3] Instalando lo que cambio..."
 mkdir -p "$DST"
 if $exe_changed; then
-    cp -f "$SRC/alejo-tools" "$DST/alejo-tools"
-    chmod +x "$DST/alejo-tools"
+    cp -f "$SRC/atelier" "$DST/atelier"
+    chmod +x "$DST/atelier"
 fi
 if $tools_changed; then
     rsync -a --delete "$SRC/tools/" "$DST/tools/"
@@ -104,7 +104,7 @@ if $resources_changed; then
     rsync -a --delete "$SRC/resources/" "$DST/resources/"
 fi
 
-nohup "$DST/alejo-tools" >/dev/null 2>&1 &
+nohup "$DST/atelier" >/dev/null 2>&1 &
 disown
 
 parts=()

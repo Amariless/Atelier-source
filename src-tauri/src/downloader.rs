@@ -315,12 +315,12 @@ fn music_dir() -> Result<PathBuf, String> {
 // ══════════════════════════════════════════════════════════════════════════
 //  yt-dlp: descarga y administración del binario propio
 // ══════════════════════════════════════════════════════════════════════════
-// NUEVO (pedido del usuario -- "quiero que Alejo Tools lo descargue solo"):
+// NUEVO (pedido del usuario -- "quiero que Atelier lo descargue solo"):
 // antes esto asumía "yt-dlp" instalado y en PATH sin más -- si no estaba
 // (nunca viene de fábrica en ninguna distro/Windows), todo lo que dependía
 // de él fallaba con un error de "no se pudo iniciar yt-dlp" sin que la app
 // hiciera nada al respecto. Mismo espíritu que ya usa syncthing.rs para
-// Syncthing (ver la nota grande ahí) -- Alejo Tools baja y administra su
+// Syncthing (ver la nota grande ahí) -- Atelier baja y administra su
 // PROPIA copia, siempre la última versión oficial de GitHub, SIN pedirle
 // nada al usuario (ni un clic de "Descargar" aparte, a diferencia de
 // Syncthing): ensure_ytdlp() se llama sola la primera vez que hace falta
@@ -334,7 +334,15 @@ fn music_dir() -> Result<PathBuf, String> {
 // y evita tener que pasar AppHandle a través de toda la cadena de
 // funciones que terminan llamando a yt-dlp (varias, sin ese parámetro hoy).
 fn ytdlp_data_dir() -> PathBuf {
-    dirs::data_dir().unwrap_or_else(std::env::temp_dir).join("alejo-tools").join("bin")
+    let base = dirs::data_dir().unwrap_or_else(std::env::temp_dir);
+    let dir = base.join("atelier");
+    // Antes la carpeta se llamaba "alejo-tools": se mueve una sola vez para
+    // no volver a bajar yt-dlp.
+    let legacy = base.join("alejo-tools");
+    if !dir.exists() && legacy.exists() {
+        let _ = std::fs::rename(&legacy, &dir);
+    }
+    dir.join("bin")
 }
 #[cfg(windows)]
 const YTDLP_BIN_NAME: &str = "yt-dlp.exe";
@@ -381,7 +389,7 @@ async fn download_ytdlp() -> Result<PathBuf, String> {
     let dest = dest_dir.join(YTDLP_BIN_NAME);
 
     let client = reqwest::Client::builder()
-        .user_agent("AlejoTools-DescargarMusica/1.0")
+        .user_agent("Atelier-DescargarMusica/1.0")
         .timeout(Duration::from_secs(20))
         .build()
         .map_err(|e| e.to_string())?;

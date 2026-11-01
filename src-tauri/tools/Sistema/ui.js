@@ -1,7 +1,7 @@
 // ui.js — Sistema (monitor de recursos, brillo, pantallas, filtros de
 // color, mantener despierta, buscar drivers -- ver systool.rs).
 //
-// Pensada para que nada de lo que activa quede pegado: cerrar Alejo Tools
+// Pensada para que nada de lo que activa quede pegado: cerrar Atelier
 // deshace el filtro de color, "mantener despierta" y cualquier pantalla
 // suspendida (ver systool::cleanup_on_exit) -- acá del lado del frontend
 // solo hay que reflejar el estado real que el backend ya tiene, no guardar
@@ -82,7 +82,7 @@ function escHtml(s) {
 //  bloquea toda la ventana). toast()/confirmModal() son el reemplazo propio
 //  de la app -- una notificación chica en la esquina que aparece/desaparece
 //  con una animación, y un modal propio para confirmar, ambos con la
-//  misma paleta/estilo del resto de Alejo Tools en vez de la del sistema
+//  misma paleta/estilo del resto de Atelier en vez de la del sistema
 //  operativo. Se usan primero en "Impulsar" (limpiar temporales, apps de
 //  inicio) que es donde se pidió explícitamente.
 // ══════════════════════════════════════════════════════════════════════════
@@ -451,7 +451,7 @@ function renderMonitors() {
 
 // NUEVO (pedido del usuario -- botón de pánico): deshace filtro de color,
 // "mantener despierta", pantallas suspendidas y cualquier captura en
-// curso -- sin tener que cerrar y reabrir Alejo Tools.
+// curso -- sin tener que cerrar y reabrir Atelier.
 async function doRevertAll() {
     const btn = q("sis-revert-btn");
     if (btn) { btn.disabled = true; btn.innerHTML = `${icon("close")} Revirtiendo…`; }
@@ -677,7 +677,7 @@ function renderDrivers() {
     // actualizarlos"): botón "Instalar" por cada uno (ver
     // sys_install_driver_update en systool.rs) + un link siempre visible a
     // Windows Update de verdad como alternativa, ya que instalar un driver
-    // necesita permisos de administrador que Alejo Tools puede no tener.
+    // necesita permisos de administrador que Atelier puede no tener.
     list.innerHTML = S.driverResults.map(d => `
         <div class="sis-driver-item" data-updateid="${escHtml(d.update_id)}">
             <div class="sis-driver-body">
@@ -955,7 +955,7 @@ function renderProcesses() {
         btn.onclick = async () => {
             const pid = parseInt(btn.dataset.verifypid, 10);
             const p = S.processes.find(x => x.pid === pid);
-            if (!p || !p.path) { alert("No se pudo obtener la ruta de este proceso -- puede ser un proceso protegido del sistema (probá abrir Alejo Tools como administrador), o puede que ya haya cerrado."); return; }
+            if (!p || !p.path) { alert("No se pudo obtener la ruta de este proceso -- puede ser un proceso protegido del sistema (probá abrir Atelier como administrador), o puede que ya haya cerrado."); return; }
             const original = btn.innerHTML;
             btn.disabled = true;
             btn.textContent = "…";
@@ -974,7 +974,7 @@ function renderProcesses() {
         btn.onclick = async () => {
             const pid = parseInt(btn.dataset.locatepid, 10);
             const p = S.processes.find(x => x.pid === pid);
-            if (!p || !p.path) { alert("No se pudo obtener la ruta de este proceso -- puede ser un proceso protegido del sistema (probá abrir Alejo Tools como administrador), o puede que ya haya cerrado."); return; }
+            if (!p || !p.path) { alert("No se pudo obtener la ruta de este proceso -- puede ser un proceso protegido del sistema (probá abrir Atelier como administrador), o puede que ya haya cerrado."); return; }
             try { await invoke("sys_open_file_location", { path: p.path }); }
             catch (e) { alert("No se pudo abrir la carpeta: " + (e.message || e)); }
         };
@@ -1415,7 +1415,7 @@ registerRenderer("sistema", {
          vez de que el usuario tenga que acordarse de hacerlo a mano cada
          vez. -->
     <div class="sis-elevate-bar hidden" id="sis-elevate-bar">
-      <span class="sis-hint">${icon("warning")} Alejo Tools no está corriendo como administrador -- "Instalar" (drivers) y verificar algunos procesos protegidos no van a funcionar hasta que lo esté.</span>
+      <span class="sis-hint">${icon("warning")} Atelier no está corriendo como administrador -- "Instalar" (drivers) y verificar algunos procesos protegidos no van a funcionar hasta que lo esté.</span>
       <button type="button" class="sis-btn" id="sis-elevate-btn">Reabrir como administrador</button>
     </div>
 
@@ -1460,7 +1460,7 @@ registerRenderer("sistema", {
       <div class="sis-section" id="sis-section-drivers">
         <div class="sis-section-header">${icon("system_update")} Actualizaciones de drivers</div>
         <div class="sis-section-body">
-          <div class="sis-hint">Busca de verdad contra Windows Update (lo mismo que "Actualizaciones opcionales" en Configuración) -- "Instalar" necesita permisos de administrador; si Alejo Tools no corre elevado, usá "Abrir Windows Update" como alternativa (Windows pide el permiso él mismo).</div>
+          <div class="sis-hint">Busca de verdad contra Windows Update (lo mismo que "Actualizaciones opcionales" en Configuración) -- "Instalar" necesita permisos de administrador; si Atelier no corre elevado, usá "Abrir Windows Update" como alternativa (Windows pide el permiso él mismo).</div>
           <div class="sis-row">
             <button type="button" class="sis-btn sis-btn-primary" id="sis-driver-search-btn">${icon("system_update")} Buscar actualizaciones</button>
             <button type="button" class="sis-btn" id="sis-driver-winupdate-btn">${icon("link")} Abrir Windows Update</button>
@@ -1532,7 +1532,7 @@ registerRenderer("sistema", {
           <div class="sis-row">
             <button type="button" class="sis-btn sis-btn-primary" id="sis-suspend-btn">${icon("visibility_off")} Suspender pantallas</button>
           </div>
-          <div class="sis-hint" style="margin-top:6px;">Filtro de color de pantalla (se apaga solo al cerrar Alejo Tools):</div>
+          <div class="sis-hint" style="margin-top:6px;">Filtro de color de pantalla (se apaga solo al cerrar Atelier):</div>
           <div class="sis-segmented" id="sis-color-modes"></div>
           <!-- NUEVO (pedido del usuario -- "arreglar píxeles muertos"): abre
                una ventanita aparte, sin bordes y siempre encima (ver
@@ -1556,7 +1556,7 @@ registerRenderer("sistema", {
         <div class="sis-section-body">
           <label class="sis-check">
             <input type="checkbox" id="sis-keep-awake">
-            <span>Mantener la PC despierta (no suspender ni apagar la pantalla) mientras Alejo Tools esté abierto</span>
+            <span>Mantener la PC despierta (no suspender ni apagar la pantalla) mientras Atelier esté abierto</span>
           </label>
         </div>
       </div>
@@ -1565,13 +1565,13 @@ registerRenderer("sistema", {
            con contador y opción de cancelar desde acá mismo). A propósito
            programa el apagado REAL del sistema operativo (ver
            sys_schedule_shutdown, systool.rs) en vez de un timer interno de
-           esta app -- así sigue en pie aunque cierres Alejo Tools antes de
+           esta app -- así sigue en pie aunque cierres Atelier antes de
            que llegue la hora, que es todo el sentido de "programar" un
            apagado. El contador de acá es solo visual. -->
       <div class="sis-section">
         <div class="sis-section-header">${icon("power_settings_new")} Apagar el equipo</div>
         <div class="sis-section-body">
-          <div class="sis-hint">Programa un apagado real -- sigue en pie aunque cierres Alejo Tools. Se puede cancelar en cualquier momento desde acá.</div>
+          <div class="sis-hint">Programa un apagado real -- sigue en pie aunque cierres Atelier. Se puede cancelar en cualquier momento desde acá.</div>
 
           <div id="sis-shutdown-idle">
             <div class="sis-segmented" id="sis-shutdown-presets"></div>
@@ -1674,7 +1674,7 @@ registerRenderer("sistema", {
               <button type="button" class="sis-btn" id="sis-hotkey-record-btn">${icon("keyboard")} <span id="sis-hotkey-current">Ctrl+Alt+S</span></button>
               <span class="sis-hint" id="sis-hotkey-msg"></span>
             </div>
-            <div class="sis-hint">Funciona aunque Alejo Tools no tenga el foco. Tocá el botón y presioná la combinación que quieras usar (con al menos una tecla modificadora -- Ctrl, Alt, Shift o Super).</div>
+            <div class="sis-hint">Funciona aunque Atelier no tenga el foco. Tocá el botón y presioná la combinación que quieras usar (con al menos una tecla modificadora -- Ctrl, Alt, Shift o Super).</div>
           </div>
         </div>
       </div>

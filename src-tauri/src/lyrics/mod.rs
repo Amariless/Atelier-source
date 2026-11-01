@@ -38,7 +38,7 @@ use serde::Serialize;
 // que una fuente caída no cuelgue la búsqueda entera.
 pub(crate) static HTTP: Lazy<reqwest::Client> = Lazy::new(|| {
     reqwest::Client::builder()
-        .user_agent("AlejoTools-SyncedLyrics/1.0 (aplicacion de escritorio local)")
+        .user_agent("Atelier-SyncedLyrics/1.0 (aplicacion de escritorio local)")
         .timeout(std::time::Duration::from_secs(8))
         .build()
         .expect("no se pudo construir el cliente HTTP de lyrics")

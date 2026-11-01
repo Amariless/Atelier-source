@@ -1,7 +1,7 @@
 // api_keys.rs — almacén compartido de llaves de API para todas las herramientas.
 //
 // Se guarda en la carpeta de configuración del usuario que da el propio
-// sistema operativo (en Windows: %APPDATA%\com.alejo.tools\api_keys.json),
+// sistema operativo (en Windows: %APPDATA%\com.alejo.atelier\api_keys.json),
 // NO en la carpeta de instalación ni en tools/ — así:
 //   - sobrevive a reinstalaciones/actualizaciones del .exe
 //   - es por usuario (si otra persona usa esta app en la misma PC, o le

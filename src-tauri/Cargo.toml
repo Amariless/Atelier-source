@@ -1,12 +1,12 @@
 [package]
-name = "alejo-tools"
-version = "0.1.0"
+name = "atelier"
+version = "0.1.1"
 description = "Herramientas de escritorio"
 authors = ["Alejo"]
 edition = "2021"
 
 [lib]
-name = "alejo_tools_lib"
+name = "atelier_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
@@ -64,7 +64,7 @@ tauri-plugin-notification = "2"
 # de ningún binario externo.
 tauri-plugin-clipboard-manager = "2"
 # NUEVO (Settings > Apariencia -- "Abrir con Windows"): registra/quita la
-# entrada de arranque automático de Alejo Tools en el registro de Windows
+# entrada de arranque automático de Atelier en el registro de Windows
 # (HKCU\...\Run) -- ver get_autostart_enabled/set_autostart_enabled en
 # tray.rs. "primer plano" vs "segundo plano" es una preferencia nuestra
 # aparte (ver startupMode en tray.rs), el plugin solo sabe "¿arranca con
@@ -72,7 +72,7 @@ tauri-plugin-clipboard-manager = "2"
 tauri-plugin-autostart = "2"
 # NUEVO (bug encontrado depurando KDE Connect -- "muere y revive sin
 # ningún patrón que coincida con nada programado"): resultó que había DOS
-# copias de Alejo Tools corriendo a la vez -- cada una con su propio reloj
+# copias de Atelier corriendo a la vez -- cada una con su propio reloj
 # de fondo, su propio vigía, su propio "¿debería estar encendido?" en
 # memoria, peleando entre sí por los mismos procesos reales de KDE
 # Connect sin enterarse una de la otra. Este plugin hace que un segundo
@@ -128,7 +128,7 @@ url = "2"
 # XDG_MUSIC_DIR), no un "Music" en inglés a lo bruto que no existiría acá.
 dirs = "6"
 # NUEVO (SyncManager -- "no es posible descargar Syncthing en Linux dentro
-# de Alejo Tools?"): download_and_extract_syncthing (syncthing.rs) solo
+# de Atelier?"): download_and_extract_syncthing (syncthing.rs) solo
 # sabía descomprimir el .zip que Syncthing publica para Windows (con la
 # crate "zip", ya de antes acá) -- para Linux, el release de GitHub
 # publica un .tar.gz (confirmado a mano contra el release real:
@@ -165,7 +165,7 @@ sysinfo = "0.32"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 rqrr = "0.7"
 # NUEVO (herramienta Sistema -- capturas de pantalla por atajo de teclado):
-# atajo global configurable por el usuario (funciona aunque Alejo Tools no
+# atajo global configurable por el usuario (funciona aunque Atelier no
 # tenga el foco) -- mismo patrón que autostart/notification, plugin oficial
 # en vez de pelear con RegisterHotKey + un message loop propio a mano.
 tauri-plugin-global-shortcut = "2"

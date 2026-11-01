@@ -1,5 +1,5 @@
-// kdeconnect.rs — integración con KDE Connect, EMPAQUETADO dentro de Alejo
-// Tools (no depende de la Microsoft Store ni de que esté en el PATH).
+// kdeconnect.rs — integración con KDE Connect, EMPAQUETADO dentro de Atelier
+// (no depende de la Microsoft Store ni de que esté en el PATH).
 //
 // A diferencia de Syncthing (un binario propio, portable, con una API REST
 // local prolija en localhost:8384 -- ver syncthing.rs), KDE Connect por
@@ -124,7 +124,7 @@ static KC_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 // muere solo a los pocos segundos"): había una versión de esta función acá
 // que renombraba kdeconnect-indicator.exe para que kdeconnectd nunca lo
 // encontrara al arrancar, con la idea de que su ícono de bandeja (redundante
-// con el de Alejo Tools) no llegara a existir nunca. Mala idea -- kdeconnectd
+// con el de Atelier) no llegara a existir nunca. Mala idea -- kdeconnectd
 // evidentemente SÍ depende de poder lanzarlo con éxito (probablemente
 // espera a que se registre, o hace algún chequeo de salud sobre él), y
 // cuando no lo encuentra termina muriendo solo unos segundos después de
@@ -137,7 +137,7 @@ static KC_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 // KDE Connect de verdad (ver kc_stop) -- ahí no hay riesgo, porque
 // kdeconnectd muere en el mismo momento, no le queda tiempo de "darse
 // cuenta" de que su hijo desapareció y reaccionar mal. Mientras esté
-// encendido, su ícono de bandeja va a convivir con el de Alejo Tools --
+// encendido, su ícono de bandeja va a convivir con el de Atelier --
 // es un costo cosmético que vale la pena pagar con tal de no volver a
 // romper el encendido.
 async fn run_kc(app: &AppHandle, args: &[&str], timeout_secs: u64) -> Result<(i32, String, String), String> {
@@ -246,7 +246,7 @@ pub async fn kc_install() -> Result<(), String> {
 //  Encender / apagar (pedido del usuario -- mismo "toggle" que ya tiene
 //  Syncthing, ver syncthing.rs)
 //
-//  A diferencia de Syncthing (que Alejo Tools arranca con Command::spawn y
+//  A diferencia de Syncthing (que Atelier arranca con Command::spawn y
 //  se queda con el Child para poder matarlo directo), el daemon de KDE
 //  Connect (kdeconnectd.exe) NUNCA lo arranca esta app a mano -- lo
 //  auto-activa kdeconnect-cli.exe vía D-Bus la primera vez que hace falta
@@ -370,7 +370,7 @@ pub async fn watchdog_tick(app: &AppHandle) {
             .notification()
             .builder()
             .title("KDE Connect")
-            .body("El motor se siguió cayendo solo varias veces seguidas (es un bug del propio KDE Connect, no de Alejo Tools) -- se dejó de reintentar. Tocá \"Encender\" en la herramienta si querés volver a intentarlo.")
+            .body("El motor se siguió cayendo solo varias veces seguidas (es un bug del propio KDE Connect, no de Atelier) -- se dejó de reintentar. Tocá \"Encender\" en la herramienta si querés volver a intentarlo.")
             .show();
         return;
     }
@@ -433,7 +433,7 @@ async fn daemon_pid_alive() -> bool {
 // duplicados. kdeconnectd es el nombre real del daemon en Linux también
 // (viene del mismo proyecto upstream) -- pgrep por nombre exacto es
 // suficiente, mismo patrón que ya usa is_running() en syncthing.rs y
-// alejo-tools.rs para chequeos equivalentes.
+// atelier.rs para chequeos equivalentes.
 #[cfg(not(windows))]
 async fn daemon_pid_alive() -> bool {
     Command::new("pgrep")
@@ -838,7 +838,7 @@ async fn run_verbose(app: &AppHandle, args: &[&str]) -> Result<String, String> {
 //  que ya usa kc_stop, pero invertido), para que la única instancia viva
 //  en la máquina sea la nuestra. Se llama una vez al arrancar la app
 //  (setup() en lib.rs) y en cada tick del ticker de fondo (tray.rs) --
-//  así una instalación ajena que se prenda MIENTRAS Alejo Tools ya está
+//  así una instalación ajena que se prenda MIENTRAS Atelier ya está
 //  corriendo también se atrapa, no solo la que ya estaba corriendo al
 //  abrir la app.
 // ══════════════════════════════════════════════════════════════════════════

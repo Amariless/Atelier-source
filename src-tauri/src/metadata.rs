@@ -405,7 +405,7 @@ fn format_lrc_timestamp(ms: u64) -> String {
 /// Escribe/pisa el .lrc real al lado del archivo de audio (mismo nombre,
 /// extensión .lrc) — ver el comentario grande junto a donde se llama, en
 /// write_song_tags, sobre por qué esto es lo que unifica la sincronía
-/// entre Alejo Tools y Sonora (y cualquier otro reproductor que respete
+/// entre Atelier y Sonora (y cualquier otro reproductor que respete
 /// el estándar).
 fn write_lrc_sidecar(audio_path: &Path, lines: &[(u64, String)]) -> Result<(), String> {
     if lines.is_empty() {
@@ -767,7 +767,7 @@ fn write_mp3_tags(path: &Path, updates: &TagUpdates) -> Result<(), String> {
 // que queda a medio escribir es el .tmp, nunca la canción de verdad.
 fn write_mp3_tag_atomic(path: &Path, tag: &id3::Tag) -> Result<(), String> {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("mp3");
-    let tmp_path = path.with_extension(format!("{ext}.alejotools-tmp"));
+    let tmp_path = path.with_extension(format!("{ext}.atelier-tmp"));
     std::fs::copy(path, &tmp_path)
         .map_err(|e| format!("No se pudo preparar la escritura de {}: {e}", path.display()))?;
 
@@ -1251,7 +1251,7 @@ struct ApiKeys {
 
 static HTTP: Lazy<reqwest::Client> = Lazy::new(|| {
     reqwest::Client::builder()
-        .user_agent("AlejoTools-MetadataUpdater/1.0 (aplicacion de escritorio local)")
+        .user_agent("Atelier-MetadataUpdater/1.0 (aplicacion de escritorio local)")
         .timeout(std::time::Duration::from_secs(15))
         .build()
         .expect("no se pudo construir el cliente HTTP")

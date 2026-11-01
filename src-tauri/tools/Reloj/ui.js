@@ -1159,7 +1159,7 @@ const RelojRenderer = {
         if (sub) sub.textContent = `Sesión ${_sessionCount} · ¡Toca "${label}" para empezar!`;
         sendDesktopNotification(
             endedPhase === "work" ? "¡Hora de descansar!" : "¡Hora de volver al trabajo!",
-            `${label} de ${mins} min — tocá "${label}" en Alejo Tools para empezar.`
+            `${label} de ${mins} min — tocá "${label}" en Atelier para empezar.`
         );
         // NUEVO (notificaciones -- whitelist punto 5): además del toast de
         // escritorio de arriba (que no depende de qué pestaña estés
@@ -1185,7 +1185,7 @@ const RelojRenderer = {
         r._startSound("timer");
         const sub = q("#pomo-sublabel");
         if (sub) sub.textContent = "¡Tiempo! Pulsa Reiniciar";
-        sendDesktopNotification("¡Tiempo cumplido!", "El temporizador de Alejo Tools llegó a cero.");
+        sendDesktopNotification("¡Tiempo cumplido!", "El temporizador de Atelier llegó a cero.");
         // NUEVO (notificaciones -- whitelist punto 5): ídem pomodoro más
         // arriba -- panel lateral aparte del toast de escritorio, solo si
         // no estás mirando esta herramienta.

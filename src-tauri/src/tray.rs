@@ -104,9 +104,9 @@ fn status_text() -> String {
         parts.push(t);
     }
     if parts.is_empty() {
-        "Alejo Tools".to_string()
+        "Atelier".to_string()
     } else {
-        format!("Alejo Tools — {}", parts.join(" · "))
+        format!("Atelier — {}", parts.join(" · "))
     }
 }
 
@@ -167,7 +167,7 @@ fn quit_from_tray(app: &AppHandle) {
         }
         // NUEVO (KDE Connect empaquetado): mismo trato -- no dejar
         // kdeconnectd/dbus-daemon/kdeconnect-indicator huérfanos corriendo
-        // después de que Alejo Tools ya se cerró.
+        // después de que Atelier ya se cerró.
         if crate::kdeconnect::is_running() {
             let _ = crate::kdeconnect::kc_stop(app2.clone()).await;
         }
@@ -316,7 +316,7 @@ fn build_tool_submenu(app: &AppHandle, label: &str, tool_id: &str, status_line: 
 /// activas) -- más simple y menos propenso a errores que ir actualizando
 /// ítems del submenú uno por uno a mano cada vez que algo cambia.
 fn rebuild_menu(app: &AppHandle) {
-    let Ok(open_item) = MenuItem::with_id(app, "open", "Abrir Alejo Tools", true, None::<&str>) else { return };
+    let Ok(open_item) = MenuItem::with_id(app, "open", "Abrir Atelier", true, None::<&str>) else { return };
     // NUEVO (pedido del usuario -- "añade un acceso directo al
     // administrador de tareas desde el tray icon"): siempre visible (a
     // diferencia del submenú "Sistema" de más abajo, que solo aparece si
@@ -566,7 +566,7 @@ pub fn should_always_background() -> bool {
 //  Abrir con Windows (Settings > Apariencia)
 //
 //  El "¿está activado?" en sí lo maneja tauri-plugin-autostart (agrega/saca
-//  una entrada de Alejo Tools en el arranque de la sesión de Windows,
+//  una entrada de Atelier en el arranque de la sesión de Windows,
 //  vía el registro -- HKCU\...\Run) -- eso no hace falta guardarlo acá
 //  aparte, se pregunta directo al plugin (get_autostart_enabled).
 //

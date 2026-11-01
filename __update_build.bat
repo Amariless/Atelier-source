@@ -1,5 +1,5 @@
 @echo off
-title Actualizando alejoTools
+title Actualizando Atelier
 cd /d "C:\Users\User\alejo-tools"
 
 rem NUEVO (pedido del usuario -- actualizador mas inteligente/rapido): antes
@@ -28,11 +28,11 @@ rem NUEVO: hashear el .exe resultante para saber "cambio algo?" NO es
 rem confiable -- Cargo no siempre produce el mismo binario byte a byte
 rem para el mismo codigo fuente (confirmado corriendo el build dos veces
 rem seguidas sin tocar nada -- el hash cambio igual). La senal real es si
-rem Cargo se molesto en recompilar alejo-tools mismo: cuando el codigo no
-rem cambio, ni siquiera imprime la linea "Compiling alejo-tools" -- solo
+rem Cargo se molesto en recompilar atelier mismo: cuando el codigo no
+rem cambio, ni siquiera imprime la linea "Compiling atelier" -- solo
 rem "Finished ... en 1s". Se busca esa linea en la salida capturada arriba
 rem y se le pasa el resultado a update_helper.ps1 por variable de entorno.
-findstr /C:"Compiling alejo-tools" "%TEMP%\alejo_cargo_out.txt" >nul
+findstr /C:"Compiling atelier" "%TEMP%\alejo_cargo_out.txt" >nul
 if errorlevel 1 (set ALEJO_RECOMPILED=0) else (set ALEJO_RECOMPILED=1)
 
 rem NUEVO: la parte "inteligente" (cambio algo de verdad? si no, ni molesta

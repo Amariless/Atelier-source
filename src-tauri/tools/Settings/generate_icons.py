@@ -1,6 +1,6 @@
 """
 generate_icons.py
-Genera SVGs de minimize / maximize / close para la titlebar de alejo-tools.
+Genera SVGs de minimize / maximize / close para la titlebar de atelier.
 Cada "perfil" define geometría + estilo para una familia de temas.
 
 Uso:

@@ -1,5 +1,5 @@
 @echo off
-title Instalar Alejo Tools
+title Instalar Atelier
 setlocal enabledelayedexpansion
 
 rem NUEVO: instalador standalone -- copia SIEMPRE la ultima build compilada
@@ -13,7 +13,7 @@ rem como hace __update_build.bat -- asi sigue funcionando aunque el
 rem proyecto se mueva o se clone en otra carpeta.
 
 set "PROJECT_DIR=%~dp0"
-set "EXE_PATH=%PROJECT_DIR%src-tauri\target\release\alejo-tools.exe"
+set "EXE_PATH=%PROJECT_DIR%src-tauri\target\release\atelier.exe"
 set "TOOLS_SRC=%PROJECT_DIR%src-tauri\target\release\tools"
 set "RES_SRC=%PROJECT_DIR%src-tauri\target\release\resources"
 
@@ -28,11 +28,11 @@ if not exist "%EXE_PATH%" (
 )
 
 echo.
-echo Elegi la carpeta donde queres crear "Alejo Tools"...
+echo Elegi la carpeta donde queres crear "Atelier"...
 echo.
 
 for /f "usebackq delims=" %%I in (`powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-    "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = 'Elegi donde queres crear la carpeta Alejo Tools'; $d.ShowNewFolderButton = $true; if ($d.ShowDialog() -eq 'OK') { Write-Output $d.SelectedPath }"`) do set "DEST_PARENT=%%I"
+    "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = 'Elegi donde queres crear la carpeta Atelier'; $d.ShowNewFolderButton = $true; if ($d.ShowDialog() -eq 'OK') { Write-Output $d.SelectedPath }"`) do set "DEST_PARENT=%%I"
 
 if "%DEST_PARENT%"=="" (
     echo Cancelado -- no se eligio ninguna carpeta.
@@ -40,7 +40,7 @@ if "%DEST_PARENT%"=="" (
     exit /b 0
 )
 
-set "DEST=%DEST_PARENT%\Alejo Tools"
+set "DEST=%DEST_PARENT%\Atelier"
 
 echo.
 echo [1/3] Creando "%DEST%"...
@@ -53,10 +53,10 @@ if not exist "%DEST%" (
 )
 
 echo [2/3] Copiando el programa y las herramientas (ultima build compilada)...
-copy /Y "%EXE_PATH%" "%DEST%\alejo-tools.exe" >nul
+copy /Y "%EXE_PATH%" "%DEST%\atelier.exe" >nul
 if errorlevel 1 (
     echo.
-    echo ERROR: no se pudo copiar alejo-tools.exe
+    echo ERROR: no se pudo copiar atelier.exe
     pause
     exit /b 1
 )
@@ -81,7 +81,7 @@ if exist "%RES_SRC%" (
 
 echo [3/3] Listo.
 echo.
-echo Alejo Tools se instalo en:
+echo Atelier se instalo en:
 echo   %DEST%
 echo.
 choice /C SN /N /M "Abrir esa carpeta ahora? (S/N): "

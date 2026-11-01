@@ -1,6 +1,6 @@
 // ui.js — Sincronización (panel de control de Syncthing)
 //
-// Syncthing corre como proceso propio manejado por Alejo Tools (ver
+// Syncthing corre como proceso propio manejado por Atelier (ver
 // src-tauri/src/syncthing.rs) -- no depende de tener SyncTrayzor abierto.
 // Reutiliza la misma carpeta de configuración de Syncthing que SyncTrayzor
 // ya usaba (identidad, carpetas y pares existentes se conservan), pero con
@@ -46,7 +46,7 @@ const S = {
     conflicts: [],        // NUEVO: grupos de archivos en conflicto (ver st_list_conflicts)
     duplicates: null,     // NUEVO: null = todavía no se buscó (ver st_find_duplicate_files); [] = se buscó y no había
     scanningDuplicates: false,
-    folderIcons: {},     // id -> nombre de ícono (cosmético, propio de Alejo Tools)
+    folderIcons: {},     // id -> nombre de ícono (cosmético, propio de Atelier)
     openFolderMenu: null,
     openIconPicker: null,
     acceptingPending: null, // id de una oferta pendiente en medio de "elegir carpeta"
@@ -349,7 +349,7 @@ function folderStateBadge(f) {
 // NUEVO (punto 2): las carpetas que otro dispositivo ofrece pero que
 // todavía no se aceptaron acá (Syncthing nunca sincroniza nada hasta que
 // el lado que recibe elige una carpeta local a mano) -- antes esto era
-// invisible en Alejo Tools, aunque la GUI real de Syncthing sí lo mostraba.
+// invisible en Atelier, aunque la GUI real de Syncthing sí lo mostraba.
 function renderPending() {
     const section = q("#sm-pending-section");
     const body = q("#sm-pending-body");
@@ -960,7 +960,7 @@ registerRenderer("syncmanager", {
   <div class="sm-panel">
 
     <div class="sm-download-prompt hidden" id="sm-download-prompt">
-      <p>Syncthing todavía no está descargado. Alejo Tools maneja su propia
+      <p>Syncthing todavía no está descargado. Atelier maneja su propia
       copia (siempre actualizada) en vez de depender de otra app -- se
       descarga una sola vez, unos ~20&nbsp;MB desde el repositorio oficial
       de Syncthing en GitHub.</p>
