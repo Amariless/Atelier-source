@@ -790,3 +790,11 @@ body { display: flex; flex-direction: column; }
 #palette-list .r:not(.on):hover { background: var(--bg-hover); }
 .tool-group.first { background: none; margin-top: 10px; margin-bottom: 4px; }
 #sidebar.rail-mini .tool-group.first { display: none; }
+
+/* Temas de paleta cerrada: sin color por herramienta, todo toma el acento del tema. */
+html[data-theme="gameboy"], html[data-theme="onebit"], html[data-theme="onebit-light"], html[data-theme="crt"],
+html[data-theme="bios"], html[data-theme="bios-dark"], html[data-theme="bios-light"],
+html[data-theme="gameboy"] .tool-item, html[data-theme="onebit"] .tool-item, html[data-theme="onebit-light"] .tool-item, html[data-theme="crt"] .tool-item,
+html[data-theme="bios"] .tool-item, html[data-theme="bios-dark"] .tool-item, html[data-theme="bios-light"] .tool-item,
+html[data-theme="gameboy"] #tb-badge, html[data-theme="onebit"] #tb-badge, html[data-theme="onebit-light"] #tb-badge, html[data-theme="crt"] #tb-badge,
+html[data-theme="bios"] #tb-badge, html[data-theme="bios-dark"] #tb-badge, html[data-theme="bios-light"] #tb-badge { --tool: var(--accent) !important; }
