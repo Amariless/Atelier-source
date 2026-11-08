@@ -4,7 +4,8 @@
   "version": "0.1.1",
   "type": "module",
   "scripts": {
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "trim": "node scripts/trim-target.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2"

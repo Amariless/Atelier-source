@@ -8,7 +8,10 @@
 #   2. Descarga lo compilado, lo firma en local para el actualizador (la
 #      clave ~/.tauri/atelier-updater.key nunca sube a GitHub) y escribe
 #      latest.json.
-#   3. Crea la release pública con todo.
+#   3. Crea la release pública con todo, más `SHA256SUMS` para que el
+#      instalador de Linux (installers/install.sh) verifique la descarga.
+#   4. Copia installers/ al repo público, para que el comando de instalación
+#      siempre sea el de esta versión.
 #
 # Uso: scripts/release.sh ["notas de la versión"]
 # Requisitos: gh con sesión y la clave del actualizador.
@@ -57,6 +60,8 @@ for f in "$APPIMAGE" "$SETUP"; do
   npx tauri signer sign -f "$KEY" "$f" >/dev/null
 done
 
+(cd "$OUT" && sha256sum "$(basename "$APPIMAGE")" "$(basename "$SETUP")" > SHA256SUMS)
+
 BASE="https://github.com/$PUBLIC/releases/download/$TAG"
 node - "$OUT" "$VERSION" "$BASE" "$NOTES" <<'JS'
 const fs = require('fs')
@@ -80,11 +85,23 @@ JS
 # 3. release pública
 BODY="${NOTES:-Atelier $VERSION}
 
-**Downloads**
-- Windows: \`Atelier_${VERSION}_x64-setup.exe\`
-- Linux: \`Atelier_${VERSION}_amd64.AppImage\` (make it executable first)
+**Windows**: download \`Atelier_${VERSION}_x64-setup.exe\`. Installed versions update from the update button inside the app.
 
-Installed versions update themselves from inside the app."
+**Linux**: install or update with one command:
+\`\`\`
+curl -fsSL https://raw.githubusercontent.com/$PUBLIC/main/install.sh | sh
+\`\`\`
+Or download \`Atelier_${VERSION}_amd64.AppImage\` and make it executable."
 gh release create "$TAG" --repo "$PUBLIC" --title "Atelier $VERSION" --notes "$BODY" \
-  "$SETUP" "$APPIMAGE" "$OUT/latest.json" "$SETUP.sig" "$APPIMAGE.sig"
+  "$SETUP" "$APPIMAGE" "$OUT/latest.json" "$OUT/SHA256SUMS" "$SETUP.sig" "$APPIMAGE.sig"
+# 4. instaladores en el repo público (solo si cambiaron)
+PUB_DIR="$(mktemp -d)"
+gh repo clone "$PUBLIC" "$PUB_DIR" -- -q
+cp installers/install.sh installers/atelier.png "$PUB_DIR/"
+if [ -n "$(git -C "$PUB_DIR" status --porcelain)" ]; then
+  git -C "$PUB_DIR" add install.sh atelier.png
+  git -C "$PUB_DIR" commit -q -m "Instalador de Linux de Atelier $VERSION"
+  git -C "$PUB_DIR" push -q origin HEAD
+fi
+rm -rf "$PUB_DIR"
 echo "== Publicado: https://github.com/$PUBLIC/releases/tag/$TAG"

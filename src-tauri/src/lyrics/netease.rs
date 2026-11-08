@@ -4,12 +4,12 @@
 //  (music.163.com) devuelven JSON sin encriptar y sin necesitar token ni
 //  login -- mismos endpoints que consume por debajo el proyecto de código
 //  abierto "NeteaseCloudMusicApi" (github.com/Binaryify/NeteaseCloudMusicApi).
-//  Se pega directo a los endpoints de NetEase acá en vez de correr ese
+//  Se pega directo a los endpoints de NetEase aquí en vez de correr ese
 //  servidor Node aparte.
 //
 //  Probado en vivo: /api/search/get/web devuelve un blob encriptado (no
 //  sirve sin su cifrado propio, "eapi") -- /api/cloudsearch/pc en cambio
-//  responde JSON plano y es el que se usa acá.
+//  responde JSON plano y es el que se usa aquí.
 //
 //    1. GET /api/cloudsearch/pc?s=<artista+título>&type=1  -> lista de
 //       canciones candidatas; se valida artista/título y, si se conoce la

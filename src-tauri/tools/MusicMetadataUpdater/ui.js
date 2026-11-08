@@ -70,7 +70,7 @@ const S = {
     // (config.json, misma fuente que ya usa el backend -- ver
     // read_enabled_fields en metadata.rs) -- filtra qué checks se ofrecen
     // en "Forzar re-búsqueda para" (ver renderForceFieldsDropdown). artist/
-    // title no están acá porque no son un "campo habilitado/deshabilitado"
+    // title no están aquí porque no son un "campo habilitado/deshabilitado"
     // -- siempre se pueden forzar desde el nombre de archivo.
     enabledFields: { album: true, year: true, genre: true, cover: true, lyrics: true, lyrics_sync: true },
     spectrumResults: {},   // path -> SpectrumResult
@@ -98,7 +98,7 @@ function q(sel)    { return document.querySelector(sel); }
 function qa(sel)   { return document.querySelectorAll(sel); }
 
 // FIX (auditoría -- rendimiento): mismo helper que ya usan Sistema/ui.js y
-// DescargarMusica/ui-explorer.js -- acá faltaba, así que el buscador del
+// DescargarMusica/ui-explorer.js -- aquí faltaba, así que el buscador del
 // escáner (ver #md-scan-search más abajo) reconstruía toda la lista de
 // canciones (potencialmente 900+) en CADA tecla, no solo cuando el usuario
 // termina de escribir.
@@ -172,7 +172,7 @@ const _isWindowsPlatform = navigator.platform && /win/i.test(navigator.platform)
 async function loadMetadataConfig() {
     await resolveDefaultFolderFallback();
     try {
-        const toolsDir = await invoke("get_tools_dir");
+        const toolsDir = await invoke("get_user_data_dir");
         const path = `${toolsDir}/${S.toolId}/config.json`;
         const exists = await invoke("fs_exists", { path });
         if (!exists) return DEFAULT_FOLDER_FALLBACK;
@@ -352,7 +352,7 @@ registerRenderer("metadata", {
          desplegables de esta app (ver wireForceFieldsDropdown) -- y el
          panel se repuebla con populateForceFieldsDropdown() usando
          S.enabledFields (cargado en loadMetadataConfig), así que un campo
-         que desactivaste en Settings ni aparece acá para forzarlo. -->
+         que desactivaste en Settings ni aparece aquí para forzarlo. -->
     <div class="md-options-row" id="md-force-row" style="align-items:center;">
       <div class="md-force-dropdown" id="md-force-dropdown">
         <button type="button" class="md-btn-secondary" id="md-force-toggle">Forzar re-búsqueda para… <span id="md-force-count"></span></button>
@@ -506,7 +506,7 @@ registerRenderer("metadata", {
     wireForceFieldsDropdown();
     // FIX: DEFAULT_FOLDER_FALLBACK ya no es un literal fijo -- se resuelve
     // de verdad (ver resolveDefaultFolderFallback/loadMetadataConfig) --
-    // así que los campos ya no se pueden completar de forma sincrónica acá
+    // así que los campos ya no se pueden completar de forma sincrónica aquí
     // como antes. Se dejan vacíos un instante (loading) hasta que
     // loadMetadataConfig termine de resolver el valor real, en vez de
     // mostrar primero un valor viejo y compararlo después contra uno
@@ -623,7 +623,7 @@ registerRenderer("metadata", {
 
         // NUEVO (notificaciones -- whitelist punto 3): solo avisa si el
         // usuario no está mirando esta misma pestaña ahora mismo -- si ya
-        // está acá, el log y los contadores de arriba ya se lo muestran.
+        // está aquí, el log y los contadores de arriba ya se lo muestran.
         if (!isOnActualizarTab()) {
             if (updateErr) {
                 window.AlejoNotify?.push(`Error actualizando metadatos: ${updateErr.message || updateErr}`);
@@ -1449,7 +1449,7 @@ async function saveCover() {
 // NUEVO (metadata #1): un Blob/File (de "Cargar imagen" o de pegar) se
 // carga tal cual a base64 -- son los bytes reales del archivo/portapapeles,
 // sin volver a codificar/comprimir la imagen en ningún paso, así que no
-// pierde calidad por pasar por acá.
+// pierde calidad por pasar por aquí.
 function loadImageBlobIntoCoverEditor(blob) {
     const reader = new FileReader();
     reader.onload = ev => {
@@ -1469,7 +1469,7 @@ function loadImageBlobIntoCoverEditor(blob) {
 async function pasteCoverFromClipboard() {
     try {
         if (!navigator.clipboard?.read) {
-            alert("Este navegador no soporta pegar imágenes por botón — probá Ctrl+V.");
+            alert("Este navegador no soporta pegar imágenes por botón — prueba Ctrl+V.");
             return;
         }
         const items = await navigator.clipboard.read();
@@ -1562,7 +1562,7 @@ function showCoverPicker(song, candidates) {
             // en ese momento (otra herramienta incluida, ya que el overlay
             // vive fuera del contenedor de esta herramienta a propósito).
             // Eso era exactamente el bug de "cambié de herramienta y
-            // apareció la portada tapando todo". Cancelar el timer acá
+            // apareció la portada tapando todo". Cancelar el timer aquí
             // también, no solo en mouseleave, lo elimina de raíz.
             clearTimeout(_coverHoverTimer);
             hideCoverZoomPortal();
@@ -1592,7 +1592,7 @@ function showCoverPicker(song, candidates) {
 // para no quedar recortado por el modal chico -- quedaba visible al
 // cambiar de herramienta, tapando TODO (barra de herramientas incluida) y
 // obligando a relanzar la app. En vez de seguir parchando casos puntuales
-// uno por uno sin poder reproducirlo acá para confirmar cuál faltaba, esto
+// uno por uno sin poder reproducirlo aquí para confirmar cuál faltaba, esto
 // ahora tiene TRES capas de seguridad independientes que no dependen de
 // adivinar la causa exacta:
 //   1) Un MutationObserver sobre el modal de la picker: en cuanto ese modal
@@ -1647,7 +1647,7 @@ function hideCoverZoomPortal() {
     // encima de lo que fuera que estuviera a la vista en ese momento
     // (Metadata Editor es una herramienta "persistente": cambiar de
     // pestaña solo la oculta con display:none, no destruye su JS ni
-    // cancela sus timers). Cancelarlo acá, en el único punto por el que
+    // cancela sus timers). Cancelarlo aquí, en el único punto por el que
     // pasan las tres capas, lo cierra de raíz sin tener que repetir este
     // clearTimeout en cada call site.
     clearTimeout(_coverHoverTimer);
@@ -1817,7 +1817,7 @@ async function openLyricsSearch(song) {
 // FIX (Escáner: mejores resultados de Google): esto mandaba las palabras
 // clave en español ("letra", "álbum", etc.) -- Google (sobre todo Google
 // Imágenes e Inglés-first sites como Genius) da resultados sensiblemente
-// mejores con términos en inglés. Se tradujo acá Y en el respaldo final del
+// mejores con términos en inglés. Se tradujo aquí Y en el respaldo final del
 // lado del servidor (ver field_keyword_en en metadata.rs, misma lógica).
 function fieldKeywordEn(field) {
     switch (field) {
@@ -2016,7 +2016,7 @@ function queueRedownload(paths, chosenUrl, chosenAbr) {
         S.redownloadQueue.push(path);
         // NUEVO (metadata #5): si viene de elegir una candidata a mano en
         // el menú (ver openSongPicker), esa URL (y su bitrate real ya
-        // sondeado) viajan acá para que runRedownload los use tal cual en
+        // sondeado) viajan aquí para que runRedownload los use tal cual en
         // vez de volver a buscar/rankear -- y de paso, no vuelva a sondear
         // la MISMA url por separado (ver metadata #4: eso podía devolver
         // un resultado distinto al que se le mostró al usuario).
@@ -2124,7 +2124,7 @@ async function runRedownload(path) {
                 ? spec.estimated_bitrate_kbps
                 : (updated ? updated.bitrate_kbps : null);
             if (typeof realBitrate === "number" && realBitrate < chosenAbr * 0.7) {
-                warning = `La fuente elegida mostraba ~${chosenAbr}kbps, pero el archivo final quedó en ~${realBitrate}kbps real. Probá con otra fuente del menú.`;
+                warning = `La fuente elegida mostraba ~${chosenAbr}kbps, pero el archivo final quedó en ~${realBitrate}kbps real. Prueba con otra fuente del menú.`;
             }
         }
         if (updateError) {
@@ -2237,7 +2237,7 @@ async function toggleSongPreview(idx) {
     });
     _songPreviewAudio.addEventListener("ended", () => { if (_songPreviewIdx === idx) stopSongPreview(); });
     // NUEVO: un error DESPUÉS de que play() ya había arrancado (el stream
-    // corta a mitad, la URL firmada vence) antes quedaba sin manejar acá.
+    // corta a mitad, la URL firmada vence) antes quedaba sin manejar aquí.
     _songPreviewAudio.addEventListener("error", () => { if (_songPreviewIdx === idx) stopSongPreview(); });
     _songPreviewAudio.play().catch(() => { if (_songPreviewIdx === idx) stopSongPreview(); });
 }

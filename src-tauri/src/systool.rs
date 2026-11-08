@@ -258,7 +258,7 @@ mod ddcci {
     // responde ni en 0/100"): DDC/CI habla por un canal I2C físico del
     // cable del monitor -- es un protocolo lento y frágil de verdad, NO
     // pensado para comandos seguidos uno atrás del otro. Dos cosas lo
-    // rompían acá: (1) el slider mandaba un pedido por CADA pixel de
+    // rompían aquí: (1) el slider mandaba un pedido por CADA pixel de
     // arrastre sin ningún límite (ver debounce en ui.js, ahora sí lo
     // tiene), y (2) si dos pedidos (a este monitor u otro) le llegaban a
     // la tarjeta gráfica casi al mismo tiempo, alguno se pisaba y fallaba
@@ -689,7 +689,7 @@ if ($b) { $b.CurrentBrightness } else { "" }
     // instantáneo) + monitores externos vía `ddcutil` (DDC/CI real por
     // I2C, ver módulo linux_brightness arriba) -- antes esto ni se
     // intentaba en Linux, la única entrada que existía dependía de
-    // PowerShell/WMI que no corre acá.
+    // PowerShell/WMI que no corre aquí.
     #[cfg(not(windows))]
     {
         out.extend(
@@ -892,7 +892,7 @@ pub fn sys_open_dead_pixel_fixer(app: AppHandle) -> Result<(), String> {
         // ventana sin decoraciones para redimensionar, el mismo mecanismo
         // que ya usa la ventana principal de esta app (ver
         // #app-resize-zones, aunque ahí se implementó a mano porque esa
-        // ventana además necesita mostrar el cursor de redimensión -- acá
+        // ventana además necesita mostrar el cursor de redimensión -- aquí
         // alcanza con lo que tao ya trae de fábrica).
         .resizable(true)
         .focused(true)
@@ -1244,7 +1244,7 @@ impl From<DriverUpdatePs> for DriverUpdate {
 #[cfg(not(windows))]
 #[tauri::command]
 pub async fn sys_search_driver_updates() -> Result<Vec<DriverUpdate>, String> {
-    Err("Buscar drivers por esta vía es específico de Windows -- en Linux los drivers se actualizan junto con el resto del sistema, usá tu gestor de paquetes (pacman -Syu, apt upgrade, dnf upgrade, etc.)".to_string())
+    Err("Buscar drivers por esta vía es específico de Windows -- en Linux los drivers se actualizan junto con el resto del sistema, usa tu gestor de paquetes (pacman -Syu, apt upgrade, dnf upgrade, etc.)".to_string())
 }
 
 #[cfg(windows)]
@@ -1274,7 +1274,7 @@ try {
         return Ok(Vec::new());
     }
     // ConvertTo-Json de un solo elemento devuelve un objeto suelto, no un
-    // array -- PowerShell hace eso siempre, así que se contempla acá en vez
+    // array -- PowerShell hace eso siempre, así que se contempla aquí en vez
     // de forzar "-AsArray" (necesita Windows 10 1809+; sin garantía en
     // todas las instalaciones).
     if trimmed.starts_with('{') {
@@ -1333,7 +1333,7 @@ function Describe-Result($code) {{
 try {{
     $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
     if (-not $isAdmin) {{
-        "ERROR:Esto necesita permisos de administrador y Atelier no está corriendo como tal ahora mismo -- cerrala y volvé a abrirla con 'Ejecutar como administrador', o usá 'Abrir Windows Update' acá al lado (Windows pide el permiso él solo)."
+        "ERROR:Esto necesita permisos de administrador y Atelier no está corriendo como tal ahora mismo -- ciérrala y vuelve a abrirla con 'Ejecutar como administrador', o usa 'Abrir Windows Update' aquí al lado (Windows pide el permiso él solo)."
         return
     }}
     $session = New-Object -ComObject Microsoft.Update.Session
@@ -1344,7 +1344,7 @@ try {{
         if ($u.Identity.UpdateID -eq '{escaped_id}') {{ $target = $u; break }}
     }}
     if (-not $target) {{
-        "ERROR:No se encontró esa actualización -- puede que ya se haya instalado o que la lista haya cambiado, probá 'Buscar' de nuevo."
+        "ERROR:No se encontró esa actualización -- puede que ya se haya instalado o que la lista haya cambiado, prueba 'Buscar' de nuevo."
         return
     }}
     if ($target.EulaAccepted -eq $false) {{ $target.AcceptEula() | Out-Null }}
@@ -1354,7 +1354,7 @@ try {{
     $downloader.Updates = $toDownload
     $dlResult = $downloader.Download()
     if ($dlResult.ResultCode -ne 2) {{
-        "ERROR:La descarga $(Describe-Result $dlResult.ResultCode) -- probá 'Abrir Windows Update' en su lugar, ahí Windows maneja la descarga directamente."
+        "ERROR:La descarga $(Describe-Result $dlResult.ResultCode) -- prueba 'Abrir Windows Update' en su lugar, ahí Windows maneja la descarga directamente."
         return
     }}
     $toInstall = New-Object -ComObject Microsoft.Update.UpdateColl
@@ -1366,10 +1366,10 @@ try {{
         if ($instResult.RebootRequired) {{ "OK:Instalado -- hace falta reiniciar para que termine de aplicarse." }}
         else {{ "OK:Instalado." }}
     }} else {{
-        "ERROR:La instalación $(Describe-Result $instResult.ResultCode) -- probá desde Windows Update directamente."
+        "ERROR:La instalación $(Describe-Result $instResult.ResultCode) -- prueba desde Windows Update directamente."
     }}
 }} catch {{
-    "ERROR:" + $_.Exception.Message + " -- si Atelier no está corriendo como administrador, probá abrir Windows Update directamente."
+    "ERROR:" + $_.Exception.Message + " -- si Atelier no está corriendo como administrador, prueba abrir Windows Update directamente."
 }}
 "#,
         escaped_id = escaped_id
@@ -1711,7 +1711,7 @@ fn read_proc_uid(pid_segment: &str) -> Option<u32> {
     let status = std::fs::read_to_string(format!("/proc/{pid_segment}/status")).ok()?;
     for line in status.lines() {
         if let Some(rest) = line.strip_prefix("Uid:") {
-            // "Uid:\treal\tefectivo\tguardado\tfs" -- el real alcanza acá.
+            // "Uid:\treal\tefectivo\tguardado\tfs" -- el real alcanza aquí.
             return rest.split_whitespace().next()?.parse().ok();
         }
     }
@@ -1746,7 +1746,7 @@ fn is_system_process(pid: u32, _name: &str, path: &Option<String>) -> bool {
 // el total de núcleos (100% = la máquina entera al palo), que es lo que
 // cualquier usuario espera ver y além se ve mucho menos "nervioso" por
 // construcción (la misma ráfaga de un núcleo entero se ve como ~8% en una
-// máquina de 12 hilos, no como 100%). Se replica esa misma convención acá.
+// máquina de 12 hilos, no como 100%). Se replica esa misma convención aquí.
 static PROC_CPU_COUNT: once_cell::sync::Lazy<f32> =
     once_cell::sync::Lazy::new(|| sysinfo::System::new_all().cpus().len().max(1) as f32);
 
@@ -1818,7 +1818,7 @@ static IO_PREV: once_cell::sync::Lazy<Mutex<std::collections::HashMap<u32, (u64,
 // misma API que usa el propio Explorador de Windows para "Abrir ubicación
 // del archivo" en el Administrador de tareas -- solo necesita
 // PROCESS_QUERY_LIMITED_INFORMATION (el mismo permiso mínimo que ya usa
-// process_io_bytes de acá abajo), así que sirve de red de seguridad
+// process_io_bytes de aquí abajo), así que sirve de red de seguridad
 // cuando sysinfo se queda corto.
 #[cfg(windows)]
 fn query_full_image_path(pid: u32) -> Option<String> {
@@ -1864,7 +1864,7 @@ fn process_io_bytes(pid: u32) -> Option<u64> {
 // como -"): esto devolvía None siempre en Linux -- /proc/[pid]/io existe
 // para cualquier proceso PROPIO (y para procesos ajenos si Atelier
 // corre como el mismo usuario, que es el caso normal de escritorio;
-// procesos de otro usuario/root siguen devolviendo None acá, mismo
+// procesos de otro usuario/root siguen devolviendo None aquí, mismo
 // criterio de "protegido, no se pudo leer" que ya tenía la versión de
 // Windows). read_bytes/write_bytes son los contadores de I/O real a
 // disco que el kernel reporta (a diferencia de rchar/wchar, que también
@@ -2778,7 +2778,7 @@ pub async fn sys_health_check(app: AppHandle) -> Vec<HealthItem> {
 
     // NUEVO: temperatura de CPU, si el sensor correspondiente está
     // disponible (no todos los equipos lo exponen igual -- portátiles y
-    // placas de escritorio varían mucho acá). Se toma la lectura MÁS ALTA
+    // placas de escritorio varían mucho aquí). Se toma la lectura MÁS ALTA
     // entre todos los sensores con "cpu"/"core"/"package" en su nombre en
     // vez de listar cada núcleo por separado, que sería ruido para esto.
     {
@@ -2822,7 +2822,7 @@ pub async fn sys_health_check(app: AppHandle) -> Vec<HealthItem> {
     }
 
     // NUEVO: batería (si el equipo tiene una -- una PC de escritorio
-    // simplemente no reporta nada acá). Lee directo de
+    // simplemente no reporta nada aquí). Lee directo de
     // /sys/class/power_supply, el mismo lugar del que se alimentan los
     // applets de batería de cualquier escritorio Linux -- no hace falta
     // ninguna dependencia nueva para esto.
@@ -2899,7 +2899,7 @@ pub struct InstalledProgram {
     pub install_location: Option<String>,
     pub uninstall_string: Option<String>,
     // NUEVO (pedido del usuario -- "me gustaría que vaya cargando los
-    // íconos de cada app"): no se manda el ÍCONO ya extraído acá (sería
+    // íconos de cada app"): no se manda el ÍCONO ya extraído aquí (sería
     // lento -- 100+ programas, cada uno con su propio .exe/.dll para leer)
     // -- se manda solo esta "pista" de dónde sacarlo, y el frontend pide
     // cada ícono por separado (ver sys_program_icon) a medida que la fila
@@ -2914,7 +2914,7 @@ impl From<InstalledProgramPs> for InstalledProgram {
         // veces directamente no está -- en ese caso, InstallLocation suele
         // tener el .exe principal ahí mismo (se resuelve del lado del
         // ícono extractor, ver sys_program_icon, para no listar la carpeta
-        // acá adentro del parseo).
+        // aquí adentro del parseo).
         let icon_source = p.display_icon.filter(|s| !s.trim().is_empty())
             .or_else(|| p.install_location.clone().filter(|s| !s.trim().is_empty()));
         InstalledProgram {
@@ -2987,7 +2987,7 @@ fn extract_icon_png(icon_source: &str) -> Option<String> {
             return None;
         }
         // GetIconInfo() devuelve bitmaps propios (copias) que hay que
-        // liberar a mano cuando ya no hagan falta -- se guardan acá para
+        // liberar a mano cuando ya no hagan falta -- se guardan aquí para
         // borrarlos al final, sea cual sea el resultado.
         let color_bmp = info.hbmColor;
         let mask_bmp = info.hbmMask;
@@ -3080,7 +3080,7 @@ fn extract_icon_png(icon_source: &str) -> Option<String> {
 }
 // ══════════════════════════════════════════════════════════════════════════
 //  Ícono real de una app en Linux -- pedido del usuario ("añade los iconos
-//  de las apps también en desinstalación profunda", y reusado acá también
+//  de las apps también en desinstalación profunda", y reusado aquí también
 //  para los procesos del administrador de tareas y las apps de inicio, que
 //  pedían lo mismo). No hay nada parecido a "extraer el ícono embebido en
 //  el ejecutable" en Linux (los .exe/.dll de Windows lo llevan adentro,
@@ -3249,11 +3249,11 @@ pub fn sys_program_icon(icon_source: String) -> Option<String> {
 
 // ══════════════════════════════════════════════════════════════════════════
 //  Programas instalados / desinstalar en Linux -- vía el gestor de
-//  paquetes de la distro (acá se implementa `pacman`, el de CachyOS/Arch;
+//  paquetes de la distro (aquí se implementa `pacman`, el de CachyOS/Arch;
 //  otras distros dan un mensaje claro en vez de una lista vacía sin
 //  explicación). A diferencia de Windows (donde cada instalador trae el
 //  suyo propio y esto solo lo abre, ver sys_launch_uninstaller más abajo),
-//  acá ESTA función ES el desinstalador -- no hay "Uninstall.exe" que
+//  aquí ESTA función ES el desinstalador -- no hay "Uninstall.exe" que
 //  abrir por paquete.
 // ══════════════════════════════════════════════════════════════════════════
 #[cfg(not(windows))]
@@ -3321,7 +3321,7 @@ mod linux_packages {
             if let Some(name) = name {
                 // NUEVO (pedido del usuario -- "añade los iconos de las
                 // apps también en desinstalación profunda"): el nombre
-                // del PAQUETE es la mejor pista que hay acá para
+                // del PAQUETE es la mejor pista que hay aquí para
                 // encontrar su ícono -- coincide con el nombre del
                 // .desktop en la enorme mayoría de los casos (ver
                 // linux_icon::resolve_icon_file, extract_icon_png).
@@ -3369,7 +3369,7 @@ mod linux_packages {
 pub async fn sys_list_installed_programs() -> Result<Vec<InstalledProgram>, String> {
     match linux_packages::detect().await {
         Some("pacman") => linux_packages::list_pacman().await,
-        Some(other) => Err(format!("Todavía no soportamos listar/desinstalar paquetes de \"{other}\" acá -- usá el gestor de paquetes de tu distro directamente")),
+        Some(other) => Err(format!("Todavía no soportamos listar/desinstalar paquetes de \"{other}\" aquí -- usa el gestor de paquetes de tu distro directamente")),
         None => Err("No se encontró ningún gestor de paquetes conocido (pacman/apt/dnf)".to_string()),
     }
 }
@@ -3496,13 +3496,13 @@ pub fn sys_delete_leftover(path: String) -> Result<(), String> {
 // NUEVO (pedido del usuario -- botón en Sistema para apagar el PC en X
 // tiempo, con contador y opción de cancelar). A propósito NO es un timer
 // interno de esta app (setTimeout/tokio::sleep) que dispare el apagado él
-// mismo -- eso se perdería apenas cerrás Atelier, que es exactamente lo
+// mismo -- eso se perdería apenas cierras Atelier, que es exactamente lo
 // contrario de lo que alguien espera de "programar un apagado" (la gracia
 // es poder cerrar todo y que el equipo se apague solo más tarde). En cambio,
 // esto delega en el apagado programado que el propio sistema operativo ya
 // sabe hacer -- sigue en pie sin importar qué le pase a Atelier después.
 // El contador que se ve en la UI (Sistema/ui.js) es solo visual, calculado
-// contra la hora en la que se programó; cancelar de verdad pasa por acá.
+// contra la hora en la que se programó; cancelar de verdad pasa por aquí.
 #[cfg(windows)]
 #[tauri::command]
 pub fn sys_schedule_shutdown(minutes: u32) -> Result<(), String> {

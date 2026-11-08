@@ -16,11 +16,11 @@
 // ampliada con artistas similares de Last.fm/Spotify (si hay API keys en
 // Settings) y lo que YouTube devuelve como más relevante para cada uno. La
 // validación de "es una canción de verdad" (duración razonable, no es un
-// documental/ensayo/canal roto) y el descarte de lo que ya tenés se hacen
+// documental/ensayo/canal roto) y el descarte de lo que ya tienes se hacen
 // en el backend (ver explorer.rs).
 //
 // Descargar no abre nada de Audio Downloader -- manda la orden directo al
-// motor (dl_download) y avisa acá con una notificación chica junto al
+// motor (dl_download) y avisa aquí con una notificación chica junto al
 // título "tools" del sidebar (ver window.AlejoNotify en main.js).
 //
 // Caché: la última tanda de recomendaciones se guarda en localStorage y se
@@ -42,7 +42,7 @@
 // SIEMPRE en 0 -- Rust elige las 6 semillas ciclando tu biblioteca desde
 // ese offset (ver expl_get_recommendations en explorer.rs), así que "0"
 // significa literalmente "los mismos primeros artistas de siempre", cada
-// vez que abrís la herramienta. excludeUrls (S_recentShown, ver más abajo)
+// vez que abres la herramienta. excludeUrls (S_recentShown, ver más abajo)
 // evita repetir una CANCIÓN puntual ya mostrada, pero nunca cambiaba DE
 // QUÉ ARTISTAS se parte -- por eso "ya la tengo"/"no me interesa" en una
 // canción puntual no movía la aguja: la próxima tanda seguía viniendo de
@@ -142,7 +142,7 @@ function countBandToMinMax(band) {
 let _poolCachePath = null;
 async function getPoolCachePath() {
     if (!_poolCachePath) {
-        const toolsDir = await invoke("get_tools_dir");
+        const toolsDir = await invoke("get_user_data_dir");
         _poolCachePath = `${toolsDir}/DescargarMusica/pool_cache.json`;
     }
     return _poolCachePath;
@@ -183,7 +183,7 @@ let S_recentShown = [];
 let _recentShownPath = null;
 async function getRecentShownPath() {
     if (!_recentShownPath) {
-        const toolsDir = await invoke("get_tools_dir");
+        const toolsDir = await invoke("get_user_data_dir");
         _recentShownPath = `${toolsDir}/DescargarMusica/explorer_recent_shown.json`;
     }
     return _recentShownPath;
@@ -201,7 +201,7 @@ async function loadRecentShown() {
     } catch (e) { /* sin historial guardado todavía */ }
 }
 function saveRecentShown() {
-    // Fire-and-forget -- no bloquea el pintado, y una falla acá no importa
+    // Fire-and-forget -- no bloquea el pintado, y una falla aquí no importa
     // (en el peor caso se repite alguna canción, nada roto).
     getRecentShownPath().then(path => {
         const json = JSON.stringify({ musicFolder: S.musicFolder, urls: S_recentShown });
@@ -226,7 +226,7 @@ function rememberShown(results) {
 // ── Config compartida con Audio Downloader (carpeta + calidad) ─────────
 async function loadSharedConfig() {
     try {
-        const toolsDir = await invoke("get_tools_dir");
+        const toolsDir = await invoke("get_user_data_dir");
         const path = `${toolsDir}/DescargarMusica/config.json`;
         const exists = await invoke("fs_exists", { path });
         if (exists) {
@@ -337,7 +337,7 @@ function flashPlayError(btn) {
     if (!btn) return;
     const prevTitle = btn.title;
     btn.classList.add("play-error");
-    btn.title = "No se pudo cargar el audio -- probá de nuevo";
+    btn.title = "No se pudo cargar el audio -- prueba de nuevo";
     setTimeout(() => {
         btn.classList.remove("play-error");
         btn.title = prevTitle || "";
@@ -449,7 +449,7 @@ async function onPlayClick(rowEl, btn, s) {
 
 // ── Descarga: la manda a Audio Downloader (misma card, mismo motor de
 // búsqueda multi-fuente que ya usa esa herramienta -- no se limita a la
-// fuente de YouTube que trajo la sugerencia) y avisa acá con una
+// fuente de YouTube que trajo la sugerencia) y avisa aquí con una
 // notificación.
 //
 // NUEVO (fusión con Audio Downloader): antes esto necesitaba
@@ -467,7 +467,7 @@ async function onDownloadClick(btn, s) {
     btn.dataset.idleLabel = idleLabel;
     // NUEVO: spinner real en vez del "…" literal (ver .ex-btn-spinner en
     // style.css) -- btn.textContent más abajo (done/error) lo reemplaza
-    // sin necesidad de limpiar nada acá.
+    // sin necesidad de limpiar nada aquí.
     btn.innerHTML = '<span class="ex-btn-spinner"></span>';
     const label = s.artist ? `${s.artist} - ${s.title}` : s.title;
     const notifId = window.AlejoNotify ? window.AlejoNotify.push(`Descargando ${label}`) : null;
@@ -484,7 +484,7 @@ async function onDownloadClick(btn, s) {
         if (!ok) throw new Error("download failed or discarded");
         btn.textContent = "✓";
         btn.classList.add("done");
-        btn.title = "Descargada — mirala en Audio Downloader";
+        btn.title = "Descargada — mírala en Audio Downloader";
         if (notifId && window.AlejoNotify) window.AlejoNotify.update(notifId, `Se descargó ${label}`, "success");
     } catch (e) {
         btn.disabled = false;
@@ -710,7 +710,7 @@ function wireRowEvents(list, pageItems) {
         if (track)   wireSeekDrag(track, () => _previewAudio, () => row === _previewRow);
         if (cover && s.thumbnail_url) {
             cover.title = "Clic derecho para ver en grande";
-            // stopPropagation: sin esto, el clic derecho acá TAMBIÉN
+            // stopPropagation: sin esto, el clic derecho aquí TAMBIÉN
             // disparaba el menú de descartar de la fila entera (ver abajo)
             // -- ahora clic derecho en la portada es solo "ver en grande".
             cover.addEventListener("contextmenu", e => { e.preventDefault(); e.stopPropagation(); openLightbox(s.thumbnail_url); });
@@ -726,7 +726,7 @@ function wireRowEvents(list, pageItems) {
 
 // ── NUEVO: descartar una sugerencia -- "ya la tengo" (blando, solo saca
 // esta card de la lista actual, para cuando el filtro de "ya está en tu
-// biblioteca" se le escapa una que en realidad ya tenés -- pasa seguido
+// biblioteca" se le escapa una que en realidad ya tienes -- pasa seguido
 // con nombres ligeramente distintos) vs "no me interesa" (duro, además
 // manda la canción a una blacklist persistente en disco -- ver
 // expl_blacklist_song en explorer.rs -- para que el algoritmo nunca más
@@ -820,7 +820,7 @@ function renderPage() {
     if (!pageItems.length) {
         showEmptyState(S.pool.length
             ? "Ninguna coincide con el filtro actual."
-            : "No se encontraron recomendaciones nuevas por ahora. Descargá más música primero, o probá de nuevo más tarde.");
+            : "No se encontraron recomendaciones nuevas por ahora. Descarga más música primero, o prueba de nuevo más tarde.");
         setSubtitle("");
         return;
     }
@@ -1130,7 +1130,7 @@ registerRenderer("explorer", {
       <select class="ex-select" id="ex-genre-filter" title="Género">
         <option value="">Todos los géneros</option>
       </select>
-      <select class="ex-select" id="ex-count-filter" title="Más canciones de artistas de los que tenés poco">
+      <select class="ex-select" id="ex-count-filter" title="Más canciones de artistas de los que tienes poco">
         <option value="any">Cualquier cantidad</option>
         <option value="1">Artistas con 1 sola canción</option>
         <option value="lt5">Artistas con menos de 5</option>
@@ -1158,7 +1158,7 @@ registerRenderer("explorer", {
   <div class="ex-radio" id="ex-radio" style="display:none">
     <!-- NUEVO: descartar canción -- ver discardSong(). En modo radio, a
          diferencia de lista (menú contextual), son botones fijos a la
-         derecha porque acá no hay "fila" sobre la que hacer clic derecho. -->
+         derecha porque aquí no hay "fila" sobre la que hacer clic derecho. -->
     <div class="ex-radio-discard-rail">
       <button type="button" class="ex-radio-discard-btn" id="ex-radio-discard-soft" title="Ya la tengo — quitar de esta lista">✓</button>
       <button type="button" class="ex-radio-discard-btn ex-radio-discard-btn--danger" id="ex-radio-discard-hard" title="No me interesa — no volver a sugerirla">✕</button>

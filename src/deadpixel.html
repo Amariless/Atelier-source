@@ -130,7 +130,7 @@
   // stopPropagation en mousedown/click de cada botón -- si el gesto
   // burbujeara hasta document, el mousedown arrancaría el seguimiento de
   // arrastre (ver más abajo) y el click podría disparar el toggle de
-  // pantalla completa, ninguno de los dos con sentido acá.
+  // pantalla completa, ninguno de los dos con sentido aquí.
   function wireMiniBtn(id, action) {
     var btn = document.getElementById(id);
     btn.addEventListener('mousedown', function (e) { e.stopPropagation(); });

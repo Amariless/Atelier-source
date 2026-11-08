@@ -171,7 +171,7 @@ fn remove_tool_icon(app: AppHandle, tool_id: String) -> Result<(), String> {
 // NUEVO (KDE Connect empaquetado): pub(crate) -- kdeconnect.rs (y en el
 // futuro syncthing.rs) necesitan resolver esta misma ruta para encontrar
 // sus binarios vendorizados en tools/<Herramienta>/vendor/, sin duplicar
-// la lógica de dev vs. release acá.
+// la lógica de dev vs. release aquí.
 //
 // FIX (Linux -- "no tiene ninguna herramienta cuando la abro, a pesar de
 // tener la carpeta de tools" + "le faltan los iconos de la barra de
@@ -183,7 +183,7 @@ fn remove_tool_icon(app: AppHandle, tool_id: String) -> Result<(), String> {
 // donde quisiste, portable, como hace Instalar_Atelier.sh, MISMO
 // espíritu que la instalación de Windows) cae directo a un fijo
 // "/usr/lib/atelier" -- la ruta que usaría un paquete .deb/.rpm de
-// verdad instalado por el gestor de paquetes del sistema, que acá nunca
+// verdad instalado por el gestor de paquetes del sistema, que aquí nunca
 // existió. Esa ruta no existe, tools_dir() apuntaba a
 // "/usr/lib/atelier/tools" (que tampoco existe) y list_tools() (junto
 // con get_themes_css -- de ahí los íconos de la barra de título rotos
@@ -214,6 +214,72 @@ pub(crate) fn tools_dir(app: &AppHandle) -> PathBuf {
         Ok(res) if res.join("tools").is_dir() => res.join("tools"),
         _ => beside_exe,
     }
+}
+
+// Carpeta de los datos del usuario (configuraciones, cachés, proyectos
+// guardados). Va aparte de tools/ porque tools/ es parte de la instalación:
+// dentro de un AppImage es de solo lectura y en cualquier instalación se
+// reemplaza al actualizar.
+pub(crate) fn user_data_dir(app: &AppHandle) -> PathBuf {
+    let dir = app
+        .path()
+        .app_data_dir()
+        .unwrap_or_else(|_| tools_dir(app))
+        .join("tools-data");
+    let _ = std::fs::create_dir_all(&dir);
+    dir
+}
+
+fn copy_missing(from: &std::path::Path, to: &std::path::Path) {
+    if from.is_dir() {
+        let _ = std::fs::create_dir_all(to);
+        if let Ok(rd) = std::fs::read_dir(from) {
+            for e in rd.flatten() {
+                copy_missing(&e.path(), &to.join(e.file_name()));
+            }
+        }
+    } else if from.is_file() && !to.exists() {
+        if let Some(parent) = to.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let _ = std::fs::copy(from, to);
+    }
+}
+
+// Copia a la carpeta de datos lo que antes se guardaba dentro de tools/
+// (solo lo que falte; los originales no se borran). Se ejecuta en cada
+// arranque y es barato: si todo está ya copiado no hace nada.
+fn migrate_user_state(app: &AppHandle) {
+    let src = tools_dir(app);
+    let dst = user_data_dir(app);
+    for rel in [
+        "DescargarMusica/config.json",
+        "DescargarMusica/pool_cache.json",
+        "DescargarMusica/explorer_recent_shown.json",
+        "GeneradorEscenas/config.json",
+        "GeneradorEscenas/saved_prompts.json",
+        "GeneradorGDD/config.json",
+        "GeneradorGDD/GDDs",
+        "gdd",
+        "MusicMetadataUpdater/config.json",
+        "MusicMetadataUpdater/cache",
+        "MusicMetadataUpdater/debug_log.txt",
+        "Reloj/pomodoro_config.json",
+    ] {
+        copy_missing(&src.join(rel), &dst.join(rel));
+    }
+    // Las alarmas que vienen con la app se copian una sola vez: si el
+    // usuario borra una, no tiene que reaparecer en el siguiente arranque.
+    let alarmas = dst.join("Reloj").join("alarmas");
+    if !alarmas.exists() {
+        copy_missing(&src.join("Reloj").join("alarmas"), &alarmas);
+    }
+}
+
+#[tauri::command]
+fn get_user_data_dir(app: AppHandle) -> String {
+    let s = user_data_dir(&app).to_string_lossy().to_string();
+    s.strip_prefix(r"\\?\").unwrap_or(&s).to_string()
 }
 
 #[cfg(windows)]
@@ -650,7 +716,7 @@ async fn run_tool(
     // FIX (compatibilidad Linux): creation_flags (ocultar la ventana de
     // consola que Python abriría de otra forma) es un método exclusivo de
     // Windows (std::os::windows::process::CommandExt, que tokio::process::
-    // Command también expone SOLO en Windows) -- encadenado sin cfg acá
+    // Command también expone SOLO en Windows) -- encadenado sin cfg aquí
     // rompía la compilación entera en Linux. En Linux no hace falta: no se
     // abre ninguna consola visible al spawnear un proceso hijo para
     // empezar.
@@ -902,7 +968,7 @@ async fn check_update(app: AppHandle) -> Result<UpdateInfo, String> {
 async fn install_update(app: AppHandle) -> Result<(), String> {
     use tauri_plugin_updater::UpdaterExt;
     if !can_self_install() {
-        return Err("Esta instalación no es un AppImage: bajá la versión nueva desde la página de descargas".to_string());
+        return Err("Esta instalación no es un AppImage: baja la versión nueva desde la página de descargas".to_string());
     }
     let update = app
         .updater()
@@ -936,7 +1002,7 @@ async fn install_update(app: AppHandle) -> Result<(), String> {
 // FIX (compatibilidad Linux): antes invocaba "explorer" directo -- ese
 // binario ni existe en Linux (el explorador de archivos del sistema varía
 // por distro/entorno de escritorio: Nautilus, Dolphin, Thunar, etc.). El
-// crate "open" (ya usado acá abajo para open_url) ya sabe resolver el
+// crate "open" (ya usado aquí abajo para open_url) ya sabe resolver el
 // abridor correcto por SO para una carpeta -- xdg-open en Linux, explorer
 // en Windows, Finder en macOS -- sin tener que elegir un binario a mano.
 #[tauri::command]
@@ -1138,7 +1204,7 @@ const MINI_BROWSER_INIT_SCRIPT: &str = r#"
 // Tampoco se le aplica disable_webview_autofill (manipulación insegura de
 // COM de WebView2) -- esta ventana es de solo lectura (páginas de
 // información/letras, sin formularios que autocompletar), así que ese hack
-// nunca hizo falta acá y era la causa real de que cerrar esta ventana
+// nunca hizo falta aquí y era la causa real de que cerrar esta ventana
 // pudiera tumbar el proceso de WebView2 COMPARTIDO por toda la app.
 // NUEVO (pedido del usuario -- "permite que en ese mini navegador, abrir
 // varias pestañas, pero que se sobreescriba todo igual al darle a un
@@ -1365,52 +1431,33 @@ fn migrate_legacy_app_dirs() {
     }
 }
 
+// Con el driver NVIDIA propietario (sobre todo en Wayland) WebKitGTK puede
+// cerrar la ventana al abrir o mostrar imágenes rotas, por su renderer
+// DMA-BUF y la composición por GPU. Se apagan solo cuando se detecta ese
+// driver, porque en el resto de equipos solo restan rendimiento.
+// ATELIER_GRAPHICS=safe los fuerza siempre; ATELIER_GRAPHICS=default los
+// desactiva siempre. Una variable WEBKIT_* ya definida se respeta.
+#[cfg(target_os = "linux")]
+fn apply_webkit_workarounds() {
+    let apply = match std::env::var("ATELIER_GRAPHICS").as_deref() {
+        Ok("safe") => true,
+        Ok("default") => false,
+        _ => std::path::Path::new("/proc/driver/nvidia/version").exists(),
+    };
+    if !apply {
+        return;
+    }
+    for var in ["WEBKIT_DISABLE_DMABUF_RENDERER", "WEBKIT_DISABLE_COMPOSITING_MODE"] {
+        if std::env::var_os(var).is_none() {
+            std::env::set_var(var, "1");
+        }
+    }
+}
+
 pub fn run() {
     migrate_legacy_app_dirs();
-    // FIX (Linux -- "la ventana se abre y se cierra sola" con GPU NVIDIA
-    // propietaria sobre Wayland, reproducido en una instalación real de
-    // CachyOS/KDE Plasma): WebKitGTK intenta usar su renderer por
-    // DMA-BUF (compartir buffers de GPU directo con el compositor) para
-    // acelerar el webview -- con el driver `nvidia` cerrado, ese camino
-    // falla adentro del compositor Wayland ("Gdk-Message: Error 71 (Error
-    // de protocolo) dispatching to Wayland display" + "WebKit encountered
-    // an internal error" en la consola) y el proceso completo termina
-    // solo, sin ningún panic de Rust que capturar -- por eso no aparecía
-    // nada más que la ventana abriéndose y cerrándose de una. La variable
-    // de entorno WEBKIT_DISABLE_DMABUF_RENDERER=1 apaga ese camino y cae
-    // a compositing por software -- es el workaround estándar de
-    // WebKitGTK para esta combinación (no es un bug nuestro, es una
-    // incompatibilidad conocida driver-cerrado + Wayland), sin costo
-    // visible para una app de escritorio como esta. Tiene que setearse
-    // ANTES de que arranque tauri::Builder (que es quien termina
-    // inicializando GTK/WebKit) para que llegue a tiempo. Se respeta si
-    // el usuario ya la seteó a mano (por ejemplo para probar sin este
-    // workaround).
     #[cfg(target_os = "linux")]
-    if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
-        std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
-    }
-    // FIX (Linux -- "las portadas aparecen como un ? [ícono de imagen
-    // rota]" en el Metadata Editor, mismo hardware/driver que el fix de
-    // arriba): las portadas se muestran como <img src="data:...;base64,...">
-    // con los bytes reales adentro (no una ruta de archivo, ver
-    // openCoverModal en MusicMetadataUpdater/ui.js) -- confirmado a mano
-    // que esos bytes SÍ llegan bien desde Rust (se probó get_cover_bytes
-    // contra la biblioteca real del usuario, 942/942 portadas leídas
-    // correctamente), así que la imagen rota es un fallo de WebKit
-    // decodificando/componiendo esa imagen, no de los datos en sí -- la
-    // misma familia de bug que el DMA-BUF de arriba, solo que en vez de
-    // tirar abajo toda la ventana falla en silencio para una capa de
-    // composición puntual (una imagen). WEBKIT_DISABLE_COMPOSITING_MODE=1
-    // es el workaround más agresivo pero también el más citado para esta
-    // combinación driver-cerrado + Wayland -- apaga la composición
-    // acelerada por GPU del webview entero, no solo el camino DMA-BUF.
-    // Costo real: ninguno perceptible para una UI de escritorio como esta
-    // (nada acá depende de scroll/video acelerado por GPU).
-    #[cfg(target_os = "linux")]
-    if std::env::var_os("WEBKIT_DISABLE_COMPOSITING_MODE").is_none() {
-        std::env::set_var("WEBKIT_DISABLE_COMPOSITING_MODE", "1");
-    }
+    apply_webkit_workarounds();
 
     let process_map: ProcessMap = Arc::new(Mutex::new(HashMap::new()));
 
@@ -1455,7 +1502,7 @@ pub fn run() {
         // atajo global configurable (funciona aunque Atelier no tenga
         // el foco) -- el handler dispara la MISMA selección libre que el
         // botón de la herramienta, en modo "screenshot". Se registra un
-        // handler fijo acá (Builder time); el atajo EN SÍ (qué combinación
+        // handler fijo aquí (Builder time); el atajo EN SÍ (qué combinación
         // de teclas) se registra/cambia en runtime -- ver
         // apply_screenshot_hotkey_at_startup y set_screenshot_hotkey.
         .plugin(
@@ -1471,6 +1518,7 @@ pub fn run() {
                 .build(),
         )
         .setup(|app| {
+            migrate_user_state(app.handle());
             // NUEVO (ícono de bandeja): restaura el modo de cierre elegido
             // en una sesión anterior (Settings > Apariencia, ver
             // tray::set_close_mode) y arranca el ticker de fondo que
@@ -1493,7 +1541,7 @@ pub fn run() {
             // (ver el comentario grande junto a STARTUP_DISABLED_PREFIX en
             // systool.rs) -- Windows la "ejecuta" (la abre en el
             // Explorador) en cada inicio de sesión. Se corrige una sola
-            // vez acá, al arrancar, moviendo lo que haya a la ubicación
+            // vez aquí, al arrancar, moviendo lo que haya a la ubicación
             // nueva y correcta.
             systool::migrate_legacy_disabled_startup_folder(app.handle());
 
@@ -1593,6 +1641,7 @@ pub fn run() {
             get_tool_style,
             get_tool_ui,
             get_tools_dir,
+            get_user_data_dir,
             get_themes_css,
             // procesos python
             run_tool,
@@ -1676,6 +1725,7 @@ pub fn run() {
             // kdeconnect.rs para por qué no hay una API HTTP local como con
             // Syncthing)
             kdeconnect::kc_binary_installed,
+            kdeconnect::kc_system_managed,
             #[cfg(not(windows))]
             kdeconnect::kc_install,
             kdeconnect::kc_my_id,

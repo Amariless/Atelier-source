@@ -409,7 +409,7 @@ pub async fn st_start(app: AppHandle) -> Result<(), String> {
     }
 
     let exe = syncthing_exe_path(&app)
-        .ok_or("Syncthing no está descargado todavía -- usá \"Descargar Syncthing\" primero")?;
+        .ok_or("Syncthing no está descargado todavía -- usa \"Descargar Syncthing\" primero")?;
     let home = syncthing_home_dir();
     std::fs::create_dir_all(&home).map_err(|e| e.to_string())?;
     let home_str = home.to_string_lossy().to_string();
@@ -648,7 +648,7 @@ pub async fn st_connections() -> Result<serde_json::Value, String> {
 //  QR PARA EMPAREJAR EL CELULAR
 // ══════════════════════════════════════════════════════════════════════════
 // La app de Syncthing en el celular tiene "agregar dispositivo remoto ->
-// escanear código QR" -- generarlo acá evita tener que copiar a mano el ID
+// escanear código QR" -- generarlo aquí evita tener que copiar a mano el ID
 // de 7 grupos de 7 caracteres. Se arma el SVG a mano (un <rect> por módulo
 // oscuro) para no necesitar el feature "svg" del crate ni ninguna otra
 // dependencia extra -- QrCode::to_colors() ya da todo lo que hace falta.
@@ -963,7 +963,7 @@ pub async fn st_resolve_conflict(
 
 // ══════════════════════════════════════════════════════════════════════════
 //  Archivos duplicados — protección extra pedida por el usuario, separada
-//  de los conflictos de sincronización: acá no hay ningún ".sync-conflict-"
+//  de los conflictos de sincronización: aquí no hay ningún ".sync-conflict-"
 //  de por medio, son archivos con contenido IDÉNTICO que quedaron
 //  duplicados dentro de la misma carpeta sincronizada (copiados a mano dos
 //  veces, guardados con otro nombre sin darse cuenta, etc.) -- Syncthing no
@@ -981,7 +981,7 @@ fn scan_dir_for_files(dir: &Path, out: &mut Vec<PathBuf>) {
                 scan_dir_for_files(&path, out);
             }
         } else if !name_str.contains(".sync-conflict-") {
-            // Las copias en conflicto ya tienen su propia sección -- acá
+            // Las copias en conflicto ya tienen su propia sección -- aquí
             // solo interesan archivos "normales" que resultaron ser
             // idénticos entre sí.
             out.push(path);

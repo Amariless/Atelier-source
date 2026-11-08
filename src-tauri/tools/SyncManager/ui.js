@@ -191,7 +191,7 @@ async function refreshAll() {
             // estado en sí, para no repetir la misma notificación en cada
             // refresh mientras una carpeta se queda quieta en "Al día". Solo
             // si no se está mirando esta misma herramienta -- si el usuario
-            // ya está acá, el badge de la carpeta ya se lo muestra solo.
+            // ya está aquí, el badge de la carpeta ya se lo muestra solo.
             if (!isOnSyncTab()) {
                 const prev = S._prevFolderStatus || {};
                 S.folders.forEach(f => {
@@ -347,7 +347,7 @@ function folderStateBadge(f) {
 }
 
 // NUEVO (punto 2): las carpetas que otro dispositivo ofrece pero que
-// todavía no se aceptaron acá (Syncthing nunca sincroniza nada hasta que
+// todavía no se aceptaron aquí (Syncthing nunca sincroniza nada hasta que
 // el lado que recibe elige una carpeta local a mano) -- antes esto era
 // invisible en Atelier, aunque la GUI real de Syncthing sí lo mostraba.
 function renderPending() {
@@ -387,7 +387,7 @@ function renderPending() {
           </div>
           ${isAccepting ? `
           <div class="sm-share-panel">
-            <span class="sm-share-hint">Elegí dónde guardarla en esta PC</span>
+            <span class="sm-share-hint">Elige dónde guardarla en esta PC</span>
             <div class="sm-add-row" style="padding:0;border:none;">
               <input class="sm-inp" id="sm-accept-path" placeholder="Ruta de la carpeta" readonly value="${escHtml(S.pickedAcceptPath || "")}">
               <button class="sm-btn sm-btn-small" id="sm-accept-pick-btn">Elegir…</button>
@@ -427,7 +427,7 @@ function renderPending() {
     // <button> NUEVOS que quedaban sin ningún onclick. Si el usuario
     // tardaba más de 5s en elegir la carpeta o en confirmar (lo normal,
     // abrir un diálogo de Windows lleva su tiempo), el botón que tenía
-    // en pantalla ya era uno "muerto". Ahora se recablean acá, sin
+    // en pantalla ya era uno "muerto". Ahora se recablean aquí, sin
     // condición, cada vez que esta función corre -- pase lo que pase con
     // el sondeo, el botón que el usuario ve siempre tiene su handler.
     const pickBtn = q("#sm-accept-pick-btn");
@@ -447,7 +447,7 @@ function renderPending() {
     if (confirmBtn && S.acceptingPending) {
         const { id, deviceId, label } = S.acceptingPending;
         confirmBtn.onclick = async () => {
-            if (!S.pickedAcceptPath) { alert("Elegí primero una carpeta."); return; }
+            if (!S.pickedAcceptPath) { alert("Elige primero una carpeta."); return; }
             try {
                 await invoke("st_accept_pending_folder", { id, deviceId, path: S.pickedAcceptPath, label });
                 S.acceptingPending = null;
@@ -462,7 +462,7 @@ function renderFolders() {
     const body = q("#sm-folders-body");
     if (!body) return;
     if (!S.folders.length) {
-        body.innerHTML = `<div class="sm-empty">Sin carpetas todavía — agregá una abajo</div>`;
+        body.innerHTML = `<div class="sm-empty">Sin carpetas todavía — agrega una abajo</div>`;
         return;
     }
     body.innerHTML = S.folders.map(f => {
@@ -534,7 +534,7 @@ function renderFolderMenu(f) {
                     <span class="sm-share-toggle-spinner"></span>
                 </span>
                 ${escHtml(d.name || shortId(d.deviceID))}
-            </label>`).join("") : `<span class="sm-hint">Agregá un dispositivo primero.</span>`}
+            </label>`).join("") : `<span class="sm-hint">Agrega un dispositivo primero.</span>`}
 
         <div style="display:flex;justify-content:flex-end;padding-top:4px;">
             <button class="sm-btn sm-btn-small sm-btn-danger" data-remove-folder="${f.id}">Quitar carpeta</button>
@@ -648,12 +648,12 @@ function renderDevices() {
     if (!body) return;
     // FIX (punto 1): Syncthing siempre incluye una entrada para SÍ MISMO
     // ("Yo") en la lista de dispositivos -- mostrarla junto a los
-    // dispositivos reales con los que te podés emparejar no tenía sentido
+    // dispositivos reales con los que te puedes emparejar no tenía sentido
     // ("aparezco Yo como conectado"). Se filtra por comparación de ID, no
     // por nombre (el nombre "Yo" podría cambiar).
     const others = S.devices.filter(d => d.deviceID !== S.myId);
     if (!others.length) {
-        body.innerHTML = `<div class="sm-empty">Sin dispositivos todavía — agregá uno abajo</div>`;
+        body.innerHTML = `<div class="sm-empty">Sin dispositivos todavía — agrega uno abajo</div>`;
         return;
     }
     body.innerHTML = others.map(d => {
@@ -853,7 +853,7 @@ async function doScanDuplicates() {
 // NUEVO (notificaciones -- ronda de curado): el botón ya muestra
 // "Descargando…"/"Apagando…"/"Encendiendo…" en el momento, y el usuario
 // disparó la acción él mismo mirando esta misma pantalla -- un toast
-// aparte para esto es ruido. Se sacaron los push/update que había acá
+// aparte para esto es ruido. Se sacaron los push/update que había aquí
 // (fuera de la whitelist: solo download-terminado, sync-terminado/error,
 // búsquedas, y metadata-terminado si no estás en su pestaña).
 async function doDownload() {
@@ -908,8 +908,8 @@ async function doAddFolder() {
     const labelInp = q("#sm-folder-label");
     const label = (labelInp?.value || "").trim();
     const path = S.pickedFolderPath;
-    if (!path) { alert("Elegí primero una carpeta."); return; }
-    if (!label) { alert("Ponele un nombre a la carpeta."); return; }
+    if (!path) { alert("Elige primero una carpeta."); return; }
+    if (!label) { alert("Ponle un nombre a la carpeta."); return; }
     try {
         await invoke("st_add_folder", { path, label });
         if (labelInp) labelInp.value = "";
@@ -925,7 +925,7 @@ async function doAddDevice() {
     const idInp = q("#sm-device-id");
     const name = (nameInp?.value || "").trim();
     const id = (idInp?.value || "").trim().toUpperCase();
-    if (!id) { alert("Pegá el ID del dispositivo."); return; }
+    if (!id) { alert("Pega el ID del dispositivo."); return; }
     try {
         await invoke("st_add_device", { id, name: name || id });
         if (nameInp) nameInp.value = "";
@@ -988,7 +988,7 @@ registerRenderer("syncmanager", {
         <div class="sm-section-header"><span>Conflictos de sincronización</span></div>
         <!-- NUEVO: ayuda contextual -- solo se ve cuando de verdad hay algo
              que resolver, que es cuando de verdad importa explicarlo. -->
-        <div class="sm-hint">Esto pasa cuando el mismo archivo se edita en dos dispositivos sin que se hayan podido sincronizar entre sí (por ejemplo, uno estuvo offline). Para evitarlo: dejá que ambos dispositivos terminen de sincronizar antes de editar en el otro, y evitá tener el mismo archivo abierto y editándose a la vez en más de un lugar.</div>
+        <div class="sm-hint">Esto pasa cuando el mismo archivo se edita en dos dispositivos sin que se hayan podido sincronizar entre sí (por ejemplo, uno estuvo offline). Para evitarlo: deja que ambos dispositivos terminen de sincronizar antes de editar en el otro, y evita tener el mismo archivo abierto y editándose a la vez en más de un lugar.</div>
         <div class="sm-section-body" id="sm-conflicts-body"></div>
       </div>
 
@@ -999,7 +999,7 @@ registerRenderer("syncmanager", {
           <div class="sm-my-id-wrap">
             <div class="sm-my-id" id="sm-my-id">—</div>
             <button class="sm-btn sm-btn-small" id="sm-copy-id-btn">Copiar ID</button>
-            <div class="sm-hint">Desde el celular: abrí Syncthing → Dispositivos → Agregar dispositivo remoto → Escanear código QR, y apuntale a este.</div>
+            <div class="sm-hint">Desde el celular: abre Syncthing → Dispositivos → Agregar dispositivo remoto → Escanear código QR, y apuntale a este.</div>
           </div>
         </div>
       </div>
@@ -1026,7 +1026,7 @@ registerRenderer("syncmanager", {
       </div>
 
       <!-- NUEVO: archivos duplicados (protección aparte de los conflictos
-           de arriba -- acá no hay ningún ".sync-conflict-" de por medio,
+           de arriba -- aquí no hay ningún ".sync-conflict-" de por medio,
            son archivos con contenido idéntico duplicados dentro de la
            misma carpeta). Es una revisión bajo demanda (botón), no
            automática -- recorrer y hashear archivos puede tardar en
@@ -1054,7 +1054,7 @@ registerRenderer("syncmanager", {
         if (!S.myId) return;
         // NUEVO (notificaciones -- ronda de curado): esto no entra en la
         // whitelist de notificaciones del panel lateral -- copiar el ID ya
-        // es una acción que el usuario ve confirmada al instante (clic acá
+        // es una acción que el usuario ve confirmada al instante (clic aquí
         // mismo), así que basta con un flash breve en el propio botón en
         // vez de un toast en otro lado de la pantalla.
         const btn = q("#sm-copy-id-btn");

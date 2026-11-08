@@ -33,7 +33,7 @@ const styleOverride = document.getElementById("tool-style-override");
 // NUEVO: pensado para avisos breves de cualquier herramienta sin tener que
 // tenerla abierta para verlos -- por ahora lo usa el Explorador de
 // Canciones para las descargas que dispara (ver window.AlejoNotify).
-// Vive acá (no en el CSS/DOM de una herramienta puntual) porque el
+// Vive aquí (no en el CSS/DOM de una herramienta puntual) porque el
 // indicador tiene que verse sin importar qué herramienta esté activa, y
 // styleOverride se pisa por completo cada vez que se cambia de
 // herramienta (ver selectTool) -- el CSS de esto va en styles.css, que
@@ -63,7 +63,7 @@ const styleOverride = document.getElementById("tool-style-override");
     // "position: absolute" queda atrapado en el stacking context de la
     // sidebar, y cualquier contenido de la herramienta activa con su
     // propio z-index/position (dropdowns, menús, etc.) termina tapándolo.
-    // Con "position: fixed" respecto a toda la ventana, calculando acá su
+    // Con "position: fixed" respecto a toda la ventana, calculando aquí su
     // ubicación a partir del puntito, siempre queda por encima de todo.
     function positionPanel() {
         if (!panel || !dot) return;
@@ -499,7 +499,7 @@ registerRenderer("folder", {
 // nunca tiene que esperar de verdad. Se cachea para toda la vida del
 // proceso a propósito: "Compilar y actualizar" relanza la app entera
 // (ver update_helper.sh), así que un CSS editado se ve solo con eso, no
-// hace falta invalidar nada acá.
+// hace falta invalidar nada aquí.
 const _toolStyleCache = new Map(); // tool.id -> CSS (string)
 async function loadToolStyle(tool) {
     if (!tool.has_style) return;
@@ -535,7 +535,7 @@ async function loadToolUi(tool) {
             code
         );
         // NUEVO (general #1, fusión Audio Downloader + Explorador de
-        // Canciones): getRenderer se agrega acá para que un tool.js pueda
+        // Canciones): getRenderer se agrega aquí para que un tool.js pueda
         // delegarle su render() a OTRO renderer ya registrado (ver
         // DescargarMusica/ui-shell.js) -- antes solo se exponía
         // registerRenderer (para dar de alta el propio), nunca el getter.
@@ -599,7 +599,7 @@ async function init() {
     // NUEVO (general #3): ícono propio subido por el usuario (ver
     // set_tool_icon/remove_tool_icon en lib.rs, y el panel "Apariencia" de
     // Configuración) -- list_tools ya manda la ruta absoluta en
-    // custom_icon; acá se convierte a una URL que el <img> pueda cargar.
+    // custom_icon; aquí se convierte a una URL que el <img> pueda cargar.
     // icon_image es lo que renderSidebar()/selectTool() ya esperaban leer.
     tools.forEach(t => { t.icon_image = t.custom_icon ? convertFileSrc(t.custom_icon) : null; });
     // El CSS de cada herramienta se precarga EN PARALELO con su ui.js (no
@@ -624,6 +624,8 @@ async function init() {
         const tool = tools.find(t => t.id === toolId);
         if (tool) selectTool(tool);
     });
+
+    await restoreSession();
 }
 
 function _applyUiScale(pct) {
@@ -644,7 +646,7 @@ function _applyAccentOverride(color) {
 // NUEVO (Apariencia): mueve el panel lateral a izquierda/derecha/arriba/
 // abajo -- el trabajo real lo hacen las reglas [data-sidebar-pos=...] en
 // styles.css (incluida la reconversión de la lista de herramientas en
-// pestañas horizontales cuando está arriba/abajo); acá solo se pone el
+// pestañas horizontales cuando está arriba/abajo); aquí solo se pone el
 // atributo.
 function _applySidebarPosition(pos) {
     const validPositions = ["left", "right", "top", "bottom"];
@@ -656,7 +658,7 @@ function _applySidebarPosition(pos) {
     // mouse se pone en modo redimensionar"): #app-resize-zones vive FUERA
     // de #app (hermano anterior en el body, ver index.html), así que un
     // selector basado en #app[data-sidebar-pos=...] no puede alcanzarlo --
-    // se repite el mismo atributo acá, en <html>, que sí es ancestro común
+    // se repite el mismo atributo aquí, en <html>, que sí es ancestro común
     // de los dos (mismo lugar donde ya vive data-theme).
     document.documentElement.setAttribute("data-sidebar-pos", resolved);
 }
@@ -684,7 +686,7 @@ function renderSidebar() {
         // FIX (auditoría de diseño -- anillo de foco global nuevo): esto era
         // un <div> sin tabindex, así que nunca recibía foco de teclado y el
         // anillo de :focus-visible (ver styles.css) no tenía nada que
-        // mostrar acá -- ahora es alcanzable con Tab y activable con
+        // mostrar aquí -- ahora es alcanzable con Tab y activable con
         // Enter/Espacio, como cualquier otro control de la lista.
         const item=el("div",{className:"tool-item"}); item.dataset.id=tool.id;
         item.setAttribute("role","button"); item.tabIndex=0;
@@ -700,7 +702,7 @@ function renderSidebar() {
 
 // NUEVO (general #3): Configuración cambia el ícono de una herramienta
 // desde su propia pestaña ("Apariencia") -- como esa herramienta corre en
-// un contexto separado y `tools` acá solo se cargó una vez al arrancar,
+// un contexto separado y `tools` aquí solo se cargó una vez al arrancar,
 // necesita un gancho para avisarle a esta vista que se actualizó algo.
 window.AlejoRefreshToolIcons = async function() {
     try {
@@ -784,11 +786,38 @@ async function selectTool(tool) {
         getRenderer(tool.input).render(tool, toolInputArea, toolOutput);
     }
     updateTabsHideBtnVisibility();
+    saveSession();
+}
+
+// Sesión: herramienta activa y herramientas persistentes ya abiertas. Se
+// guarda en cada cambio y se repone al arrancar (ver restoreSession).
+const SESSION_KEY = "atelier-session";
+
+function saveSession() {
+    try {
+        const open = Object.entries(persistentTools)
+            .filter(([, e]) => e.initialized)
+            .map(([id]) => id);
+        localStorage.setItem(SESSION_KEY, JSON.stringify({ active: activeTool?.id ?? null, open }));
+    } catch (e) { /* sin almacenamiento: no se restaura nada */ }
+}
+
+async function restoreSession() {
+    if (localStorage.getItem("atelier-restore-session") === "0") return;
+    let session;
+    try { session = JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); } catch (e) { return; }
+    if (!session) return;
+    for (const id of session.open || []) {
+        if (id !== session.active) await window.ensureToolMounted(id).catch(() => {});
+    }
+    const tool = tools.find(t => t.id === session.active);
+    if (tool) await selectTool(tool);
+    else saveSession();
 }
 
 // NUEVO (pedido del usuario -- "el botón para esconder las pestañas
 // debería estar arriba junto al que esconde la barra izquierda"): este
-// botón genérico del header vive acá (main.js, compartido por todas las
+// botón genérico del header vive aquí (main.js, compartido por todas las
 // herramientas) pero solo tiene sentido para Documentos de Diseño (la
 // única con una tira de pestañas propia) -- se muestra/oculta según si
 // la herramienta activa en este momento tiene ese elemento en su DOM.
@@ -861,7 +890,7 @@ function _fmt(s){ const m=Math.floor(Math.abs(s)/60),sec=Math.abs(s)%60; return`
 // app no usa <form> reales en ningún lado, quitar el name no rompe nada.
 // FIX (punto 3, downloader y "ninguna herramienta"): quitar el "name" del
 // todo no alcanzaba -- WebView2 puede seguir mostrando el dropdown de
-// "cosas que escribiste antes acá" (búsquedas pasadas, en el caso del
+// "cosas que escribiste antes aquí" (búsquedas pasadas, en el caso del
 // downloader) usando alguna otra clave interna (id, placeholder, posición
 // en la página) cuando no hay name, y encima ya había historial guardado
 // de ANTES de que existiera este fix. La forma a prueba de balas de
@@ -895,7 +924,7 @@ new MutationObserver(mutations => {
 // ── Menú contextual nativo deshabilitado (general #2) ───
 // El WebView (Chromium por debajo) muestra su propio menú de clic derecho
 // con "Actualizar", "Imprimir", "Inspeccionar", etc. — no tiene sentido en
-// una app de escritorio. Se bloquea globalmente acá; los elementos que sí
+// una app de escritorio. Se bloquea globalmente aquí; los elementos que sí
 // quieren ofrecer un menú propio (ver clic derecho en artista/título/letra
 // en MusicMetadataUpdater_ui.js) llaman a su propio preventDefault() en su
 // handler de contextmenu, que corre ANTES de que el evento burbujee hasta
@@ -963,7 +992,7 @@ document.getElementById("immersive-btn")?.addEventListener("click", () => {
 // TODAS las herramientas por igual. Cualquier herramienta que tenga su
 // propia tira de pestañas arriba del todo simplemente le agrega la clase
 // compartida "tool-top-tabs" (ver .gdd-doctabs-row en GeneradorGDD/ui.js y
-// .pomo-tabs en Reloj/ui.js) -- el CSS de acá (styles.css) se encarga del
+// .pomo-tabs en Reloj/ui.js) -- el CSS de aquí (styles.css) se encarga del
 // resto sin que main.js tenga que saber nada de la herramienta activa.
 document.getElementById("top-hide-btn")?.addEventListener("click", () => {
     document.getElementById("tool-view")?.classList.toggle("top-collapsed");
@@ -997,11 +1026,38 @@ function _resetUpdateBtn() {
     _updateBtn.title = _pendingUpdate ? `Actualización disponible: ${_pendingUpdate.version}` : "Buscar actualizaciones";
     _updateBtn.disabled = false;
 }
+// Linux sin AppImage (instalado con .deb, desde el código o sin permiso de
+// escritura): no puede reemplazarse a sí misma, así que se muestra el
+// comando del instalador para pegar en una terminal.
+const UPDATE_CMD_LINUX = "curl -fsSL https://raw.githubusercontent.com/Amariless/Atelier-releases/main/install.sh | sh";
+function _showUpdateCommand(info) {
+    const ov = document.createElement("div");
+    ov.className = "update-cmd-overlay";
+    ov.innerHTML = `<div class="update-cmd-box" role="dialog" aria-modal="true" aria-labelledby="update-cmd-title">
+        <h3 id="update-cmd-title"></h3>
+        <p>Esta instalación no se actualiza sola. Pega este comando en una terminal:</p>
+        <code></code>
+        <div class="update-cmd-row"><button type="button" data-act="copy">Copiar comando</button><button type="button" data-act="close">Cerrar</button></div>
+    </div>`;
+    ov.querySelector("h3").textContent = `Atelier ${info.version} disponible`;
+    ov.querySelector("code").textContent = UPDATE_CMD_LINUX;
+    const close = () => { ov.remove(); document.removeEventListener("keydown", onKey); };
+    const onKey = e => { if (e.key === "Escape") close(); };
+    ov.addEventListener("click", async e => {
+        if (e.target === ov) return close();
+        const act = e.target.closest("[data-act]")?.dataset.act;
+        if (act === "close") close();
+        if (act === "copy") {
+            try { await navigator.clipboard.writeText(UPDATE_CMD_LINUX); e.target.textContent = "Copiado"; }
+            catch (_) { e.target.textContent = "Selecciona y copia el texto"; }
+        }
+    });
+    document.addEventListener("keydown", onKey);
+    document.body.appendChild(ov);
+    ov.querySelector("[data-act=copy]").focus();
+}
 async function _installUpdate(info) {
-    if (!info.can_install) {
-        invoke("open_url", { url: "https://github.com/Amariless/Atelier-releases/releases/latest" }).catch(() => {});
-        return;
-    }
+    if (!info.can_install) { _showUpdateCommand(info); return; }
     _updateBtn.disabled = true;
     _updateBtn.innerHTML = UPDATE_ICON_SPIN;
     const unlisten = await listen("update-progress", e => {
@@ -1024,9 +1080,9 @@ async function checkForUpdate(manual) {
         _pendingUpdate = info.available ? info : null;
         if (info.available && manual) {
             _resetUpdateBtn();
+            if (!info.can_install) { _showUpdateCommand(info); return; }
             const notes = info.notes ? `\n\n${info.notes}` : "";
-            const how = info.can_install ? "La app se reinicia al terminar." : "Se abre la página de descargas.";
-            if (confirm(`Versión ${info.version} disponible (tenés la ${info.current}).${notes}\n\n¿Instalar? ${how}`)) await _installUpdate(info);
+            if (confirm(`Versión ${info.version} disponible (tienes la ${info.current}).${notes}\n\n¿Instalar? La app se reinicia al terminar.`)) await _installUpdate(info);
         } else if (manual && !info.available) {
             _updateBtn.innerHTML = UPDATE_ICON_CHECK;
             _updateBtn.title = `Ya está al día (versión ${info.current})`;
@@ -1046,7 +1102,8 @@ async function checkForUpdate(manual) {
 }
 _updateBtn?.addEventListener("click", () => {
     if (_pendingUpdate && !_updateBtn.disabled) {
-        if (confirm(`Versión ${_pendingUpdate.version} disponible. ¿Instalar?`)) _installUpdate(_pendingUpdate);
+        if (!_pendingUpdate.can_install) _showUpdateCommand(_pendingUpdate);
+        else if (confirm(`Versión ${_pendingUpdate.version} disponible. ¿Instalar?`)) _installUpdate(_pendingUpdate);
     } else {
         checkForUpdate(true);
     }
@@ -1086,7 +1143,7 @@ document.querySelectorAll("#app-resize-zones .rz").forEach(zone => {
 // NUEVO (pedido del usuario -- "que se pueda scrollear con la rueda del
 // mouse sobre los sliders"): ningún motor basado en Chromium/WebKit mueve
 // un <input type="range"> con la rueda del mouse por su cuenta (a
-// diferencia de Firefox, que sí) -- se agrega acá, UNA sola vez, delegado
+// diferencia de Firefox, que sí) -- se agrega aquí, UNA sola vez, delegado
 // a nivel documento (así aplica a los sliders de CUALQUIER herramienta,
 // incluso los que todavía no existen, sin que cada una tenga que
 // implementarlo por su cuenta). Dispara "input" Y "change" -- lo mismo que

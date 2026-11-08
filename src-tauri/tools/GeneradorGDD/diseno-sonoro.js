@@ -88,7 +88,7 @@
         function pasoUno() {
             overlay.innerHTML = `
                 <div class="gdd-modal gn-formato-modal">
-                    <div class="gdd-modal-header"><span>¿Cómo querés organizar este diseño sonoro?</span><button type="button" class="gdd-modal-close" id="ds-formato-close">${U.icon("close")}</button></div>
+                    <div class="gdd-modal-header"><span>¿Cómo quieres organizar este diseño sonoro?</span><button type="button" class="gdd-modal-close" id="ds-formato-close">${U.icon("close")}</button></div>
                     <div class="gdd-modal-body">
                         <button type="button" class="gn-formato-opt" data-tipo="lineal">
                             <strong>Lineal</strong>
@@ -108,7 +108,7 @@
                 <div class="gdd-modal gn-formato-modal">
                     <div class="gdd-modal-header"><span>¿Con qué campos empezamos?</span><button type="button" class="gdd-modal-close" id="ds-formato-close">${U.icon("close")}</button></div>
                     <div class="gdd-modal-body">
-                        <p class="gn-formato-modal-hint">Es solo el punto de partida -- después podés agregar, editar o borrar campos cuando quieras, y hasta tener campos distintos en cada categoría.</p>
+                        <p class="gn-formato-modal-hint">Es solo el punto de partida -- después puedes agregar, editar o borrar campos cuando quieras, y hasta tener campos distintos en cada categoría.</p>
                         <button type="button" class="gn-formato-opt" data-preset="tiempo">
                             <strong>Desglose por tiempo</strong>
                             <span>Tiempo, plano, video, diálogo, SFX narrativo/contextual, música, silencio, paneo…</span>
@@ -119,7 +119,7 @@
                         </button>
                         <button type="button" class="gn-formato-opt" data-preset="blanco">
                             <strong>Empezar en blanco</strong>
-                            <span>Sin campos -- los agregás vos desde cero.</span>
+                            <span>Sin campos -- los agregas desde cero.</span>
                         </button>
                     </div>
                 </div>`;
@@ -324,7 +324,7 @@
         S.titulo = meta.titulo;
         S.autor = meta.autor;
         const label = root && root.querySelector("#ds-proyecto-label");
-        if (label) label.innerHTML = `${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? " — " + U.esc(S.autor) : "") : "Sin título -- configuralo en \"Documento de Diseño\""}`;
+        if (label) label.innerHTML = `${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? " — " + U.esc(S.autor) : "") : "Sin título -- configúralo en \"Documento de Diseño\""}`;
         refreshComboBadge();
     }
     // NUEVO (pedido del usuario -- "las herramientas de preproducción no
@@ -394,7 +394,7 @@
     // dinámico que pueda fallar) -- y como el error queda solo en la
     // consola de DevTools, se ve como si el botón "no hiciera nada" en vez
     // de como el error real que es. Esta envoltura garantiza que CUALQUIER
-    // falla de acá en más se vea en pantalla (con un botón para
+    // falla de aquí en más se vea en pantalla (con un botón para
     // reintentar) en vez de quedar en silencio.
     function render() {
         if (!root) return;
@@ -411,7 +411,7 @@
         // Documento nuevo, sin tipo elegido todavía -- pedirlo antes de
         // mostrar cualquier otra cosa.
         if (S.tipoProyecto === null) {
-            root.innerHTML = `<div class="gdd-result-empty"><div class="gdd-empty-icon">${U.icon("folder")}</div><div class="gdd-empty-text">Elegí cómo organizar este documento para empezar</div><button type="button" class="gdd-generate-btn" id="ds-elegir-tipo-btn" style="margin-top:10px">Empezar</button></div>`;
+            root.innerHTML = `<div class="gdd-result-empty"><div class="gdd-empty-icon">${U.icon("folder")}</div><div class="gdd-empty-text">Elige cómo organizar este documento para empezar</div><button type="button" class="gdd-generate-btn" id="ds-elegir-tipo-btn" style="margin-top:10px">Empezar</button></div>`;
             const btn = document.getElementById("ds-elegir-tipo-btn");
             if (btn) btn.onclick = () => abrirModalInicial(render);
             return;
@@ -421,7 +421,7 @@
             <div class="gn-root">
               <div class="gn-left">
                 <div class="gn-left-scroll">
-                  <div class="gn-proyecto-label" id="ds-proyecto-label" title="Se edita desde la pestaña &quot;Documento de Diseño&quot;">${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? " — " + U.esc(S.autor) : "") : "Sin título -- configuralo en \"Documento de Diseño\""}</div>
+                  <div class="gn-proyecto-label" id="ds-proyecto-label" title="Se edita desde la pestaña &quot;Documento de Diseño&quot;">${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? " — " + U.esc(S.autor) : "") : "Sin título -- configúralo en \"Documento de Diseño\""}</div>
                   ${S.tipoProyecto === "listas" ? `
                   <div class="gn-esc-list-title">Categorías <button type="button" class="gdd-mini-btn" id="ds-add-cat">${U.icon("add")} Categoría</button></div>
                   <div class="gn-esc-list">
@@ -454,7 +454,7 @@
                     <button type="button" class="gdd-mini-btn" id="ds-campos-toggle">${U.icon("settings")} Campos (${c.campos.length})</button>
                   </div>
                   <label class="ds-rich-label">Notas generales<div class="gdd-rich ds-cat-notas" id="ds-cat-notas" contenteditable="true" data-placeholder="Referencias, tono, inspiración…">${c.notas || ""}</div></label>
-                  <div class="ds-cues-title">Sonidos <span class="ds-cues-hint">pasá el mouse sobre una fila para insertar una debajo</span> <button type="button" class="gdd-mini-btn" id="ds-add-cue">${U.icon("add")} Agregar al final</button></div>
+                  <div class="ds-cues-title">Sonidos <span class="ds-cues-hint">pasa el mouse sobre una fila para insertar una debajo</span> <button type="button" class="gdd-mini-btn" id="ds-add-cue">${U.icon("add")} Agregar al final</button></div>
                   <div class="ds-table-wrap">
                     <table class="ds-table">
                       <thead><tr>
@@ -466,7 +466,7 @@
                       <tbody>${c.cues.map((q, j) => renderCueRow(q, j, c.campos)).join("") || `<tr><td colspan="${c.campos.length + 3}"><div class="gdd-placeholder-sm">Sin sonidos todavía.</div></td></tr>`}</tbody>
                     </table>
                   </div>
-                </div>` : `<div class="gdd-result-empty"><div class="gdd-empty-icon">${U.icon("folder")}</div><div class="gdd-empty-text">Agregá una categoría a la izquierda para empezar</div></div>`}
+                </div>` : `<div class="gdd-result-empty"><div class="gdd-empty-icon">${U.icon("folder")}</div><div class="gdd-empty-text">Agrega una categoría a la izquierda para empezar</div></div>`}
               </div>
             </div>
             <div class="gdd-result-toolbar gn-export-bar">

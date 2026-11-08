@@ -26,7 +26,7 @@ registerRenderer("scene", (() => {
     let _toolId  = null;
 
     // NUEVO: "Guardados" — a diferencia del historial (últimos 10 lotes,
-    // se pisa solo), acá el usuario guarda prompts puntuales que quiere
+    // se pisa solo), aquí el usuario guarda prompts puntuales que quiere
     // volver a leer mientras trabaja con ellos afuera (Midjourney, etc.),
     // persistidos en disco (sobreviven cerrar la app) y con orden/borrado
     // manual.
@@ -44,7 +44,7 @@ registerRenderer("scene", (() => {
     function bytesToStr(bytes) { return new TextDecoder().decode(new Uint8Array(bytes)); }
 
     async function savedPromptsPath(toolId) {
-        const toolsDir = await invoke("get_tools_dir");
+        const toolsDir = await invoke("get_user_data_dir");
         return `${toolsDir}/${toolId}/saved_prompts.json`;
     }
 
@@ -91,7 +91,7 @@ registerRenderer("scene", (() => {
     // ── NUEVO: config.json de Settings ──────────────────────────────────
     async function loadSceneConfig(toolId) {
         try {
-            const toolsDir = await invoke("get_tools_dir");
+            const toolsDir = await invoke("get_user_data_dir");
             const path = `${toolsDir}/${toolId}/config.json`;
             const exists = await invoke("fs_exists", { path });
             if (!exists) return { ...DEFAULT_SCENE_CFG, suggestions: { ...DEFAULT_SCENE_CFG.suggestions }, custom_vocab: {} };
@@ -381,7 +381,7 @@ registerRenderer("scene", (() => {
         if (label) label.textContent = `${_saved.length} prompt${_saved.length === 1 ? "" : "s"} guardado${_saved.length === 1 ? "" : "s"}`;
 
         if (!_saved.length) {
-            grid.innerHTML = `<div class="sc-saved-empty">Sin prompts guardados — usá el botón 💾 en cualquier escena generada para agregarla acá.</div>`;
+            grid.innerHTML = `<div class="sc-saved-empty">Sin prompts guardados — usa el botón 💾 en cualquier escena generada para agregarla aquí.</div>`;
             const empty = $("sc-empty"), result = $("sc-result");
             if (empty) empty.style.display = "none";
             if (result) result.style.display = "flex";
@@ -580,7 +580,7 @@ registerRenderer("scene", (() => {
                 const lbl = $("sc-lugar-label");
                 if (lbl) lbl.textContent = _modo === "sujeto" ? "NOMBRE (opcional)" : "LUGAR — separa varios con \", \" (opcional)";
                 const inp = $("sc-lugar");
-                if (inp) inp.placeholder = _modo === "sujeto" ? "dejalo vacío para que se invente uno…" : "catedral, selva oscura, nave espacial…";
+                if (inp) inp.placeholder = _modo === "sujeto" ? "déjalo vacío para que se invente uno…" : "catedral, selva oscura, nave espacial…";
                 setBtn(false);
             }
             area.querySelectorAll(".sc-modo-btn").forEach(btn => {

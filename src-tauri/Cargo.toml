@@ -7,7 +7,8 @@ edition = "2021"
 
 [lib]
 name = "atelier_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+# Solo escritorio: staticlib/cdylib (plantilla móvil) duplicaban ~1 GB en target/debug.
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -25,6 +26,11 @@ tauri-build = { version = "2", features = [] }
 # tiempo de compilación a cambio de un binario un poco menos optimizado --
 # imperceptible para esta app, con esta cantidad de dependencias (symphonia,
 # image, tauri con varios plugins, etc.) el ahorro es real.
+# Información de depuración reducida: los backtraces conservan archivo:línea,
+# pero target/debug pesa una fracción y enlaza más rápido.
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.release]
 opt-level = 1
 codegen-units = 256

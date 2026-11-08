@@ -58,7 +58,7 @@
 }
 /* NUEVO: ícono para ocultar/mostrar la tira de pestañas -- ahora vive en
    el header genérico de la app (#tabs-hide-btn, junto al que oculta el
-   panel lateral), ver main.js. Acá solo queda la regla que de verdad
+   panel lateral), ver main.js. Aquí solo queda la regla que de verdad
    oculta la tira cuando ese botón le agrega "tabs-collapsed". */
 .gdd-tabs-root.tabs-collapsed .gdd-doctabs { display: none; }
 .gdd-doctab {
@@ -176,7 +176,7 @@
    "Vaciar todo" terminaba con el look de píldora genérica (fondo, bordes
    redondeados, padding chico) en vez de la franja plana del pie de página
    que sí tenía "Mis GDDs" (que se salvaba porque su selector es un ID,
-   siempre más específico que una clase). Usar el ID acá también empareja
+   siempre más específico que una clase). Usar el ID aquí también empareja
    la especificidad y ambos botones quedan consistentes. */
 #gdd-clear-btn, #gdd-projects-btn {
     flex-shrink: 0; border-radius: 0; border: none; border-right: 1px solid var(--border);
@@ -319,7 +319,7 @@
    propio. Esta hoja de estilos, al imprimir, oculta TODO el chrome de la
    app (título, sidebar, barra de herramientas, buscador, botones de
    edición) y deja solo el documento estilizado, en modo claro (forzando
-   las variables de color acá para no perseguir cada selector suelto que
+   las variables de color aquí para no perseguir cada selector suelto que
    usa var(--text-primary) etc.) para no gastar tinta imprimiendo fondo
    oscuro.
 ══════════════════════════════════════════════════════════════ */
@@ -354,7 +354,7 @@
 /* FIX (bug reportado -- "el botón de Empezar del diseño sonoro queda
    super alargado verticalmente"): .gdd-generate-btn trae "flex: 1" para
    cuando vive en una barra HORIZONTAL (footer de guardar, etc.) y ese
-   flex:1 reparte ancho sobrante entre hermanos. Acá el padre
+   flex:1 reparte ancho sobrante entre hermanos. Aquí el padre
    (.gdd-result-empty) es una columna -- ese mismo flex:1 pasa a repartir
    ALTO sobrante, y como es el único hijo flexible se come toda la altura
    libre del panel entero, aplastando el centrado vertical. */
@@ -881,7 +881,7 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 .gl-lectura-cap p { font-size: 1.02rem; line-height: 1.85; color: var(--text-primary); white-space: pre-wrap; }
 
 /* NUEVO: fichas de personajes ricas (imagen + secciones a elección) +
-   mapa de relaciones -- pedido del usuario ("mejorá el apartado de
+   mapa de relaciones -- pedido del usuario ("mejora el apartado de
    personajes... como en Story Architect"). */
 .gn-right { position: relative; }
 .gl-pj-thumb { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; flex-shrink: 0; background: var(--bg-hover); }

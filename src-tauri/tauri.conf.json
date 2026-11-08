@@ -4,6 +4,8 @@
   "version": "0.1.1",
   "identifier": "com.alejo.atelier",
   "build": {
+    "beforeDevCommand": "node scripts/trim-target.mjs --quiet || node ../scripts/trim-target.mjs --quiet || exit 0",
+    "beforeBuildCommand": "node scripts/trim-target.mjs --quiet || node ../scripts/trim-target.mjs --quiet || exit 0",
     "frontendDist": "../src"
   },
   "app": {

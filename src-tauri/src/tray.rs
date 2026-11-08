@@ -94,7 +94,7 @@ fn status_text() -> String {
         parts.push("Syncthing encendido".to_string());
     }
     // NUEVO (KDE Connect empaquetado): mismo trato que Syncthing -- si el
-    // motor está prendido, se refleja acá también (ver
+    // motor está prendido, se refleja aquí también (ver
     // kdeconnect::refresh_running_state, llamado desde el ticker de fondo
     // más abajo).
     if crate::kdeconnect::is_running() {
@@ -175,7 +175,7 @@ fn quit_from_tray(app: &AppHandle) {
         // app.exit() directo, sin pasar por el evento CloseRequested de la
         // ventana (que ya ni existe -- está oculta) -- así que la limpieza
         // de filtro de color/mantener despierta/pantallas suspendidas
-        // tiene que pedirse acá también, o quedaría huérfana.
+        // tiene que pedirse aquí también, o quedaría huérfana.
         crate::systool::cleanup_on_exit(&app2);
         crate::capture::cleanup_on_exit(&app2);
         app2.exit(0);
@@ -198,12 +198,12 @@ fn quit_from_tray(app: &AppHandle) {
 // no una condición de existencia del ícono.
 pub fn create_tray(app: &AppHandle) {
     {
-        // FIX (auditoría -- inconsistencia con el resto del archivo): acá
+        // FIX (auditoría -- inconsistencia con el resto del archivo): aquí
         // era .lock().unwrap() -- a diferencia de los otros 8 sitios de
         // esta misma pila (TRAY/CLOSE_MODE) que ya manejan el mutex
         // envenenado con "if let Ok(...)". Si algo en cualquier otro lado
         // paniquea sosteniendo este lock, .unwrap() propagaría ese pánico
-        // acá también -- con este cambio, en cambio, simplemente se trata
+        // aquí también -- con este cambio, en cambio, simplemente se trata
         // como "no hay tray todavía" y sigue de largo a crearlo.
         let already_exists = TRAY.lock().map(|g| g.is_some()).unwrap_or(false);
         if already_exists {
@@ -426,7 +426,7 @@ pub fn ensure_tray(app: &AppHandle) {
 /// debería aparecer/desaparecer -- arranca una sola vez, en el setup() de
 /// la app, y corre mientras el proceso viva.
 pub fn start_background_ticker(app: AppHandle) {
-    // FIX (bug reportado -- "sigue muriendo el proceso", rastreado hasta acá
+    // FIX (bug reportado -- "sigue muriendo el proceso", rastreado hasta aquí
     // por el propio usuario -- "esto empezó con lo del tray icon"): tenía
     // toda la razón. kill_foreign_instances vivía en este MISMO reloj de
     // 5 segundos, codo a codo con el vigía que reactiva el motor -- así
@@ -553,7 +553,7 @@ pub fn get_close_mode() -> String {
 /// "siempre minimizar a bandeja al cerrar", sin importar sync/timer.
 // FIX (auditoría -- inconsistencia + esta es la ruta más sensible: se lee
 // justo al cerrar la ventana): antes .lock().unwrap() -- un mutex
-// envenenado acá haría panicar a la app justo en el momento de cerrarla.
+// envenenado aquí haría panicar a la app justo en el momento de cerrarla.
 // Ante ese caso raro, se cae a "Auto" (false), el mismo default que ya usa
 // close_mode_from_str cuando el archivo guardado no dice nada -- nunca
 // deja a la app atrapada sin poder cerrarse.
@@ -567,7 +567,7 @@ pub fn should_always_background() -> bool {
 //
 //  El "¿está activado?" en sí lo maneja tauri-plugin-autostart (agrega/saca
 //  una entrada de Atelier en el arranque de la sesión de Windows,
-//  vía el registro -- HKCU\...\Run) -- eso no hace falta guardarlo acá
+//  vía el registro -- HKCU\...\Run) -- eso no hace falta guardarlo aquí
 //  aparte, se pregunta directo al plugin (get_autostart_enabled).
 //
 //  Lo que SÍ hace falta guardar es "primer plano" vs "segundo plano", algo
@@ -661,7 +661,7 @@ pub fn set_autostart_extras(app: AppHandle, sync: bool, kde: bool) -> Result<(),
 //  Atajo global de "Captura de pantalla al portapapeles" (herramienta
 //  Sistema) -- guardado en el mismo window_behavior.json que CloseMode/
 //  startupMode. El registro del atajo en sí (tauri-plugin-global-shortcut)
-//  vive en lib.rs, que es quien tiene el handler -- acá solo se persiste
+//  vive en lib.rs, que es quien tiene el handler -- aquí solo se persiste
 //  el texto elegido.
 // ══════════════════════════════════════════════════════════════════════════
 pub const DEFAULT_SCREENSHOT_HOTKEY: &str = "Ctrl+Alt+S";

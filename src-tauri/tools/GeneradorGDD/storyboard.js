@@ -89,7 +89,7 @@
     }
     async function loadShortcutsConfig() {
         try {
-            const toolsDir = await invoke("get_tools_dir");
+            const toolsDir = await invoke("get_user_data_dir");
             const path = `${toolsDir}/GeneradorGDD/config.json`;
             if (!(await invoke("fs_exists", { path }))) return;
             const bytes = await invoke("fs_read_file", { path });
@@ -375,7 +375,7 @@
         const label = root && root.querySelector("#sb-zoom-label");
         if (label) label.textContent = `${Math.round(view.scale * 100)}%`;
     }
-    // FIX (pedido del usuario -- "el botón que reinicia el zoom, cambialo
+    // FIX (pedido del usuario -- "el botón que reinicia el zoom, cámbialo
     // de que pase al 100%, a que simplemente ocupe toda la pantalla
     // exacta"): en vez de solo volver a scale=1 (que depende de qué tan
     // grande sea la ventana en ese momento), mide el tamaño real del
@@ -473,7 +473,7 @@
             // dibujando en una capa oculta sin darse cuenta -- ahora se
             // bloquea con un aviso, como en cualquier programa de dibujo.
             if (isActiveLayerLocked()) {
-                U.toast("Esta capa está oculta -- activá el ojo para poder dibujar en ella.", "warn");
+                U.toast("Esta capa está oculta -- activa el ojo para poder dibujar en ella.", "warn");
                 return;
             }
 
@@ -831,7 +831,7 @@
     // NUEVO: el botón principal del flyout de formas no tiene data-tool (no
     // participa del toggle genérico de arriba -- su ícono/estado dependen
     // de CUÁL forma fue la última usada, no de un id fijo) -- se actualiza
-    // acá aparte, sin pasar por un render() completo (evitaría redibujar
+    // aquí aparte, sin pasar por un render() completo (evitaría redibujar
     // el lienzo entero solo para cambiar un ícono de la barra lateral).
     function updateShapeFlyoutButton() {
         const btn = root && root.querySelector("#sb-shape-tool-btn");
@@ -1061,7 +1061,7 @@
         S.titulo = meta.titulo;
         S.autor = meta.autor;
         const label = root && root.querySelector("#sb-proyecto-label");
-        if (label) label.innerHTML = `${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? " — " + U.esc(S.autor) : "") : "Sin título -- configuralo en \"Documento de Diseño\""}`;
+        if (label) label.innerHTML = `${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? " — " + U.esc(S.autor) : "") : "Sin título -- configúralo en \"Documento de Diseño\""}`;
         refreshComboBadge();
     }
     // NUEVO (pedido del usuario -- "las herramientas de preproducción no
@@ -1085,12 +1085,12 @@
         // openFloatingPopover más abajo) reparentándose a <body> -- si
         // render() se vuelve a llamar mientras uno estaba abierto (cambio
         // de panel, autosave, etc.), el de <body> queda huérfano (ya no es
-        // el que trae el HTML nuevo del dock). Se limpia acá, ANTES de
+        // el que trae el HTML nuevo del dock). Se limpia aquí, ANTES de
         // pisar root.innerHTML, así nunca queda un popover flotando de un
         // estado viejo.
         document.querySelectorAll('.sb-wheel-pop[data-floating], .sb-shades-pop[data-floating], .sb-shape-flyout[data-floating]').forEach(el => el.remove());
         const p = S.paneles[S.activaIdx];
-        const proyectoTxt = S.titulo ? `${U.esc(S.titulo)}${S.autor ? " — " + U.esc(S.autor) : ""}` : "Sin título -- configuralo en \"Documento de Diseño\"";
+        const proyectoTxt = S.titulo ? `${U.esc(S.titulo)}${S.autor ? " — " + U.esc(S.autor) : ""}` : "Sin título -- configúralo en \"Documento de Diseño\"";
         const dockCollapsed = localStorage.getItem(DOCK_KEY) === "1";
         root.innerHTML = `
             <div class="sb-root">
@@ -1143,12 +1143,12 @@
                 </div>
                 <textarea class="sb-caption" id="sb-accion" placeholder="Acción / qué pasa en este plano…">${U.esc(p.accion)}</textarea>
                 <textarea class="sb-caption" id="sb-vozoff" placeholder="Voz off / diálogo…">${U.esc(p.vozOff)}</textarea>
-                ` : `<div class="gdd-result-empty"><div class="gdd-empty-icon">${U.icon("image")}</div><div class="gdd-empty-text">Agregá un panel a la izquierda para empezar a dibujar</div></div>`}
+                ` : `<div class="gdd-result-empty"><div class="gdd-empty-icon">${U.icon("image")}</div><div class="gdd-empty-text">Agrega un panel a la izquierda para empezar a dibujar</div></div>`}
               </div>
               <div class="sb-dock${dockCollapsed ? " collapsed" : ""}" id="sb-dock">
                 <button type="button" class="sb-dock-toggle" id="sb-dock-toggle" title="Mostrar/ocultar panel de herramientas">${U.icon(dockCollapsed ? "chevron_left" : "chevron_right")}</button>
                 <div class="sb-dock-body">
-                  ${p ? renderDockBody(p) : `<div class="gdd-placeholder-sm">Agregá un panel para dibujar.</div>`}
+                  ${p ? renderDockBody(p) : `<div class="gdd-placeholder-sm">Agrega un panel para dibujar.</div>`}
                 </div>
               </div>
             </div>
@@ -1182,7 +1182,7 @@
                 ${TOOLS_META.filter(([id]) => !SHAPE_TOOLS.includes(id)).map(([id, icon, label, key]) => `<button type="button" class="sb-tool-btn${tool.kind === id ? " active" : ""}" data-tool="${id}" title="${label} (${key})">${U.icon(icon)}</button>`).join("")}
                 <div class="sb-shape-flyout-wrap">
                   <button type="button" class="sb-tool-btn sb-shape-main-btn${SHAPE_TOOLS.includes(tool.kind) ? " active" : ""}" id="sb-shape-tool-btn" title="${(TOOLS_META.find(t => t[0] === lastShapeTool) || [])[2] || "Forma"} (${(TOOLS_META.find(t => t[0] === lastShapeTool) || [])[3] || ""})">${U.icon((TOOLS_META.find(t => t[0] === lastShapeTool) || [])[1] || "crop_square")}</button>
-                  <button type="button" class="sb-shape-caret" id="sb-shape-flyout-caret" title="Elegir otra forma (mantené presionado)">▾</button>
+                  <button type="button" class="sb-shape-caret" id="sb-shape-flyout-caret" title="Elegir otra forma (mantén presionado)">▾</button>
                   <div class="sb-shape-flyout hidden" id="sb-shape-flyout">
                     ${SHAPE_TOOLS.map(id => { const m = TOOLS_META.find(t => t[0] === id); return `<button type="button" class="sb-tool-btn${tool.kind === id ? " active" : ""}" data-shape="${id}" title="${m[2]} (${m[3]})">${U.icon(m[1])}</button>`; }).join("")}
                   </div>
@@ -1439,7 +1439,7 @@
                 // una API de Chromium (funciona en WebView2/Windows) que
                 // WebKitGTK (el motor real detrás del WebView en Linux) no
                 // implementa -- ahí se usa cap_pick_screen_color en su
-                // lugar (arrastrás un recuadro chiquito sobre el color con
+                // lugar (arrastras un recuadro chiquito sobre el color con
                 // spectacle, se promedia lo que quedó adentro).
                 if (window.EyeDropper) {
                     try { const res = await new window.EyeDropper().open(); setColor(res.sRGBHex); } catch (e) {}
@@ -1489,7 +1489,7 @@
                 if (pal && !pal.colores.includes(tool.color)) { pal.colores.push(tool.color); scheduleAutosave(); render(); }
             };
             $("sb-palette-import-text").onclick = () => {
-                const texto = prompt("Pegá acá cualquier texto con colores en formato #hex (ej: #ff0000, #00ff00…) -- se detectan todos automáticamente:");
+                const texto = prompt("Pega aquí cualquier texto con colores en formato #hex (ej: #ff0000, #00ff00…) -- se detectan todos automáticamente:");
                 if (!texto) return;
                 const hexes = extractHexFromText(texto);
                 if (!hexes.length) { alert("No encontré ningún color en formato #hex en ese texto."); return; }
@@ -1707,7 +1707,7 @@
     function rgbCssToHex(css) {
         // los swatches guardan el color en style.background como hex directo
         // (se setea con el mismo string hex) -- si por algún motivo el
-        // navegador lo normalizó a rgb(...), se convierte acá.
+        // navegador lo normalizó a rgb(...), se convierte aquí.
         const m = /^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/.exec(css);
         if (!m) return css;
         return rgbToHex(parseInt(m[1], 10), parseInt(m[2], 10), parseInt(m[3], 10));

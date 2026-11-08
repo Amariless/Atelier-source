@@ -2,7 +2,7 @@
 //  explorer.rs — Explorador de Canciones (motor Rust)
 //
 //  Herramienta de recomendaciones conectada al Audio Downloader: mira los
-//  artistas que ya tenés en tu carpeta de música (fuente principal, según
+//  artistas que ya tienes en tu carpeta de música (fuente principal, según
 //  lo pedido), y los amplía con "artistas similares" de Last.fm/Spotify
 //  (si hay API keys guardadas en Settings) y con lo que YouTube devuelve
 //  como más relevante/popular para cada uno. Todo lo que ya está en la
@@ -16,14 +16,14 @@
 //  evitan repetir una canción ya mostrada en un lote anterior.
 //
 //  Filtros: `min_seed_count`/`max_seed_count` restringen qué artistas de
-//  tu biblioteca pueden ser semilla según cuántas canciones tenés de
+//  tu biblioteca pueden ser semilla según cuántas canciones tienes de
 //  ellos -- y como el objetivo ahí es específicamente "más de ESE
 //  artista puntual", se salta la expansión a "similares" (si no, la
 //  mayoría de los resultados terminan siendo bandas sin ninguna relación
 //  con tu biblioteca). `genre_filter` es su propio modo aparte: en vez de
 //  intentar adivinar qué te puede interesar a partir de tu biblioteca, le
 //  pregunta directo a Last.fm qué artistas son de ese género
-//  (tag.gettopartists) -- más rápido y no depende de que vos mismo
+//  (tag.gettopartists) -- más rápido y no depende de que tú mismo
 //  tengas ese género tageado en tus archivos (raro, y a veces mal
 //  tageado). `search_artist` ignora todo lo anterior y busca
 //  directamente ese texto (botón de lupa del buscador), con reintentos
@@ -109,7 +109,7 @@ fn normalize_title_for_dupe(s: &str) -> String {
 // Video)"), la versión anterior lo trataba como "match" contra CUALQUIER
 // otro título igual de vacío -- ahora una cadena vacía nunca cuenta como
 // coincidencia (no se puede comparar con nada, así que no se asume que
-// ya la tenés). También evita que un lado muy corto (≤3) haga match por
+// ya la tienes). También evita que un lado muy corto (≤3) haga match por
 // containment contra algo mucho más largo (falso positivo con palabras
 // sueltas comunes).
 fn titles_match(a: &str, b: &str) -> bool {
@@ -166,7 +166,7 @@ struct DiskCacheEntry {
 }
 
 /// Escanea la carpeta de música: artistas ordenados por frecuencia
-/// (más canciones tenés de ese artista = semilla más fuerte), el set de
+/// (más canciones tienes de ese artista = semilla más fuerte), el set de
 /// nombres de archivo completos ya existentes (match exacto), el set de
 /// solo-títulos ya existentes con relleno sacado (match difuso, evita
 /// duplicados con nombres ligeramente distintos), y el género predominante
@@ -423,7 +423,7 @@ fn looks_like_real_song(clean_title: &str, channel: &str, url: &str, duration_se
     matches!(duration_secs, Some(d) if (40.0..=900.0).contains(&d))
 }
 
-// NUEVO: preferí el canal "oficial" cuando hay varios candidatos para el
+// NUEVO: prefiere el canal "oficial" cuando hay varios candidatos para el
 // mismo artista -- canales "- Topic" (los que genera YouTube automático
 // para audio oficial de distribución digital), VEVO, o uno cuyo nombre
 // es básicamente el del artista. Sin esto, un reupload/fan video con más
@@ -442,12 +442,12 @@ fn channel_looks_official(channel: &str, artist: &str) -> bool {
 // biblioteca -- sin ningún candidato de reemplazo. Con "cualquier
 // cantidad" (sin filtro real) esto fallaba sistemáticamente: la canción
 // más popular de un artista que ya está en tu biblioteca es, casi
-// siempre, una que ya tenés -- así que cada semilla se descartaba y, sin
+// siempre, una que ya tienes -- así que cada semilla se descartaba y, sin
 // API key de Last.fm/Spotify para expandir a similares, el lote entero
 // quedaba en cero pese a no tener ningún filtro activo. Ahora se
-// descartan acá mismo, ANTES de elegir, los candidatos que ya están en la
+// descartan aquí mismo, ANTES de elegir, los candidatos que ya están en la
 // biblioteca, y se elige el mejor entre los que quedan (todavía
-// prefiriendo canal oficial) -- si los 5 candidatos ya los tenés todos,
+// prefiriendo canal oficial) -- si los 5 candidatos ya los tienes todos,
 // recién ahí no hay nada que ofrecer de ese artista puntual.
 fn pick_best_track(
     candidates: Vec<YtTrack>,
@@ -519,7 +519,7 @@ const YT_FLAT_PRINT_TEMPLATE: &str = "%(title)s|||%(duration)s|||%(channel)s|||%
 
 // Track más relevante de YouTube para un artista -- trae unos pocos
 // candidatos (una sola llamada a yt-dlp, no cuesta más que pedir 1) y
-// preferí el que venga de un canal que parece oficial (ver
+// prefiere el que venga de un canal que parece oficial (ver
 // channel_looks_official) antes de quedarte con el primero de la lista --
 // así se evita bajar reuploads/fan videos cuando el audio real del
 // artista también aparece entre los primeros resultados.
@@ -543,7 +543,7 @@ async fn yt_top_track_for_artist(
 }
 
 // NUEVO: artistas "de verdad" de un género según Last.fm en vez de
-// depender de los tags de género que vos mismo tenés guardados en tu
+// depender de los tags de género que tú mismo tienes guardados en tu
 // biblioteca (que suelen ser escasos -- el downloader no escribe género
 // al bajar una canción -- y a veces están mal). `page` pagina los
 // resultados de Last.fm directamente, así "cargar más" con el mismo
@@ -628,7 +628,7 @@ pub struct ExplorerSuggestion {
     pub thumbnail_url: Option<String>,
     pub source: String,       // "biblioteca" | "similar" | "genero" | "busqueda"
     pub seed_artist: String,  // artista de tu biblioteca (o buscado) que originó la sugerencia
-    pub seed_song_count: u32, // cuántas canciones tenés de seed_artist en tu biblioteca (0 si no está)
+    pub seed_song_count: u32, // cuántas canciones tienes de seed_artist en tu biblioteca (0 si no está)
     pub seed_genre: Option<String>,
 }
 
@@ -674,7 +674,7 @@ pub async fn expl_get_recommendations(
             .map_err(|e| e.to_string())?;
 
     // NUEVO ("no me interesa" -- ver expl_blacklist_song): se une al mismo
-    // set que ya usa "ya la tenés en tu biblioteca" -- así CUALQUIER rama
+    // set que ya usa "ya la tienes en tu biblioteca" -- así CUALQUIER rama
     // de esta función (biblioteca/similares, género, búsqueda directa) que
     // ya filtraba por existing_full/existing_title_dupe automáticamente
     // también descarta lo que el usuario marcó como "no me interesa", sin
@@ -723,7 +723,7 @@ pub async fn expl_get_recommendations(
             }
             seen_titles_this_batch.insert(norm_title_dupe);
             // No hay "el artista que buscamos" en modo búsqueda libre -- cada
-            // resultado puede venir de un uploader distinto, así que acá sí
+            // resultado puede venir de un uploader distinto, así que aquí sí
             // hay que limpiar el nombre del canal lo mejor posible.
             let artist = if track.channel.is_empty() { query.clone() } else { clean_artist_label(&track.channel) };
             out.push(ExplorerSuggestion {
@@ -740,7 +740,7 @@ pub async fn expl_get_recommendations(
         }
         if out.is_empty() {
             return Err(format!(
-                "No se encontró nada para \"{query}\" -- puede ser un problema de red pasajero con YouTube, probá de nuevo en un momento."
+                "No se encontró nada para \"{query}\" -- puede ser un problema de red pasajero con YouTube, prueba de nuevo en un momento."
             ));
         }
         return Ok(out);
@@ -828,7 +828,7 @@ pub async fn expl_get_recommendations(
 
     if library_artists.is_empty() {
         return Err(
-            "No se encontraron canciones en tu carpeta de música todavía -- descargá algunas primero para que el explorador tenga de dónde partir.".to_string(),
+            "No se encontraron canciones en tu carpeta de música todavía -- descarga algunas primero para que el explorador tenga de dónde partir.".to_string(),
         );
     }
 
@@ -836,7 +836,7 @@ pub async fn expl_get_recommendations(
 
     // Semillas de este lote -- el filtro de "cantidad de canciones" SÍ
     // restringe qué artistas pueden ser semilla (ver comentario grande
-    // arriba del archivo). El género ya no pasa por acá (ver bloque de
+    // arriba del archivo). El género ya no pasa por aquí (ver bloque de
     // arriba) -- si llegamos hasta este punto es porque no hay
     // genre_filter activo.
     let eligible: Vec<String> = library_artists
@@ -855,7 +855,7 @@ pub async fn expl_get_recommendations(
     let start = seed_offset % n;
     let seeds: Vec<String> = eligible.iter().cloned().cycle().skip(start).take(6.min(n)).collect();
 
-    // NUEVO: si se está filtrando por "cuántas canciones tenés de este
+    // NUEVO: si se está filtrando por "cuántas canciones tienes de este
     // artista", lo que se busca es específicamente MÁS canciones DE esos
     // artistas puntuales -- expandir a "similares" solo mezclaría bandas
     // que no tienen nada que ver con esa restricción (el bug reportado:
@@ -1003,7 +1003,7 @@ fn load_blacklist_entries(app: &AppHandle) -> Vec<BlacklistEntry> {
 
 // Mismo formato que existing_full/existing_title_dupe de scan_library_cached
 // (ver comentario en expl_get_recommendations) -- así se pueden unir
-// directo con `.extend(...)` y reutilizar TODO el filtro de "ya la tenés"
+// directo con `.extend(...)` y reutilizar TODO el filtro de "ya la tienes"
 // que ya corre en cada rama de la función, sin duplicar el chequeo.
 fn blacklist_as_dupe_sets(app: &AppHandle) -> (HashSet<String>, HashSet<String>) {
     let entries = load_blacklist_entries(app);
@@ -1035,7 +1035,7 @@ pub fn expl_blacklist_song(app: AppHandle, artist: String, title: String) -> Res
 // ══════════════════════════════════════════════════════════════════════════
 //  expl_get_library_facets — datos rápidos (sin yt-dlp/Last.fm/Spotify)
 //  para poblar los filtros del frontend: lista de artistas con cuántas
-//  canciones tenés de cada uno, y qué géneros aparecen en tu biblioteca.
+//  canciones tienes de cada uno, y qué géneros aparecen en tu biblioteca.
 // ══════════════════════════════════════════════════════════════════════════
 
 #[derive(Serialize)]

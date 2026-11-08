@@ -528,7 +528,7 @@ function isOnRelojTab() {
 
 // NUEVO (ícono de bandeja del sistema -- ver tray.rs): a diferencia de
 // Syncthing (que corre como proceso propio y Rust puede consultar solo),
-// el pomodoro/temporizador vive 100% acá en JS -- sin este puente, el
+// el pomodoro/temporizador vive 100% aquí en JS -- sin este puente, el
 // handler de cierre de ventana en Rust no tenía ninguna forma de saber
 // "hay un temporizador corriendo". Solo pomodoro/temporizador cuentan (no
 // cronómetro/reloj/clima -- el pedido fue explícitamente "un
@@ -593,7 +593,7 @@ async function sendDesktopNotification(title, body) {
 // Envuelve los <input type="number"> de ESTA herramienta con botones ▲▼
 // propios (el CSS en style.css ya oculta el spinner nativo, scoped a
 // .pomo-root) y permite subir/bajar el valor con la rueda del mouse.
-// Vive acá adentro para no tocar main.js/styles.css del proyecto general.
+// Vive aquí adentro para no tocar main.js/styles.css del proyecto general.
 function _enhanceNumberInputs(root) {
     (root || document).querySelectorAll('input[type="number"]:not([data-spin-enhanced])').forEach(inp => {
         inp.dataset.spinEnhanced = "1";
@@ -1159,7 +1159,7 @@ const RelojRenderer = {
         if (sub) sub.textContent = `Sesión ${_sessionCount} · ¡Toca "${label}" para empezar!`;
         sendDesktopNotification(
             endedPhase === "work" ? "¡Hora de descansar!" : "¡Hora de volver al trabajo!",
-            `${label} de ${mins} min — tocá "${label}" en Atelier para empezar.`
+            `${label} de ${mins} min — toca "${label}" en Atelier para empezar.`
         );
         // NUEVO (notificaciones -- whitelist punto 5): además del toast de
         // escritorio de arriba (que no depende de qué pestaña estés
@@ -1267,7 +1267,7 @@ const RelojRenderer = {
   // ════════════════════════════════════════════════════════
   async _getAlarmDir() {
     if (_alarmDirCache) return _alarmDirCache;
-    const toolsDir = await invoke("get_tools_dir");
+    const toolsDir = await invoke("get_user_data_dir");
     _alarmDirCache = `${toolsDir}/${_toolId}/alarmas`;
     return _alarmDirCache;
   },
@@ -1375,7 +1375,7 @@ const RelojRenderer = {
   // ════════════════════════════════════════════════════════
   async _loadConfig() {
     try {
-        const toolsDir = await invoke("get_tools_dir");
+        const toolsDir = await invoke("get_user_data_dir");
         const path     = `${toolsDir}/${_toolId}/pomodoro_config.json`;
         const bytes    = await invoke("fs_read_file", { path });
         const text     = new TextDecoder().decode(new Uint8Array(bytes));
@@ -1405,7 +1405,7 @@ const RelojRenderer = {
 
   async _saveConfig() {
     try {
-        const toolsDir = await invoke("get_tools_dir");
+        const toolsDir = await invoke("get_user_data_dir");
         const path     = `${toolsDir}/${_toolId}/pomodoro_config.json`;
         const cfg = {
             pomodoro_duration:   _cfg.pomodoro,

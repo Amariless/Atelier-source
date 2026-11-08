@@ -13,7 +13,7 @@
         { id: "revision", label: "Revisión", abbr: "REV" },
         { id: "final", label: "Final", abbr: "FIN" },
     ];
-    // NUEVO (pedido del usuario -- "mejorá el apartado de personajes...
+    // NUEVO (pedido del usuario -- "mejora el apartado de personajes...
     // con subtítulos como historia, información personal, físico, vida,
     // actitud, biografía... uno elige qué ponerle"): lista sugerida de
     // secciones -- el usuario elige cuáles agregar, no son obligatorias.
@@ -359,7 +359,7 @@
         S.titulo = meta.titulo;
         S.autor = meta.autor;
         const label = root && root.querySelector("#gl-proyecto-label");
-        if (label) label.innerHTML = `${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? " — " + U.esc(S.autor) : "") : "Sin título -- configuralo en \"Documento de Diseño\""}`;
+        if (label) label.innerHTML = `${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? " — " + U.esc(S.autor) : "") : "Sin título -- configúralo en \"Documento de Diseño\""}`;
         refreshComboBadge();
     }
     // NUEVO (pedido del usuario -- "las herramientas de preproducción no
@@ -378,7 +378,7 @@
     function renderPersonajesList() {
         return `
             <div class="gn-esc-list-title">Personajes <button type="button" class="gdd-mini-btn" id="gl-add-personaje">${U.icon("add")} Personaje</button></div>
-            <button type="button" class="gdd-mini-btn gn-sync-btn" id="gl-sync-personajes" title="Suma los personajes del proyecto combinado vinculado (si hay uno) con los de acá -- nunca borra ninguno">${U.icon("refresh")} Sincronizar con proyecto combinado</button>
+            <button type="button" class="gdd-mini-btn gn-sync-btn" id="gl-sync-personajes" title="Suma los personajes del proyecto combinado vinculado (si hay uno) con los de aquí -- nunca borra ninguno">${U.icon("refresh")} Sincronizar con proyecto combinado</button>
             <div class="gn-esc-list">
                 ${S.personajes.map((p, i) => `
                     <div class="gn-esc-item${i === S.activaPersonajeIdx ? " active" : ""}" data-pidx="${i}">
@@ -414,8 +414,8 @@
                             <input class="gdd-input" data-secf="titulo" data-si="${i}" value="${U.escAttr(s.titulo)}"/>
                             <button type="button" class="gn-bloque-del" data-secdel="${i}" title="Borrar sección">${U.icon("close")}</button>
                         </div>
-                        <div class="gdd-rich gl-pj-sec-body" contenteditable="true" data-secf="contenido" data-si="${i}" data-placeholder="Escribí acá…">${s.contenido || ""}</div>
-                    </div>`).join("") || `<div class="gdd-placeholder-sm">Sin secciones -- elegí una de la lista de arriba para empezar (historia, físico, actitud…).</div>`}
+                        <div class="gdd-rich gl-pj-sec-body" contenteditable="true" data-secf="contenido" data-si="${i}" data-placeholder="Escribe aquí…">${s.contenido || ""}</div>
+                    </div>`).join("") || `<div class="gdd-placeholder-sm">Sin secciones -- elige una de la lista de arriba para empezar (historia, físico, actitud…).</div>`}
               </div>
             </div>`;
     }
@@ -423,7 +423,7 @@
         return `
             <div class="gl-rel-panel">
               <div class="ds-cues-title">Mapa de relaciones</div>
-              ${S.personajes.length >= 2 ? relacionesSvg() : `<div class="gdd-placeholder-sm">Agregá al menos 2 personajes para ver el mapa.</div>`}
+              ${S.personajes.length >= 2 ? relacionesSvg() : `<div class="gdd-placeholder-sm">Agrega al menos 2 personajes para ver el mapa.</div>`}
               <div class="gl-rel-add-row">
                 <select class="gdd-select" id="gl-rel-a">${S.personajes.map(p => `<option value="${p.id}">${U.esc(p.nombre || "Sin nombre")}</option>`).join("")}</select>
                 <select class="gdd-select" id="gl-rel-b">${S.personajes.map(p => `<option value="${p.id}">${U.esc(p.nombre || "Sin nombre")}</option>`).join("")}</select>
@@ -473,7 +473,7 @@
             <div class="gn-root${_focoActivo ? " gl-foco" : ""}">
               <div class="gn-left">
                 <div class="gn-left-scroll">
-                  <div class="gn-proyecto-label" id="gl-proyecto-label" title="Se edita desde la pestaña &quot;Documento de Diseño&quot;">${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? " — " + U.esc(S.autor) : "") : "Sin título -- configuralo en \"Documento de Diseño\""}</div>
+                  <div class="gn-proyecto-label" id="gl-proyecto-label" title="Se edita desde la pestaña &quot;Documento de Diseño&quot;">${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? " — " + U.esc(S.autor) : "") : "Sin título -- configúralo en \"Documento de Diseño\""}</div>
                   <div class="gdd-toggle-group gn-view-toggle">
                     <button type="button" class="gdd-toggle-btn${S.vista === "capitulos" ? " active" : ""}" id="gl-view-capitulos">Capítulos</button>
                     <button type="button" class="gdd-toggle-btn${S.vista === "personajes" ? " active" : ""}" id="gl-view-personajes">Personajes${S.personajes.length ? ` (${S.personajes.length})` : ""}</button>
@@ -517,7 +517,7 @@
                   ${renderPersonajeEditor(p)}
                 </div>
                 ${renderRelacionesPanel()}
-                ` : `<div class="gdd-result-empty"><div class="gdd-empty-icon">${U.icon("image")}</div><div class="gdd-empty-text">Agregá un personaje a la izquierda para empezar</div></div>`) : (c ? `
+                ` : `<div class="gdd-result-empty"><div class="gdd-empty-icon">${U.icon("image")}</div><div class="gdd-empty-text">Agrega un personaje a la izquierda para empezar</div></div>`) : (c ? `
                 <div class="gl-editor">
                   <div class="gdd-field-row gdd-field-row--2">
                     <input class="gdd-input gl-cap-title" id="gl-cap-titulo" style="flex:2" value="${U.escAttr(c.titulo)}" placeholder="Título del capítulo"/>
@@ -527,11 +527,11 @@
                     <button type="button" class="gdd-mini-btn" id="gl-lectura-btn" title="Leer todos los capítulos seguidos, de un tirón">${U.icon("menu_book")} Modo lectura</button>
                   </div>
                   <input class="gdd-input gl-cap-notas" id="gl-cap-notas" value="${U.escAttr(c.notas)}" placeholder="Sinopsis / notas de este capítulo (qué tiene que pasar)…"/>
-                  <textarea class="gl-cap-body" id="gl-cap-contenido" placeholder="Escribí la escena en prosa… (Ctrl + scroll para hacer zoom)">${U.esc(c.contenido)}</textarea>
+                  <textarea class="gl-cap-body" id="gl-cap-contenido" placeholder="Escribe la escena en prosa… (Ctrl + scroll para hacer zoom)">${U.esc(c.contenido)}</textarea>
                   <div class="gl-progress-row">
                     <div class="gl-wordcount">${wordCount(c.contenido)} palabras</div>
                   </div>
-                </div>` : `<div class="gdd-result-empty"><div class="gdd-empty-icon">${U.icon("folder")}</div><div class="gdd-empty-text">Agregá un capítulo a la izquierda para empezar a escribir</div></div>`)}
+                </div>` : `<div class="gdd-result-empty"><div class="gdd-empty-icon">${U.icon("folder")}</div><div class="gdd-empty-text">Agrega un capítulo a la izquierda para empezar a escribir</div></div>`)}
               </div>
             </div>
             <div class="gdd-result-toolbar gn-export-bar">
@@ -727,16 +727,16 @@
     // NUEVO (pedido del usuario -- "permite compartir datos (listas de
     // personajes...) entre documentos de un proyecto combinado"): mismo
     // mecanismo que ya tiene guion.js -- suma (por nombre) el roster de
-    // personajes del proyecto combinado vinculado con el de acá, sin
+    // personajes del proyecto combinado vinculado con el de aquí, sin
     // pisar ni borrar ninguno de los dos lados. Antes esto existía SOLO en
     // guion.js a pesar de que Guion Literario también tiene su propia
     // lista de personajes -- quedaba fuera de la sincronización sin
     // ningún motivo real.
     async function sincronizarPersonajesProyecto() {
-        if (!S.archivoActual) { alert("Guardá este guion literario primero -- solo se puede sincronizar un documento ya guardado."); return; }
+        if (!S.archivoActual) { alert("Guarda este guion literario primero -- solo se puede sincronizar un documento ya guardado."); return; }
         const projects = await U.listCombinedProjects();
         const proj = projects.find(p => p.documentos && p.documentos["guion-literario"] === S.archivoActual);
-        if (!proj) { alert("Este guion literario todavía no está vinculado a ningún proyecto combinado -- usá el botón \"Proyecto combinado\" primero."); return; }
+        if (!proj) { alert("Este guion literario todavía no está vinculado a ningún proyecto combinado -- usa el botón \"Proyecto combinado\" primero."); return; }
         S.personajes = U.mergeRosterWithProject(S.personajes, proj);
         await U.saveCombinedProjectManifest(proj);
         scheduleAutosave();

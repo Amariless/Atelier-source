@@ -27,3 +27,20 @@ dist-ssr
 # proyecto (se puede regenerar en cualquier momento corriendo /graphify).
 graphify-out/
 debug_log.txt
+
+# Estado de usuario de las herramientas. Vive en la carpeta de datos de la
+# app (ver user_data_dir en lib.rs); estos archivos solo aparecen aquí al
+# correr en desarrollo, y no deben subirse.
+src-tauri/tools/DescargarMusica/config.json
+src-tauri/tools/DescargarMusica/pool_cache.json
+src-tauri/tools/DescargarMusica/explorer_recent_shown.json
+src-tauri/tools/GeneradorEscenas/config.json
+src-tauri/tools/GeneradorEscenas/saved_prompts.json
+src-tauri/tools/GeneradorGDD/config.json
+src-tauri/tools/GeneradorGDD/GDDs/
+src-tauri/tools/MusicMetadataUpdater/config.json
+src-tauri/tools/MusicMetadataUpdater/cache/
+src-tauri/tools/MusicMetadataUpdater/debug_log.txt
+src-tauri/tools/Reloj/pomodoro_config.json
+src-tauri/tools/gdd/
+**/__pycache__/

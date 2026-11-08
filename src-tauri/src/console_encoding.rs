@@ -2,7 +2,7 @@
 //
 // FIX (auditoría -- código duplicado): esto vivía copiado literal en
 // kdeconnect.rs Y systool.rs, cada uno con su propia versión (windows y
-// not(windows)) de exactamente la misma función. Se mueve acá una sola vez
+// not(windows)) de exactamente la misma función. Se mueve aquí una sola vez
 // -- ambos ahora llaman a console_encoding::decode_console_bytes.
 //
 // kdeconnect-cli/tasklist/etc. son apps de consola en Windows -- su salida

@@ -150,7 +150,7 @@
    herramientas cuando no entra todo) -- eso recorta CUALQUIER
    descendiente position:absolute/fixed que se salga de su caja. Mientras
    está abierto, ui.js lo muda a <body> con position:fixed (ver
-   openFloatingPopover) -- por eso este bloque no fija su position acá,
+   openFloatingPopover) -- por eso este bloque no fija su position aquí,
    la pone JS al abrirlo. */
 .dib-wheel-pop {
     z-index: 20; background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-lg, 10px);

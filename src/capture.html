@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<!-- FIX (bug reportado -- "la á de arrastrá sale con virgulilla y un ¡
+<!-- FIX (bug reportado -- "la á de arrastra sale con virgulilla y un ¡
      al frente"): sin esta etiqueta, el motor interpretaba el archivo
      (guardado en UTF-8, como todo el proyecto) con otra página de
      códigos por default -- cada tilde/ñ salía mojibake ("á" -> "Ã¡").
@@ -93,9 +93,9 @@
   var pickMode = localStorage.getItem(PICK_MODE_KEY) || 'region';
 
   var HINTS = {
-    screenshot: { region: 'Arrastrá para elegir la zona a copiar', window: 'Pasá el mouse sobre una ventana y hacé clic para copiarla' },
-    ocr: { region: 'Arrastrá sobre el texto a reconocer', window: 'Pasá el mouse sobre una ventana y hacé clic para leer su texto' },
-    qr: { region: 'Arrastrá sobre el código QR', window: 'Pasá el mouse sobre una ventana y hacé clic para leer su código' },
+    screenshot: { region: 'Arrastra para elegir la zona a copiar', window: 'Pasa el mouse sobre una ventana y haz clic para copiarla' },
+    ocr: { region: 'Arrastra sobre el texto a reconocer', window: 'Pasa el mouse sobre una ventana y haz clic para leer su texto' },
+    qr: { region: 'Arrastra sobre el código QR', window: 'Pasa el mouse sobre una ventana y haz clic para leer su código' },
   };
   function updateHint() {
     var h = HINTS[captureMode] || HINTS.screenshot;
@@ -126,7 +126,7 @@
   // de Rust (capture.rs, .background_color) -- fija el color de fondo
   // NATIVO de la ventana antes de que cargue una sola línea de HTML, así
   // el primer frame ya es negro en vez de blanco. No depende de JS ni de
-  // ningún permiso, así que no hace falta nada más acá.
+  // ningún permiso, así que no hace falta nada más aquí.
 
   // ── Modo "ventana" -- resaltar la que está bajo el mouse ──────────────
   var windows = [];

@@ -106,9 +106,9 @@
     //  StorageEvent sintético, porque el evento "storage" nativo del
     //  navegador NO se dispara en la MISMA ventana que hizo el cambio --
     //  main.js lo escucha para mantenerse al día en vivo sin recargar.
-    //  document.documentElement acá es el <html> real de TODA la app --
+    //  document.documentElement aquí es el <html> real de TODA la app --
     //  Configuración corre en el mismo documento que el resto, no en un
-    //  iframe -- así que tocarlo de acá ya alcanza para que se vea al
+    //  iframe -- así que tocarlo de aquí ya alcanza para que se vea al
     //  toque en cualquier herramienta, sin esperar a nada más.)
     // ═══════════════════════════════════════════════════════
     const UI_SCALE_KEY = "atelier-ui-scale";
@@ -223,7 +223,7 @@
         });
         input.addEventListener("keydown", e => {
             if (e.key === "Enter") { e.preventDefault(); input.blur(); }
-            // NUEVO: sin esto, Escape acá también burbujeaba hasta el
+            // NUEVO: sin esto, Escape aquí también burbujeaba hasta el
             // listener global de "volver a la sección anterior" (ver
             // wireEscBack) -- revertía el número Y encima navegaba fuera de
             // la vista, dos efectos por una sola tecla.
@@ -236,7 +236,7 @@
     // ═══════════════════════════════════════════════════════
     let _toolsDirCache = null;
     async function toolsDir() {
-        if (!_toolsDirCache) _toolsDirCache = await invoke("get_tools_dir");
+        if (!_toolsDirCache) _toolsDirCache = await invoke("get_user_data_dir");
         return _toolsDirCache;
     }
     async function loadJson(relPath, fallback) {
@@ -278,7 +278,7 @@
         const btn = document.getElementById(btnId);
         if (!btn) return;
         btn.onclick = async () => {
-            if (!confirm("¿Restablecer esta sección a sus valores predeterminados? Se perderá lo que hayas configurado acá.")) return;
+            if (!confirm("¿Restablecer esta sección a sus valores predeterminados? Se perderá lo que hayas configurado aquí.")) return;
             try {
                 await saveJson(relPath, defaults);
                 await rerender();
@@ -475,7 +475,7 @@
     }
 
     // NUEVO (pedido del usuario -- "saca el resumen, el panel de la
-    // izquierda ya cubre la navegación -- poné ajustes generales de la app
+    // izquierda ya cubre la navegación -- pon ajustes generales de la app
     // en su lugar"): esto ERA una grilla de tarjetas, una por sección, que
     // no hacía nada que el propio riel de navegación no hiciera ya (y
     // encima duplicado -- dos formas de llegar a lo mismo). En su lugar,
@@ -584,7 +584,7 @@
     // general con todos los iconos, que esté a la izquierda del título"):
     // reemplaza la lista centralizada que vivía en Apariencia (ver más
     // abajo, "Íconos de herramientas" quitada de renderAparienciaView) --
-    // el ícono que YA se mostraba acá, a la izquierda del título de cada
+    // el ícono que YA se mostraba aquí, a la izquierda del título de cada
     // herramienta, pasa a ser el botón para cambiarlo. Solo las 5
     // secciones que son de verdad una herramienta (ver SECTION_TOOL_ID)
     // quedan clickeables -- "Temas"/"Apariencia" no son herramientas, así
@@ -784,7 +784,7 @@
                             <div class="stg-num-slider-fill"></div>
                             <input type="text" class="stg-num-slider-input" id="stg-ap-scale" inputmode="numeric" autocomplete="off">
                         </div>
-                        <span class="stg-vocab-hint">Arrastrá para cambiarlo, o hacé clic para escribir el número -- escala toda la interfaz (íconos, botones, texto), no solo la letra.</span>
+                        <span class="stg-vocab-hint">Arrastra para cambiarlo, o haz clic para escribir el número -- escala toda la interfaz (íconos, botones, texto), no solo la letra.</span>
                     </div>
                     <div class="stg-field">
                         <label class="stg-label">Color de acento</label>
@@ -810,11 +810,11 @@
 
                 <!-- NUEVO: "Al cerrar la ventana"/arranque automático/carpeta
                      de desarrollo se mudaron a General (primer ítem del
-                     riel) -- no son ajustes "visuales", no pintaban acá.
+                     riel) -- no son ajustes "visuales", no pintaban aquí.
                      FIX (pedido del usuario -- "que la opción para cambiar
                      cada ícono aparezca en el menú de cada herramienta
                      específica, no en una general con todos los iconos"):
-                     la lista de "Íconos de herramientas" que vivía acá se
+                     la lista de "Íconos de herramientas" que vivía aquí se
                      sacó -- ahora el ícono a la izquierda del título de
                      cada herramienta (ver backHeader/wireHeaderIcon) es el
                      que se clickea para cambiarlo. -->
@@ -926,7 +926,7 @@
     // te interesan; todavía no hay una fila propia para cada uno en la tabla
     // de Metadata Editor -- eso queda para cuando se pida esa vista.
     // FIX (pedido del usuario -- "hay algunos datos que no tienen nada que
-    // ver, asegurate que todos sean datos que se puedan conseguir online"):
+    // ver, asegúrate que todos sean datos que se puedan conseguir online"):
     // se sacaron 3 que nunca tuvo sentido "buscar" en ningún lado --
     // "comentario" (¿comentario de quién? no es un dato objetivo de la
     // canción), "calificación" (la pone el propio usuario a mano, no algo
@@ -987,7 +987,7 @@
                         <select class="stg-select" id="stg-md-fields-add-select"></select>
                         <button type="button" class="stg-btn" id="stg-md-fields-add-btn">+ Agregar</button>
                     </div>
-                    <p class="stg-hint">La X de cada metadato te pregunta si además de dejar de buscarlo, querés borrarlo de las canciones que ya tenés guardadas en tu carpeta.</p>
+                    <p class="stg-hint">La X de cada metadato te pregunta si además de dejar de buscarlo, quieres borrarlo de las canciones que ya tienes guardadas en tu carpeta.</p>
                 </div>
                 <div class="stg-footer">
                     <button type="button" class="stg-save-btn" id="stg-md-save">Guardar</button>
@@ -1041,17 +1041,17 @@
         async function removeField(key) {
             const label = CORE_KEYS.includes(key) ? coreLabel(key) : extraLabel(key);
             const folder = document.getElementById("stg-md-folder").value.trim() || cfg.default_folder;
-            // NUEVO: quitarlo de acá SIEMPRE apaga la búsqueda/actualización
+            // NUEVO: quitarlo de aquí SIEMPRE apaga la búsqueda/actualización
             // automática de ese campo -- el popup es aparte, solo para la
             // parte "más fuerte" (borrarlo de canciones YA guardadas).
             if (CORE_KEYS.includes(key)) activeCore[key] = false;
             else activeExtra = activeExtra.filter(k => k !== key);
             renderMetaFieldsList();
-            if (confirm(`¿Borrar "${label}" de todas tus canciones ya guardadas en\n${folder}?\n\nSi elegís "Cancelar", igual se deja de buscar/actualizar automáticamente -- solo no se toca lo que ya tenés guardado.`)) {
+            if (confirm(`¿Borrar "${label}" de todas tus canciones ya guardadas en\n${folder}?\n\nSi eliges "Cancelar", igual se deja de buscar/actualizar automáticamente -- solo no se toca lo que ya tienes guardado.`)) {
                 try {
                     const r = await invoke("md_clear_field_in_folder", { folder, field: key });
                     if (r.errors && r.errors.length) {
-                        alert(`Se borró "${label}" en ${r.cleared}/${r.total} canciones. ${r.errors.length} tuvieron un error (revisá que no estén abiertas en otro programa).`);
+                        alert(`Se borró "${label}" en ${r.cleared}/${r.total} canciones. ${r.errors.length} tuvieron un error (revisa que no estén abiertas en otro programa).`);
                     }
                 } catch (e) { alert(`No se pudo borrar "${label}": ` + (e.message || e)); }
             }
@@ -1403,18 +1403,18 @@
             // #tool-input-area (styles.css, el que usa CUALQUIER
             // herramienta simple) le pone flex-direction:column de fondo.
             // area.style.cssText REEMPLAZA el atributo style ENTERO --
-            // pero solo pisa las propiedades que efectivamente lista acá;
+            // pero solo pisa las propiedades que efectivamente lista aquí;
             // "flex-direction" nunca estuvo entre ellas, así que sin
             // querer se dejaba colar el "column" de la hoja de estilos
             // genérica. Resultado: el riel de navegación y el panel de
             // contenido, en vez de ir lado a lado (fila), se apilaban uno
             // debajo del otro (columna) -- el riel angosto arriba con un
             // hueco vacío a su derecha, y el contenido real más abajo
-            // ocupando todo el ancho. "flex-direction: row" explícito acá
+            // ocupando todo el ancho. "flex-direction: row" explícito aquí
             // es lo único que faltaba.
             area.style.cssText = "flex:1;min-height:0;overflow-y:hidden;overflow-x:auto;padding:0;display:flex;flex-direction:row;";
             // NUEVO (general #3, ronda nueva): ícono propio por herramienta
-            // (ver Apariencia) -- se carga una sola vez acá antes de pintar
+            // (ver Apariencia) -- se carga una sola vez aquí antes de pintar
             // nada, así tanto el riel de navegación como el resumen ya lo
             // pueden usar sin tener que volver a pedirlo.
             await loadIconOverrides();
@@ -1432,7 +1432,7 @@
                         <div class="stg-nav-item" data-nav="${s.id}">
                             <span class="stg-nav-item-icon">${sectionIconHtml(s.id, s.icon)}</span>
                             <span class="stg-nav-item-label">${s.name}</span>
-                            <span class="stg-nav-item-badge hidden" data-navbadge="${s.id}" title="Ya tenés esta sección personalizada"></span>
+                            <span class="stg-nav-item-badge hidden" data-navbadge="${s.id}" title="Ya tienes esta sección personalizada"></span>
                         </div>`).join("")}
                 </nav>
                 <div class="stg-content" id="stg-content"></div>`;

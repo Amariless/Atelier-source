@@ -208,13 +208,13 @@ where
 
 // NUEVO (Settings > Metadata Editor -- toggle "letra sincronizada" en
 // "enabled_fields"): mismo config.json que ya usa Music Metadata Updater
-// (MusicMetadataUpdater/config.json) -- se lee acá en vez de duplicar el
+// (MusicMetadataUpdater/config.json) -- se lee aquí en vez de duplicar el
 // struct EnabledFields de metadata.rs, para no acoplar este módulo al
 // resto de la app más de lo necesario. Default true si el archivo no
 // existe o el campo no está presente (nunca se pidió esto antes de este
 // cambio, así que no hay comportamiento previo que romper).
 fn lyrics_sync_enabled(app: &tauri::AppHandle) -> bool {
-    let path = crate::tools_dir(app).join("MusicMetadataUpdater").join("config.json");
+    let path = crate::user_data_dir(app).join("MusicMetadataUpdater").join("config.json");
     let Ok(s) = std::fs::read_to_string(&path) else { return true };
     let Ok(json) = serde_json::from_str::<serde_json::Value>(&s) else { return true };
     json.pointer("/enabled_fields/lyrics_sync").and_then(|v| v.as_bool()).unwrap_or(true)

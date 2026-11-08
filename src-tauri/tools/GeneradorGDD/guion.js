@@ -336,7 +336,7 @@
     }
 
     // NUEVO (bug reportado -- "el panel izquierdo con título/autor se va
-    // acumulando en cada pestaña"): ya no hay una caja editable propia acá
+    // acumulando en cada pestaña"): ya no hay una caja editable propia aquí
     // -- título/autor se leen de la pestaña "Documento de Diseño" (la
     // única fuente editable, ver getProyectoMeta en ui.js) y se muestran
     // de solo lectura. syncProyecto() los actualiza sin rehacer todo el
@@ -347,7 +347,7 @@
         S.titulo = meta.titulo;
         S.autor = meta.autor;
         const label = root && root.querySelector("#gn-proyecto-label");
-        if (label) label.innerHTML = `${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? " — " + U.esc(S.autor) : "") : "Sin título -- configuralo en \"Documento de Diseño\""}`;
+        if (label) label.innerHTML = `${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? " — " + U.esc(S.autor) : "") : "Sin título -- configúralo en \"Documento de Diseño\""}`;
         refreshComboBadge();
     }
     // NUEVO (pedido del usuario -- "las herramientas de preproducción no
@@ -372,7 +372,7 @@
             <div class="gn-root">
               <div class="gn-left">
                 <div class="gn-left-scroll">
-                  <div class="gn-proyecto-label" id="gn-proyecto-label" title="Se edita desde la pestaña &quot;Documento de Diseño&quot;">${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? " — " + U.esc(S.autor) : "") : "Sin título -- configuralo en \"Documento de Diseño\""}</div>
+                  <div class="gn-proyecto-label" id="gn-proyecto-label" title="Se edita desde la pestaña &quot;Documento de Diseño&quot;">${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? " — " + U.esc(S.autor) : "") : "Sin título -- configúralo en \"Documento de Diseño\""}</div>
                   <div class="gdd-toggle-group gn-view-toggle">
                     <button type="button" class="gdd-toggle-btn${S.vista === "escenas" ? " active" : ""}" id="gn-view-escenas">Escenas</button>
                     <button type="button" class="gdd-toggle-btn${S.vista === "personajes" ? " active" : ""}" id="gn-view-personajes">Personajes${S.personajes.length ? ` (${S.personajes.length})` : ""}</button>
@@ -431,14 +431,14 @@
                   </div>
                   <textarea class="gn-esc-notas" id="gn-esc-notas" placeholder="Notas / beat de esta escena (qué tiene que pasar, propósito narrativo…) — no sale en el guion final">${U.esc(e.notas)}</textarea>
                   <div class="gn-bloques" id="gn-bloques">
-                    ${e.bloques.map((b, j) => renderBloque(b, j)).join("") || `<div class="gdd-placeholder-sm">Agregá acción o diálogo abajo.</div>`}
+                    ${e.bloques.map((b, j) => renderBloque(b, j)).join("") || `<div class="gdd-placeholder-sm">Agrega acción o diálogo abajo.</div>`}
                   </div>
                   <div class="gn-add-row">
                     <button type="button" class="gdd-mini-btn" id="gn-add-accion">${U.icon("add")} Acción</button>
                     <button type="button" class="gdd-mini-btn" id="gn-add-dialogo">${U.icon("add")} Diálogo</button>
                     <button type="button" class="gdd-mini-btn" id="gn-add-eleccion" title="Rama de diálogo con opciones (para guiones de juego con decisiones del jugador)">${U.icon("add")} Elección</button>
                   </div>
-                </div>` : `<div class="gdd-result-empty"><div class="gdd-empty-icon">${U.icon("folder")}</div><div class="gdd-empty-text">Agregá una escena a la izquierda para empezar</div></div>`}
+                </div>` : `<div class="gdd-result-empty"><div class="gdd-empty-icon">${U.icon("folder")}</div><div class="gdd-empty-text">Agrega una escena a la izquierda para empezar</div></div>`}
               </div>
             </div>
             <datalist id="gn-personajes-datalist">${S.personajes.map(p => p.nombre.trim() ? `<option value="${U.escAttr(p.nombre.trim().toUpperCase())}">` : "").join("")}</datalist>
@@ -467,7 +467,7 @@
     function renderPersonajesList() {
         return `
             <div class="gn-esc-list-title">Personajes <button type="button" class="gdd-mini-btn" id="gn-add-personaje">${U.icon("add")} Personaje</button></div>
-            <button type="button" class="gdd-mini-btn gn-sync-btn" id="gn-sync-personajes" title="Suma los personajes del proyecto combinado vinculado (si hay uno) con los de acá -- nunca borra ninguno">${U.icon("refresh")} Sincronizar con proyecto combinado</button>
+            <button type="button" class="gdd-mini-btn gn-sync-btn" id="gn-sync-personajes" title="Suma los personajes del proyecto combinado vinculado (si hay uno) con los de aquí -- nunca borra ninguno">${U.icon("refresh")} Sincronizar con proyecto combinado</button>
             <div class="gn-personajes-list" id="gn-personajes-list">
                 ${S.personajes.map((p, i) => `
                     <div class="gn-personaje-card" data-i="${i}">
@@ -677,10 +677,10 @@
     // proyecto combinado (si este guion está vinculado a alguno) -- suma
     // lo que falte de cada lado, nunca borra. Ver GDD_DOCS.utils en ui.js.
     async function sincronizarPersonajesProyecto() {
-        if (!S.archivoActual) { alert("Guardá este guion primero -- solo se puede sincronizar un documento ya guardado."); return; }
+        if (!S.archivoActual) { alert("Guarda este guion primero -- solo se puede sincronizar un documento ya guardado."); return; }
         const projects = await U.listCombinedProjects();
         const proj = projects.find(p => p.documentos && p.documentos.guion === S.archivoActual);
-        if (!proj) { alert("Este guion todavía no está vinculado a ningún proyecto combinado -- usá el botón \"Proyecto combinado\" primero."); return; }
+        if (!proj) { alert("Este guion todavía no está vinculado a ningún proyecto combinado -- usa el botón \"Proyecto combinado\" primero."); return; }
         S.personajes = U.mergeRosterWithProject(S.personajes, proj);
         await U.saveCombinedProjectManifest(proj);
         scheduleAutosave();
@@ -713,7 +713,7 @@
             // template inicial ya arranca con el título/autor correctos
             // sin necesitarlo) -- pero #gn-proyecto-label todavía no
             // existía en ese momento, así que el cartel de proyecto
-            // combinado se perdió esa primera pasada. Se repite acá, ya
+            // combinado se perdió esa primera pasada. Se repite aquí, ya
             // con el DOM armado.
             refreshComboBadge();
         },

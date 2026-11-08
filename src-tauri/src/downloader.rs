@@ -201,6 +201,37 @@ pub fn clean_title(raw: &str, channel: &str) -> String {
     if t.chars().count() > 2 { t } else { raw.to_string() }
 }
 
+fn channel_is_generic(s: &str) -> bool {
+    let k = name_key(s);
+    k.is_empty() || k == "variousartists" || k == "unknownartist"
+}
+
+fn name_key(s: &str) -> String {
+    s.chars().filter(|c| c.is_alphanumeric()).flat_map(|c| c.to_lowercase()).collect()
+}
+
+fn same_name(a: &str, b: &str) -> bool {
+    let (a, b) = (name_key(a), name_key(b));
+    if a.is_empty() || b.is_empty() { return false; }
+    a == b || (a.len() >= 4 && b.contains(&a)) || (b.len() >= 4 && a.contains(&b))
+}
+
+/// Muchos títulos vienen como "Canción - Artista" en vez de "Artista - Canción".
+/// Si el lado derecho coincide con el artista conocido (campo artist o canal) y
+/// el izquierdo no, se invierte. Sin pista de artista, o con ambigüedad, se
+/// deja tal cual.
+pub(crate) fn orient_artist_title(title: &str, artist_hint: &str) -> String {
+    if artist_hint.trim().is_empty() { return title.to_string(); }
+    let Some((left, right)) = title.split_once(" - ") else { return title.to_string(); };
+    let (left, right) = (left.trim(), right.trim());
+    if left.is_empty() || right.is_empty() { return title.to_string(); }
+    if same_name(right, artist_hint) && !same_name(left, artist_hint) {
+        format!("{right} - {left}")
+    } else {
+        title.to_string()
+    }
+}
+
 pub(crate) fn fmt_dur(s: &str) -> String {
     let secs: f64 = match s.trim().parse() {
         Ok(v) => v,
@@ -451,7 +482,7 @@ async fn download_ytdlp() -> Result<PathBuf, String> {
     Ok(dest)
 }
 
-/// Punto de entrada único -- toda función de acá abajo que necesite correr
+/// Punto de entrada único -- toda función de aquí abajo que necesite correr
 /// yt-dlp llama esto primero para conseguir la ruta lista para usar. Solo
 /// descarga la PRIMERA vez que hace falta (nunca de nuevo mientras el
 /// archivo siga estando ahí) -- nada de esto le pide un clic al usuario,
@@ -490,12 +521,12 @@ pub(crate) async fn run_ytdlp(args: &[&str], timeout_secs: u64) -> Result<(i32, 
     cmd.stdin(Stdio::null());
     // FIX (downloader #1): yt-dlp es Python por debajo. Sin forzar la
     // codificación, en Windows su salida estándar cae al codepage de la
-    // consola heredado del proceso padre (casi nunca UTF-8) porque acá no
+    // consola heredado del proceso padre (casi nunca UTF-8) porque aquí no
     // hay una consola real adjunta (CREATE_NO_WINDOW) — así que cualquier
     // título/artista con tilde o "ñ" llega como bytes que no son UTF-8
     // válido y String::from_utf8_lossy los reemplaza por "?" / el símbolo
     // de reemplazo. Esto ya se hacía para el subproceso Python de
-    // run_tool() en lib.rs pero nunca se replicó acá.
+    // run_tool() en lib.rs pero nunca se replicó aquí.
     cmd.env("PYTHONIOENCODING", "utf-8");
     cmd.env("PYTHONUTF8", "1");
     #[cfg(windows)]
@@ -646,9 +677,27 @@ async fn probe_source_abr(url: &str) -> Option<u32> {
 /// cada uno. Se usa %(webpage_url)s en vez de armar la URL a mano con el id
 /// para que funcione igual sin importar el sitio de origen.
 async fn search_candidates(extractor_prefix: &str, count: u32, artist: &str, title: &str) -> Vec<(String, Option<u64>)> {
+    search_candidates_meta(extractor_prefix, count, artist, title)
+        .await
+        .into_iter()
+        .map(|c| (c.url, c.duration))
+        .collect()
+}
+
+/// Candidato de búsqueda con el título/canal que mostró el sitio, para poder
+/// puntuar cuánto se parece a la canción pedida antes de sondear bitrate.
+#[derive(Clone)]
+struct RawCandidate {
+    url: String,
+    duration: Option<u64>,
+    title: String,
+    channel: String,
+}
+
+async fn search_candidates_meta(extractor_prefix: &str, count: u32, artist: &str, title: &str) -> Vec<RawCandidate> {
     let query = format!("{extractor_prefix}{count}:{artist} {title}");
     let result = run_ytdlp(
-        &["--flat-playlist", "--print", "%(webpage_url)s|||%(duration)s", &query],
+        &["--flat-playlist", "--print", "%(webpage_url)s|||%(duration)s|||%(title)s|||%(channel,uploader)s", &query],
         60,
     ).await;
     let (code, out, _err) = match result {
@@ -660,15 +709,38 @@ async fn search_candidates(extractor_prefix: &str, count: u32, artist: &str, tit
     out.trim()
         .lines()
         .filter_map(|line| {
-            let mut parts = line.splitn(2, "|||");
+            let mut parts = line.splitn(4, "|||");
             let url = parts.next()?.trim().to_string();
             if url.is_empty() || url.eq_ignore_ascii_case("na") { return None; }
-            let dur = parts.next()
+            let duration = parts.next()
                 .and_then(|d| d.trim().parse::<f64>().ok())
                 .map(|d| d.round() as u64);
-            Some((url, dur))
+            let title = na_or_empty(parts.next().unwrap_or(""));
+            let channel = na_or_empty(parts.next().unwrap_or(""));
+            Some(RawCandidate { url, duration, title, channel })
         })
         .collect()
+}
+
+/// Versiones alternativas que casi nunca son lo que se quiere descargar. Solo
+/// penalizan si el título pedido no las menciona también.
+const UNWANTED_MARKERS: &[&str] = &[
+    "cover", "karaoke", "instrumental", "nightcore", "slowed", "sped up", "speed up",
+    "8d", "reverb", "tutorial", "reaction", "mashup", "remix", "live", "en vivo", "acoustic", "acustico",
+];
+
+fn candidate_score(c: &RawCandidate, artist: &str, wanted_title: &str) -> i32 {
+    let mut score = 0;
+    let cand_title = c.title.to_lowercase();
+    let wanted = wanted_title.to_lowercase();
+    if name_key(&c.title).contains(&name_key(wanted_title)) { score += 2; }
+    if same_name(&c.channel, artist) || name_key(&cand_title).contains(&name_key(artist)) { score += 2; }
+    if cand_title.contains("official audio") || c.channel.ends_with("- Topic") { score += 1; }
+    for m in UNWANTED_MARKERS {
+        if cand_title.contains(m) && !wanted.contains(m) { score -= 3; }
+    }
+    if c.url.contains("/preview/") { score -= 10; }
+    score
 }
 
 // NUEVO (metadata #4): la búsqueda de bandcamp.com/search está detrás de un
@@ -734,64 +806,75 @@ async fn bandcamp_guess_candidate(artist: &str, title: &str) -> Option<(String, 
 ///    sondea el bitrate real de cada uno en paralelo y se elige el mejor.
 async fn find_best_candidate(artist: &str, title: &str, expected_duration_secs: Option<u64>, exclude_url: Option<&str>) -> Option<(String, Option<u32>)> {
     let (yt, sc, bc) = tokio::join!(
-        search_candidates("ytsearch", 8, artist, title),
-        search_candidates("scsearch", 4, artist, title),
+        search_candidates_meta("ytsearch", 8, artist, title),
+        search_candidates_meta("scsearch", 4, artist, title),
         bandcamp_guess_candidate(artist, title),
     );
     let mut candidates = yt;
     candidates.extend(sc);
-    if let Some(c) = bc { candidates.push(c); }
-    // NUEVO (downloader #2): al re-descargar con "probá otra fuente", se
+    if let Some((url, duration)) = bc {
+        // Bandcamp se adivinó por URL exacta: es el artista y la canción.
+        candidates.push(RawCandidate { url, duration, title: title.to_string(), channel: artist.to_string() });
+    }
+    // NUEVO (downloader #2): al re-descargar con "prueba otra fuente", se
     // descarta explícitamente la URL que ya se usó la vez anterior --
     // sin esto, buscar de nuevo con los mismos términos casi siempre
     // vuelve a rankear exactamente la misma fuente primera (mismo
     // resultado, mismo bitrate), devolviendo la MISMA canción -- inútil
     // si esa fuente era la equivocada.
     if let Some(excl) = exclude_url {
-        candidates.retain(|(u, _)| u != excl);
+        candidates.retain(|c| c.url != excl);
     }
     if candidates.is_empty() { return None; }
 
-    let pool: Vec<&(String, Option<u64>)> = if let Some(expected) = expected_duration_secs {
+    let mut pool: Vec<RawCandidate> = if let Some(expected) = expected_duration_secs {
         let tolerance = ((expected as f64) * 0.25).max(20.0) as u64;
         let matching: Vec<_> = candidates.iter()
-            .filter(|(_, dur)| dur.map(|d| d.abs_diff(expected) <= tolerance).unwrap_or(false))
+            .filter(|c| c.duration.map(|d| d.abs_diff(expected) <= tolerance).unwrap_or(false))
+            .cloned()
             .collect();
         // Si NINGÚN candidato tiene una duración parecida, es mejor seguir
         // con la lista completa (mejor una fuente de calidad dudosa que
-        // ninguna) que devolver None de una — pero la preferencia real
-        // siempre es la lista ya filtrada por duración.
-        if matching.is_empty() { candidates.iter().collect() } else { matching }
+        // ninguna) que devolver None de una.
+        if matching.is_empty() { candidates } else { matching }
     } else {
-        candidates.iter().collect()
+        candidates
     };
 
+    // Cubos de relevancia: si hay candidatos que no son versiones alternativas
+    // (cover, live, remix...) se descartan los que sí lo son.
+    let scores: Vec<i32> = pool.iter().map(|c| candidate_score(c, artist, title)).collect();
+    if scores.iter().any(|s| *s >= 0) {
+        let mut i = 0;
+        pool.retain(|_| { let keep = scores[i] >= 0; i += 1; keep });
+    }
+
     let mut set = JoinSet::new();
-    for (url, _dur) in pool.into_iter().take(12) {
-        let url = url.clone();
+    for c in pool.into_iter().take(12) {
+        let score = candidate_score(&c, artist, title);
         set.spawn(async move {
-            let abr = probe_source_abr(&url).await;
-            (url, abr)
+            let abr = probe_source_abr(&c.url).await;
+            (c.url, abr, score)
         });
     }
 
-    let mut best: Option<(String, u32)> = None;
-    let mut first_url: Option<String> = None;
+    let mut probed: Vec<(String, Option<u32>, i32)> = Vec::new();
     while let Some(res) = set.join_next().await {
-        if let Ok((url, abr)) = res {
-            if first_url.is_none() { first_url = Some(url.clone()); }
-            if let Some(a) = abr {
-                if best.as_ref().map(|(_, b)| a > *b).unwrap_or(true) {
-                    best = Some((url, a));
-                }
-            }
-        }
+        if let Ok(r) = res { probed.push(r); }
     }
 
-    match best {
-        Some((url, abr)) => Some((url, Some(abr))),
-        None => first_url.map(|u| (u, None)),
+    // Diferencias de bitrate de menos del 10% entre códecs distintos no son
+    // una diferencia real de calidad: entre los "casi empatados" gana el que
+    // más se parece a la canción pedida (canal oficial, título exacto).
+    let max_abr = probed.iter().filter_map(|(_, a, _)| *a).max();
+    if let Some(max) = max_abr {
+        let floor = (max as f64 * 0.9) as u32;
+        let best = probed.iter()
+            .filter(|(_, a, _)| a.map(|a| a >= floor).unwrap_or(false))
+            .max_by_key(|(_, a, sc)| (*sc, a.unwrap_or(0)))?;
+        return Some((best.0.clone(), best.1));
     }
+    probed.into_iter().max_by_key(|(_, _, sc)| *sc).map(|(u, _, _)| (u, None))
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -900,7 +983,7 @@ pub async fn dl_find_song_candidates(
     }
 
     // Igual que find_best_candidate: si se conoce la duración original, las
-    // candidatas con una duración muy distinta no se descartan (acá el
+    // candidatas con una duración muy distinta no se descartan (aquí el
     // usuario elige a mano, así que mejor mostrarle todo) pero se mandan al
     // final de la lista -- las plausibles primero, ordenadas por mejor
     // bitrate real.
@@ -920,7 +1003,7 @@ pub async fn dl_find_song_candidates(
 
 // NUEVO (pedido del usuario -- "añade la función de descargar en más
 // formatos, mp4, m4a y todos los que sean fáciles de implementar"): hasta
-// acá TODO se bajaba re-codificado a mp3 sí o sí, sin importar qué eligiera
+// aquí TODO se bajaba re-codificado a mp3 sí o sí, sin importar qué eligiera
 // el usuario. "Fáciles de implementar" en la práctica son los que yt-dlp
 // ya sabe producir con un solo flag más, sin post-procesamiento propio:
 //   - mp3 (el de siempre, re-codificado, con control de bitrate)
@@ -932,7 +1015,7 @@ pub async fn dl_find_song_candidates(
 //     recompresión, cuando el reproductor de destino lo soporta
 //   - mp4 (video) -- un camino totalmente distinto: no se extrae audio,
 //     se pide el mejor video+audio y se mezclan a un .mp4 -- el control de
-//     bitrate de audio no aplica acá (por eso effective_quality se ignora
+//     bitrate de audio no aplica aquí (por eso effective_quality se ignora
 //     en esta rama).
 fn audio_format_flag(format: &str) -> &'static str {
     match format {
@@ -1177,7 +1260,7 @@ pub async fn dl_fetch_info(url: String, smart_search: Option<bool>) -> Result<se
         &[
             "--no-playlist",
             "--print",
-            "%(title)s|||%(duration)s|||%(channel)s|||%(artist)s|||%(abr,tbr)s|||%(thumbnail)s",
+            "%(title)s|||%(duration)s|||%(channel)s|||%(artist)s|||%(abr,tbr)s|||%(thumbnail)s|||%(track)s",
             &url,
         ],
         30,
@@ -1196,6 +1279,7 @@ pub async fn dl_fetch_info(url: String, smart_search: Option<bool>) -> Result<se
     let artist = na_or_empty(parts.get(3).unwrap_or(&""));
     let mut source_abr: Option<f64> = na_or_empty(parts.get(4).unwrap_or(&"")).parse().ok();
     let thumbnail = na_or_empty(parts.get(5).unwrap_or(&""));
+    let track = na_or_empty(parts.get(6).unwrap_or(&""));
 
     let mut artist_name = if !artist.is_empty() { artist } else { channel.clone() };
     artist_name = primary_artist(&artist_name);
@@ -1204,9 +1288,16 @@ pub async fn dl_fetch_info(url: String, smart_search: Option<bool>) -> Result<se
         artist_name = caps[1].trim().to_string();
     }
 
-    let bare_title = clean_title(&raw, "");
+    // Metadatos de YouTube Music (artist + track) son la fuente más fiable:
+    // si existen, se usan tal cual en vez de adivinar desde el título.
+    let structured = !artist_name.is_empty() && !track.is_empty() && !channel_is_generic(&artist_name);
+    let bare_title = if structured {
+        clean_title(&track, "")
+    } else {
+        orient_artist_title(&clean_title(&raw, ""), &artist_name)
+    };
     let mut cleaned = bare_title.clone();
-    if !artist_name.is_empty() && plat == "YouTube Music" {
+    if !artist_name.is_empty() && (plat == "YouTube Music" || structured) {
         let title_lower = cleaned.to_lowercase();
         let artist_lower = artist_name.to_lowercase();
         if !title_lower.starts_with(&artist_lower) {
@@ -1225,10 +1316,24 @@ pub async fn dl_fetch_info(url: String, smart_search: Option<bool>) -> Result<se
     // búsqueda no encuentra nada mejor (o falla por red), se sigue usando la
     // URL original sin romper nada.
     let duration_secs: Option<u64> = duration.parse::<f64>().ok().filter(|d| *d > 0.0).map(|d| d.round() as u64);
+    let search_title = bare_title
+        .split_once(" - ")
+        .filter(|(l, _)| same_name(l, &artist_name))
+        .map(|(_, r)| r.trim())
+        .unwrap_or(&bare_title);
     let mut final_url = url.clone();
     let mut final_platform = plat.clone();
     if smart_search && !artist_name.is_empty() {
-        if let Some((best_url, best_abr)) = find_best_candidate(&artist_name, &bare_title, duration_secs, None).await {
+        // Tope de tiempo: si otras fuentes tardan, se usa la URL original en
+        // vez de dejar la tarjeta en "analizando" sin fin.
+        let best = tokio::time::timeout(
+            Duration::from_secs(25),
+            find_best_candidate(&artist_name, search_title, duration_secs, None),
+        )
+        .await
+        .ok()
+        .flatten();
+        if let Some((best_url, best_abr)) = best {
             final_url = best_url;
             final_platform = detect_platform(&final_url);
             if let Some(abr) = best_abr {
@@ -1260,7 +1365,7 @@ pub async fn dl_fetch_info(url: String, smart_search: Option<bool>) -> Result<se
 //  suficiente para un desplegable tipo buscador.
 // ══════════════════════════════════════════════════════════════════════════
 
-// NUEVO: en modo --flat-playlist (usado acá y por el explorador de
+// NUEVO: en modo --flat-playlist (usado aquí y por el explorador de
 // canciones para que la búsqueda sea rápida), yt-dlp casi nunca resuelve
 // %(thumbnail)s -- ese campo requiere una extracción completa por video,
 // justo lo que --flat-playlist evita a propósito por velocidad. YouTube
@@ -1534,7 +1639,7 @@ fn emit_progress_tok(
 // archivo apenas termina de descargarse, reutilizando el mismo motor de
 // tags que usa Music Metadata Updater (write_song_tags) -- así el archivo
 // no queda "en blanco" si el usuario todavía no pasó por esa herramienta.
-// Es deliberadamente best-effort: si algo falla acá (portada no
+// Es deliberadamente best-effort: si algo falla aquí (portada no
 // descargable, tag corrupto, etc.) NO debe tumbar la descarga, que ya
 // terminó bien -- por eso no devuelve Result y sus errores se ignoran.
 async fn embed_basic_tags(path: &Path, artist: &str, title_full: &str, thumbnail_url: Option<&str>) {
@@ -1953,7 +2058,7 @@ pub async fn dl_redownload_and_replace(
     // NUEVO (metadata #4, ronda nueva): el bitrate ya sondeado que se le
     // mostró al usuario en el menú de candidatas (dl_find_song_candidates
     // sondea con probe_source_abr en ESE momento). Antes, al usar
-    // chosen_url, se volvía a sondear la URL DE NUEVO acá dentro de
+    // chosen_url, se volvía a sondear la URL DE NUEVO aquí dentro de
     // run_download -- un segundo sondeo por separado, unos segundos/minutos
     // después, que puede devolver una respuesta distinta (YouTube/SoundCloud
     // no siempre resuelven exactamente el mismo formato dos veces). Pasar
@@ -1995,7 +2100,7 @@ pub async fn dl_redownload_and_replace(
     // NUEVO: la redescarga desde Music Metadata Updater reemplaza un
     // archivo YA existente en la biblioteca -- siempre mp3, coherente con
     // el resto de esa herramienta (no tiene sentido ofrecer elegir
-    // formato acá, es "arreglar este mp3", no "descargar de nuevo").
+    // formato aquí, es "arreglar este mp3", no "descargar de nuevo").
     if let Err(e) = run_download(Some(&ctx), &source_url, &quality, source_abr.map(|v| v as f64), &tmp_tpl, "mp3").await {
         emit_progress_tok(&app, 0, &tok, &title, "error", 0, 1, None, Some(e.clone()), None, None, None);
         return Err(e);
@@ -2029,4 +2134,40 @@ pub async fn dl_redownload_and_replace(
         source_abr,
         source_url,
     })
+}
+
+#[cfg(test)]
+mod orient_tests {
+    use super::orient_artist_title;
+
+    #[test]
+    fn swaps_when_right_side_is_artist() {
+        assert_eq!(orient_artist_title("Hotel California - Eagles", "Eagles"), "Eagles - Hotel California");
+        assert_eq!(orient_artist_title("Bohemian Rhapsody - Queen Official", "Queen"), "Queen Official - Bohemian Rhapsody");
+    }
+
+    #[test]
+    fn keeps_correct_or_unknown() {
+        assert_eq!(orient_artist_title("Eagles - Hotel California", "Eagles"), "Eagles - Hotel California");
+        assert_eq!(orient_artist_title("A - B", ""), "A - B");
+        assert_eq!(orient_artist_title("A - B", "C"), "A - B");
+    }
+}
+
+#[cfg(test)]
+mod score_tests {
+    use super::{candidate_score, RawCandidate};
+
+    fn c(title: &str, channel: &str) -> RawCandidate {
+        RawCandidate { url: "https://x".into(), duration: None, title: title.into(), channel: channel.into() }
+    }
+
+    #[test]
+    fn official_beats_cover_and_live() {
+        let official = candidate_score(&c("Eagles - Hotel California (Official Audio)", "Eagles"), "Eagles", "Hotel California");
+        let cover = candidate_score(&c("Hotel California cover by Joe", "Joe"), "Eagles", "Hotel California");
+        let live = candidate_score(&c("Eagles - Hotel California Live", "Eagles"), "Eagles", "Hotel California");
+        assert!(official > cover && official > live);
+        assert!(cover < 0 && live < official);
+    }
 }

@@ -101,7 +101,7 @@ mod gdi {
             // GDI de verdad los pudo crear -- en el caso normal siempre los
             // crea, pero si alguna vez fallan (memoria agotada, límite de
             // handles GDI del proceso...) esto seguía intentando dibujar
-            // sobre un handle inválido en vez de cortar acá con un error
+            // sobre un handle inválido en vez de cortar aquí con un error
             // claro.
             let hdc_mem = CreateCompatibleDC(Some(hdc_screen));
             if hdc_mem.is_invalid() {
@@ -298,7 +298,7 @@ mod clip {
 pub struct WindowInfoOut {
     pub hwnd: i64,
     pub title: String,
-    // NUEVO (selector "pasá el mouse por encima para resaltar" en el modo
+    // NUEVO (selector "pasa el mouse por encima para resaltar" en el modo
     // de captura): coordenadas físicas absolutas -- el overlay de
     // selección las usa para saber, mientras el mouse se mueve, sobre qué
     // ventana está encima, y dibujar un resalte ahí mismo.
@@ -366,7 +366,7 @@ static CAPTURE_WINDOWS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 // incluso cuando from_raw()/write_to() fallaban -- el resultado era una
 // data-URL con el payload VACÍO, sin ningún indicio de que la codificación
 // en sí había fallado. Como esto alimenta directo al OCR (ver
-// ocr_recognize, el único llamador), un fallo silencioso acá terminaba en
+// ocr_recognize, el único llamador), un fallo silencioso aquí terminaba en
 // un PNG vacío escrito a disco y OCR devolviendo "no se reconoció ningún
 // texto" -- un mensaje que no tiene nada que ver con la causa real. Ahora
 // devuelve Result<String, String> y el llamador ve el error de verdad.
@@ -396,7 +396,7 @@ fn png_data_url(bgra_topdown: &[u8], w: i32, h: i32) -> Result<String, String> {
 // reconociendo -- eso sigue viniendo del buffer BGRA crudo, ver FROZEN).
 // JPEG codifica muchísimo más rápido que PNG para algo del tamaño de una
 // pantalla entera, y el resultado pesa una fracción -- ambas cosas
-// importan acá porque esto corre ANTES del primer pintado de la ventana
+// importan aquí porque esto corre ANTES del primer pintado de la ventana
 // (va adentro del script de inicialización), así que cuanto más chico y
 // más rápido de generar, antes se ve algo que no sea negro liso.
 #[cfg(windows)]
@@ -513,7 +513,7 @@ pub async fn cap_start_region_capture(app: AppHandle, mode: String) -> Result<()
 
 // ══════════════════════════════════════════════════════════════════════════
 //  Capturas en Linux -- a diferencia de Windows (overlay propio dibujado a
-//  mano sobre un buffer BitBlt congelado, ver gdi/FROZEN arriba), acá se
+//  mano sobre un buffer BitBlt congelado, ver gdi/FROZEN arriba), aquí se
 //  delega la SELECCIÓN en sí a `spectacle` (siempre presente en KDE, que es
 //  el entorno de este usuario -- reimplementar un selector de región propio
 //  encima de X11/Wayland desde cero sería reinventar exactamente lo que
@@ -521,9 +521,9 @@ pub async fn cap_start_region_capture(app: AppHandle, mode: String) -> Result<()
 //  Esta llamada queda corriendo hasta que el usuario termina de arrastrar
 //  (o cancela con Escape) -- no hace falta ninguna ventana propia ni el
 //  comando aparte cap_finish_region_capture que sí necesita Windows: el
-//  resultado se arma completo acá mismo y se manda por el mismo evento
+//  resultado se arma completo aquí mismo y se manda por el mismo evento
 //  "sys-capture-result" que el frontend ya escucha (ver wireCaptureResultListener,
-//  Sistema/ui.js) sin importarle si vino de una ventana de selección o de acá.
+//  Sistema/ui.js) sin importarle si vino de una ventana de selección o de aquí.
 #[cfg(not(windows))]
 mod linux_capture {
     use std::process::Stdio;
@@ -554,14 +554,14 @@ mod linux_capture {
         // valores (ver doCapture, Sistema/ui.js), pero cualquier comando
         // Tauri es superficie de IPC -- nada obliga a que solo llegue lo
         // que el frontend actual manda. Antes `mode` se pegaba tal cual en
-        // el nombre del archivo temporal; ahora se valida acá, antes de
+        // el nombre del archivo temporal; ahora se valida aquí, antes de
         // tocar nada, y ya ni siquiera se usa para el nombre (ver
         // temp_capture_path, arriba) -- doble cierre del mismo hueco.
         if !matches!(mode.as_str(), "screenshot" | "ocr" | "qr") {
             return Err(format!("Modo de captura desconocido: {mode}"));
         }
         if !which("spectacle").await {
-            let err = "No se encontró \"spectacle\" -- instalalo con tu gestor de paquetes (ej. sudo pacman -S spectacle, sudo apt install kde-spectacle) para poder capturar pantalla".to_string();
+            let err = "No se encontró \"spectacle\" -- instálalo con tu gestor de paquetes (ej. sudo pacman -S spectacle, sudo apt install kde-spectacle) para poder capturar pantalla".to_string();
             emit_result(&app, false, &mode, None, Some(err.clone()));
             return Err(err);
         }
@@ -630,7 +630,7 @@ mod linux_capture {
 
     async fn ocr_file(path: &std::path::Path) -> Result<String, String> {
         if !which("tesseract").await {
-            return Err("No se encontró \"tesseract\" -- instalalo con tu gestor de paquetes (ej. sudo pacman -S tesseract tesseract-data-spa) para poder escanear texto".to_string());
+            return Err("No se encontró \"tesseract\" -- instálalo con tu gestor de paquetes (ej. sudo pacman -S tesseract tesseract-data-spa) para poder escanear texto".to_string());
         }
         let out = Command::new("tesseract")
             .arg(path)
@@ -671,7 +671,7 @@ pub async fn cap_pick_screen_color() -> Result<String, String> {
         .map(|s| s.success())
         .unwrap_or(false);
     if !which_ok {
-        return Err("No se encontró \"spectacle\" -- instalalo con tu gestor de paquetes para poder elegir un color de la pantalla".to_string());
+        return Err("No se encontró \"spectacle\" -- instálalo con tu gestor de paquetes para poder elegir un color de la pantalla".to_string());
     }
 
     // Reutiliza el mismo mecanismo que OCR/QR (ver linux_capture::start) --
@@ -694,7 +694,7 @@ pub async fn cap_pick_screen_color() -> Result<String, String> {
 
     // Promedio de TODOS los píxeles del recuadro elegido, no un único
     // píxel -- a diferencia de un EyeDropper de verdad (que sigue al mouse
-    // en vivo hasta el clic), acá lo único que se puede pedirle a
+    // en vivo hasta el clic), aquí lo único que se puede pedirle a
     // spectacle en modo de fondo es un recuadro arrastrado -- promediar es
     // más tolerante a que el recuadro no haya quedado perfecto que exigir
     // un arrastre de un solo píxel exacto.

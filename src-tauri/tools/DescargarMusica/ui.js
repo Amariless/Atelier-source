@@ -53,7 +53,7 @@ function isOnDescargarTab() {
 // ── NUEVO: config.json de Settings ──────────────────────────────────────
 async function loadDownloaderConfig() {
     try {
-        const toolsDir = await invoke("get_tools_dir");
+        const toolsDir = await invoke("get_user_data_dir");
         const path = `${toolsDir}/${S.tool.id}/config.json`;
         const exists = await invoke("fs_exists", { path });
         if (exists) {
@@ -157,7 +157,7 @@ function flashPlayError(btn) {
     if (!btn) return;
     const prevTitle = btn.title;
     btn.classList.add("yd-play-error");
-    btn.title = "No se pudo cargar el audio -- probá de nuevo";
+    btn.title = "No se pudo cargar el audio -- prueba de nuevo";
     setTimeout(() => {
         btn.classList.remove("yd-play-error");
         btn.title = prevTitle || "";
@@ -313,7 +313,7 @@ async function onSuggestPlayClick(btn, suggestion) {
 // través del handler del protocolo -- confirmado con coredumpctl: un
 // SIGABRT real del proceso WebKitWebProcess (crashea la ventana entera,
 // no solo esta herramienta) al reproducir un archivo local así. En vez de
-// pedirle a WebKit que sirva el archivo por su cuenta, se lee ACÁ (mismo
+// pedirle a WebKit que sirva el archivo por su cuenta, se lee AQUÍ (mismo
 // fs_read_file que ya usa medio codebase) y se arma un Blob con el
 // archivo ENTERO ya en memoria -- <audio> reproduce desde ahí sin pasar
 // por ningún protocolo custom ni pedir rangos, así que ese camino
@@ -440,7 +440,7 @@ function renderSuggestDropdown(items) {
           <div class="yd-suggest-info">
             <div class="yd-suggest-title">${escHtml(s.title || s.title_raw || "")}</div>
             <div class="yd-suggest-meta">${escHtml(s.channel || "")}${s.duration ? ` · ${escHtml(s.duration)}` : ""}</div>
-            <!-- NUEVO: barra de reproducción para la vista previa desde acá
+            <!-- NUEVO: barra de reproducción para la vista previa desde aquí
                  -- antes solo las cards ya agregadas la tenían. Arranca
                  vacía/invisible (ver .yd-progress-track sin "active") hasta
                  que se toca ▶ en esta fila (ver playPreviewFromUrl). -->
@@ -523,10 +523,10 @@ function detectPlatform(url) {
 // tener un ícono real, no un emoji"): un destello de dos puntas (mismo
 // lenguaje visual que "auto/mágico" en cualquier app -- Material Symbols,
 // Gemini, etc.) dibujado a mano en vez de depender de un ícono vendorizado
-// que esta herramienta no tenía (a diferencia de Sistema/KdeConnect, acá
+// que esta herramienta no tenía (a diferencia de Sistema/KdeConnect, aquí
 // no existía ningún sistema de íconos SVG propio -- para uno solo no vale
 // la pena montarlo entero, así que va inline).
-// FIX (pedido del usuario -- "cambialo a uno que no parezca de IA"): el
+// FIX (pedido del usuario -- "cámbialo a uno que no parezca de IA"): el
 // destello de dos puntas es EXACTAMENTE el ícono que Gemini/Copilot/etc.
 // usan para "esto es magia de IA" -- mala señal para algo que en realidad
 // es una búsqueda multi-fuente bastante literal (YouTube/SoundCloud/
@@ -550,7 +550,7 @@ const SMART_SEARCH_ICON = `<svg viewBox="0 0 24 24" width="15" height="15" fill=
 // downloader.rs busca en YouTube/SoundCloud/Bandcamp, ninguno de los
 // cuales tiene sentido como fuente alternativa de UN video puntual). Con
 // mp4 elegido, el toggle se apaga y se deshabilita (no solo se ignora del
-// lado del backend -- se lo ve claramente apagado acá), y el selector de
+// lado del backend -- se lo ve claramente apagado aquí), y el selector de
 // bitrate se oculta (no aplica a video).
 function applyFormatUI() {
     const isVideo = S.format === "mp4";
@@ -874,7 +874,7 @@ function wireCardEvents(card, idx, entry) {
 // silencio y quedaba el nombre original al terminar la descarga. Ahora
 // guarda el título deseado en _pending_title_after_download; cuando la
 // descarga termina y llega el file_path real (ver handleProgressMsg),
-// se vuelve a llamar acá con ese título pendiente para aplicarlo recién
+// se vuelve a llamar aquí con ese título pendiente para aplicarlo recién
 // ahí, sin que el usuario tenga que volver a tocar nada.
 function commitTitleRename(idx, rawTitle) {
     const entry = S.singles[idx];
@@ -907,7 +907,7 @@ function commitTitleRename(idx, rawTitle) {
 
 // FIX (punto 4): se llama justo después de que handleProgressMsg marca una
 // descarga como terminada (recién ahí hay file_path) -- si mientras
-// descargaba se tecleó un título nuevo, acá es donde se aplica de verdad.
+// descargaba se tecleó un título nuevo, aquí es donde se aplica de verdad.
 function applyPendingRenameIfAny(idx) {
     const entry = S.singles[idx];
     if (!entry || !entry._pending_title_after_download) return;
@@ -919,8 +919,8 @@ function applyPendingRenameIfAny(idx) {
 function setCardStatus(idx, state) {
     const el = q(`yd-status-${idx}`);
     if (!el) return;
-    const labels = {ready:"listo", loading:"analizando…", downloading:"descargando…", done:"✓", error:"error"};
-    const clss   = {ready:"",      loading:"loading",     downloading:"active",         done:"done", error:"error"};
+    const labels = {ready:"listo", loading:"analizando…", queued:"en cola", downloading:"descargando…", done:"✓", error:"error"};
+    const clss   = {ready:"",      loading:"loading",     queued:"",        downloading:"active",         done:"done", error:"error"};
     el.textContent = labels[state]||state;
     el.className   = "yd-status-badge "+(clss[state]||"");
 }
@@ -1095,7 +1095,7 @@ registerRenderer("downloader", {
     <div class="yd-urlbar-inner">
       <span class="yd-plat-icon" id="yd-plat-icon">⊙</span>
       <input class="yd-url-input" id="yd-url"
-             placeholder="Pegá un link, o escribí Artista - Canción…"
+             placeholder="Pega un link, o escribe Artista - Canción…"
              type="text" autocomplete="off" spellcheck="false"/>
       <button class="yd-icon-btn" id="yd-paste-btn" title="Pegar desde portapapeles">⎘</button>
       <button class="yd-icon-btn" id="yd-clear-btn" title="Limpiar">✕</button>
@@ -1154,7 +1154,7 @@ registerRenderer("downloader", {
            muestra/oculta esto. -->
       <div class="yd-singles-empty" id="yd-singles-empty">
         <div class="yd-singles-empty-icon">♪</div>
-        <div class="yd-singles-empty-text">Pegá un link o escribí una canción arriba para empezar</div>
+        <div class="yd-singles-empty-text">Pega un link o escribe una canción arriba para empezar</div>
       </div>
       <div class="yd-singles-list" id="yd-singles-list"></div>
     </div>
@@ -1400,7 +1400,7 @@ function handleProgressMsg(msg) {
                     S.singles[singleIdx].status    = "done";
                     S.singles[singleIdx].file_path = msg.file_path || null;
                     S.singles[singleIdx].last_saved_title = S.singles[singleIdx].title;
-                    // FIX (punto 4): recién acá hay file_path -- si se
+                    // FIX (punto 4): recién aquí hay file_path -- si se
                     // renombró mientras descargaba, esto aplica ese cambio
                     // pendiente ahora que ya se puede.
                     applyPendingRenameIfAny(singleIdx);
@@ -1431,7 +1431,7 @@ function handleProgressMsg(msg) {
         // token), se ignora en vez de aplicárselo a cualquiera a ciegas.
         let cardIdx = msg.token ? S.singles.findIndex(s => s._dlToken === msg.token) : -1;
         if (cardIdx === -1) {
-            if (msg.token) return; // token real que no matchea nada acá -- no es para esta UI
+            if (msg.token) return; // token real que no matchea nada aquí -- no es para esta UI
             cardIdx = S.singles.length - 1; // sin token (compatibilidad) -- mejor esfuerzo de siempre
         }
         if (msg.status === "downloading") {
@@ -1640,8 +1640,26 @@ function genToken() {
     return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 }
 
+// Descargas pedidas mientras otra sigue en curso (por ejemplo desde Explorar):
+// antes se descartaban sin aviso y la tarjeta se quedaba en "analizando…" para
+// siempre. Ahora esperan su turno y arrancan solas al terminar la anterior.
+const _dlQueue = [];
+function drainDownloadQueue() {
+    while (!S.downloading && _dlQueue.length) {
+        const job = _dlQueue.shift();
+        const idx = S.singles.indexOf(job.entry);
+        if (idx === -1) { if (job.onSettled) job.onSettled(false); continue; }
+        doDownloadSingle(idx, job.onSettled);
+    }
+}
+
 function doDownloadSingle(cardIdx, onSettled) {
-    if (S.downloading) { if (onSettled) onSettled(false); return; }
+    if (S.downloading) {
+        const waiting = S.singles[cardIdx];
+        if (waiting) { _dlQueue.push({ entry: waiting, onSettled }); setCardStatus(cardIdx, "queued"); }
+        else if (onSettled) onSettled(false);
+        return;
+    }
     S.downloading = true;
     const entry = S.singles[cardIdx];
     if (!entry) { S.downloading = false; if (onSettled) onSettled(false); return; }
@@ -1681,12 +1699,14 @@ function doDownloadSingle(cardIdx, onSettled) {
                 finalizeCardDone(idx, typeof finalPath === "string" ? finalPath : null, null);
             }
             if (onSettled) onSettled(true);
+            drainDownloadQueue();
         })
         .catch(() => {
             // El error específico de esta pista ya llegó vía dl-progress
             // (status "error"), que ya actualizó la card correspondiente.
             S.downloading = false;
             if (onSettled) onSettled(false);
+            drainDownloadQueue();
         });
 }
 
@@ -1703,7 +1723,7 @@ function parseDurationToSecs(s) {
 // MISMA url ya usada -- si esa fuente había resuelto a la canción
 // equivocada, redescargar con la lógica de siempre solo la traía nuevamente
 // igual de mal. Ahora usa dl_redownload_and_replace (el motor de búsqueda
-// multi-fuente que ya existía pero nunca se llamaba desde acá -- estaba
+// multi-fuente que ya existía pero nunca se llamaba desde aquí -- estaba
 // muerto para este botón) pasándole excludeUrl con la fuente actual, así
 // el backend descarta esa URL de los candidatos y prueba con la siguiente
 // mejor opción real.
@@ -1737,11 +1757,13 @@ function reDownloadSingle(cardIdx) {
             if (idx !== -1 && S.singles[idx].status !== "done") {
                 finalizeCardDone(idx, result && result.new_path ? result.new_path : null, result && result.source_url ? result.source_url : null);
             }
+            drainDownloadQueue();
         })
         .catch(() => {
             // El error específico ya llegó vía dl-progress (status
             // "error"), que ya actualizó la card correspondiente.
             S.downloading = false;
+            drainDownloadQueue();
         });
 }
 
@@ -1806,14 +1828,16 @@ function doDownloadPlaylist() {
         if (!isOnDescargarTab()) {
             window.AlejoNotify?.push(`Se terminó de descargar la playlist "${S.playlistTitle || "seleccionada"}" (${toDownload.length} canción(es))`);
         }
+        drainDownloadQueue();
     }).catch(() => {
         S.downloading = false;
         if (q_) { q_.disabled = (S.selected.size===0); q_.textContent = "Descargar selección"; }
+        drainDownloadQueue();
     });
 }
 
 // ── NUEVO: API pública mínima para que otra herramienta (Explorador de
-// Canciones) pueda mandar una descarga acá y que aparezca como una card
+// Canciones) pueda mandar una descarga aquí y que aparezca como una card
 // real en esta lista, en vez de reimplementar su propia cola de descargas.
 // Todos los ui.js se cargan una sola vez al arrancar la app (ver
 // loadToolUi en main.js), así que esto ya existe apenas la app termina de
@@ -1825,7 +1849,7 @@ window.AlejoDownloaderAPI = {
     //
     // FIX: antes esto descargaba directo de entry.url tal cual (la URL de
     // YouTube que trajo la herramienta que llamó) -- a diferencia de
-    // cuando pegás/escribís algo en esta herramienta, nunca pasaba por
+    // cuando pegas/escribes algo en esta herramienta, nunca pasaba por
     // dl_fetch_info, así que se saltaba la búsqueda multi-fuente
     // (find_best_candidate: YouTube + SoundCloud + Bandcamp en paralelo,
     // se queda con la de mejor bitrate real) y bajaba la fuente que le

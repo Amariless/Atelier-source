@@ -7,7 +7,7 @@
 // D-Bus, y en Windows necesita su propio dbus-daemon embebido para
 // simular ese bus. Pelear con D-Bus a mano desde Rust (crates tipo `zbus`,
 // más el dbus-daemon embebido) sería mucho más frágil que lo que hace
-// falta acá -- en cambio, se usa `kdeconnect-cli.exe` (que YA sabe hablar
+// falta aquí -- en cambio, se usa `kdeconnect-cli.exe` (que YA sabe hablar
 // D-Bus por su cuenta, y auto-arranca kdeconnectd + dbus-daemon la primera
 // vez que hace falta -- probado a mano) como superficie de control,
 // shelleándolo y parseando su salida de texto -- mismo patrón que ya usa
@@ -80,6 +80,23 @@ fn kc_cli_path(app: &AppHandle) -> PathBuf {
     vendored
 }
 
+/// En Linux, si el sistema ya trae KDE Connect se usa tal cual: Atelier no lo
+/// enciende, no lo apaga y no lo vigila (lo gestiona la sesión del usuario).
+#[cfg(not(windows))]
+pub fn system_managed() -> bool {
+    system_kdeconnect_cli_path().is_some()
+}
+
+#[cfg(windows)]
+pub fn system_managed() -> bool {
+    false
+}
+
+#[tauri::command]
+pub fn kc_system_managed() -> bool {
+    system_managed()
+}
+
 // ══════════════════════════════════════════════════════════════════════════
 //  Decodificación de la salida de la CLI
 //
@@ -89,7 +106,7 @@ fn kc_cli_path(app: &AppHandle) -> PathBuf {
 //  Decodificar eso como UTF-8 a lo bruto (String::from_utf8_lossy) rompe
 //  cualquier nombre de dispositivo con tilde/ñ (símbolo de reemplazo) --
 //  mismo tipo de problema que yt-dlp tenía antes de forzar --encoding
-//  utf-8 (ver downloader.rs), solo que acá no hay un flag equivalente: se
+//  utf-8 (ver downloader.rs), solo que aquí no hay un flag equivalente: se
 //  decodifica a mano con el codepage real que Windows está usando
 //  (GetOEMCP + MultiByteToWideChar, igual que fullscreen.rs ya hace
 //  llamadas Win32 crudas para otra cosa).
@@ -106,7 +123,7 @@ use crate::console_encoding::decode_console_bytes;
 // FIX (bug reportado -- "arrancaron 2 KDE Connect"): kdeconnect-cli
 // auto-activa su propio daemon (kdeconnectd + dbus-daemon) la primera vez
 // que hace falta, vía D-Bus -- eso funciona bien para UNA sola llamada,
-// pero si dos invocaciones de kdeconnect-cli arrancan casi a la vez (acá
+// pero si dos invocaciones de kdeconnect-cli arrancan casi a la vez (aquí
 // pasaba de verdad: el render() del frontend pedía kc_my_id y
 // kc_list_devices EN PARALELO, sin esperar una a la otra), ambas podían
 // encontrarse con "todavía no hay daemon corriendo" al mismo tiempo e
@@ -121,7 +138,7 @@ use crate::console_encoding::decode_console_bytes;
 static KC_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 // REVERTIDO (bug nuevo reportado -- "KDE Connect ahora tarda en cargar, y
-// muere solo a los pocos segundos"): había una versión de esta función acá
+// muere solo a los pocos segundos"): había una versión de esta función aquí
 // que renombraba kdeconnect-indicator.exe para que kdeconnectd nunca lo
 // encontrara al arrancar, con la idea de que su ícono de bandeja (redundante
 // con el de Atelier) no llegara a existir nunca. Mala idea -- kdeconnectd
@@ -149,7 +166,7 @@ async fn run_kc(app: &AppHandle, args: &[&str], timeout_secs: u64) -> Result<(i3
             "No se encuentra kdeconnect-cli.exe en {} -- ¿la copia vendorizada está completa? (ver tools/KdeConnect/vendor/)",
             cli.display()
         ));
-        // NUEVO (Linux): acá "no existe" significa "ni vendorizado ni en el
+        // NUEVO (Linux): aquí "no existe" significa "ni vendorizado ni en el
         // sistema" (ver kc_cli_path) -- el mensaje anterior, fijo a la ruta
         // vendorizada de Windows, no tenía sentido en Linux. kc_install()
         // (comando nuevo, ver más abajo) es lo que la UI ofrece para
@@ -157,7 +174,7 @@ async fn run_kc(app: &AppHandle, args: &[&str], timeout_secs: u64) -> Result<(i3
         // terminal.
         #[cfg(not(windows))]
         return Err(
-            "KDE Connect no está instalado -- usá el botón \"Instalar\" o corré \
+            "KDE Connect no está instalado -- usa el botón \"Instalar\" o corre \
              'sudo pacman -S kdeconnect' (o el equivalente de tu distro: apt, dnf, zypper...)."
                 .to_string(),
         );
@@ -235,7 +252,7 @@ pub async fn kc_install() -> Result<(), String> {
         }
     }
     Err(
-        "No se pudo instalar automáticamente -- corré esto en una terminal: \
+        "No se pudo instalar automáticamente -- corre esto en una terminal: \
          'sudo pacman -S kdeconnect' (Arch/CachyOS), 'sudo apt install kdeconnect' (Debian/Ubuntu) \
          o 'sudo dnf install kdeconnect-kde' (Fedora)."
             .to_string(),
@@ -250,8 +267,8 @@ pub async fn kc_install() -> Result<(), String> {
 //  se queda con el Child para poder matarlo directo), el daemon de KDE
 //  Connect (kdeconnectd.exe) NUNCA lo arranca esta app a mano -- lo
 //  auto-activa kdeconnect-cli.exe vía D-Bus la primera vez que hace falta
-//  (ver el comentario grande de run_kc). Por eso "encender" acá es "pedile
-//  cualquier cosa a la CLI y esperá a que el daemon aparezca" y "apagar" es
+//  (ver el comentario grande de run_kc). Por eso "encender" aquí es "pedile
+//  cualquier cosa a la CLI y espera a que el daemon aparezca" y "apagar" es
 //  matar los procesos por nombre+ruta (no hay ningún Child que soltar).
 // ══════════════════════════════════════════════════════════════════════════
 
@@ -276,7 +293,7 @@ pub fn is_running() -> bool {
 //  inválido) siempre en el mismo desplazamiento de KERNELBASE.dll, lo que
 //  apunta a un bug de corrupción de memoria DENTRO del binario de KDE
 //  Connect en sí (Qt/KF6), disparado por algo puntual de esta máquina/build
-//  de Windows -- no algo que se pueda parchear desde acá sin recompilar
+//  de Windows -- no algo que se pueda parchear desde aquí sin recompilar
 //  KDE Connect entero.
 //
 //  Como no se puede arreglar la causa, se ataca el síntoma: un vigía que
@@ -342,6 +359,9 @@ fn kc_watchdog_reset() {
 
 /// Llamado por el ticker de fondo (tray.rs), atrás de refresh_running_state().
 pub async fn watchdog_tick(app: &AppHandle) {
+    if system_managed() {
+        return;
+    }
     if !KC_WANT_RUNNING.load(AtomicOrdering::SeqCst) {
         return; // el usuario lo tiene apagado a propósito -- nada que vigilar
     }
@@ -370,7 +390,7 @@ pub async fn watchdog_tick(app: &AppHandle) {
             .notification()
             .builder()
             .title("KDE Connect")
-            .body("El motor se siguió cayendo solo varias veces seguidas (es un bug del propio KDE Connect, no de Atelier) -- se dejó de reintentar. Tocá \"Encender\" en la herramienta si querés volver a intentarlo.")
+            .body("El motor se siguió cayendo solo varias veces seguidas (es un bug del propio KDE Connect, no de Atelier) -- se dejó de reintentar. Toca \"Encender\" en la herramienta si quieres volver a intentarlo.")
             .show();
         return;
     }
@@ -407,7 +427,7 @@ pub async fn watchdog_tick(app: &AppHandle) {
 
 // Chequeo de solo lectura -- a propósito NO usa kdeconnect-cli (eso
 // auto-arrancaría el daemon si estuviera apagado, justo lo contrario de lo
-// que hace falta acá). `tasklist` es liviano y no dispara nada por sí solo.
+// que hace falta aquí). `tasklist` es liviano y no dispara nada por sí solo.
 #[cfg(windows)]
 async fn daemon_pid_alive() -> bool {
     let mut cmd = Command::new("tasklist");
@@ -450,13 +470,15 @@ async fn daemon_pid_alive() -> bool {
 /// Llamado por el ticker de fondo (tray.rs) para mantener is_running() al
 /// día sin que nada más tenga que esperar un chequeo async.
 pub async fn refresh_running_state() {
-    KC_RUNNING.store(daemon_pid_alive().await, AtomicOrdering::SeqCst);
+    KC_RUNNING.store(daemon_pid_alive().await && !system_managed(), AtomicOrdering::SeqCst);
 }
 
 #[tauri::command]
 pub async fn kc_status() -> bool {
     let alive = daemon_pid_alive().await;
-    KC_RUNNING.store(alive, AtomicOrdering::SeqCst);
+    // Con el servicio del sistema, KC_RUNNING queda en false: el tray no lo
+    // muestra como propio ni lo apaga al salir.
+    KC_RUNNING.store(alive && !system_managed(), AtomicOrdering::SeqCst);
     alive
 }
 
@@ -487,7 +509,7 @@ async fn kill_our_kdeconnect_processes(app: &AppHandle) -> Result<(), String> {
 // puede convivir una copia vendorizada propia con otra instalación
 // ajena), en Linux normalmente hay UNA sola instalación real, la del
 // sistema (ver kc_cli_path) -- "apagar" es matar el daemon por nombre
-// exacto, sin más vueltas. pkill (no powershell, que ni existe acá).
+// exacto, sin más vueltas. pkill (no powershell, que ni existe aquí).
 #[cfg(not(windows))]
 async fn kill_our_kdeconnect_processes(_app: &AppHandle) -> Result<(), String> {
     let _ = Command::new("pkill")
@@ -496,12 +518,15 @@ async fn kill_our_kdeconnect_processes(_app: &AppHandle) -> Result<(), String> {
         .stderr(Stdio::null())
         .stdin(Stdio::null())
         .status()
-        .await; // pkill sale con error si no encontró nada -- no es un fallo real acá
+        .await; // pkill sale con error si no encontró nada -- no es un fallo real aquí
     Ok(())
 }
 
 #[tauri::command]
 pub async fn kc_stop(app: AppHandle) -> Result<(), String> {
+    if system_managed() {
+        return Ok(()); // el servicio es del sistema, no de Atelier
+    }
     kill_our_kdeconnect_processes(&app).await?;
     // El usuario lo apagó a propósito -- el vigía (watchdog_tick) no debe
     // reactivarlo solo hasta que vuelva a tocar "Encender".
@@ -515,10 +540,10 @@ pub async fn kc_stop(app: AppHandle) -> Result<(), String> {
     // un montón de DLLs de Qt/KDE Frameworks, así que puede tardar un
     // toque en soltar el proceso del todo tras el Force kill.
     // NUEVO: 2s (10×200ms) se quedaba corto bastante seguido -- alargado a
-    // ~6s. KC_WANT_RUNNING ya quedó en false arriba pase lo que pase acá
+    // ~6s. KC_WANT_RUNNING ya quedó en false arriba pase lo que pase aquí
     // abajo, así que aunque esto termine en error el vigía no va a pelear
     // por revivirlo -- esto es solo para no mostrar un error falso cuando
-    // en los hechos sí se apagó, nomás tardó un poco más en soltar todo.
+    // en los hechos sí se apagó, solo tardó un poco más en soltar todo.
     for _ in 0..24 {
         if !daemon_pid_alive().await {
             KC_RUNNING.store(false, AtomicOrdering::SeqCst);
@@ -526,7 +551,7 @@ pub async fn kc_stop(app: AppHandle) -> Result<(), String> {
         }
         tokio::time::sleep(std::time::Duration::from_millis(250)).await;
     }
-    Err("KDE Connect no terminó de apagarse -- probá de nuevo".to_string())
+    Err("KDE Connect no terminó de apagarse -- prueba de nuevo".to_string())
 }
 
 // No existe un "arrancar" explícito en kdeconnect-cli -- se dispara pidiendo
@@ -535,7 +560,7 @@ pub async fn kc_stop(app: AppHandle) -> Result<(), String> {
 // verdad (mismo patrón que syncthing::st_start esperando el primer ping).
 #[tauri::command]
 pub async fn kc_start(app: AppHandle) -> Result<(), String> {
-    // El usuario lo prende a propósito -- de acá en más, si se cae solo, el
+    // El usuario lo prende a propósito -- de aquí en más, si se cae solo, el
     // vigía (watchdog_tick) tiene que intentar revivirlo. Un "Encender"
     // manual también le da presupuesto fresco de reintentos si antes se
     // había dado por vencido.
@@ -681,7 +706,7 @@ pub async fn kc_ring(app: AppHandle, device_id: String) -> Result<(), String> {
 // cuando, y si se cae justo mientras corre uno de estos comandos, la CLI
 // termina con error (o el daemon se reinicia solo a mitad de camino) y
 // el efecto visible es exactamente "no pasó nada". No es algo que se pueda
-// arreglar desde acá (es un bug del binario de KDE Connect en sí, no de
+// arreglar desde aquí (es un bug del binario de KDE Connect en sí, no de
 // este glue code) -- lo que sí se puede hacer es que la UI deje de mentir
 // sobre el estado: ver refreshAfter en ui.js, que refresca la lista de
 // dispositivos después de estas dos acciones para que una caída del daemon
@@ -695,7 +720,7 @@ pub async fn kc_ring(app: AppHandle, device_id: String) -> Result<(), String> {
 // silencio (permiso de "administrador del dispositivo" no otorgado, o algo
 // tan común en Xiaomi/MIUI como su gestor de batería matando la app de KDE
 // Connect en segundo plano) esta app nunca se entera -- no hay forma de
-// saberlo desde acá, es una limitación del protocolo, no de este código.
+// saberlo desde aquí, es una limitación del protocolo, no de este código.
 // Lo único que SÍ se puede hacer es dejar de tirar a la basura cualquier
 // texto que kdeconnect-cli haya impreso aunque haya salido con código 0
 // (antes se descartaba sin mirar) -- ver run_verbose más abajo y
@@ -768,7 +793,7 @@ pub async fn kc_list_notifications(app: AppHandle, device_id: String) -> Result<
 // DESPUÉS de tocar "Apagar"): confirmado con monitoreo en vivo (Get-
 // CimInstance cada 2s) que los binarios vendorizados son perfectamente
 // estables solos -- 40+ segundos sin caerse ni una vez apenas nada los
-// molesta. El problema real: TODOS los comandos de acá abajo (ping,
+// molesta. El problema real: TODOS los comandos de aquí abajo (ping,
 // listar dispositivos, mi id, etc.) le piden algo a kdeconnect-cli, que
 // AUTO-ACTIVA el daemon por D-Bus si no lo encuentra corriendo -- sin
 // preguntar si eso es lo que se quiere. Después de un "Apagar" que
@@ -784,7 +809,7 @@ fn ensure_running() -> Result<(), String> {
     if is_running() {
         Ok(())
     } else {
-        Err("KDE Connect está apagado -- encendelo primero".to_string())
+        Err("KDE Connect está apagado -- enciéndelo primero".to_string())
     }
 }
 
@@ -849,7 +874,7 @@ async fn run_verbose(app: &AppHandle, args: &[&str]) -> Result<String, String> {
 // instalación real (la del sistema, ver kc_cli_path) -- no hay "copia
 // vendorizada propia" de la que distinguir una "ajena", así que el
 // concepto entero no aplica. Antes esto igual intentaba correr
-// "powershell" acá (fallaba en silencio, `let _ =` se comía el error,
+// "powershell" aquí (fallaba en silencio, `let _ =` se comía el error,
 // nada roto de verdad) pero desperdiciaba un spawn de proceso cada 5s sin
 // ningún motivo.
 #[cfg(windows)]
@@ -900,7 +925,7 @@ static SEEN_DOWNLOAD_FILES: Lazy<std::sync::Mutex<Option<HashSet<String>>>> =
     Lazy::new(|| std::sync::Mutex::new(None));
 
 // FIX (Linux): USERPROFILE es exclusiva de Windows -- ver el comentario
-// grande junto al mismo fix en downloader.rs::downloads_dir(). Acá
+// grande junto al mismo fix en downloader.rs::downloads_dir(). Aquí
 // simplemente se apaga en silencio (Option, no Result) cuando no se puede
 // resolver, así que en la práctica esto dejaba el aviso de "archivo nuevo
 // en Descargas" de KDE Connect mudo en Linux sin ningún error visible.

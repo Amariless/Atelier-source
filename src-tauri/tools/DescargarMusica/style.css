@@ -133,7 +133,7 @@
 
 /* NUEVO: botón de búsqueda inteligente deshabilitado (formato de video
    elegido) -- distinto del estado "apagado a mano" (yd-smart-btn--off,
-   que sigue siendo clickeable) para que quede claro que ACÁ ni siquiera
+   que sigue siendo clickeable) para que quede claro que AQUÍ ni siquiera
    se puede tocar hasta cambiar de formato. */
 .yd-icon-btn--disabled { opacity: .3; cursor: not-allowed; }
 .yd-icon-btn--disabled:hover { background: var(--bg-surface); color: var(--text-muted); }
@@ -1038,7 +1038,7 @@
 
 /* NUEVO: botones de descartar en modo radio -- rail fijo a la derecha,
    independiente del contenido centrado (portada/título/controles), ya que
-   acá no hay una "fila" sobre la que hacer clic derecho como en modo
+   aquí no hay una "fila" sobre la que hacer clic derecho como en modo
    lista (ver .ex-ctxmenu para ese caso). */
 .ex-radio { position: relative; }
 .ex-radio-discard-rail {

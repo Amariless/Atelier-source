@@ -130,7 +130,7 @@
        user-select:none (para no seleccionar cosas sin querer clickeando
        botones) -- este log de errores/actualizaciones es exactamente el
        lugar donde SÍ hace falta poder copiar texto, así que se lo pisa
-       puntualmente acá. */
+       puntualmente aquí. */
     user-select: text;
     -webkit-user-select: text;
 }
@@ -281,7 +281,7 @@
 /* ── Tabla canciones ── */
 /* FIX (2da vuelta): la versión anterior apretaba columnas solo por debajo
    de 820px de VIEWPORT (@media) -- pero @media mide la ventana ENTERA, no
-   el ancho real disponible acá, que ya viene descontado por el sidebar de
+   el ancho real disponible aquí, que ya viene descontado por el sidebar de
    herramientas (200px de mínimo, ver #sidebar en styles.css) y el padding
    del panel. Con la ventana en su tamaño por defecto (900px), el viewport
    nunca bajaba de 820px aunque el espacio real para la tabla fuera bastante

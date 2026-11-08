@@ -3,7 +3,7 @@
 //
 // Pensada para que nada de lo que activa quede pegado: cerrar Atelier
 // deshace el filtro de color, "mantener despierta" y cualquier pantalla
-// suspendida (ver systool::cleanup_on_exit) -- acá del lado del frontend
+// suspendida (ver systool::cleanup_on_exit) -- aquí del lado del frontend
 // solo hay que reflejar el estado real que el backend ya tiene, no guardar
 // nada aparte.
 
@@ -173,7 +173,7 @@ function debounce(fn, ms) {
 //  Pestañas -- NUEVO (pedido del usuario -- "hay tantas opciones en la
 //  herramienta de sistema, ordénalas en pestañas, como administrador de
 //  tareas, apariencia y demás"): todas las secciones existentes siguen
-//  siendo las mismas (mismos ids, mismo renderizado) -- lo único nuevo acá
+//  siendo las mismas (mismos ids, mismo renderizado) -- lo único nuevo aquí
 //  es un panel por pestaña que las agrupa y un selector arriba, en vez de
 //  una sola columna larguísima con todo junto. Los íconos de las 8
 //  pestañas son todos reciclados de ICON_NAMES -- ya existía uno para cada
@@ -254,7 +254,7 @@ function pctClass(p) { return p >= 90 ? "danger" : p >= 70 ? "warn" : ""; }
 //  memoria (S.perfHistory, ver arriba) -- se pierde al cerrar la pestaña,
 //  no hace falta guardarlo en ningún lado, es solo "los últimos minutos".
 //  Canvas simple a mano (sin ninguna librería de gráficos) -- una sola
-//  línea rellena por gráfica, exactamente lo que hace falta acá.
+//  línea rellena por gráfica, exactamente lo que hace falta aquí.
 // ══════════════════════════════════════════════════════════════════════════
 const PERF_HISTORY_MAX = 60; // ~90s a 1.5s por muestra (CPU/RAM/GPU) -- de sobra para ver una tendencia reciente
 const PERF_SERIES = [
@@ -938,7 +938,7 @@ function renderProcesses() {
     wrap.querySelectorAll("[data-killpid]").forEach(btn => {
         btn.onclick = async () => {
             const pid = parseInt(btn.dataset.killpid, 10);
-            if (!confirm("¿Terminar este proceso? Podés perder trabajo sin guardar en ese programa.")) return;
+            if (!confirm("¿Terminar este proceso? Puedes perder trabajo sin guardar en ese programa.")) return;
             btn.disabled = true;
             try { await invoke("sys_kill_process", { pid }); await refreshProcesses(); }
             catch (e) { alert("No se pudo terminar: " + (e.message || e)); btn.disabled = false; }
@@ -947,7 +947,7 @@ function renderProcesses() {
 
     // NUEVO (pedido del usuario -- "alguna herramienta para verificar si
     // ese proceso es real o no"): calcula el hash SHA256 del ejecutable
-    // acá mismo (sin mandar el archivo a ningún lado) y abre su ficha en
+    // aquí mismo (sin mandar el archivo a ningún lado) y abre su ficha en
     // VirusTotal, que YA lo tiene indexado por hash si alguna vez lo vio
     // -- si no lo conoce, VirusTotal ofrece subirlo ahí mismo, decisión
     // del usuario, no algo que dispare esta app sola.
@@ -955,7 +955,7 @@ function renderProcesses() {
         btn.onclick = async () => {
             const pid = parseInt(btn.dataset.verifypid, 10);
             const p = S.processes.find(x => x.pid === pid);
-            if (!p || !p.path) { alert("No se pudo obtener la ruta de este proceso -- puede ser un proceso protegido del sistema (probá abrir Atelier como administrador), o puede que ya haya cerrado."); return; }
+            if (!p || !p.path) { alert("No se pudo obtener la ruta de este proceso -- puede ser un proceso protegido del sistema (prueba abrir Atelier como administrador), o puede que ya haya cerrado."); return; }
             const original = btn.innerHTML;
             btn.disabled = true;
             btn.textContent = "…";
@@ -974,7 +974,7 @@ function renderProcesses() {
         btn.onclick = async () => {
             const pid = parseInt(btn.dataset.locatepid, 10);
             const p = S.processes.find(x => x.pid === pid);
-            if (!p || !p.path) { alert("No se pudo obtener la ruta de este proceso -- puede ser un proceso protegido del sistema (probá abrir Atelier como administrador), o puede que ya haya cerrado."); return; }
+            if (!p || !p.path) { alert("No se pudo obtener la ruta de este proceso -- puede ser un proceso protegido del sistema (prueba abrir Atelier como administrador), o puede que ya haya cerrado."); return; }
             try { await invoke("sys_open_file_location", { path: p.path }); }
             catch (e) { alert("No se pudo abrir la carpeta: " + (e.message || e)); }
         };
@@ -1181,11 +1181,11 @@ function renderInstalledPrograms() {
             if (!p || !p.uninstall_string) return;
             // NUEVO: en Linux esto no abre un instalador propio con sus
             // pasos (no existe tal cosa para un paquete de pacman) -- se
-            // desinstala DIRECTO acá mismo (pkexec pide la contraseña), así
+            // desinstala DIRECTO aquí mismo (pkexec pide la contraseña), así
             // que el aviso de confirmación tiene que ser honesto sobre eso
             // en vez de prometer un desinstalador que nunca aparece.
             const confirmMsg = isWindows()
-                ? `Se va a abrir el desinstalador de "${p.name}" -- seguí sus propios pasos. ¿Continuar?`
+                ? `Se va a abrir el desinstalador de "${p.name}" -- sigue sus propios pasos. ¿Continuar?`
                 : `Se va a desinstalar "${p.name}" con tu gestor de paquetes (te va a pedir la contraseña). Esto no se puede deshacer. ¿Continuar?`;
             if (!confirm(confirmMsg)) return;
             btn.disabled = true;
@@ -1197,7 +1197,7 @@ function renderInstalledPrograms() {
                     // cuenta después de que esto vuelve -- hay que darle
                     // tiempo antes de preguntar si ya terminó.
                     setTimeout(() => {
-                        if (confirm(`¿Ya terminaste de desinstalar "${p.name}"? Si confirmás, busco restos que haya dejado (carpetas con nombre parecido).`)) {
+                        if (confirm(`¿Ya terminaste de desinstalar "${p.name}"? Si confirmas, busco restos que haya dejado (carpetas con nombre parecido).`)) {
                             doFindLeftovers(p.name);
                         }
                     }, 1500);
@@ -1237,7 +1237,7 @@ function renderLeftovers() {
         wrap.innerHTML = `<div class="sis-empty">${icon("check_circle")} No se encontraron restos.</div>`;
         return;
     }
-    wrap.innerHTML = `<div class="sis-hint">Revisá antes de borrar -- son coincidencias por nombre, no una confirmación de que pertenecen al programa desinstalado.</div>` +
+    wrap.innerHTML = `<div class="sis-hint">Revisa antes de borrar -- son coincidencias por nombre, no una confirmación de que pertenecen al programa desinstalado.</div>` +
         S.leftovers.map((path, i) => `
         <div class="sis-leftover-row">
             <div class="sis-leftover-path">${escHtml(path)}</div>
@@ -1264,11 +1264,11 @@ function renderLeftovers() {
 function setCaptureBusy(busy, label) {
     document.querySelectorAll("[data-capbtn]").forEach(b => { b.disabled = busy; });
     const status = q("sis-capture-status");
-    if (status) status.textContent = busy ? (label || "Seleccioná una región…") : "";
+    if (status) status.textContent = busy ? (label || "Selecciona una región…") : "";
 }
 
 async function doCapture(mode) {
-    setCaptureBusy(true, mode === "ocr" ? "Arrastrá sobre el texto…" : mode === "qr" ? "Arrastrá sobre el código QR…" : "Arrastrá para elegir la zona…");
+    setCaptureBusy(true, mode === "ocr" ? "Arrastra sobre el texto…" : mode === "qr" ? "Arrastra sobre el código QR…" : "Arrastra para elegir la zona…");
     try {
         await invoke("cap_start_region_capture", { mode });
     } catch (e) {
@@ -1284,7 +1284,7 @@ async function loadHotkey() {
 }
 
 // NUEVO (pedido del usuario -- "no hagas que el usuario escriba el atajo a
-// mano, agregá un botón que detecte lo que presiona y sobreescriba el
+// mano, agrega un botón que detecte lo que presiona y sobreescriba el
 // binding viejo solo"): en vez de un campo de texto libre (que dejaba
 // escribir cualquier cosa, incluyendo combinaciones inválidas que recién se
 // descubrían al fallar el guardado), este botón escucha la PRÓXIMA
@@ -1306,7 +1306,7 @@ function startRecordingHotkey() {
     const span = q("sis-hotkey-current");
     const msg = q("sis-hotkey-msg");
     const prevText = span ? span.textContent : "";
-    if (span) span.textContent = "Presioná una combinación… (Esc para cancelar)";
+    if (span) span.textContent = "Presiona una combinación… (Esc para cancelar)";
     if (btn) btn.classList.add("sis-btn-recording");
     if (msg) msg.textContent = "";
 
@@ -1356,7 +1356,7 @@ function startRecordingHotkey() {
 
 // NUEVO: el resultado de OCR/QR llega por evento (ver la nota en
 // cap_finish_region_capture, capture.rs) -- la ventanita de selección ya
-// se cerró para cuando esto llega, así que se escucha acá, en la
+// se cerró para cuando esto llega, así que se escucha aquí, en la
 // herramienta Sistema (que sigue montada).
 let _captureListenerWired = false;
 function wireCaptureResultListener() {
@@ -1378,7 +1378,7 @@ function wireCaptureResultListener() {
             if (status) { status.textContent = "✓ Copiado al portapapeles"; setTimeout(() => { status.textContent = ""; }, 2000); }
             return;
         }
-        // ocr / qr -- ya se copió el texto solo (ver capture.rs), acá solo
+        // ocr / qr -- ya se copió el texto solo (ver capture.rs), aquí solo
         // se muestra qué se encontró.
         const box = q("sis-capture-result-box");
         if (box) {
@@ -1403,7 +1403,7 @@ registerRenderer("sistema", {
   <div class="sis-panel">
 
     <div class="sis-revert-bar">
-      <span class="sis-hint">Si algo de acá abajo queda a medias (filtro de color trabado, pantalla que no vuelve a la normalidad…):</span>
+      <span class="sis-hint">Si algo de aquí abajo queda a medias (filtro de color trabado, pantalla que no vuelve a la normalidad…):</span>
       <button type="button" class="sis-btn sis-btn-danger" id="sis-revert-btn">${icon("close")} Revertir todo</button>
     </div>
 
@@ -1423,7 +1423,7 @@ registerRenderer("sistema", {
          herramienta de sistema, ordénalas en pestañas, como administrador
          de tareas, apariencia y demás"): selector de pestañas + un panel
          por pestaña (ver TABS/switchTab más arriba) -- las secciones de
-         acá abajo son las mismas de siempre, solo agrupadas. -->
+         aquí abajo son las mismas de siempre, solo agrupadas. -->
     <div class="sis-tabs" id="sis-tabs"></div>
 
     <div class="sis-tab-panel" data-tab-panel="recursos">
@@ -1460,7 +1460,7 @@ registerRenderer("sistema", {
       <div class="sis-section" id="sis-section-drivers">
         <div class="sis-section-header">${icon("system_update")} Actualizaciones de drivers</div>
         <div class="sis-section-body">
-          <div class="sis-hint">Busca de verdad contra Windows Update (lo mismo que "Actualizaciones opcionales" en Configuración) -- "Instalar" necesita permisos de administrador; si Atelier no corre elevado, usá "Abrir Windows Update" como alternativa (Windows pide el permiso él mismo).</div>
+          <div class="sis-hint">Busca de verdad contra Windows Update (lo mismo que "Actualizaciones opcionales" en Configuración) -- "Instalar" necesita permisos de administrador; si Atelier no corre elevado, usa "Abrir Windows Update" como alternativa (Windows pide el permiso él mismo).</div>
           <div class="sis-row">
             <button type="button" class="sis-btn sis-btn-primary" id="sis-driver-search-btn">${icon("system_update")} Buscar actualizaciones</button>
             <button type="button" class="sis-btn" id="sis-driver-winupdate-btn">${icon("link")} Abrir Windows Update</button>
@@ -1476,7 +1476,7 @@ registerRenderer("sistema", {
       <div class="sis-section hidden" id="sis-section-drivers-linux">
         <div class="sis-section-header">${icon("system_update")} Actualizaciones de drivers</div>
         <div class="sis-section-body">
-          <div class="sis-hint">En Linux los drivers se actualizan junto con el resto del sistema, no por separado -- usá el actualizador de tu distro (ej. <code>sudo pacman -Syu</code> en Arch/CachyOS, <code>sudo apt upgrade</code> en Debian/Ubuntu, <code>sudo dnf upgrade</code> en Fedora).</div>
+          <div class="sis-hint">En Linux los drivers se actualizan junto con el resto del sistema, no por separado -- usa el actualizador de tu distro (ej. <code>sudo pacman -Syu</code> en Arch/CachyOS, <code>sudo apt upgrade</code> en Debian/Ubuntu, <code>sudo dnf upgrade</code> en Fedora).</div>
         </div>
       </div>
 
@@ -1486,7 +1486,7 @@ registerRenderer("sistema", {
           <div class="sis-row">
             <button type="button" class="sis-btn" id="sis-copy-specs-btn">${icon("content_copy")} Copiar info del sistema</button>
           </div>
-          <div class="sis-specs-box" id="sis-specs-box">Tocá "Copiar info del sistema" para verla acá.</div>
+          <div class="sis-specs-box" id="sis-specs-box">Toca "Copiar info del sistema" para verla aquí.</div>
         </div>
       </div>
     </div>
@@ -1510,7 +1510,7 @@ registerRenderer("sistema", {
               <span>Solo sospechosos</span>
             </label>
           </div>
-          <div class="sis-hint">Los marcados en amarillo tienen un nombre o una ruta inusual para lo que dicen ser -- no es un antivirus, es una señal para mirar más de cerca. Hacé clic en un encabezado para ordenar por esa columna (de nuevo invierte el sentido).</div>
+          <div class="sis-hint">Los marcados en amarillo tienen un nombre o una ruta inusual para lo que dicen ser -- no es un antivirus, es una señal para mirar más de cerca. Haz clic en un encabezado para ordenar por esa columna (de nuevo invierte el sentido).</div>
           <div class="sis-proc-table">
             <div class="sis-proc-head" id="sis-proc-head"></div>
             <div class="sis-proc-list" id="sis-proc-list"></div>
@@ -1562,16 +1562,16 @@ registerRenderer("sistema", {
       </div>
 
       <!-- NUEVO (pedido del usuario -- botón para apagar el PC en X tiempo,
-           con contador y opción de cancelar desde acá mismo). A propósito
+           con contador y opción de cancelar desde aquí mismo). A propósito
            programa el apagado REAL del sistema operativo (ver
            sys_schedule_shutdown, systool.rs) en vez de un timer interno de
            esta app -- así sigue en pie aunque cierres Atelier antes de
            que llegue la hora, que es todo el sentido de "programar" un
-           apagado. El contador de acá es solo visual. -->
+           apagado. El contador de aquí es solo visual. -->
       <div class="sis-section">
         <div class="sis-section-header">${icon("power_settings_new")} Apagar el equipo</div>
         <div class="sis-section-body">
-          <div class="sis-hint">Programa un apagado real -- sigue en pie aunque cierres Atelier. Se puede cancelar en cualquier momento desde acá.</div>
+          <div class="sis-hint">Programa un apagado real -- sigue en pie aunque cierres Atelier. Se puede cancelar en cualquier momento desde aquí.</div>
 
           <div id="sis-shutdown-idle">
             <div class="sis-segmented" id="sis-shutdown-presets"></div>
@@ -1616,8 +1616,8 @@ registerRenderer("sistema", {
                  de "autostart" (.desktop en autostart) sin depender de
                  qué tenías abierto la vez anterior. Por eso esta lista
                  puede verse corta/vacía aunque tu PC "abra todo de
-                 nuevo" -- son dos cosas separadas, no un error de acá. -->
-            <div class="sis-hint">Estas son las apps registradas para iniciar SOLAS junto con el sistema (el estándar "autostart" de Linux) -- si además notás que se reabren las apps que tenías abiertas la última vez, eso es la RESTAURACIÓN DE SESIÓN de tu escritorio (KDE/GNOME/etc.), un mecanismo aparte que no se controla desde acá.</div>
+                 nuevo" -- son dos cosas separadas, no un error de aquí. -->
+            <div class="sis-hint">Estas son las apps registradas para iniciar SOLAS junto con el sistema (el estándar "autostart" de Linux) -- si además notas que se reabren las apps que tenías abiertas la última vez, eso es la RESTAURACIÓN DE SESIÓN de tu escritorio (KDE/GNOME/etc.), un mecanismo aparte que no se controla desde aquí.</div>
             <div class="sis-startup-list" id="sis-startup-list"></div>
           </div>
         </div>
@@ -1640,7 +1640,7 @@ registerRenderer("sistema", {
       <div class="sis-section">
         <div class="sis-section-header">${icon("delete_sweep")} Desinstalación profunda</div>
         <div class="sis-section-body">
-          <div class="sis-hint">Abre el desinstalador propio de cada programa (nunca uno silencioso) y, si querés, busca después carpetas que le hayan quedado sueltas.</div>
+          <div class="sis-hint">Abre el desinstalador propio de cada programa (nunca uno silencioso) y, si quieres, busca después carpetas que le hayan quedado sueltas.</div>
           <div class="sis-uninstall-list" id="sis-uninstall-list"></div>
           <div class="sis-leftovers" id="sis-leftovers"></div>
         </div>
@@ -1655,8 +1655,8 @@ registerRenderer("sistema", {
           <!-- NUEVO (pedido del usuario -- "no quiero tener que ir hasta la
                herramienta para capturar una ventana"): la selección de
                ventana ahora vive DENTRO de la superposición oscura misma
-               (capture.html) -- pasás el mouse por encima y se resalta, clic
-               para capturarla -- así que el desplegable aparte que había acá
+               (capture.html) -- pasas el mouse por encima y se resalta, clic
+               para capturarla -- así que el desplegable aparte que había aquí
                (elegir de una lista + botón "Copiar") quedó redundante, era
                una segunda forma de hacer lo mismo pero más lenta. Se sacó. -->
           <div class="sis-row">
@@ -1674,7 +1674,7 @@ registerRenderer("sistema", {
               <button type="button" class="sis-btn" id="sis-hotkey-record-btn">${icon("keyboard")} <span id="sis-hotkey-current">Ctrl+Alt+S</span></button>
               <span class="sis-hint" id="sis-hotkey-msg"></span>
             </div>
-            <div class="sis-hint">Funciona aunque Atelier no tenga el foco. Tocá el botón y presioná la combinación que quieras usar (con al menos una tecla modificadora -- Ctrl, Alt, Shift o Super).</div>
+            <div class="sis-hint">Funciona aunque Atelier no tenga el foco. Toca el botón y presiona la combinación que quieras usar (con al menos una tecla modificadora -- Ctrl, Alt, Shift o Super).</div>
           </div>
         </div>
       </div>
@@ -1699,7 +1699,7 @@ registerRenderer("sistema", {
         // por onShow() (ver más abajo), o directamente por NADA si ya
         // estaba a la vista cuando se clickeó la bandeja (main.js corta
         // camino ahí, ver selectTool). applyPendingTabJump() se llama
-        // acá Y en esos otros dos casos para cubrir los tres -- es un
+        // aquí Y en esos otros dos casos para cubrir los tres -- es un
         // PULL (sys_take_pending_tab), no un evento más, así que no
         // importa el orden de llegada ni si esto corre antes de que la
         // pestaña siquiera exista.
@@ -1729,7 +1729,7 @@ registerRenderer("sistema", {
         renderShutdownPresets();
         q("sis-shutdown-start-btn").onclick = () => {
             const v = parseInt(q("sis-shutdown-custom").value, 10);
-            if (!v || v <= 0) { alert("Ingresá una cantidad de minutos válida."); return; }
+            if (!v || v <= 0) { alert("Ingresa una cantidad de minutos válida."); return; }
             startShutdownTimer(v);
         };
         q("sis-shutdown-cancel-btn").onclick = cancelShutdownTimer;
@@ -1772,7 +1772,7 @@ registerRenderer("sistema", {
     // Sistema es una herramienta "persistente" (nunca se destruye al
     // cambiar de pestaña, ver main.js), así que sin este par sus sondeos
     // en vivo (CPU/RAM/disco cada 1.5s, procesos+GPU cada 1.3-5s) seguían
-    // corriendo de fondo estuviera a la vista o no. Se cortan acá y se
+    // corriendo de fondo estuviera a la vista o no. Se cortan aquí y se
     // retoman al volver -- el resto (filtro de color, "mantener
     // despierta", brillo) sigue como está, a propósito: eso SÍ tiene que
     // seguir activo con la pestaña oculta.

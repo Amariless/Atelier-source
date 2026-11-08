@@ -2,7 +2,7 @@
 
 // NUEVO (pedido del usuario -- pestañas de más documentos de diseño):
 // registro global y genérico -- cada documento nuevo (guion.js,
-// guion-literario.js, diseno-sonoro.js, storyboard.js) se anota acá con
+// guion-literario.js, diseno-sonoro.js, storyboard.js) se anota aquí con
 // su propio módulo self-contained ({ mount(container), unmount() }) sin
 // que este archivo (ya bastante grande de por sí) necesite saber nada de
 // su contenido interno. `window` (no una variable local) porque cada
@@ -24,7 +24,7 @@ window.GDD_DOCS = window.GDD_DOCS || {
         // cuatro copias redundantes del mismo dato, una por pestaña, que
         // es justo lo que se sentía como "acumulándose" al ir cambiando de
         // pestaña. Los 4 documentos nuevos ya no tienen su propia caja
-        // editable -- leen el título/autor DE ACÁ (el panel del Documento
+        // editable -- leen el título/autor DE AQUÍ (el panel del Documento
         // de Diseño, la pestaña "de siempre", que sigue siendo la única
         // fuente editable) y lo muestran de solo lectura. El panel del
         // Documento de Diseño en sí NO se tocó -- sigue siendo el mismo
@@ -50,7 +50,7 @@ window.GDD_DOCS = window.GDD_DOCS || {
         async getBaseDir(subfolder) {
             let base = null;
             try {
-                const toolsDir = await invoke("get_tools_dir");
+                const toolsDir = await invoke("get_user_data_dir");
                 const cfgPath = `${toolsDir}/gdd/config.json`;
                 if (await invoke("fs_exists", { path: cfgPath })) {
                     const bytes = await invoke("fs_read_file", { path: cfgPath });
@@ -187,7 +187,7 @@ window.GDD_DOCS = window.GDD_DOCS || {
         // carpetas -- nunca los duplica ni los mueve. Cada una de las 4
         // herramientas (guion/guion-literario/diseno-sonoro/storyboard)
         // llama a openCombinedModal() desde su propio botón "Proyecto
-        // combinado" -- toda la lógica vive acá UNA sola vez en vez de
+        // combinado" -- toda la lógica vive aquí UNA sola vez en vez de
         // reimplementarse 4 veces.
         // ════════════════════════════════════════════════════════════
         DOC_TYPE_META: {
@@ -272,7 +272,7 @@ window.GDD_DOCS = window.GDD_DOCS || {
         // casillero vinculado en este mismo modal lo hace directo.
         // `window.GDD_DOCS.activateTab` lo expone registerRenderer("gdd",
         // ...) en cuanto esa pestaña se monta la primera vez -- siempre
-        // va a estar disponible acá porque este modal solo se puede abrir
+        // va a estar disponible aquí porque este modal solo se puede abrir
         // DESDE una de las 4 sub-pestañas, que ya implica que "gdd" está
         // montado.
         async openLinkedDoc(tipo, filename) {
@@ -350,14 +350,14 @@ window.GDD_DOCS = window.GDD_DOCS || {
                 const current = opts.getCurrent();
                 body.innerHTML = `
                     <div class="gdd-combo-current">${current.filename
-                        ? `Documento actual acá: <b>${U.esc(current.titulo || current.filename)}</b> (${meta.label})`
-                        : `Este documento todavía no está guardado -- guardalo primero (botón "Guardar") para poder vincularlo a un proyecto combinado.`}</div>
+                        ? `Documento actual aquí: <b>${U.esc(current.titulo || current.filename)}</b> (${meta.label})`
+                        : `Este documento todavía no está guardado -- guárdalo primero (botón "Guardar") para poder vincularlo a un proyecto combinado.`}</div>
                     <div class="gdd-combo-new-row">
                         <input class="gdd-input" id="gdd-combo-new-name" placeholder="Nombre de un proyecto combinado nuevo…"/>
                         <button type="button" class="gdd-generate-btn" id="gdd-combo-create" ${current.filename ? "" : "disabled"}>${U.icon("add")} Crear y vincular</button>
                     </div>
                     <div class="gdd-combo-list">
-                        ${projects.length ? projects.map(p => renderProject(p)).join("") : `<div class="gdd-placeholder-sm">Todavía no hay proyectos combinados -- creá uno arriba desde un documento ya guardado.</div>`}
+                        ${projects.length ? projects.map(p => renderProject(p)).join("") : `<div class="gdd-placeholder-sm">Todavía no hay proyectos combinados -- crea uno arriba desde un documento ya guardado.</div>`}
                     </div>`;
 
                 function renderProject(p) {
@@ -368,7 +368,7 @@ window.GDD_DOCS = window.GDD_DOCS || {
                         if (linked && !isHere) {
                             // NUEVO: saltar directo a la otra pestaña con
                             // ese documento ya cargado -- antes solo se
-                            // podía desvincular desde acá, para VERLO
+                            // podía desvincular desde aquí, para VERLO
                             // había que ir a mano a la otra herramienta y
                             // buscarlo en su lista de guardados.
                             action = `<span class="gdd-combo-slot-file" title="${U.escAttr(linked)}">${U.esc(linked)}</span><button type="button" class="gdd-mini-btn gdd-combo-open" data-tipo="${slotTipo}" data-filename="${U.escAttr(linked)}" title="Abrir en la pestaña de ${slotMeta.label}">${U.icon("folder")} Abrir</button><button type="button" class="gdd-mini-btn gdd-combo-unlink" data-id="${p.id}" data-tipo="${slotTipo}">Desvincular</button>`;
@@ -377,7 +377,7 @@ window.GDD_DOCS = window.GDD_DOCS || {
                         } else if (isHere && current.filename) {
                             action = `<button type="button" class="gdd-mini-btn gdd-combo-link" data-id="${p.id}" data-tipo="${slotTipo}" data-filename="${U.escAttr(current.filename)}">${U.icon("add")} Vincular el actual</button>`;
                         } else {
-                            action = `<span class="gdd-combo-slot-empty">${isHere ? "guardá este documento para vincularlo" : `sin vincular -- abrí ${slotMeta.label} para agregarlo`}</span>`;
+                            action = `<span class="gdd-combo-slot-empty">${isHere ? "guarda este documento para vincularlo" : `sin vincular -- abre ${slotMeta.label} para agregarlo`}</span>`;
                         }
                         return `<div class="gdd-combo-slot${linked ? " linked" : ""}${isHere ? " here" : ""}">
                             <span class="gdd-combo-slot-icon">${U.icon(slotMeta.icon)}</span>
@@ -1476,7 +1476,7 @@ registerRenderer("gdd", (() => {
     async function loadGddConfig(toolId) {
         const fallback = { default_author: "", default_format: "notion", save_folder: "" };
         try {
-            const toolsDir = await invoke("get_tools_dir");
+            const toolsDir = await invoke("get_user_data_dir");
             const path = `${toolsDir}/${toolId}/config.json`;
             const exists = await invoke("fs_exists", { path });
             if (!exists) return fallback;
@@ -1495,7 +1495,7 @@ registerRenderer("gdd", (() => {
 
     async function getGddDir() {
         if (S.config && S.config.save_folder) return S.config.save_folder.replace(/[\\/]+$/, "");
-        if (!S._toolsDir) S._toolsDir = await invoke("get_tools_dir");
+        if (!S._toolsDir) S._toolsDir = await invoke("get_user_data_dir");
         const base = S._toolsDir.replace(/[\\/]+$/, "");
         return `${base}/${TOOL_ID}/GDDs`;
     }
@@ -1887,10 +1887,10 @@ registerRenderer("gdd", (() => {
 
     // NUEVO (pestañas de más documentos de diseño): switchea entre los 5
     // paneles (mostrar/ocultar, nunca destruir -- mismo espíritu que las
-    // herramientas "persistentes" del resto de la app, pero acá interno a
+    // herramientas "persistentes" del resto de la app, pero aquí interno a
     // esta sola herramienta) y monta el módulo externo correspondiente la
     // PRIMERA vez que se abre su pestaña (guion.js/etc. -- ver GDD_DOCS
-    // arriba). El GDD de siempre (id "gdd") no pasa por acá -- ya está
+    // arriba). El GDD de siempre (id "gdd") no pasa por aquí -- ya está
     // montado de una en su propio panel apenas render() termina de armar
     // el HTML.
     // FIX: esta herramienta NO es "persistente" (ver tool.json) -- cada
@@ -1898,10 +1898,10 @@ registerRenderer("gdd", (() => {
     // HTML de cero (el de antes se destruyó al salir). El propio archivo
     // .js, en cambio, solo se carga y ejecuta UNA vez por sesión de la
     // app entera (ver _loadedUiScripts en main.js) -- así que si este Set
-    // se declarara una sola vez acá afuera, una segunda visita a la
+    // se declarara una sola vez aquí afuera, una segunda visita a la
     // herramienta lo encontraría con pestañas "ya montadas" que en
     // realidad son paneles vacíos recién creados. Se resetea al principio
-    // de cada render() (ver más abajo) en vez de una sola vez acá.
+    // de cada render() (ver más abajo) en vez de una sola vez aquí.
     let _mountedDocs = new Set(["gdd"]);
     // NUEVO (pedido del usuario -- "que cuando cambio de herramienta, al
     // volver, me ponga donde estaba"): esta herramienta no es
@@ -1955,7 +1955,7 @@ registerRenderer("gdd", (() => {
         // Disponible para cualquier documento (openCombinedModal vive
         // afuera de este IIFE, en GDD_DOCS.utils) -- "saltar a la pestaña
         // X" es útil más allá de los proyectos combinados, así que queda
-        // expuesto acá una sola vez, no atado a esa única llamada.
+        // expuesto aquí una sola vez, no atado a esa única llamada.
         window.GDD_DOCS.activateTab = activateDocTab;
     }
 
@@ -1981,7 +1981,7 @@ registerRenderer("gdd", (() => {
             // get_tool_ui en lib.rs, que ahora también los carga) con su
             // propio guardado/carga/exportado, completamente separados
             // entre sí y del GDD. El GDD de toda la vida ES la primera
-            // pestaña -- su markup/lógica de acá abajo no cambió en nada,
+            // pestaña -- su markup/lógica de aquí abajo no cambió en nada,
             // solo quedó adentro de su propio panel (#gdd-doc-panel-gdd)
             // en vez de ser directo el body entero.
             area.innerHTML = `
@@ -2134,18 +2134,18 @@ registerRenderer("gdd", (() => {
             });
 
             // NUEVO: el botón que oculta/muestra esta tira de pestañas ya
-            // no vive acá adentro -- se movió al header genérico de la app
+            // no vive aquí adentro -- se movió al header genérico de la app
             // (#tabs-hide-btn en main.js, "arriba junto al que esconde la
             // barra izquierda", pedido del usuario), que manipula
             // #gdd-tabs-root directamente y guarda el mismo
-            // TABS_COLLAPSED_KEY. Acá ya no hace falta wiring propio.
+            // TABS_COLLAPSED_KEY. Aquí ya no hace falta wiring propio.
 
             wireDocTabs();
 
             // NUEVO: restaura la pestaña donde estabas -- reusa el mismo
             // click() que dispara el usuario, así se monta/sincroniza
             // exactamente igual que si lo hubieras elegido a mano, sin
-            // duplicar esa lógica acá.
+            // duplicar esa lógica aquí.
             try {
                 const lastTab = localStorage.getItem(LAST_TAB_KEY);
                 if (lastTab && lastTab !== "gdd") {

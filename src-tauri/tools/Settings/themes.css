@@ -17,11 +17,11 @@
 @font-face { font-family: 'Josefin Sans';    src: url('fonts/Josefin_Sans/static/JosefinSans-Bold.ttf');      font-weight: 700; }
 @font-face { font-family: 'Share Tech Mono'; src: url('fonts/Share_Tech_Mono/ShareTechMono-Regular.ttf');     font-weight: 400; }
 /* FIX (auditoría de skins -- "fuentes sin usar"): Bebas Neue, Cinzel e
-   IM Fell English estaban bundleadas acá pero ningún [data-theme] las
+   IM Fell English estaban bundleadas aquí pero ningún [data-theme] las
    usaba ni una sola vez -- peso muerto en el instalador. Nunito se sumó
    a la lista al mover PS1 a IBM Plex Mono (ver más abajo). Los archivos
    .ttf siguen en tools/Settings/fonts/ por si alguna vez arrancan un
-   tema nuevo; lo que se saca acá es solo la declaración que los cargaba
+   tema nuevo; lo que se saca aquí es solo la declaración que los cargaba
    sin que nadie los pidiera. */
 
 /*    Keyframes                                                              */
@@ -299,7 +299,7 @@
     --bg-base:#0000aa;--bg-sidebar:#000088;--bg-surface:#0000cc;
     --bg-hover:#4444cc;--bg-active:#0044aa;
     --accent:#aaaaaa;--accent-dim:#555;
-    /* FIX (auditoría de contraste -- "asegurate que los temas sean
+    /* FIX (auditoría de contraste -- "asegúrate que los temas sean
        ricos visualmente"): #777 sobre este azul BIOS (#0000aa) daba
        2.97:1 -- por debajo de WCAG AA incluso para texto secundario.
        #9999cc mantiene el mismo gris apagado (ahora con un tinte azulado
@@ -457,7 +457,7 @@
        fuente de píxeles genuina sin distinción de altura de x -- perfecta
        para el título/menú corto, ilegible para texto largo (descripción
        de herramienta, ayudas). --font-body es lo que consultan esos
-       elementos (ver styles.css) -- acá cae en la Plex Mono que el resto
+       elementos (ver styles.css) -- aquí cae en la Plex Mono que el resto
        de la app ya trae bundleada, sin sumar ningún asset nuevo. */
     --font-body:'IBM Plex Mono',monospace;
 }

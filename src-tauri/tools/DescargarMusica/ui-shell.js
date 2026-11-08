@@ -9,7 +9,7 @@
 // registerRenderer("downloader", ...) y registerRenderer("explorer", ...)
 // ya corrieron y quedaron guardados en el registro global apenas este
 // script arranca -- getRenderer(...) (recién agregado a los parámetros
-// que main.js inyecta, ver loadToolUi) los recupera acá para dibujar cada
+// que main.js inyecta, ver loadToolUi) los recupera aquí para dibujar cada
 // uno dentro de su propia pestaña.
 //
 // tool.json de esta carpeta ahora tiene "input": "musichub" -- por eso
@@ -45,7 +45,7 @@ registerRenderer("musichub", {
         // esa pestaña -- su render() dispara de una una búsqueda de
         // recomendaciones (Last.fm/YouTube), y antes de la fusión eso solo
         // pasaba si el usuario abría esa herramienta a propósito. Montarla
-        // de una acá metería ese tráfico de red también para quien solo
+        // de una aquí metería ese tráfico de red también para quien solo
         // quiere descargar y nunca toca "Explorar".
         let exMounted = false;
         function mountExplorerIfNeeded() {
@@ -56,7 +56,7 @@ registerRenderer("musichub", {
             // armar su layout (incluido display:flex) -- como esto corre
             // recién al entrar a la pestaña "Explorar", en ese momento SÍ
             // tiene que quedar visible, así que no hace falta ocultarlo
-            // acá (a diferencia de si se montara de entrada, ver historial
+            // aquí (a diferencia de si se montara de entrada, ver historial
             // de este archivo).
         }
 

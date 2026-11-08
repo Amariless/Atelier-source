@@ -31,7 +31,7 @@ struct LrcLibItem {
 
 fn item_to_result(item: &LrcLibItem) -> Option<SourceLyrics> {
     // FIX (mismo criterio que metadata.rs con lyrics.ovh/genius): se
-    // prioriza syncedLyrics acá -- a diferencia del buscador de letra
+    // prioriza syncedLyrics aquí -- a diferencia del buscador de letra
     // PLANA de Music Metadata Updater, este comando existe justamente para
     // conseguir sincronía real, así que si hay syncedLyrics se usa esa
     // aunque también exista plainLyrics.
@@ -61,7 +61,7 @@ async fn try_get(artist: &str, title: &str, album: Option<&str>, duration_secs: 
     let resp = HTTP.get(url).send().await.ok()?;
     if !resp.status().is_success() {
         // 404 = sin match exacto para esta combinación -- no es un error,
-        // solo "acá no hay nada", se sigue con el próximo intento.
+        // solo "aquí no hay nada", se sigue con el próximo intento.
         return None;
     }
     let item: LrcLibItem = resp.json().await.ok()?;
@@ -96,7 +96,7 @@ async fn try_search(artist: &str, title: &str) -> Option<SourceLyrics> {
 // LRCLIB tiene submissions de la comunidad, y puede haber más de una
 // entrada para la misma canción -- algunas solo con plainLyrics, otras con
 // syncedLyrics real. El primer intento en devolver ALGO (aunque sea solo
-// texto plano) cortaba la cadena acá antes, sin darle nunca la
+// texto plano) cortaba la cadena aquí antes, sin darle nunca la
 // oportunidad a /api/search (que sí encontraba la entrada CON sincronía)
 // de correr. Ahora un resultado sólo-texto-plano se GUARDA como candidato
 // de respaldo pero NO corta la búsqueda -- se sigue probando el resto de

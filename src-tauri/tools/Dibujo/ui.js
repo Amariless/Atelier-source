@@ -150,7 +150,7 @@
         return layer;
     }
     // Modos de fusión estilo Photoshop/Affinity -- mismo listado que ya usa
-    // GeneradorGDD/storyboard.js (BLEND_MODES/compositeOpFor), portado acá
+    // GeneradorGDD/storyboard.js (BLEND_MODES/compositeOpFor), portado aquí
     // para que cada capa de Dibujo pueda fusionarse con las de abajo usando
     // el globalCompositeOperation nativo del canvas (ver redrawAll()).
     const BLEND_MODES = [
@@ -300,7 +300,7 @@
     // estándar en cualquier editor serio) ───────────────────────────────
     // Reusa el mismo par manija/arrastre que ya tienen los objetos
     // vectoriales (handlePositions/hitTestHandle/applyHandleDrag) pero
-    // sobre un simple {x,y,w,h} en vez de un objeto con "kind" -- acá no
+    // sobre un simple {x,y,w,h} en vez de un objeto con "kind" -- aquí no
     // hace falta nada de eso, solo el rectángulo.
     let _cropRect = null; // { x, y, w, h } en espacio de lienzo, o null
     function cropHandlePositions(r) {
@@ -364,8 +364,8 @@
         const hint = document.getElementById("dib-crop-hint");
         if (applyBtn) applyBtn.disabled = !_cropRect;
         if (hint) hint.textContent = _cropRect
-            ? `Área: ${Math.round(_cropRect.w)}×${Math.round(_cropRect.h)}px -- arrastrá los bordes o el centro para ajustar.`
-            : "Arrastrá sobre el lienzo para marcar el área a conservar.";
+            ? `Área: ${Math.round(_cropRect.w)}×${Math.round(_cropRect.h)}px -- arrastra los bordes o el centro para ajustar.`
+            : "Arrastra sobre el lienzo para marcar el área a conservar.";
     }
     function cancelCrop() {
         _cropRect = null;
@@ -525,7 +525,7 @@
     }
     // NUEVO: equivalente de pushLayerHistory() para capas vectoriales --
     // clona la lista de objetos ANTES del cambio (agregar/mover/
-    // redimensionar/recolorear/borrar uno) en vez de los píxeles, que acá
+    // redimensionar/recolorear/borrar uno) en vez de los píxeles, que aquí
     // no son la fuente de verdad.
     function pushVectorHistory(layerIdx) {
         const layer = S.layers[layerIdx];
@@ -699,7 +699,7 @@
             // quede nítido en vez de repartido borroso entre dos filas de
             // píxeles. (Una selección con `mask` -- varita mágica o
             // cualquier combinación sumada/restada -- nunca llega hasta
-            // acá: rasterizeSelToMask/clampToSelection/drawMaskTint la
+            // aquí: rasterizeSelToMask/clampToSelection/drawMaskTint la
             // interceptan antes por su forma real, este rect es solo un
             // respaldo razonable si algo llamara a esto directo.)
             p.rect(sel.x + .5, sel.y + .5, sel.w, sel.h);
@@ -1067,7 +1067,7 @@
     function copySelection() {
         if (!S.selection) { notify("No hay selección para copiar."); return; }
         const layer = S.layers[S.activeLayer];
-        if (!layer || layer.type === "vector") { notify("Copiar es para capas raster -- rasterizá esta capa primero, o elegí otra."); return; }
+        if (!layer || layer.type === "vector") { notify("Copiar es para capas raster -- rasteriza esta capa primero, o elige otra."); return; }
         const mask = rasterizeSelToMask(S.selection);
         const cut = extractCutout(layer, mask);
         if (!cut) return;
@@ -1077,7 +1077,7 @@
     function cutSelection() {
         if (!S.selection) { notify("No hay selección para cortar."); return; }
         const layer = S.layers[S.activeLayer];
-        if (!layer || layer.type === "vector") { notify("Cortar es para capas raster -- rasterizá esta capa primero, o elegí otra."); return; }
+        if (!layer || layer.type === "vector") { notify("Cortar es para capas raster -- rasteriza esta capa primero, o elige otra."); return; }
         const mask = rasterizeSelToMask(S.selection);
         const cut = extractCutout(layer, mask);
         if (!cut) return;
@@ -1100,8 +1100,8 @@
     function pasteClipboard() {
         if (!_clipboard) { notify("No hay nada copiado."); return; }
         const layer = S.layers[S.activeLayer];
-        if (!layer || !layer.visible) { notify("Elegí una capa visible para pegar."); return; }
-        if (layer.type === "vector") { notify("Pegar es para capas raster -- rasterizá esta capa primero, o elegí otra."); return; }
+        if (!layer || !layer.visible) { notify("Elige una capa visible para pegar."); return; }
+        if (layer.type === "vector") { notify("Pegar es para capas raster -- rasteriza esta capa primero, o elige otra."); return; }
         pushLayerHistory();
         const x = Math.round((S.width - _clipboard.w) / 2), y = Math.round((S.height - _clipboard.h) / 2);
         const ctx = layer.canvas.getContext("2d");
@@ -1177,7 +1177,7 @@
         _textEdit = { el: ta, layerIdx: S.activeLayer, objId: existingObj ? existingObj.id : null, fontSize, color, x, y };
         autosizeTextEdit(ta);
         // FIX (encontrado en pruebas -- el cuadro se cerraba solo apenas
-        // aparecía): el clic que llega hasta acá viene de un pointerdown
+        // aparecía): el clic que llega hasta aquí viene de un pointerdown
         // con displayCanvas.setPointerCapture() ya activo (ver el
         // principio de onPointerDown, es así para CUALQUIER herramienta).
         // Eso hace que el mouseup/click de ESE MISMO clic se retargetee
@@ -1191,7 +1191,7 @@
         setTimeout(() => { ta.focus(); if (existingObj) ta.select(); }, 0);
         ta.oninput = () => autosizeTextEdit(ta);
         // NUEVO: el listener global de atajos (wire()) ya ignora los
-        // eventos con foco en un <textarea> -- alcanza con Escape acá,
+        // eventos con foco en un <textarea> -- alcanza con Escape aquí,
         // que ese listener global nunca llega a ver.
         ta.addEventListener("keydown", e => { if (e.key === "Escape") { e.preventDefault(); commitTextEdit(true); } });
         ta.addEventListener("blur", () => commitTextEdit(false));
@@ -1257,7 +1257,7 @@
     // NUEVO (sumar/restar selección -- pedido del usuario "lo mas
     // profesional posible"): Shift+clic suma, Ctrl+clic resta -- Alt ya
     // significaba "tomar color" para CUALQUIER herramienta (ver el
-    // primer chequeo de onPointerDown), así que no podía reusarse acá
+    // primer chequeo de onPointerDown), así que no podía reusarse aquí
     // sin romper eso. _selModifier/_selBaseMask se capturan al EMPEZAR
     // el gesto (select/lasso/varita) y se consumen en combineSelection()
     // al terminarlo -- select y lasso terminan el gesto en pointerup, la
@@ -1292,7 +1292,7 @@
         if (_resizingBrush) { e.preventDefault(); endBrushResize(e.button !== 2); return; }
         // FIX (bug reportado -- "le falta el clic en la rueda del mouse
         // para moverse"): este freno cortaba la función ANTES de llegar
-        // al chequeo de e.buttons===4 de acá abajo para cualquier botón
+        // al chequeo de e.buttons===4 de aquí abajo para cualquier botón
         // que no fuera el izquierdo -- el botón central (e.button === 1)
         // nunca llegaba a panear salvo que la herramienta ya fuera
         // "Mover". Ahora btn central pasa el freno sea cual sea la
@@ -1310,7 +1310,7 @@
         // de la selección (o sin selección, o en una capa vectorial)
         // sigue paneando como siempre. Ctrl deja el original intacto
         // (mueve una COPIA, no lo corta) -- Alt ya significaba "tomar
-        // color" así que no podía reusarse acá (mismo motivo que
+        // color" así que no podía reusarse aquí (mismo motivo que
         // Shift/Ctrl para sumar/restar selección más abajo).
         if (S.tool === "move" && e.button === 0 && !_spaceHeld && S.selection) {
             const layer = S.layers[S.activeLayer];
@@ -1351,7 +1351,7 @@
         // NUEVO (pedido del usuario -- "lo mas profesional posible...
         // Affinity/Photoshop"): lazo -- selección de forma libre,
         // portado del mismo concepto que ya usa storyboard.js (ahí es
-        // "recortar", acá selecciona para limitar dónde pinta el
+        // "recortar", aquí selecciona para limitar dónde pinta el
         // pincel/balde/ajustes, igual que la selección rectangular).
         if (S.tool === "lasso") {
             _lassoing = true; _lassoPoints = [[pt.x, pt.y]];
@@ -1365,12 +1365,12 @@
         // contigua del mismo color, con la MISMA tolerancia que ya usa
         // el balde (mismo criterio de "qué cuenta como parecido").
         // Shift/Ctrl suman/restan a lo que ya había, igual que
-        // Selección/Lazo. Un solo clic, sin arrastre -- se resuelve acá
+        // Selección/Lazo. Un solo clic, sin arrastre -- se resuelve aquí
         // mismo, no hace falta nada en pointermove/pointerup.
         if (S.tool === "wand") {
             const layer = S.layers[S.activeLayer];
             if (!layer || !layer.visible) return;
-            if (layer.type === "vector") { notify("La varita mágica es para capas raster -- rasterizá esta capa primero, o elegí otra."); return; }
+            if (layer.type === "vector") { notify("La varita mágica es para capas raster -- rasteriza esta capa primero, o elige otra."); return; }
             const result = computeWandMask(layer.canvas.getContext("2d"), pt.x, pt.y, 24);
             if (!result) return; // clic afuera del lienzo
             const modifier = e.shiftKey ? "add" : (e.ctrlKey ? "subtract" : null);
@@ -1415,7 +1415,7 @@
         // un clic aparte solo para elegirlo); clic en vacío = deseleccionar.
         if (S.tool === "object") {
             const layer = S.layers[S.activeLayer];
-            if (!layer || layer.type !== "vector") { notify("Elegí una capa vectorial para seleccionar objetos -- ver el botón de \"+ vector\" en Capas."); return; }
+            if (!layer || layer.type !== "vector") { notify("Elige una capa vectorial para seleccionar objetos -- ver el botón de \"+ vector\" en Capas."); return; }
             const selObj = _selectedObjectId && layer.objects.find(o => o.id === _selectedObjectId);
             const handle = selObj ? hitTestHandle(selObj, pt) : null;
             if (selObj && handle) {
@@ -1438,7 +1438,7 @@
         if (S.tool === "bucket") {
             const layer = S.layers[S.activeLayer];
             if (!layer || !layer.visible) return;
-            if (layer.type === "vector") { notify("El balde es para capas raster -- rasterizá esta capa primero, o pintá en otra."); return; }
+            if (layer.type === "vector") { notify("El balde es para capas raster -- rasteriza esta capa primero, o pinta en otra."); return; }
             pushLayerHistory();
             floodFillLayer(layer.canvas.getContext("2d"), pt.x, pt.y, S.brush.color, selectionMask());
             redrawAll();
@@ -1466,14 +1466,14 @@
         if (S.tool === "gradient") {
             const layer = S.layers[S.activeLayer];
             if (!layer || !layer.visible) return;
-            if (layer.type === "vector") { notify("El degradado es para capas raster -- rasterizá esta capa primero, o pintá en otra."); return; }
+            if (layer.type === "vector") { notify("El degradado es para capas raster -- rasteriza esta capa primero, o pinta en otra."); return; }
             _gradienting = true; _gradientStart = pt;
             return;
         }
         // brush / eraser
         const layer = S.layers[S.activeLayer];
         if (!layer || !layer.visible) return;
-        if (layer.type === "vector") { notify("El pincel/goma son para capas raster -- rasterizá esta capa primero, o pintá en otra."); return; }
+        if (layer.type === "vector") { notify("El pincel/goma son para capas raster -- rasteriza esta capa primero, o pinta en otra."); return; }
         pushLayerHistory();
         _drawing = true; _lastPt = pt;
         const ctx = layer.canvas.getContext("2d");
@@ -1636,7 +1636,7 @@
                 // Clic sin arrastrar (recuadro casi nulo) -- ninguna
                 // marca todavía, mismo criterio que la selección
                 // rectangular. Clampeado a los bordes del lienzo recién
-                // ACÁ (no en cada frame) para poder arrastrar libremente
+                // AQUÍ (no en cada frame) para poder arrastrar libremente
                 // durante el gesto sin que se trabe contra el borde.
                 let x = Math.max(0, _cropRect.x), y = Math.max(0, _cropRect.y);
                 let w = Math.min(_cropRect.w, S.width - x), h = Math.min(_cropRect.h, S.height - y);
@@ -1660,7 +1660,7 @@
         }
         if (_shaping && _shapeStart) {
             _shaping = false;
-            // El historial se guarda ACÁ (al soltar, con la capa todavía
+            // El historial se guarda AQUÍ (al soltar, con la capa todavía
             // intacta) y no en cada frame de vista previa -- finalizeShape
             // es la única llamada que de verdad la modifica. Vectorial vs
             // raster usan cada una su propio tipo de historial (objetos
@@ -1894,7 +1894,7 @@
     function rgbCssToHex(css) {
         // los swatches guardan el color en style.background como hex
         // directo (se setea con el mismo string hex) -- si por algún
-        // motivo el navegador lo normalizó a rgb(...), se convierte acá.
+        // motivo el navegador lo normalizó a rgb(...), se convierte aquí.
         const m = /^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/.exec(css);
         if (!m) return css;
         return rgbToHex(parseInt(m[1], 10), parseInt(m[2], 10), parseInt(m[3], 10));
@@ -2208,7 +2208,7 @@
     function applyInstantAdjustment(kind) {
         const layer = S.layers[S.activeLayer];
         if (!layer || !layer.visible) return;
-        if (layer.type === "vector") { notify("Los ajustes son para capas raster -- rasterizá esta capa primero."); return; }
+        if (layer.type === "vector") { notify("Los ajustes son para capas raster -- rasteriza esta capa primero."); return; }
         const ctx = layer.canvas.getContext("2d");
         const r = adjustmentRegion(layer);
         pushLayerHistory();
@@ -2227,7 +2227,7 @@
     function openAdjustDialog(kind) {
         const layer = S.layers[S.activeLayer];
         if (!layer || !layer.visible) return;
-        if (layer.type === "vector") { notify("Los ajustes son para capas raster -- rasterizá esta capa primero."); return; }
+        if (layer.type === "vector") { notify("Los ajustes son para capas raster -- rasteriza esta capa primero."); return; }
         document.querySelectorAll(".dib-adjust-pop").forEach(el => el.remove());
         const ctx = layer.canvas.getContext("2d");
         const r = adjustmentRegion(layer);
@@ -2682,7 +2682,7 @@
         // de su caja mientras está abierto (ver openFloatingPopover más
         // abajo), reparentado a <body> -- si render() se vuelve a llamar
         // mientras estaba abierto (agregar un color, cambiar de paleta…),
-        // el de <body> queda huérfano. Se limpia ACÁ, antes de pisar
+        // el de <body> queda huérfano. Se limpia AQUÍ, antes de pisar
         // root.innerHTML, para que nunca quede un popover flotando de un
         // estado viejo.
         document.querySelectorAll(".dib-wheel-pop[data-floating]").forEach(el => el.remove());
@@ -2694,10 +2694,10 @@
             <button type="button" class="dib-tbtn" data-tool="select" title="Selección rectangular (M) -- Shift suma, Ctrl resta">${icon("select")}</button>
             <button type="button" class="dib-tbtn" data-tool="lasso" title="Lazo -- selección de forma libre (L) -- Shift suma, Ctrl resta">${icon("gesture")}</button>
             <button type="button" class="dib-tbtn" data-tool="wand" title="Varita mágica -- selecciona por color (W) -- Shift suma, Ctrl resta">${icon("wand")}</button>
-            <button type="button" class="dib-tbtn" data-tool="move" title="Mover lienzo / paneo (V, rueda del mouse, o mantené apretada la barra espaciadora) -- con una selección activa, arrastrar adentro mueve su contenido (Ctrl = mover una copia)">${icon("open_with")}</button>
+            <button type="button" class="dib-tbtn" data-tool="move" title="Mover lienzo / paneo (V, rueda del mouse, o mantén apretada la barra espaciadora) -- con una selección activa, arrastrar adentro mueve su contenido (Ctrl = mover una copia)">${icon("open_with")}</button>
             <button type="button" class="dib-tbtn" data-tool="eyedropper" title="Gotero -- tomar color">${icon("colorize")}</button>
             <button type="button" class="dib-tbtn" data-tool="bucket" title="Relleno (G)">${icon("format_color_fill")}</button>
-            <button type="button" class="dib-tbtn" data-tool="gradient" title="Degradado -- arrastrá para definir dirección/alcance (U)">${icon("gradient_tool")}</button>
+            <button type="button" class="dib-tbtn" data-tool="gradient" title="Degradado -- arrastra para definir dirección/alcance (U)">${icon("gradient_tool")}</button>
             <button type="button" class="dib-tbtn" data-tool="rect" title="Rectángulo relleno (R)">${icon("crop_square")}</button>
             <button type="button" class="dib-tbtn" data-tool="ellipse" title="Elipse rellena (O)">${icon("circle")}</button>
             <button type="button" class="dib-tbtn" data-tool="line" title="Línea recta (N)">${icon("horizontal_rule")}</button>
@@ -2744,7 +2744,7 @@
               </div>
 
               <div class="dib-dock-section">
-                <div class="dib-dock-title" title="Mantené apretada F y movés el mouse para cambiar el tamaño en vivo -- clic o F de nuevo confirma, clic derecho cancela">Pincel</div>
+                <div class="dib-dock-title" title="Mantén apretada F y mueves el mouse para cambiar el tamaño en vivo -- clic o F de nuevo confirma, clic derecho cancela">Pincel</div>
                 <label class="dib-field-label">Tamaño <span id="dib-size-val">${S.brush.size}px</span></label>
                 <input type="range" id="dib-size" min="1" max="200" value="${S.brush.size}">
                 <label class="dib-field-label">Opacidad <span id="dib-opacity-val">${Math.round(S.brush.opacity * 100)}%</span></label>
@@ -2829,7 +2829,7 @@
 
               <div class="dib-dock-section hidden" id="dib-crop-panel">
                 <div class="dib-dock-title">Recortar lienzo</div>
-                <div class="dib-placeholder-sm" id="dib-crop-hint">Arrastrá sobre el lienzo para marcar el área a conservar.</div>
+                <div class="dib-placeholder-sm" id="dib-crop-hint">Arrastra sobre el lienzo para marcar el área a conservar.</div>
                 <div class="dib-row">
                   <button type="button" class="dib-btn dib-btn-primary" id="dib-crop-apply" disabled>${icon("check")} Aplicar</button>
                   <button type="button" class="dib-btn" id="dib-crop-cancel">${icon("close")} Cancelar</button>
@@ -2842,7 +2842,7 @@
                   <button type="button" class="dib-toggle-btn${S.gradient.type !== "radial" ? " active" : ""}" data-gradtype="linear">Lineal</button>
                   <button type="button" class="dib-toggle-btn${S.gradient.type === "radial" ? " active" : ""}" data-gradtype="radial">Radial</button>
                 </div>
-                <div class="dib-placeholder-sm" style="margin-top:6px;">Arranca del color del pincel (con su opacidad) -- arrastrá para definir dirección o radio.</div>
+                <div class="dib-placeholder-sm" style="margin-top:6px;">Arranca del color del pincel (con su opacidad) -- arrastra para definir dirección o radio.</div>
                 <label class="dib-field-label" style="display:flex;align-items:center;gap:6px;margin-top:8px;cursor:pointer;">
                   <input type="checkbox" id="dib-grad-fade" ${S.gradient.fade ? "checked" : ""}> Terminar en transparente
                 </label>
@@ -2970,7 +2970,7 @@
         // NUEVO (pedido del usuario -- "paletas que se pueden tener por
         // proyecto o guardar de manera global"): puente entre los dos
         // ámbitos -- copia (no mueve) la paleta activa al OTRO lado, para
-        // no tener que rearmarla a mano si querés reusar la de este
+        // no tener que rearmarla a mano si quieres reusar la de este
         // dibujo en todos los demás, o al revés.
         $pal("dib-palette-copy").onclick = () => {
             const pal = paletaActiva();
@@ -2990,7 +2990,7 @@
             if (pal && !pal.colores.includes(S.brush.color)) { pal.colores.push(S.brush.color); persistPaletteList(); render(); }
         };
         $pal("dib-palette-import-text").onclick = () => {
-            const texto = prompt("Pegá acá cualquier texto con colores en formato #hex (ej: #ff0000, #00ff00…) -- se detectan todos automáticamente:");
+            const texto = prompt("Pega aquí cualquier texto con colores en formato #hex (ej: #ff0000, #00ff00…) -- se detectan todos automáticamente:");
             if (!texto) return;
             const hexes = extractHexFromText(texto);
             if (!hexes.length) { alert("No encontré ningún color en formato #hex en ese texto."); return; }

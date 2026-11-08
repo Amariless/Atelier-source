@@ -1,7 +1,7 @@
 // ui.js — KDE Connect (motor: kdeconnect-cli.exe, ver kdeconnect.rs)
 //
 // A diferencia de SyncManager (que habla HTTP con un Syncthing embebido),
-// acá cada acción es una llamada de línea de comandos por separado -- no
+// aquí cada acción es una llamada de línea de comandos por separado -- no
 // hay "estado en vivo" que empujar solo, así que esta UI vive de refrescar
 // la lista de dispositivos a pedido (botón "Buscar") en vez de un polling
 // constante como Sync (kdeconnect-cli tarda un poco por llamada, no tiene
@@ -73,6 +73,8 @@ function isWindows() {
 async function checkInstalled() {
     try { S.binaryInstalled = await invoke("kc_binary_installed"); }
     catch (e) { S.binaryInstalled = false; }
+    try { S.systemManaged = await invoke("kc_system_managed"); }
+    catch (e) { S.systemManaged = false; }
     renderGate();
 }
 
@@ -89,16 +91,16 @@ function renderGate() {
         // FIX (pedido del usuario -- "dice que no está empaquetado, si es
         // el caso, permite simplemente descargarlo, Linux viene con KDE
         // pero igual lo quiero dentro de la app"): el texto de arriba
-        // ("puede que el build esté incompleto -- reinstalá Atelier")
+        // ("puede que el build esté incompleto -- reinstala Atelier")
         // solo tiene sentido en Windows -- ahí SIEMPRE viene vendorizado,
         // así que si falta es de verdad un build roto. En Linux es
         // normal y esperable que todavía no esté -- se ofrece instalarlo
-        // con un clic en vez de mandar a "reinstalá Atelier" (que acá
+        // con un clic en vez de mandar a "reinstala Atelier" (que aquí
         // no arreglaría nada).
         const txt = q("kc-download-prompt-text");
         const installBtn = q("kc-install-btn");
         if (!isWindows()) {
-            if (txt) txt.textContent = "KDE Connect no está instalado en este sistema. Muchas distros ya lo traen -- si no es tu caso, instalalo con un clic.";
+            if (txt) txt.textContent = "KDE Connect no está instalado en este sistema. Muchas distros ya lo traen -- si no es tu caso, instálalo con un clic.";
             if (installBtn) installBtn.classList.remove("hidden");
         }
     }
@@ -117,6 +119,13 @@ function renderPowerBar() {
     const body = q("kc-body");
     if (!dot || !text || !btn || !body) return;
     dot.classList.toggle("kc-status-dot--on", !!S.running);
+    if (S.systemManaged) {
+        // KDE Connect del sistema: Atelier solo lo usa, no lo enciende ni lo apaga.
+        text.textContent = S.running ? "Servicio del sistema activo" : "Servicio del sistema (se activa al buscar)";
+        btn.classList.add("hidden");
+        body.classList.remove("kc-body--dimmed");
+        return;
+    }
     text.textContent = S.togglingPower ? "Trabajando…" : (S.running ? "Encendido" : "Apagado");
     btn.disabled = S.togglingPower;
     btn.innerHTML = `${icon("power_settings_new")} ${S.running ? "Apagar" : "Encender"}`;
@@ -176,8 +185,8 @@ async function doRefresh() {
 // NUEVO (bug reportado -- "vincular desde el celular sin tocar Actualizar
 // en la PC no se refleja"): antes esta UI solo se refrescaba a pedido
 // (botón "Buscar dispositivos") o durante la espera activa de
-// doPairAndWait -- pero esa espera solo corre cuando VOS iniciás la
-// vinculación tocando "Vincular" acá. Si en cambio abrís la app de KDE
+// doPairAndWait -- pero esa espera solo corre cuando VOS inicias la
+// vinculación tocando "Vincular" aquí. Si en cambio abres la app de KDE
 // Connect en el celular y la vinculación (o la reconexión de un
 // dispositivo ya vinculado) la dispara del OTRO lado, nada la estaba
 // esperando y la UI se quedaba mostrando el estado viejo hasta el próximo
@@ -193,7 +202,7 @@ function startPolling() {
         const wasRunning = S.running;
         try { S.running = await invoke("kc_status"); } catch (e) { S.running = false; }
         if (S.running !== wasRunning) renderPowerBar();
-        if (!S.running) {
+        if (!S.running && !S.systemManaged) {
             if (S.devices.length) { S.devices = []; renderDevices(); }
             return;
         }
@@ -257,7 +266,7 @@ async function runAction(btn, deviceId, command, args, successText, opts) {
 // sola vez, al toque de mandar el pedido -- casi siempre esa foto todavía
 // mostraba "sin vincular" porque el celular ni había alcanzado a
 // preguntar, y como no se volvía a revisar después, la vinculación real
-// (que sí terminaba pasando) nunca se reflejaba acá. Ahora espera de
+// (que sí terminaba pasando) nunca se reflejaba aquí. Ahora espera de
 // verdad: sondea la lista cada 2s durante hasta 30s, y en cuanto ve que
 // este dispositivo puntual ya figura vinculado, refresca la UI sola --
 // sin que el usuario tenga que acordarse de tocar "Buscar dispositivos"
@@ -294,15 +303,15 @@ async function doPairAndWait(btn, deviceId) {
     // use "Buscar dispositivos" más tarde si termina aceptando después.
     btn.disabled = false;
     btn.innerHTML = `${icon("link")} Vincular`;
-    alert("No se confirmó la vinculación a tiempo -- si terminás aceptándola en el celular más tarde, tocá \"Buscar dispositivos\" arriba para que se actualice.");
+    alert("No se confirmó la vinculación a tiempo -- si terminas aceptándola en el celular más tarde, toca \"Buscar dispositivos\" arriba para que se actualice.");
 }
 
 function renderDevices() {
     const wrap = q("kc-devices");
     if (!wrap) return;
 
-    if (!S.running) {
-        wrap.innerHTML = `<div class="kc-empty">KDE Connect está apagado -- encendelo arriba para ver tus dispositivos.</div>`;
+    if (!S.running && !S.systemManaged) {
+        wrap.innerHTML = `<div class="kc-empty">KDE Connect está apagado -- enciéndelo arriba para ver tus dispositivos.</div>`;
         return;
     }
     if (S.loadingDevices && !S.devices.length) {
@@ -314,7 +323,7 @@ function renderDevices() {
         // misma que cualquier KDE Connect que hayas tenido instalado por
         // separado antes) -- arranca sin nada vinculado, aunque ya hayas
         // vinculado el celular con otra instalación.
-        wrap.innerHTML = `<div class="kc-empty">Sin dispositivos vinculados todavía en esta copia de KDE Connect. Abrí KDE Connect en tu celular (misma red Wi-Fi) y tocá "Buscar dispositivos" -- si ya lo vinculaste antes con otra instalación (la de la Microsoft Store, por ejemplo), acá hace falta vincularlo de nuevo.</div>`;
+        wrap.innerHTML = `<div class="kc-empty">Sin dispositivos vinculados todavía en esta copia de KDE Connect. Abre KDE Connect en tu celular (misma red Wi-Fi) y toca "Buscar dispositivos" -- si ya lo vinculaste antes con otra instalación (la de la Microsoft Store, por ejemplo), aquí hace falta vincularlo de nuevo.</div>`;
         return;
     }
 
@@ -363,7 +372,7 @@ function renderDeviceDetail(d) {
     if (!d.reachable) {
         return `
         <div class="kc-device-detail">
-          <p class="kc-hint">No está accesible ahora mismo (¿la misma red Wi-Fi? ¿la app de KDE Connect abierta en el celular?). Las acciones de acá abajo necesitan que esté conectado.</p>
+          <p class="kc-hint">No está accesible ahora mismo (¿la misma red Wi-Fi? ¿la app de KDE Connect abierta en el celular?). Las acciones de aquí abajo necesitan que esté conectado.</p>
           <button type="button" class="kc-btn kc-btn-danger" data-act="unpair">${icon("link_off")} Desvincular</button>
         </div>`;
     }
@@ -376,7 +385,7 @@ function renderDeviceDetail(d) {
         <button type="button" class="kc-btn" data-act="lock">${icon("lock")} Bloquear</button>
         <button type="button" class="kc-btn" data-act="unlock">${icon("lock_open")} Desbloquear</button>
       </div>
-      <p class="kc-hint kc-hint--small">Bloquear/desbloquear no tiene ninguna confirmación real del celular -- kdeconnect-cli manda el pedido y ya, sin esperar respuesta -- así que si el celular lo ignora en silencio (permiso de "administrador de dispositivo" no otorgado, o el gestor de batería agresivo de algunas marcas como Xiaomi/MIUI matando la app de KDE Connect de fondo) esta app no tiene forma de saberlo. Si kdeconnect-cli imprime algo raro igual, sale acá abajo.</p>
+      <p class="kc-hint kc-hint--small">Bloquear/desbloquear no tiene ninguna confirmación real del celular -- kdeconnect-cli manda el pedido y ya, sin esperar respuesta -- así que si el celular lo ignora en silencio (permiso de "administrador de dispositivo" no otorgado, o el gestor de batería agresivo de algunas marcas como Xiaomi/MIUI matando la app de KDE Connect de fondo) esta app no tiene forma de saberlo. Si kdeconnect-cli imprime algo raro igual, sale aquí abajo.</p>
       <p class="kc-hint kc-hint--small kc-lock-diag hidden" data-lockdiag></p>
 
       <div class="kc-field">
@@ -439,7 +448,7 @@ function wireDeviceActions(wrap) {
 
         // NUEVO: kc_lock/kc_unlock ahora devuelven cualquier texto que
         // kdeconnect-cli haya impreso (aunque haya salido "bien") -- ver la
-        // nota junto a run_verbose en kdeconnect.rs. Se muestra acá si no
+        // nota junto a run_verbose en kdeconnect.rs. Se muestra aquí si no
         // viene vacío, como única pista real disponible de que el celular
         // pudo haber ignorado el pedido.
         const lockDiag = card.querySelector("[data-lockdiag]");
@@ -534,7 +543,7 @@ registerRenderer("kdeconnect", {
        SÍ tiene sentido ofrecer instalarlo (ver kc-install-btn, botón
        nuevo, solo visible fuera de Windows -- ver isWindows()/render). -->
   <div class="kc-download-prompt hidden" id="kc-download-prompt">
-    <p id="kc-download-prompt-text">No se encuentra la copia empaquetada de KDE Connect dentro de Atelier (tools/KdeConnect/vendor/). Puede que el build esté incompleto -- probá reinstalar Atelier.</p>
+    <p id="kc-download-prompt-text">No se encuentra la copia empaquetada de KDE Connect dentro de Atelier (tools/KdeConnect/vendor/). Puede que el build esté incompleto -- prueba reinstalar Atelier.</p>
     <div class="kc-row">
       <button type="button" class="kc-btn kc-btn-primary hidden" id="kc-install-btn">Instalar KDE Connect</button>
       <button type="button" class="kc-btn" id="kc-recheck-btn">Revisar de nuevo</button>
@@ -594,7 +603,7 @@ registerRenderer("kdeconnect", {
             // si está encendido (si está apagado, pedirle algo a la CLI lo
             // prendería solo, justo lo que el usuario NO pidió al apagarlo).
             await loadStatus();
-            if (S.running) {
+            if (S.running || S.systemManaged) {
                 // FIX (bug reportado -- "arrancaron 2 KDE Connect"): esto
                 // lanzaba las dos llamadas EN PARALELO -- si el daemon
                 // todavía no estaba levantado, las dos podían disparar el
