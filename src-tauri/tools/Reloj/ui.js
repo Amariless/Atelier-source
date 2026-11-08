@@ -546,6 +546,7 @@ function isOnRelojTab() {
 // ticker de fondo (ver start_background_ticker en tray.rs), sin depender
 // para nada de que este JS siga corriendo mientras está oculta.
 function pushTrayStatus(active) {
+    if (!active) window.AtelierStatus?.set("pomo", null);
     if (!active) {
         invoke("reloj_set_active", { active: false, endEpochMs: null, label: null }).catch(() => {});
         return;
@@ -555,6 +556,7 @@ function pushTrayStatus(active) {
         ? `Pomodoro (${_phase === "work" ? "Trabajo" : _phase === "short" ? "Descanso corto" : "Descanso largo"})`
         : "Temporizador";
     const endEpochMs = Date.now() + _seconds * 1000;
+    window.AtelierStatus?.set("pomo", { end: endEpochMs, label });
     invoke("reloj_set_active", { active: true, endEpochMs, label }).catch(() => {});
 }
 

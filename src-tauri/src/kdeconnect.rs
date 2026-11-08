@@ -92,6 +92,55 @@ pub fn system_managed() -> bool {
     false
 }
 
+#[derive(serde::Serialize)]
+pub struct KcInstallInfo {
+    pub distro: String,
+    pub command: String,
+}
+
+/// Distribución detectada y el comando para instalar KDE Connect en ella.
+#[tauri::command]
+pub fn kc_install_info() -> KcInstallInfo {
+    #[cfg(windows)]
+    {
+        return KcInstallInfo { distro: "Windows".into(), command: String::new() };
+    }
+    #[cfg(not(windows))]
+    {
+        let text = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
+        let field = |key: &str| -> String {
+            text.lines()
+                .find_map(|l| l.strip_prefix(&format!("{key}=")))
+                .map(|v| v.trim().trim_matches('"').to_lowercase())
+                .unwrap_or_default()
+        };
+        let name = {
+            let n = text.lines().find_map(|l| l.strip_prefix("PRETTY_NAME=")).unwrap_or("Linux");
+            n.trim().trim_matches('"').to_string()
+        };
+        let ids = format!("{} {}", field("ID"), field("ID_LIKE"));
+        let has = |k: &str| ids.split_whitespace().any(|w| w == k);
+        let command = if has("arch") || has("manjaro") || has("cachyos") || has("endeavouros") {
+            "sudo pacman -S kdeconnect"
+        } else if has("debian") || has("ubuntu") || has("linuxmint") {
+            "sudo apt install kdeconnect"
+        } else if has("fedora") || has("rhel") || has("centos") {
+            "sudo dnf install kdeconnect-kde"
+        } else if has("suse") || has("opensuse") || has("sles") {
+            "sudo zypper install kdeconnect-kde"
+        } else if has("void") {
+            "sudo xbps-install -S kdeconnect"
+        } else if has("alpine") {
+            "sudo apk add kdeconnect"
+        } else if has("nixos") {
+            "nix-env -iA nixpkgs.kdeconnect"
+        } else {
+            "flatpak install flathub org.kde.kdeconnect"
+        };
+        KcInstallInfo { distro: name, command: command.to_string() }
+    }
+}
+
 #[tauri::command]
 pub fn kc_system_managed() -> bool {
     system_managed()

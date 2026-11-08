@@ -100,10 +100,25 @@ function renderGate() {
         const txt = q("kc-download-prompt-text");
         const installBtn = q("kc-install-btn");
         if (!isWindows()) {
-            if (txt) txt.textContent = "KDE Connect no está instalado en este sistema. Muchas distros ya lo traen -- si no es tu caso, instálalo con un clic.";
+            if (txt) txt.textContent = "KDE Connect no está instalado en este sistema. Instálalo con el comando de tu distribución, o con un clic, y luego pulsa «Buscar KDE Connect de nuevo».";
             if (installBtn) installBtn.classList.remove("hidden");
+            showInstallCommand();
         }
     }
+}
+
+async function showInstallCommand() {
+    let info;
+    try { info = await invoke("kc_install_info"); } catch (e) { return; }
+    if (!info || !info.command) return;
+    q("kc-distro").textContent = `Distribución detectada: ${info.distro}`;
+    q("kc-cmd").textContent = info.command;
+    q("kc-cmd-wrap").classList.remove("hidden");
+    q("kc-copy-btn").onclick = async function() {
+        try { await navigator.clipboard.writeText(info.command); this.textContent = "Copiado"; }
+        catch (e) { this.textContent = "No se pudo copiar"; }
+        setTimeout(() => { this.textContent = "Copiar"; }, 1500);
+    };
 }
 
 // ── Encender / apagar (punto 2 -- mismo "toggle" que ya tiene Sync) ──────
@@ -521,6 +536,38 @@ function wireDeviceActions(wrap) {
 }
 
 // ── Renderer ─────────────────────────────────────────────────────────────
+// Primera carga del panel principal; se llama al abrir la herramienta o
+// cuando "Buscar KDE Connect de nuevo" lo encuentra.
+async function startMain() {
+    if (S.started) return;
+    S.started = true;
+        // NUEVO (punto 2 -- toggle de encendido): antes esto asumía que
+        // el motor siempre estaba (o iba a quedar) prendido -- ahora
+        // primero se pregunta de verdad, y solo se listan dispositivos
+        // si está encendido (si está apagado, pedirle algo a la CLI lo
+        // prendería solo, justo lo que el usuario NO pidió al apagarlo).
+        await loadStatus();
+        if (S.running || S.systemManaged) {
+            // FIX (bug reportado -- "arrancaron 2 KDE Connect"): esto
+            // lanzaba las dos llamadas EN PARALELO -- si el daemon
+            // todavía no estaba levantado, las dos podían disparar el
+            // auto-arranque de kdeconnectd/dbus-daemon cada una por su
+            // cuenta, casi al mismo tiempo, terminando en dos árboles de
+            // procesos independientes que no se enteran uno del otro
+            // (ver también el mutex nuevo del lado de Rust, run_kc en
+            // kdeconnect.rs, que ataca la misma causa desde el otro
+            // extremo). Una atrás de la otra alcanza para que la primera
+            // ya deje el daemon levantado antes de que la segunda lo
+            // necesite.
+            await loadMyId();
+            await loadDevices();
+        } else {
+            renderDevices();
+        }
+        startPolling();
+
+}
+
 registerRenderer("kdeconnect", {
 
     async render(tool, area) {
@@ -544,9 +591,16 @@ registerRenderer("kdeconnect", {
        nuevo, solo visible fuera de Windows -- ver isWindows()/render). -->
   <div class="kc-download-prompt hidden" id="kc-download-prompt">
     <p id="kc-download-prompt-text">No se encuentra la copia empaquetada de KDE Connect dentro de Atelier (tools/KdeConnect/vendor/). Puede que el build esté incompleto -- prueba reinstalar Atelier.</p>
+    <div class="kc-cmd-wrap hidden" id="kc-cmd-wrap">
+      <div class="kc-distro" id="kc-distro"></div>
+      <div class="kc-cmd-row">
+        <code class="kc-cmd" id="kc-cmd"></code>
+        <button type="button" class="kc-btn" id="kc-copy-btn">Copiar</button>
+      </div>
+    </div>
     <div class="kc-row">
-      <button type="button" class="kc-btn kc-btn-primary hidden" id="kc-install-btn">Instalar KDE Connect</button>
-      <button type="button" class="kc-btn" id="kc-recheck-btn">Revisar de nuevo</button>
+      <button type="button" class="kc-btn kc-btn-primary hidden" id="kc-install-btn">Instalar con un clic</button>
+      <button type="button" class="kc-btn" id="kc-recheck-btn">Buscar KDE Connect de nuevo</button>
     </div>
   </div>
 
@@ -577,51 +631,35 @@ registerRenderer("kdeconnect", {
   </div>
 </div>`;
 
-        q("kc-recheck-btn").onclick = () => checkInstalled();
+        q("kc-recheck-btn").onclick = async function() {
+            this.disabled = true;
+            this.textContent = "Buscando…";
+            await checkInstalled();
+            if (S.binaryInstalled) await startMain();
+            this.disabled = false;
+            this.textContent = "Buscar KDE Connect de nuevo";
+        };
         q("kc-install-btn").onclick = async function() {
             this.disabled = true;
             this.textContent = "Instalando… (puede pedir tu contraseña)";
             try {
                 await invoke("kc_install");
                 await checkInstalled();
+                if (S.binaryInstalled) await startMain();
             } catch (e) {
                 alert(e.message || e);
             } finally {
                 this.disabled = false;
-                this.textContent = "Instalar KDE Connect";
+                this.textContent = "Instalar con un clic";
             }
         };
         q("kc-refresh-btn").onclick = doRefresh;
         q("kc-power-btn").onclick = doTogglePower;
         renderPowerBar(); // estado neutro inicial mientras loadStatus() resuelve
 
+        S.started = false;
         await checkInstalled();
-        if (S.binaryInstalled) {
-            // NUEVO (punto 2 -- toggle de encendido): antes esto asumía que
-            // el motor siempre estaba (o iba a quedar) prendido -- ahora
-            // primero se pregunta de verdad, y solo se listan dispositivos
-            // si está encendido (si está apagado, pedirle algo a la CLI lo
-            // prendería solo, justo lo que el usuario NO pidió al apagarlo).
-            await loadStatus();
-            if (S.running || S.systemManaged) {
-                // FIX (bug reportado -- "arrancaron 2 KDE Connect"): esto
-                // lanzaba las dos llamadas EN PARALELO -- si el daemon
-                // todavía no estaba levantado, las dos podían disparar el
-                // auto-arranque de kdeconnectd/dbus-daemon cada una por su
-                // cuenta, casi al mismo tiempo, terminando en dos árboles de
-                // procesos independientes que no se enteran uno del otro
-                // (ver también el mutex nuevo del lado de Rust, run_kc en
-                // kdeconnect.rs, que ataca la misma causa desde el otro
-                // extremo). Una atrás de la otra alcanza para que la primera
-                // ya deje el daemon levantado antes de que la segunda lo
-                // necesite.
-                await loadMyId();
-                await loadDevices();
-            } else {
-                renderDevices();
-            }
-            startPolling();
-        }
+        if (S.binaryInstalled) await startMain();
     },
 
     onOutput() {},

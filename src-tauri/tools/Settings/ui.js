@@ -374,6 +374,7 @@
     const SECTIONS = [
         { id: "temas",       icon: "🎨", name: "Temas",               desc: "Colores de la interfaz" },
         { id: "apariencia",  icon: "🖼️", name: "Apariencia",          desc: "Íconos de cada herramienta y otros ajustes visuales" },
+        { id: "barra",       icon: "📊", name: "Barra inferior",      desc: "Qué widgets muestra la barra de abajo, su orden y su densidad" },
         { id: "downloader", icon: "🎵", name: "Audio Downloader",    desc: "Carpeta de descarga y calidad predeterminada" },
         { id: "metadata",   icon: "🏷️", name: "Metadata Editor",     desc: "Carpeta predeterminada y claves de API" },
         { id: "reloj",      icon: "⏱️", name: "Reloj",               desc: "Duraciones predeterminadas y ciudad del clima" },
@@ -515,6 +516,20 @@
                     </div>
                 </div>
 
+                <div class="cfg-section-title" style="margin-top:18px;">Sesión</div>
+                <div class="stg-field-row">
+                    <div class="stg-field">
+                        <label class="stg-check">
+                            <input type="checkbox" id="stg-gen-restore" ${localStorage.getItem("atelier-restore-session") !== "0" ? "checked" : ""}>
+                            <span>Reabrir las herramientas que estaban abiertas al iniciar Atelier</span>
+                        </label>
+                        <label class="stg-check" style="margin-top:8px;">
+                            <input type="checkbox" id="stg-gen-rail" ${window.AtelierShell?.isRailOpen() ? "checked" : ""}>
+                            <span>Mostrar los nombres de las herramientas en el riel</span>
+                        </label>
+                    </div>
+                </div>
+
                 <div class="cfg-section-title" style="margin-top:18px;">Arranque</div>
                 <div class="stg-field-row">
                     <div class="stg-field">
@@ -541,8 +556,30 @@
                         <span class="stg-vocab-hint">Con esas dos tildadas, Sync y/o KDE Connect quedan corriendo apenas prende el dispositivo, sin que tengas que abrir esas herramientas a mano.</span>
                     </div>
                 </div>
+
+                <div class="cfg-section-title" style="margin-top:18px;">Acerca de</div>
+                <div class="stg-field-row">
+                    <div class="stg-field">
+                        <span class="stg-vocab-hint" id="stg-about-version">Atelier</span>
+                        <div class="stg-row" style="margin-top:8px;">
+                            <button type="button" class="stg-btn" id="stg-about-update">Buscar actualizaciones</button>
+                        </div>
+                    </div>
+                </div>
             </div>`;
 
+        (async () => {
+            let v = "";
+            try { v = await window.__TAURI__.app.getVersion(); } catch (e) {}
+            const el = document.getElementById("stg-about-version");
+            if (el) el.textContent = v ? `Atelier ${v}` : "Atelier";
+        })();
+        document.getElementById("stg-about-update").onclick = () => window.AtelierUpdate?.check();
+
+        document.getElementById("stg-gen-restore").onchange = function () {
+            try { localStorage.setItem("atelier-restore-session", this.checked ? "1" : "0"); } catch (e) {}
+        };
+        document.getElementById("stg-gen-rail").onchange = function () { window.AtelierShell?.setRail(this.checked); };
         document.getElementById("stg-gen-close-mode").onchange = async function () {
             try { await invoke("set_close_mode", { mode: this.value }); }
             catch (e) { alert("No se pudo guardar: " + (e.message || e)); }
@@ -645,11 +682,74 @@
         selectNavItem(id);
         if (id === "temas")       return renderTemasView();
         if (id === "apariencia")  return renderAparienciaView();
+        if (id === "barra")       return renderBarraView();
         if (id === "downloader")  return renderDownloaderView();
         if (id === "metadata")    return renderMetadataView();
         if (id === "reloj")       return renderRelojView();
         if (id === "scene")       return renderSceneView();
         if (id === "gdd")         return renderGddView();
+    }
+
+    // ── Barra inferior ──
+    function renderBarraView() {
+        const st = window.AtelierStatus;
+        if (!st) { _area.innerHTML = `<div class="stg-subview"><div class="stg-loading">La barra inferior no está disponible.</div></div>`; return; }
+        const draw = () => {
+            const cfg = st.config();
+            const W = st.widgets();
+            const P = st.presets();
+            const rows = cfg.order.map((id, i) => `
+                <div class="stg-bar-row" data-id="${id}" style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border);">
+                    <label class="stg-check" style="flex:1;min-width:0;">
+                        <input type="checkbox" data-on ${cfg.on[id] ? "checked" : ""}>
+                        <span>${W[id].name}</span>
+                    </label>
+                    <select class="stg-select" data-side style="flex:none;width:96px;">
+                        <option value="l" ${cfg.side[id] === "l" ? "selected" : ""}>Izquierda</option>
+                        <option value="r" ${cfg.side[id] === "r" ? "selected" : ""}>Derecha</option>
+                    </select>
+                    <button type="button" class="stg-btn" data-mv="-1" ${i === 0 ? "disabled" : ""} title="Subir">↑</button>
+                    <button type="button" class="stg-btn" data-mv="1" ${i === cfg.order.length - 1 ? "disabled" : ""} title="Bajar">↓</button>
+                </div>`).join("");
+            _area.innerHTML = `
+                <div class="stg-subview">
+                    <div class="stg-subview-header"><span class="stg-subview-title">📊 Barra inferior</span></div>
+                    <span class="stg-vocab-hint">Cada herramienta puede mostrar aquí su estado. Un widget se oculta solo dentro de la herramienta que ya lo muestra. También puedes ajustarla con el botón de la esquina de la propia barra.</span>
+
+                    <div class="cfg-section-title" style="margin-top:14px;">Preajuste</div>
+                    <div class="stg-row" style="gap:8px;flex-wrap:wrap;">
+                        ${Object.entries(P).map(([k, p]) => `<button type="button" class="stg-btn${cfg.preset === k ? " stg-btn--on" : ""}" data-preset="${k}">${p.label}</button>`).join("")}
+                    </div>
+
+                    <div class="cfg-section-title" style="margin-top:18px;">Widgets</div>
+                    <div>${rows}</div>
+
+                    <div class="cfg-section-title" style="margin-top:18px;">Aspecto</div>
+                    <div class="stg-row" style="gap:18px;flex-wrap:wrap;align-items:center;">
+                        <label class="stg-check"><input type="checkbox" id="stg-bar-labels" ${cfg.labels ? "checked" : ""}><span>Mostrar etiquetas</span></label>
+                        <label class="stg-check"><input type="checkbox" id="stg-bar-dense" ${cfg.dense ? "checked" : ""}><span>Densidad compacta</span></label>
+                        <button type="button" class="stg-btn" id="stg-bar-reset">Restablecer</button>
+                    </div>
+                </div>`;
+            _area.querySelectorAll("[data-preset]").forEach(b => b.onclick = () => { st.applyPreset(b.dataset.preset); draw(); });
+            _area.querySelectorAll(".stg-bar-row").forEach(row => {
+                const id = row.dataset.id;
+                row.querySelector("[data-on]").onchange = function () { st.update(c => { c.on[id] = this.checked; c.preset = "custom"; }); draw(); };
+                row.querySelector("[data-side]").onchange = function () { st.update(c => { c.side[id] = this.value; c.preset = "custom"; }); };
+                row.querySelectorAll("[data-mv]").forEach(b => b.onclick = () => {
+                    st.update(c => {
+                        const i = c.order.indexOf(id), j = i + Number(b.dataset.mv);
+                        if (j >= 0 && j < c.order.length) [c.order[i], c.order[j]] = [c.order[j], c.order[i]];
+                        c.preset = "custom";
+                    });
+                    draw();
+                });
+            });
+            document.getElementById("stg-bar-labels").onchange = function () { st.update(c => { c.labels = this.checked; }); };
+            document.getElementById("stg-bar-dense").onchange = function () { st.update(c => { c.dense = this.checked; }); };
+            document.getElementById("stg-bar-reset").onclick = () => { st.reset(); draw(); };
+        };
+        draw();
     }
 
     // ── Temas ──

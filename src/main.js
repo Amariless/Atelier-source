@@ -16,6 +16,7 @@ const { listen }  = window.__TAURI__.event;
 let tools      = [];
 let activeTool = null;
 let isRunning  = false;
+let _appVersion = "";
 
 const toolList      = document.getElementById("tool-list");
 const welcome       = document.getElementById("welcome");
@@ -68,8 +69,14 @@ const styleOverride = document.getElementById("tool-style-override");
     function positionPanel() {
         if (!panel || !dot) return;
         const rect = dot.getBoundingClientRect();
+        if (rect.width === 0) {
+            // El punto está oculto (sin avisos): el panel sale de la esquina de la barra de título.
+            panel.style.top  = "40px";
+            panel.style.left = `${Math.max(8, window.innerWidth - 280)}px`;
+            return;
+        }
         panel.style.top  = `${rect.bottom + 10}px`;
-        panel.style.left = `${rect.left - 8}px`;
+        panel.style.left = `${Math.max(8, Math.min(rect.left - 8, window.innerWidth - 276))}px`;
     }
     function openPanelBriefly() {
         if (!panel) return;
@@ -94,6 +101,7 @@ const styleOverride = document.getElementById("tool-style-override");
                 if (n && n.retry) n.retry();
             });
         });
+        window.AtelierStatus?.setNotifCount(notifs.length);
         if (dot) {
             const hasAny = notifs.length > 0;
             dot.classList.toggle("hidden", !hasAny);
@@ -609,6 +617,15 @@ async function init() {
         ...tools.filter(t => t.has_ui).map(loadToolUi),
         ...tools.filter(t => t.has_style).map(loadToolStyle),
     ]);
+    window.AtelierShell.connect({
+        tools: () => tools,
+        select: id => { const t = tools.find(x => x.id === id); if (t) selectTool(t); },
+        checkUpdate: () => (_pendingUpdate && !_pendingUpdate.can_install ? _showUpdateCommand(_pendingUpdate) : checkForUpdate(true)),
+        pendingUpdate: () => _pendingUpdate,
+        version: () => _appVersion,
+    });
+    try { _appVersion = await window.__TAURI__.app.getVersion(); } catch (e) { _appVersion = ""; }
+    window.AtelierShell.refresh();
     renderSidebar();
     await listen("tool-output", onToolOutput);
     await listen("tool-done",   onToolDone);
@@ -682,22 +699,35 @@ function renderSidebar() {
         toolList.innerHTML=`<p style="padding:16px;color:var(--text-muted);font-size:.8rem;">Sin herramientas</p>`;
         return;
     }
-    tools.forEach(tool=>{
-        // FIX (auditoría de diseño -- anillo de foco global nuevo): esto era
-        // un <div> sin tabindex, así que nunca recibía foco de teclado y el
-        // anillo de :focus-visible (ver styles.css) no tenía nada que
-        // mostrar aquí -- ahora es alcanzable con Tab y activable con
-        // Enter/Espacio, como cualquier otro control de la lista.
-        const item=el("div",{className:"tool-item"}); item.dataset.id=tool.id;
-        item.setAttribute("role","button"); item.tabIndex=0;
-        const iconHtml = tool.icon_image
-            ? `<img class="tool-item-icon-img" src="${tool.icon_image}" alt="">`
-            : `<span class="tool-item-icon">${tool.icon}</span>`;
-        item.innerHTML=`${iconHtml}<span class="tool-item-name">${tool.name}</span>`;
-        item.onclick=()=>selectTool(tool);
-        item.onkeydown=(e)=>{ if (e.key==="Enter"||e.key===" ") { e.preventDefault(); selectTool(tool); } };
-        toolList.appendChild(item);
+    const shell = window.AtelierShell;
+    const byGroup = new Map();
+    tools.forEach(tool => {
+        const g = shell.meta(tool).group;
+        if (!byGroup.has(g)) byGroup.set(g, []);
+        byGroup.get(g).push(tool);
     });
+    const groups = [...byGroup.keys()].sort((a, b) => shell.groupOrder.indexOf(a) - shell.groupOrder.indexOf(b));
+    groups.forEach((g, gi) => {
+        const sep = el("div", { className: gi === 0 ? "tool-group first" : "tool-group" });
+        sep.dataset.label = g;
+        toolList.appendChild(sep);
+        byGroup.get(g).forEach(tool => {
+            // Tab alcanza cada herramienta y Enter o Espacio la abre.
+            const meta = shell.meta(tool);
+            const item = el("div", { className: "tool-item" }); item.dataset.id = tool.id;
+            item.setAttribute("role", "button"); item.tabIndex = 0;
+            item.style.setProperty("--tool", meta.color);
+            item.title = tool.name;
+            const iconHtml = tool.icon_image
+                ? `<img class="tool-item-icon-img" src="${tool.icon_image}" alt="">`
+                : `<span class="tool-item-icon">${shell.icons[meta.icon] || tool.icon}</span>`;
+            item.innerHTML = `${iconHtml}<span class="tool-item-name">${tool.name}</span>`;
+            item.onclick = () => selectTool(tool);
+            item.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectTool(tool); } };
+            toolList.appendChild(item);
+        });
+    });
+    document.querySelectorAll(".tool-item").forEach(e => e.classList.toggle("active", e.dataset.id === activeTool?.id));
 }
 
 // NUEVO (general #3): Configuración cambia el ícono de una herramienta
@@ -754,6 +784,7 @@ async function selectTool(tool) {
         toolIcon.textContent = tool.icon;
     }
     toolName.textContent=tool.name; toolDesc.textContent=tool.description;
+    applyToolChrome(tool);
     if (tool.has_style) {
         await loadToolStyle(tool); // no-op si ya se precargó al arrancar -- ver init()
         styleOverride.textContent = _toolStyleCache.get(tool.id) || "";
@@ -787,6 +818,24 @@ async function selectTool(tool) {
     }
     updateTabsHideBtnVisibility();
     saveSession();
+}
+
+// La barra de título muestra el nombre de la herramienta una sola vez; el
+// color de la herramienta tiñe el riel, la línea superior y los acentos.
+function applyToolChrome(tool) {
+    const meta = window.AtelierShell.meta(tool);
+    document.documentElement.style.setProperty("--tool", meta.color);
+    const title = document.getElementById("titlebar-title");
+    if (title) title.textContent = tool.name;
+    const badge = document.getElementById("tb-badge");
+    if (badge) {
+        badge.style.setProperty("--tool", meta.color);
+        badge.innerHTML = tool.icon_image
+            ? `<img src="${tool.icon_image}" alt="">`
+            : (window.AtelierShell.icons[meta.icon] || "");
+    }
+    document.title = `${tool.name} · Atelier`;
+    window.AtelierShell.toolChanged(tool);
 }
 
 // Sesión: herramienta activa y herramientas persistentes ya abiertas. Se
@@ -1022,7 +1071,11 @@ let _pendingUpdate = null;
 function _resetUpdateBtn() {
     if (!_updateBtn) return;
     _updateBtn.innerHTML = UPDATE_ICON_REFRESH;
+    // El botón solo aparece cuando hay una versión nueva; la búsqueda manual
+    // vive en la paleta, en la barra inferior y en Configuración.
+    _updateBtn.classList.toggle("hidden", !_pendingUpdate);
     _updateBtn.classList.toggle("has-update", !!_pendingUpdate);
+    window.AtelierShell?.refresh();
     _updateBtn.title = _pendingUpdate ? `Actualización disponible: ${_pendingUpdate.version}` : "Buscar actualizaciones";
     _updateBtn.disabled = false;
 }
@@ -1074,16 +1127,22 @@ async function _installUpdate(info) {
 }
 async function checkForUpdate(manual) {
     if (!_updateBtn || _updateBtn.disabled) return;
-    if (manual) { _updateBtn.disabled = true; _updateBtn.innerHTML = UPDATE_ICON_SPIN; _updateBtn.title = "Buscando..."; }
+    let nid = null;
+    if (manual) {
+        _updateBtn.disabled = true; _updateBtn.innerHTML = UPDATE_ICON_SPIN; _updateBtn.title = "Buscando...";
+        nid = window.AlejoNotify?.push("Buscando actualizaciones…");
+    }
     try {
         const info = await invoke("check_update");
         _pendingUpdate = info.available ? info : null;
         if (info.available && manual) {
+            window.AlejoNotify?.update(nid, `Versión ${info.version} disponible`, "success");
             _resetUpdateBtn();
             if (!info.can_install) { _showUpdateCommand(info); return; }
             const notes = info.notes ? `\n\n${info.notes}` : "";
             if (confirm(`Versión ${info.version} disponible (tienes la ${info.current}).${notes}\n\n¿Instalar? La app se reinicia al terminar.`)) await _installUpdate(info);
         } else if (manual && !info.available) {
+            window.AlejoNotify?.update(nid, `Atelier ya está al día (versión ${info.current})`, "success");
             _updateBtn.innerHTML = UPDATE_ICON_CHECK;
             _updateBtn.title = `Ya está al día (versión ${info.current})`;
             setTimeout(_resetUpdateBtn, 2500);
@@ -1092,6 +1151,7 @@ async function checkForUpdate(manual) {
         }
     } catch (e) {
         if (manual) {
+            window.AlejoNotify?.update(nid, "No se pudo buscar actualizaciones: " + e, "error");
             _updateBtn.innerHTML = UPDATE_ICON_ERROR;
             _updateBtn.title = "No se pudo buscar actualizaciones: " + e;
             setTimeout(_resetUpdateBtn, 4000);
@@ -1108,6 +1168,7 @@ _updateBtn?.addEventListener("click", () => {
         checkForUpdate(true);
     }
 });
+window.AtelierUpdate = { check: () => checkForUpdate(true), pending: () => _pendingUpdate };
 setTimeout(() => checkForUpdate(false), 8000);
 setInterval(() => checkForUpdate(false), 6 * 60 * 60 * 1000);
 
@@ -1125,7 +1186,7 @@ maxBtn?.addEventListener("click", () => invoke("maximize_window"));
 closeBtn?.addEventListener("click", () => invoke("close_window"));
 
 document.getElementById("titlebar")?.addEventListener("mousedown", e => {
-    if (e.target.closest("#titlebar-btns")) return;
+    if (e.target.closest("#titlebar-btns, #tb-actions, #rail-toggle, .tb-nodrag")) return;
     if (e.button !== 0) return;
     invoke("start_dragging");
 });

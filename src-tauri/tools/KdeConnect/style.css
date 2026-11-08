@@ -23,6 +23,15 @@
 }
 .kc-download-prompt p { font-size: .84rem; color: var(--text-secondary); line-height: 1.6; margin-bottom: 14px; }
 .kc-download-prompt .kc-row { justify-content: center; }
+
+.kc-cmd-wrap { margin: 0 0 14px; text-align: left; }
+.kc-distro { font-size: .75rem; color: var(--text-secondary); margin-bottom: 6px; }
+.kc-cmd-row { display: flex; gap: 8px; align-items: stretch; }
+.kc-cmd {
+    flex: 1; min-width: 0; padding: 8px 10px; overflow-x: auto; white-space: nowrap;
+    background: var(--bg-primary, #000); border: 1px solid var(--border);
+    border-radius: var(--radius-sm, 6px); font-size: .8rem; user-select: all;
+}
 .hidden { display: none !important; }
 
 /* FIX (bug reportado -- "no tiene scroll cuando la ventana es más chica

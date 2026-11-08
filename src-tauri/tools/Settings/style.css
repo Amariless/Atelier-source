@@ -456,4 +456,4 @@
 }
 .stg-city-opt:first-child { border-top: 1px solid var(--border); border-radius: var(--radius, 4px) var(--radius, 4px) 0 0; }
 .stg-city-opt:last-child { border-radius: 0 0 var(--radius, 4px) var(--radius, 4px); }
-.stg-city-opt:hover { background: var(--bg-hover); color: var(--text-primary); }
+.stg-city-opt:hover { background: var(--bg-hover); color: var(--text-primary); }.stg-btn--on { background: var(--accent); color: var(--bg-base); border-color: var(--accent); }

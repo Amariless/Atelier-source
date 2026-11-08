@@ -1726,6 +1726,7 @@ pub fn run() {
             // Syncthing)
             kdeconnect::kc_binary_installed,
             kdeconnect::kc_system_managed,
+            kdeconnect::kc_install_info,
             #[cfg(not(windows))]
             kdeconnect::kc_install,
             kdeconnect::kc_my_id,

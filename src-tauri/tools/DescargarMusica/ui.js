@@ -1464,7 +1464,22 @@ function handleProgressMsg(msg) {
 // Se registra UNA sola vez (este script se ejecuta una única vez por
 // _loadedUiScripts en main.js). Se filtra por herramienta activa para no
 // tocar el DOM si el usuario ya cambió a otra herramienta.
+// Descargas en curso para la barra inferior (ver window.AtelierStatus).
+const _liveDl = new Map();
+function publishDownloadStatus(p) {
+    const key = p.token || p.idx;
+    if (p.status === "downloading") _liveDl.set(key, Number(p.percent) || 0);
+    else if (p.status === "done" || p.status === "error") _liveDl.delete(key);
+    const pcts = [..._liveDl.values()];
+    window.AtelierStatus?.set("dl", {
+        active: pcts.length,
+        queued: _dlQueue.length,
+        pct: pcts.length ? pcts.reduce((a, b) => a + b, 0) / pcts.length : 0,
+    });
+}
+
 listen("dl-progress", e => {
+    publishDownloadStatus(e.payload);
     // Con herramientas persistentes (ver main.js) esta UI permanece montada
     // (oculta) en segundo plano, así que las descargas deben seguir
     // actualizando su estado aunque no estés viendo esta herramienta.
