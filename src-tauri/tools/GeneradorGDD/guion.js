@@ -509,6 +509,8 @@
 
     function exportBarHtml() {
         const stats = estimateStats();
+        window.AtelierStatus?.setContext("GeneradorGDD",
+            `Guion · ≈ ${stats.paginas.toFixed(1)} pág. · ${stats.words} palabras`);
         return `
         <div class="gdd-result-toolbar gn-export-bar">
             <div class="gdd-toggle-group" id="gn-format-toggle">

@@ -74,7 +74,7 @@ async function loadDownloaderConfig() {
             // estuviera vacío -- ahora se descarta cualquier valor con
             // pinta de ruta de Windows (letra de unidad + ":\" o ":/") si
             // no estamos en Windows, igual que si el campo viniera vacío.
-            const looksLikeWindowsPath = /^[a-zA-Z]:[\\/]/.test;
+            const looksLikeWindowsPath = (v) => /^[a-zA-Z]:[\\/]/.test(v);
             const isWindows = navigator.platform && /win/i.test(navigator.platform);
             if (cfg.download_folder && cfg.download_folder.trim() && (isWindows || !looksLikeWindowsPath(cfg.download_folder.trim()))) {
                 S.customFolder = cfg.download_folder.trim();
@@ -98,6 +98,31 @@ async function loadDownloaderConfig() {
         try { S.musicFolder = await invoke("dl_default_music_dir"); }
         catch (e) { /* sin carpeta Música accesible — se omite la detección */ }
     }
+    publishFolderContext();
+}
+
+// Widget de contexto de la barra inferior: carpeta de destino y espacio libre
+// en el disco que la contiene.
+async function publishFolderContext() {
+    const api = window.AtelierStatus;
+    const folder = (S.customFolder || S.musicFolder || "").trim();
+    if (!api || !folder) return;
+    const name = folder.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || folder;
+    api.setContext("DescargarMusica", `Destino: ${name}`);
+    try {
+        const snap = await invoke("sys_snapshot");
+        const norm = (v) => v.replace(/\\/g, "/");
+        const f = norm(folder);
+        let best = null;
+        for (const d of snap.disks || []) {
+            const m = norm(d.mount);
+            if ((f === m || f.startsWith(m.endsWith("/") ? m : m + "/")) && (!best || m.length > norm(best.mount).length)) best = d;
+        }
+        if (best) {
+            const free = Math.max(0, best.total_gb - best.used_gb);
+            api.setContext("DescargarMusica", `Destino: ${name} · ${free >= 100 ? free.toFixed(0) : free.toFixed(1)} GB libres`);
+        }
+    } catch { /* sin datos de disco: queda solo el nombre */ }
 }
 
 // ── Reproducción de vista previa (candidatos del buscador Y canciones ya
@@ -1469,7 +1494,7 @@ const _liveDl = new Map();
 function publishDownloadStatus(p) {
     const key = p.token || p.idx;
     if (p.status === "downloading") _liveDl.set(key, Number(p.percent) || 0);
-    else if (p.status === "done" || p.status === "error") _liveDl.delete(key);
+    else if (p.status === "done" || p.status === "error") { _liveDl.delete(key); publishFolderContext(); }
     const pcts = [..._liveDl.values()];
     window.AtelierStatus?.set("dl", {
         active: pcts.length,

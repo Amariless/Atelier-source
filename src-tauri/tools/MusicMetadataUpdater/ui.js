@@ -865,6 +865,14 @@ function renderStats(st) {
     const cl = st.lyrics?.have||0;
     const cp = st.cover?.have||0;
     const cs = st.lyrics_sync?.have||0;
+    {
+        const gaps = [];
+        if (T - cp > 0) gaps.push(`${T - cp} sin portada`);
+        if (T - cl > 0) gaps.push(`${T - cl} sin letra`);
+        if (T - cg > 0) gaps.push(`${T - cg} sin género`);
+        window.AtelierStatus?.setContext("MusicMetadataUpdater",
+            T ? `${T} canciones` + (gaps.length ? " · " + gaps.slice(0, 2).join(" · ") : " · todo completo") : "");
+    }
     wrap.innerHTML =
         card("Canciones", T, null, "") +
         card("Con género",  cg, pct(cg,T), cg===T?"good":cg===0?"bad":"") +

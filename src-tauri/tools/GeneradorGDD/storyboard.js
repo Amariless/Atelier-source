@@ -374,6 +374,8 @@
         cnv.style.transform = `translate(${view.offsetX}px, ${view.offsetY}px) scale(${view.scale})`;
         const label = root && root.querySelector("#sb-zoom-label");
         if (label) label.textContent = `${Math.round(view.scale * 100)}%`;
+        window.AtelierStatus?.setContext("GeneradorGDD",
+            `Storyboard · ${cnv.width}×${cnv.height} px · zoom ${Math.round(view.scale * 100)}%`);
     }
     // FIX (pedido del usuario -- "el botón que reinicia el zoom, cámbialo
     // de que pase al 100%, a que simplemente ocupe toda la pantalla
