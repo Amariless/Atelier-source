@@ -457,3 +457,32 @@
 .stg-city-opt:first-child { border-top: 1px solid var(--border); border-radius: var(--radius, 4px) var(--radius, 4px) 0 0; }
 .stg-city-opt:last-child { border-radius: 0 0 var(--radius, 4px) var(--radius, 4px); }
 .stg-city-opt:hover { background: var(--bg-hover); color: var(--text-primary); }.stg-btn--on { background: var(--accent); color: var(--bg-base); border-color: var(--accent); }
+
+/* ═══════════════════════════════════════════════════════════════════════
+   Rediseño Atelier — Configuración
+   ═══════════════════════════════════════════════════════════════════════ */
+html .stg-nav { padding: 14px 10px; gap: 2px; background: transparent; border-right: 1px solid var(--border); }
+html .stg-nav-title { font: 500 10px var(--font-mono); letter-spacing: .09em; text-transform: uppercase; color: var(--text-secondary); padding: 4px 10px 8px; }
+html .stg-nav-item { height: 34px; border-radius: 10px; padding: 0 10px; gap: 10px; color: var(--text-secondary); font-weight: 600; border: none; }
+html .stg-nav-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+html .stg-nav-item.active, html .stg-nav-item--active { background: color-mix(in srgb, var(--tool, var(--accent)) 16%, transparent); color: var(--text-primary); }
+html .stg-nav-sep { margin: 8px 6px; opacity: .6; }
+html .stg-content, html .stg-main { padding: 22px 28px; }
+html .stg-label { font: 500 10px var(--font-mono); letter-spacing: .09em; text-transform: uppercase; color: var(--text-secondary); }
+html .stg-hint { color: var(--text-secondary); font-size: 12px; }
+html .stg-card, html .theme-group-card { border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.5); background: color-mix(in srgb, var(--text-primary) 3%, var(--bg-surface)); }
+html .stg-card:hover, html .theme-group-card:hover { border-color: color-mix(in srgb, var(--tool, var(--accent)) 55%, var(--border)); }
+html .stg-card-icon { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: color-mix(in srgb, var(--tool, var(--accent)) 16%, transparent); color: var(--tool, var(--accent)); }
+html .stg-card-title, html .theme-group-name { font: 700 14px var(--font-display); letter-spacing: -.01em; color: var(--text-primary); }
+html .stg-card-badge { border-radius: 99px; padding: 2px 9px; font-size: 11px; font-weight: 600; background: var(--bg-hover); color: var(--text-secondary); border: none; }
+html .stg-landing-title { font: 800 26px var(--font-display); letter-spacing: -.02em; }
+html .stg-check input[type="checkbox"], html .stg-checks input[type="checkbox"] { accent-color: var(--tool, var(--accent)); width: 16px; height: 16px; }
+html .stg-subview-header { gap: 10px; border-bottom: 1px solid var(--border); padding-bottom: 12px; }
+html .stg-subview-title { font: 800 20px var(--font-display); letter-spacing: -.02em; }
+html .stg-footer { border-top: 1px solid var(--border); padding-top: 12px; background: none; }
+html .stg-shortcut-input, html .stg-color-inp { border-radius: 10px; border: 1px solid var(--border); background: var(--bg-surface); }
+html .stg-metafield { border: 1px solid var(--border); border-radius: 10px; background: var(--bg-surface); }
+html .apikeys-row, html .apikeys-custom { border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.5); background: color-mix(in srgb, var(--text-primary) 3%, var(--bg-surface)); padding: 12px; }
+html .apikeys-name { font: 700 14px var(--font-display); }
+html .apikeys-desc, html .apikeys-provides { color: var(--text-secondary); font-size: 12px; }
+html .theme-variants-row { gap: 6px; }

@@ -129,6 +129,8 @@ const _iconCache = {};
 let _toolsDirCache = null;
 async function loadIcon(name) {
     if (_iconCache[name]) return _iconCache[name];
+    const _a = window.AtelierIcons && window.AtelierIcons.legacy(name);
+    if (_a) return (_iconCache[name] = _a);
     try {
         if (!_toolsDirCache) _toolsDirCache = await invoke("get_tools_dir");
         const path = `${_toolsDirCache}/_shared_icons/${name}.svg`;

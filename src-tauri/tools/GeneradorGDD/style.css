@@ -1256,3 +1256,66 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 .sb-anim-bar-seg.current i { display: block; height: 100%; width: 0%; background: var(--accent); }
 #sb-anim-close { position: absolute; top: 10px; right: 10px; }
 .gdd-custom-subs:focus { border-color: var(--accent-dim); }
+/* ═══════════════════════════════════════════════════════════════════════
+   Rediseño Atelier — Preproducción y Storyboard
+   ═══════════════════════════════════════════════════════════════════════ */
+html .gdd-tabs-root { padding: 0; background: transparent; }
+html .gdd-doctabs-row { background: none; border-bottom: 1px solid var(--border); margin: 0 16px; padding-top: 12px; }
+html .gdd-doctabs { background: none; gap: 18px; overflow: visible; border: none; }
+html .gdd-doctab { padding: 6px 0 8px; margin-bottom: -1px; font-size: 12.5px; font-weight: 500; gap: 7px; }
+html .gdd-doctab.active { color: var(--text-primary); font-weight: 700; border-bottom: 3px solid var(--accent); }
+html .gdd-doctab .gdd-icon { width: 16px; height: 16px; display: inline-grid; place-items: center; }
+html .gdd-doctab:hover { background: none; }
+html .gdd-doc-panel { padding: 0; }
+
+/* Paneles izquierdo y derecho */
+html .gdd-left, html .gn-left { background: transparent; border-right: 1px solid var(--border); }
+html .gdd-left-scroll, html .gn-left-scroll { padding: 14px 16px; gap: 12px; }
+html .gdd-left-footer, html .gn-left-footer { border-top: 1px solid var(--border); background: none; padding: 10px 12px; gap: 6px; }
+html .gdd-right, html .gn-right { background: transparent; }
+html .gdd-label, html .gn-proyecto-label, html .gdd-config-group-title { font: 500 10px var(--font-mono); letter-spacing: .09em; text-transform: uppercase; color: var(--text-secondary); }
+html .gdd-field { gap: 5px; }
+html .gdd-input, html .gdd-sub-input, html .gdd-search-input { height: 36px; padding: 0 11px; }
+html textarea.gdd-input { height: auto; padding: 9px 11px; }
+html .gdd-select, html .gdd-tpl-select, html .gdd-sub-select { padding-right: 26px; }
+html .gdd-toggle-group { gap: 2px; padding: 3px; background: var(--bg-hover); border-radius: calc(var(--radius) + 2px); }
+html .gdd-toggle-btn.ui-btn { border: none; background: none; box-shadow: none; height: 26px; color: var(--text-secondary); font-weight: 500; }
+html .gdd-toggle-btn.ui-btn:hover { background: none; color: var(--text-primary); }
+html .gdd-toggle-btn.active.ui-btn { background: var(--bg-surface); color: var(--text-primary); font-weight: 700; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+html .gdd-sq-btn { width: 36px; height: 36px; border-radius: calc(var(--radius) + 2px); }
+html .gdd-generate-btn { width: 100%; }
+
+/* Secciones y vista previa */
+html .gdd-sec-item, html .gdd-section-block, html .gn-esc-item, html .gn-personaje-card, html .ds-editor {
+    border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.5); background: color-mix(in srgb, var(--text-primary) 3%, var(--bg-surface)); box-shadow: none;
+}
+html .gdd-sec-header { gap: 8px; }
+html .gdd-sec-name, html .gdd-block-title { font-weight: 700; color: var(--text-primary); }
+html .gdd-sec-badge, html .gn-esc-badge { border-radius: 99px; padding: 1px 8px; font-size: 10.5px; font-weight: 600; }
+html .gdd-result-toolbar, html .gn-export-bar { gap: 8px; border-bottom: 1px solid var(--border); background: none; padding: 10px 16px; }
+html .gn-stats { font: 500 11px var(--font-mono); color: var(--text-secondary); }
+html .gdd-result-empty, html .gdd-empty-text { color: var(--text-secondary); }
+html .gdd-empty-icon { width: 64px; height: 64px; border-radius: 18px; display: grid; place-items: center; background: color-mix(in srgb, var(--tool, var(--accent)) 14%, transparent); color: var(--tool, var(--accent)); border: 1px dashed color-mix(in srgb, var(--tool, var(--accent)) 45%, transparent); opacity: 1; }
+html .gdd-pv-section { border-bottom: 1px solid var(--border); }
+html .ds-table th { font: 500 10px var(--font-mono); letter-spacing: .07em; text-transform: uppercase; color: var(--text-secondary); background: none; border-bottom: 1px solid var(--border); }
+html .ds-table td { border-bottom: 1px solid var(--border); }
+
+/* Ventanas y avisos */
+html .gdd-modal-overlay { background: rgba(8,10,14,.45); }
+html .gdd-modal, html .gn-save-menu, html .gdd-combo-modal { border-radius: 14px; background: var(--bg-surface); border: 1px solid var(--border); box-shadow: 0 20px 50px rgba(0,0,0,.35); }
+html .gdd-modal-header { font: 800 15px var(--font-display); letter-spacing: -.01em; border-bottom: 1px solid var(--border); }
+html .gdd-toast { border-radius: 12px; background: var(--bg-surface); border: 1px solid var(--border); box-shadow: 0 14px 34px rgba(0,0,0,.28); }
+html .gdd-progress-bar-wrap { height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--text-primary) 13%, transparent); overflow: hidden; }
+html .gdd-progress-bar-fill { border-radius: inherit; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #fff)); }
+
+/* Storyboard: barra de herramientas compacta y pies de panel que no se cortan */
+html .sb-tool-grid { grid-template-columns: repeat(auto-fill, 36px); gap: 2px; margin-bottom: 8px; }
+html .sb-tool-btn { width: 36px; height: 36px; border: none; background: transparent; border-radius: var(--radius); color: var(--text-secondary); position: relative; }
+html .sb-tool-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+html .sb-tool-btn.active { background: var(--accent); color: var(--accent-fg, #0c0f14); border: none; }
+html .sb-tool-btn .gdd-icon { width: 18px; height: 18px; }
+html .sb-shape-flyout-wrap { height: 36px; width: 36px; }
+html .gdd-left-footer, html .gn-left-footer { flex-wrap: wrap; }
+html .gdd-left-footer .gdd-generate-btn, html .gn-left-footer .gdd-generate-btn { width: auto; flex: 1 1 auto; }
+html .sb-zoom-bar, html .sb-zoom-hint { color: var(--text-secondary); }
+html .sb-zoom-bar { background: var(--bg-surface); border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); box-shadow: 0 4px 14px rgba(0,0,0,.18); }

@@ -80,7 +80,9 @@
                 return (order[a.name]||99) - (order[b.name]||99);
             });
         }
-        return Array.from(groups.values());
+        const arr = Array.from(groups.values());
+        arr.sort((a, b) => (b.baseName === 'atelier') - (a.baseName === 'atelier'));
+        return arr;
     }
     function getThemeColors(themeId) {
         const temp = document.createElement('div');

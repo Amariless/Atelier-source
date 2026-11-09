@@ -52,6 +52,7 @@ html[data-theme^="atelier"] {
   --font-display: 'Bricolage Grotesque', 'Hanken Grotesk', system-ui, sans-serif;
   --font-mono: 'DM Mono', ui-monospace, monospace;
   --font-body: var(--font);
+  --theme-accent: var(--accent);
   font-size: clamp(14px, 1.05vw, 17px);
 }
 
@@ -180,8 +181,9 @@ html[data-theme^="atelier"] #tool-list::-webkit-scrollbar { width: 0; }
 
 /* ── Kit de componentes ─────────────────────────────────────────────────── */
 /* Íconos: mismo trazo en toda la app. */
-svg.ic { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-svg.ic path { vector-effect: non-scaling-stroke; }
+html svg.ic { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+html svg.ic path { vector-effect: non-scaling-stroke; }
+html svg.ic.in { width: 15px; height: 15px; vertical-align: -3px; margin: 0 2px; display: inline-block; }
 .btn svg.ic, .ui-btn svg.ic, .wg svg.ic { width: 16px; height: 16px; }
 
 /* Botón */

@@ -763,3 +763,69 @@
     font-family: var(--font-mono,'JetBrains Mono',monospace);
     font-size: 12px; color: var(--text-muted,#666);
 }
+/* ═══════════════════════════════════════════════════════════════════════
+   Rediseño Atelier — Metadata
+   ═══════════════════════════════════════════════════════════════════════ */
+html .md-root { padding: 14px 16px 0; gap: 12px; background: transparent; }
+html .md-panel { padding: 0 2px 14px 0; gap: 12px; }
+html .md-field-row { gap: 8px; align-items: center; }
+html .md-path-inp { flex: 1; font-family: var(--font); }
+html .md-label { font: 500 10px var(--font-mono); letter-spacing: .09em; color: var(--text-secondary); }
+html .md-options-row { gap: 14px; align-items: center; }
+
+/* Velocidad: control segmentado */
+html .md-chips { gap: 2px; padding: 3px; background: var(--bg-hover); border-radius: calc(var(--radius) + 2px); }
+html .md-chip {
+    padding: 0 12px; height: 26px; display: inline-flex; align-items: center; border: none; border-radius: var(--radius); background: none;
+    color: var(--text-secondary); font: 500 12px var(--font); letter-spacing: 0; text-transform: none; cursor: pointer;
+}
+html .md-chip:hover { color: var(--text-primary); }
+html .md-chip.active, html .md-chip.on, html .md-chip[aria-pressed="true"] {
+    background: var(--bg-surface); color: var(--text-primary); font-weight: 700; box-shadow: 0 1px 3px rgba(0,0,0,.15); border: none;
+}
+
+/* Botón principal: ya no ocupa todo el ancho */
+html .md-run-btn { padding: 0 18px; width: auto; letter-spacing: 0; text-transform: none; font-family: var(--font); font-size: 12.5px; border-radius: calc(var(--radius) + 2px); }
+html .md-field-row:has(> .md-run-btn) { justify-content: flex-start; }
+
+/* Progreso, contadores y registro */
+html .md-progress-bar, html .md-redl-bar-wrap, html .md-dist-bar-wrap, html .md-song-progress-track { height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--text-primary) 13%, transparent); overflow: hidden; }
+html .md-progress-fill, html .md-dist-bar, html .md-redl-bar, html .md-song-progress-fill { border-radius: inherit; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #fff)); }
+html .md-progress-label { font-size: 12px; color: var(--text-secondary); }
+html .md-counters { gap: 10px; }
+html .md-counter, html .md-stat-card {
+    background: color-mix(in srgb, var(--text-primary) 3%, var(--bg-surface)); border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.5); padding: 11px 13px;
+}
+html .md-counter-val, html .md-stat-val { font: 800 22px var(--font-display); letter-spacing: -.02em; color: var(--text-primary); }
+html .md-counter-lbl, html .md-stat-label { font: 500 10px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+html .md-stat-card.good .md-stat-val { color: var(--success); }
+html .md-stat-card.bad .md-stat-val { color: var(--error); }
+html .md-stat-sub { color: var(--text-secondary); }
+html .md-stat-cards { gap: 10px; }
+html .md-update-log, html .md-detail-body {
+    border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.5); background: color-mix(in srgb, var(--text-primary) 3%, var(--bg-surface));
+    font-size: 12.5px;
+}
+html .md-update-log { padding: 8px 12px; }
+html .md-log-row { border-bottom: 1px solid var(--border); padding: 6px 0; }
+html .md-scan-toolbar { gap: 8px; align-items: center; }
+html .md-check-label { font-size: 12.5px; color: var(--text-secondary); gap: 6px; }
+
+/* Tabla de canciones */
+html .md-song-table { border-collapse: collapse; font-size: 12.5px; }
+html .md-song-table th { font: 500 10px var(--font-mono); letter-spacing: .07em; text-transform: uppercase; color: var(--text-secondary); border-bottom: 1px solid var(--border); background: none; padding: 6px 8px; }
+html .md-song-table td { border-bottom: 1px solid var(--border); padding: 7px 8px; }
+html .md-song-table tr:hover td { background: var(--bg-hover); }
+html .md-tag-ok { color: var(--success); }
+html .md-tag-no { color: var(--text-secondary); }
+html .md-dup-group, html .md-redl-section { border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.5); background: color-mix(in srgb, var(--text-primary) 3%, var(--bg-surface)); }
+
+/* Ventanas */
+html .md-modal-bg { background: rgba(8,10,14,.45); }
+html .md-modal { border-radius: 14px; background: var(--bg-surface); border: 1px solid var(--border); box-shadow: 0 20px 50px rgba(0,0,0,.35); }
+html .md-modal-header { font: 800 15px var(--font-display); letter-spacing: -.01em; border-bottom: 1px solid var(--border); }
+html .md-modal-footer { border-top: 1px solid var(--border); gap: 8px; }
+html .md-modal-close { width: 28px; height: 28px; border-radius: var(--radius); display: inline-grid; place-items: center; background: none; border: none; color: var(--text-secondary); }
+html .md-modal-close:hover { background: var(--bg-hover); color: var(--text-primary); }
+html .md-run-btn { flex: 0 0 auto; }
+html .md-counter, html .md-stat-card { text-align: left; }

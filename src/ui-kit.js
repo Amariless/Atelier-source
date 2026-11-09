@@ -6,15 +6,15 @@
     // [selector, clases que se añaden]
     const ADOPT = [
         // Botones principales
-        [".yd-action-btn--primary, .md-run-btn, .sc-gen-btn, .gdd-generate-btn, .sm-btn-primary, .kc-btn-primary, .sis-btn-primary, .stg-save-btn, .apikeys-save-btn", "ui-btn pri"],
+        [".yd-action-btn--primary, .md-run-btn, .sc-gen-btn, .gdd-generate-btn, .pomo-btn.primary, .sm-btn-primary, .kc-btn-primary, .sis-btn-primary, .stg-save-btn, .apikeys-save-btn", "ui-btn pri"],
         // Botones secundarios
-        [".yd-ctrl-btn, .yd-dup-anyway-btn, .yd-dup-discard-btn, .ex-mode-btn, .ex-pager-btn, .ex-radio-btn, .ex-radio-dl-btn, .ex-radio-discard-btn, .ex-refresh-btn, .ex-search-btn, .md-btn-secondary, .md-cover-btn, .md-ctx-btn, .md-undo-btn, .md-dup-del-btn, .md-redownload-btn, .sc-copy-all-btn, .sc-count-btn, .sc-modo-btn, .sc-view-tab, .gdd-copy-btn, .gdd-mini-btn, .gdd-toggle-btn, .sm-btn, .sm-btn-small, .kc-btn, .sis-btn, .sis-btn-small, .sis-btn-toggle, .sis-toggle-btn, .stg-btn, .stg-back-btn, .apikeys-add-btn, .apikeys-link-btn, .pomo-btn, .pomo-folder-btn", "ui-btn sm"],
+        [".yd-ctrl-btn, .yd-dup-anyway-btn, .yd-dup-discard-btn, .ex-mode-btn, .ex-pager-btn, .ex-radio-btn, .ex-radio-dl-btn, .ex-radio-discard-btn, .ex-refresh-btn, .ex-search-btn, .md-btn-secondary, .md-cover-btn, .md-ctx-btn, .md-undo-btn, .md-dup-del-btn, .md-redownload-btn, .sc-copy-all-btn, .sc-count-btn, .sc-modo-btn, .sc-view-tab, .gdd-copy-btn, .gdd-mini-btn, .gdd-toggle-btn, .sm-btn, .sm-btn-small, .kc-btn, .sis-btn, .sis-btn-small, .sis-btn-toggle, .sis-toggle-btn, .stg-btn, .stg-back-btn, .apikeys-add-btn, .apikeys-link-btn, .pomo-btn.secondary, .pomo-folder-btn", "ui-btn sm"],
         [".yd-ctrl-btn--close, .sm-btn-danger, .kc-btn-danger, .sis-btn-danger, .ex-radio-discard-btn--danger", "dng"],
         // Botones de ícono
         [".yd-icon-btn, .yd-play-btn, .yd-move-btn, .yd-delete-btn, .yd-redown-btn, .ex-icon-btn, .ex-play-btn, .sm-icon-btn, .stg-subview-icon-btn, .md-song-play-btn, .md-song-replace-btn, .sb-zoom-btn, .sb-dock-mini-btn", "ui-ib"],
         // Campos
-        [".ex-search-input, .sc-input, .kc-input, .sis-input, .stg-input, .gdd-input, .gdd-search-input, .apikeys-input, .md-ctx-input", "ui-inp"],
-        [".ex-select, .sc-select, .gdd-select, .sis-select, .gdd-tpl-select", "ui-inp"],
+        [".ex-search-input, .sc-input, .kc-input, .sis-input, .stg-input, .gdd-input, .clock-search-inp, .gdd-search-input, .apikeys-input, .md-ctx-input, .md-path-inp, .md-search-inp, .md-inline-inp, .sm-inp", "ui-inp"],
+        [".ex-select, .sc-select, .gdd-select, .sis-select, .gdd-tpl-select, .md-filter-sel", "ui-inp"],
         // Pestañas
         [".md-tabs, .sis-tabs, .pomo-tabs, .wth-tabs, .sc-view-tabs, .gdd-doctabs, .md-detail-tabs", "ui-tabs"],
         [".md-tab, .sis-tab-btn, .pomo-tab, .wth-tab, .gdd-doctab, .md-dtab", "ui-tab"],

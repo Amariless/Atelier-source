@@ -295,3 +295,52 @@
 }
 .wth-hour-temp { font-family: var(--font-mono, 'JetBrains Mono', monospace); font-size: 12px; font-weight: 700; color: var(--text-primary, #e0e0e0); }
 .wth-hour-rain { font-family: var(--font-mono, 'JetBrains Mono', monospace); font-size: 9px; color: var(--accent, #4c8cd2); }
+/* ═══════════════════════════════════════════════════════════════════════
+   Rediseño Atelier — Reloj
+   ═══════════════════════════════════════════════════════════════════════ */
+html .pomo-root { padding: 14px 16px 0; gap: 12px; background: transparent; }
+html .pomo-panel { gap: 18px; }
+html .pomo-display {
+    font-family: var(--font-display); font-weight: 800; font-size: clamp(72px, 13vw, 132px); letter-spacing: -.04em;
+    font-variant-numeric: tabular-nums; color: var(--text-primary);
+}
+html .pomo-tenths { font-size: .45em; opacity: .45; font-weight: 600; }
+html .pomo-phase-label, html .pomo-sublabel { font: 500 11px var(--font-mono); letter-spacing: .09em; text-transform: uppercase; color: var(--text-secondary); }
+html .pomo-session-dots { gap: 8px; }
+html .pomo-dot { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--border); background: transparent; }
+html .pomo-dot.done { background: var(--accent); border-color: var(--accent); }
+html .pomo-dot.active { border-color: var(--accent); }
+html .pomo-controls { gap: 10px; }
+html .pomo-btn { height: 36px; padding: 0 20px; letter-spacing: 0; text-transform: none; font-family: var(--font); font-size: 12.5px; font-weight: 500; }
+html .pomo-btn.primary { min-width: 140px; font-weight: 700; }
+html .pomo-bar-wrap { margin: 0; height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--text-primary) 13%, transparent); }
+html .pomo-bar { border-radius: inherit; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #fff)); }
+html .pomo-bar.short { background: var(--success); }
+html .pomo-bar.long { background: var(--tool, var(--accent)); }
+html .pomo-cfg, html .pomo-cfg-timer { border-top: 1px solid var(--border); padding: 14px 0 0; }
+html .pomo-cfg-row { gap: 10px; }
+html .pomo-cfg-row label { font: 500 12px var(--font); color: var(--text-secondary); gap: 8px; }
+html .pomo-cfg-row input[type="number"], html .pomo-cfg-row input[type="text"] {
+    height: 32px; border: 1px solid var(--border); border-radius: calc(var(--radius) + 1px); background: var(--bg-base); color: var(--text-primary);
+    font: 500 12.5px var(--font-mono); padding: 0 8px; box-shadow: inset 0 1px 2px rgba(0,0,0,.08); text-align: center;
+}
+html .pomo-cfg-row input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+html .pomo-num-btns button { border-radius: 4px; background: var(--bg-hover); color: var(--text-secondary); }
+html .pomo-num-btns button:hover { color: var(--text-primary); }
+html .pomo-alarm-trigger { height: 32px; border-radius: calc(var(--radius) + 1px); border: 1px solid var(--border); background: var(--bg-base); font: 500 12px var(--font); }
+html .pomo-alarm-dropdown { border-radius: 10px; border: 1px solid var(--border); background: var(--bg-surface); box-shadow: 0 14px 34px rgba(0,0,0,.25); padding: 4px; }
+html .pomo-alarm-item { border-radius: 7px; }
+html .pomo-alarm-item:hover { background: var(--bg-hover); }
+html .pomo-alarm-picker-label { font: 500 10px var(--font-mono); letter-spacing: .09em; text-transform: uppercase; color: var(--text-secondary); }
+
+/* Reloj mundial y clima */
+html .clock-grid { gap: 10px; }
+html .clock-cell, html .wth-hour-card, html .wth-stat, html .wth-day-panel {
+    background: color-mix(in srgb, var(--text-primary) 3%, var(--bg-surface)); border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.5);
+}
+html .clock-time { font-family: var(--font-display); font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+html .clock-cell-label, html .clock-date, html .wth-stat-lbl, html .wth-hours-label { font: 500 10px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+html .wth-hero-temp { font-family: var(--font-display); font-weight: 800; letter-spacing: -.03em; }
+html .clock-search-inp { flex: 1; }
+html .pomo-btn.ui-btn { height: 36px; padding: 0 20px; border-radius: calc(var(--radius) + 2px); }
+html .pomo-num-btns button svg.ic { width: 9px; height: 9px; }

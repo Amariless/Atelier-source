@@ -75,6 +75,8 @@ window.GDD_DOCS = window.GDD_DOCS || {
         _toolsDirCache: null,
         async loadIcon(name) {
             if (this._iconCache[name]) return this._iconCache[name];
+            const _a = window.AtelierIcons && window.AtelierIcons.legacy(name);
+            if (_a) return (this._iconCache[name] = _a);
             try {
                 if (!this._toolsDirCache) this._toolsDirCache = await invoke("get_tools_dir");
                 const path = `${this._toolsDirCache}/GeneradorGDD/icons/${name}.svg`;

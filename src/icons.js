@@ -93,6 +93,50 @@
         sun: "M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5",
         moon: "M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10z",
         prev: "M19 4L9 12l10 8zM5 5v14",
+        more: "M12 5h.01M12 12h.01M12 19h.01",
+        radio: "M4 9h16v11H4zM8 9l9-5M7 14h6M16 14h.01M16 17h.01",
+        book: "M4 4h6a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4zM20 4h-6a3 3 0 0 0-3 3",
+        camera: "M4 7h3l2-3h6l2 3h3v12H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
+        qr: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h3v3h-3zM20 14v6h-3M14 20h.01",
+        coffee: "M4 8h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 9h2a2 2 0 0 1 0 4h-2M7 3v2M11 3v2",
+        keyboard: "M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M18 10h.01M7 14h10",
+        eyeoff: "M3 3l18 18M10.6 6.1A9 9 0 0 1 12 6c6 0 10 6 10 6a17 17 0 0 1-3.2 3.7M6.6 6.6A17 17 0 0 0 2 12s4 7 10 7a9 9 0 0 0 4-.9M9.9 9.9a3 3 0 0 0 4.2 4.2",
+        palette: "M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.5-2s0-2 1.5-2h2a3 3 0 0 0 3-3c0-6-4-11-8-11zM7.5 11h.01M10 7h.01M15 7h.01",
+        circle: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z",
+        gamepad: "M6 8h12a4 4 0 0 1 4 4v2a3 3 0 0 1-5.2 2L16 15H8l-.8 1A3 3 0 0 1 2 14v-2a4 4 0 0 1 4-4zM8 11v3M6.5 12.5h3M16 12h.01M18 13h.01",
+        briefcase: "M3 8h18v12H3zM9 8V5h6v3M3 13h18",
+        cloud: "M7 18a4 4 0 0 1-.5-8 6 6 0 0 1 11.5 1.5A3.5 3.5 0 0 1 17.5 18z",
+        droplet: "M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z",
+        bulb: "M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z",
+        dice: "M4 4h16v16H4zM8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01",
+        package: "M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8",
+        pin: "M12 17v5M8 3h8l-1 6 3 3H6l3-3z",
+        chart: "M4 20V10M10 20V4M16 20v-8M22 20H2",
+        dot: "M12 12h.01",
+        rain: "M7 14a4 4 0 0 1-.5-8 6 6 0 0 1 11.5 1.5A3.5 3.5 0 0 1 17.5 14zM8 17l-1 3M12 17l-1 3M16 17l-1 3",
+        snow: "M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9",
+        storm: "M7 13a4 4 0 0 1-.5-7 6 6 0 0 1 11.5 1.5A3.5 3.5 0 0 1 17.5 13zM12 11l-2 4h3l-2 4",
+        fog: "M4 8h16M3 12h18M5 16h14",
+        suncloud: "M12 3v2M5 7l1.5 1.5M19 7l-1.5 1.5M7 14a4 4 0 0 1 0-8 4 4 0 0 1 3.4 1.9M9 20a4 4 0 0 1-.5-8 6 6 0 0 1 11.5 1.5A3.5 3.5 0 0 1 19.5 20z",
+    };
+
+
+    // Nombres de los íconos Material que traían las herramientas -> íconos del set.
+    const LEGACY = {
+        check_circle: "check", close: "x", delete_forever: "trash", delete: "trash", delete_sweep: "trash", image: "image",
+        more_vert: "more", queue_music: "list", radio: "radio", refresh: "refresh", search: "search", settings: "gear", sync: "sync", upload: "upload",
+        apps: "grid", brightness_6: "sun", bug_report: "alert", cleaning_services: "brush", content_copy: "copy", contrast: "moon",
+        desktop_windows: "monitor", developer_board: "cpu", health_and_safety: "heart", invert_colors: "droplet", keyboard: "keyboard",
+        link: "link", list: "list", local_cafe: "coffee", memory: "cpu", menu_book: "book", monitor: "monitor", photo_camera: "camera",
+        play_circle: "play", power_settings_new: "power", qr_code_scanner: "qr", rocket_launch: "zap", stop_circle: "stop",
+        storage: "disk", system_update: "down", text_fields: "type", tune: "sliders", visibility_off: "eyeoff", visibility: "eye",
+        warning: "alert", window: "square", backup: "cloud", check: "check", code: "terminal", description: "doc", download: "down",
+        folder: "folder", movie: "scene", music_note: "music", palette: "palette", pause_circle: "pause", photo_library: "image",
+        radio_button_unchecked: "circle", circle: "circle", sports_esports: "gamepad", work: "briefcase",
+        add: "plus", blend: "layers", brush: "brush", call_merge: "layers", chevron_left: "left", chevron_right: "right", colorize: "pipette",
+        crop_square: "square", drag_indicator: "drag", edit: "edit", eraser: "eraser", expand_less: "up", expand_more: "dn", fit_screen: "fit",
+        format_color_fill: "bucket", gesture: "lasso", gradient: "layers", horizontal_rule: "minus", save: "save", skip_next: "skip", skip_prev: "prev", undo: "undo",
+        toggle_on: "check", toggle_off: "minus",
     };
 
     const BB = {};
@@ -127,6 +171,7 @@
     window.AtelierIcons = {
         svg,
         has: (n) => !!P[n],
+        legacy: (n) => (LEGACY[n] && P[LEGACY[n]] ? svg(LEGACY[n]) : ""),
         names: () => Object.keys(P),
         // Reemplaza <i data-ic="nombre"></i> por su ícono dentro de un nodo.
         hydrate(root) {
@@ -152,6 +197,48 @@
     const SEL = "button, [role='button'], .yd-q-arrow, .ic-glyph";
     const SKIP = ".md-editable, [data-no-glyph]";
     const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    // ── Emojis y símbolos en las etiquetas -> íconos ────────────────────────
+    const EMO = {
+        "✓": "check", "✔": "check", "✅": "check", "☑": "check", "✕": "x", "✗": "x", "❌": "x", "▶": "play", "⬇": "down", "↓": "down",
+        "✦": "spark", "✨": "spark", "▼": "dn", "▾": "dn", "▲": "up", "🔺": "up", "🗑": "trash", "💾": "save", "💡": "bulb", "🎲": "dice",
+        "⭐": "star", "♪": "music", "🎵": "music", "🎼": "music", "🕐": "clock", "📦": "package", "🖌": "brush", "🔍": "search", "📷": "camera",
+        "📌": "pin", "📄": "doc", "🎨": "palette", "🌀": "refresh", "⚠": "alert", "⚙": "gear", "🖼": "image", "📋": "copy", "📊": "chart",
+        "🎮": "gamepad", "🕹": "gamepad", "🎬": "scene", "🎥": "scene", "⛶": "fit", "⚪": "circle", "↩": "undo", "🧬": "spark", "🟢": "dot",
+        "🔗": "link", "🔑": "key", "🔄": "refresh", "📂": "folder", "🏷": "tag", "➕": "plus", "🚀": "zap", "🌡": "thermo",
+        "🌧": "rain", "🌨": "snow", "⛈": "storm", "🌦": "rain", "🌫": "fog", "❄": "snow", "⛅": "suncloud", "🌤": "suncloud", "☀": "sun",
+    };
+    const EMO_RE = new RegExp("(" + Object.keys(EMO).sort((a, b) => b.length - a.length).join("|") + ")\\uFE0F?", "gu");
+    const EMO_HOST = "button, label, summary, legend, h1, h2, h3, h4, h5, h6, th, [class*='title'], [class*='label'], [class*='badge'], [class*='chip'], [class*='hint'], [class*='header'], [class*='tab'], [class*='btn'], [class*='toggle'], [class*='lbl'], [class*='name'], [class*='stat'], [class*='sub'], [class*='icon'], [class*='check'], [class*='opt']";
+    function emojify(root) {
+        if (!root || (root.nodeType !== 1 && root.nodeType !== 11)) return;
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+            acceptNode(n) {
+                if (!EMO_RE.test(n.nodeValue)) return NodeFilter.FILTER_REJECT;
+                EMO_RE.lastIndex = 0;
+                const p = n.parentElement;
+                if (!p || p.closest("script, style, textarea, option, select, td, " + SKIP)) return NodeFilter.FILTER_REJECT;
+                return p.closest(EMO_HOST) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+            },
+        });
+        const nodes = [];
+        while (walker.nextNode()) nodes.push(walker.currentNode);
+        for (const n of nodes) {
+            const frag = document.createDocumentFragment();
+            let last = 0;
+            const text = n.nodeValue;
+            text.replace(EMO_RE, (m, g, off) => {
+                if (off > last) frag.appendChild(document.createTextNode(text.slice(last, off)));
+                const holder = document.createElement("span");
+                holder.innerHTML = svg(EMO[g], "in");
+                frag.appendChild(holder.firstChild);
+                last = off + m.length;
+                return m;
+            });
+            if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+            n.parentNode.replaceChild(frag, n);
+        }
+    }
+
     function iconify(el) {
         if (!el || el.nodeType !== 1 || el.matches(SKIP) || el.closest(SKIP)) return;
         if (el.children.length) return;           // ya tiene marcado propio
@@ -163,6 +250,7 @@
     }
     function sweep(root) {
         if (!root || root.nodeType !== 1) return;
+        emojify(root);
         if (root.matches(SEL)) iconify(root);
         root.querySelectorAll(SEL).forEach(iconify);
         const p = root.closest && root.closest(SEL);

@@ -429,3 +429,74 @@
 .sis-modal-overlay--show .sis-modal { transform: scale(1) translateY(0); opacity: 1; }
 .sis-modal-msg { font-size: .84rem; color: var(--text-primary); line-height: 1.5; margin-bottom: 16px; }
 .sis-modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* ═══════════════════════════════════════════════════════════════════════
+   Rediseño Atelier — Sistema
+   Sin cajas dentro de cajas: cada sección es un título y su contenido; las
+   filas se separan con líneas finas; solo lo que se puede medir va en baldosas.
+   ═══════════════════════════════════════════════════════════════════════ */
+html .sis-root { background: transparent; font-size: 12.5px; padding: 14px 16px 0; gap: 12px; }
+html .sis-panel { padding: 0 2px 14px 0; gap: 18px; }
+html .sis-section { background: none; border: none; border-radius: 0; overflow: visible; }
+html .sis-section-header {
+    padding: 0 0 8px; border: none; font: 700 15px var(--font-display); letter-spacing: -.01em; color: var(--text-primary); gap: 8px;
+}
+html .sis-section-header .sis-icon { width: 18px; height: 18px; opacity: 1; color: var(--tool, var(--accent)); }
+html .sis-section-body { padding: 0; gap: 10px; }
+html .sis-hint { font-size: 12px; color: var(--text-secondary); }
+
+/* Barras de aviso (revertir, permisos) */
+html .sis-revert-bar, html .sis-elevate-bar {
+    display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: calc(var(--radius) * 1.5);
+    background: color-mix(in srgb, var(--warning) 12%, var(--bg-surface)); border: 1px solid color-mix(in srgb, var(--warning) 40%, var(--border));
+}
+html .sis-revert-bar .sis-hint, html .sis-elevate-bar .sis-hint { flex: 1; color: var(--text-primary); }
+
+/* Pestañas */
+html .sis-tabs { padding: 0; background: none; gap: 18px; border-radius: 0; flex-wrap: wrap; row-gap: 0; }
+html .sis-tab-btn { gap: 7px; }
+html .sis-tab-btn .sis-icon { width: 16px; height: 16px; display: inline-grid; place-items: center; }
+html .sis-tab-btn.active { background: none; }
+html .sis-tab-panel { gap: 18px; }
+
+/* Baldosas de medición */
+html .sis-stat-grid { gap: 10px; }
+html .sis-stat, html .sis-perf-graph, html .sis-specs-box {
+    background: color-mix(in srgb, var(--text-primary) 3%, var(--bg-surface)); border: 1px solid var(--border);
+    border-radius: calc(var(--radius) * 1.5); padding: 11px 13px;
+}
+html .sis-stat-label, html .sis-perf-graph-label { font: 500 10px var(--font-mono); letter-spacing: .09em; text-transform: uppercase; color: var(--text-secondary); }
+html .sis-stat-value, html .sis-perf-graph-val { font: 800 22px var(--font-display); letter-spacing: -.02em; color: var(--text-primary); }
+html .sis-stat-sub { color: var(--text-secondary); font-size: 11.5px; }
+html .sis-bar, html .sis-disk-bar-wrap { height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--text-primary) 13%, transparent); overflow: hidden; }
+html .sis-bar-fill { border-radius: inherit; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #fff)); }
+
+/* Listas en filas con línea */
+html .sis-disk-row, html .sis-health-row, html .sis-startup-row, html .sis-uninstall-row, html .sis-driver-item, html .sis-leftover-row, html .sis-monitor-row, html .sis-row {
+    background: none; border: none; border-bottom: 1px solid var(--border); border-radius: 0; padding: 9px 2px; gap: 12px;
+}
+html .sis-uninstall-row--alt { background: none; }
+html .sis-health-row:last-child, html .sis-startup-row:last-child, html .sis-uninstall-row:last-child { border-bottom: none; }
+html .sis-health-row--clickable:hover, html .sis-startup-row:hover, html .sis-uninstall-row:hover { background: var(--bg-hover); border-radius: var(--radius); }
+html .sis-health-row--ok .sis-icon { color: var(--success); }
+html .sis-health-row--warn .sis-icon { color: var(--warning); }
+html .sis-health-row--bad .sis-icon { color: var(--error); }
+html .sis-badge { border-radius: 99px; padding: 2px 9px; font-size: 11px; font-weight: 600; background: var(--bg-hover); color: var(--text-secondary); border: none; }
+html .sis-proc-table { border-collapse: collapse; }
+html .sis-proc-head, html .sis-proc-col-head { font: 500 10px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); border-bottom: 1px solid var(--border); background: none; }
+html .sis-proc-row { border-bottom: 1px solid var(--border); }
+html .sis-proc-row:hover { background: var(--bg-hover); }
+
+/* Campos y controles */
+html .sis-field { gap: 6px; }
+html .sis-label { font: 500 10px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+html .sis-segmented { border-radius: calc(var(--radius) + 2px); background: var(--bg-hover); padding: 3px; gap: 2px; border: none; }
+html .sis-segmented button { border: none; background: none; border-radius: var(--radius); box-shadow: none; height: 28px; }
+html .sis-segmented button.active, html .sis-segmented button[aria-pressed="true"] { background: var(--bg-surface); box-shadow: 0 1px 3px rgba(0,0,0,.15); color: var(--text-primary); font-weight: 700; }
+html .sis-toggle-btn { width: 36px; height: 36px; padding: 0; border-radius: 50%; }
+html .sis-toggle-btn .sis-icon { width: 20px; height: 20px; }
+html .sis-slider { accent-color: var(--accent); }
+
+/* Modal y avisos */
+html .sis-modal { border-radius: 14px; background: var(--bg-surface); border: 1px solid var(--border); box-shadow: 0 20px 50px rgba(0,0,0,.35); }
+html .sis-toast { border-radius: 12px; background: var(--bg-surface); border: 1px solid var(--border); box-shadow: 0 14px 34px rgba(0,0,0,.28); }

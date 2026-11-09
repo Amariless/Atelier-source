@@ -499,3 +499,46 @@
     z-index: 30;
 }
 .sc-info-tooltip-wrap:hover .sc-info-tooltip { opacity: 1; transform: translateY(0); }
+/* ═══════════════════════════════════════════════════════════════════════
+   Rediseño Atelier — Escenas
+   ═══════════════════════════════════════════════════════════════════════ */
+html .sc-root { gap: 0; background: transparent; }
+html .sc-left { width: 280px; min-width: 240px; border-right: 1px solid var(--border); background: transparent; }
+html .sc-ctrl-block { padding: 14px 16px 12px; border-bottom: 1px solid var(--border); }
+html .sc-ctrl-label, html .sc-toolbar-label, html .sc-hist-label { font: 500 10px var(--font-mono); letter-spacing: .09em; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 9px; }
+html .sc-right { padding: 14px 16px 0; gap: 12px; }
+html .sc-toolbar { gap: 8px; border: none; padding: 0; background: none; }
+html .sc-view-tabs { gap: 18px; }
+html .sc-modo-row, html .sc-count-row, html .sc-tiposujeto-row { gap: 6px; flex-wrap: wrap; }
+html .sc-modo-btn, html .sc-count-btn { justify-content: flex-start; }
+html .sc-modo-btn.active, html .sc-count-btn.active, html .sc-view-tab.active {
+    background: color-mix(in srgb, var(--accent) 16%, var(--bg-surface)); border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); color: var(--text-primary); font-weight: 700;
+}
+html .sc-view-tab.ui-btn { height: 28px; }
+html .sc-count-custom { width: 64px; text-align: center; }
+html .sc-slider, html .sc-check input { accent-color: var(--accent); }
+html .sc-density-lbl { font-size: 11.5px; color: var(--text-secondary); }
+html .sc-check { font-size: 12.5px; gap: 8px; color: var(--text-primary); }
+html .sc-check .ic.in { color: var(--text-secondary); }
+html .sc-tag { border-radius: 99px; background: var(--bg-hover); color: var(--text-secondary); padding: 2px 9px; font-size: 11.5px; }
+html .sc-hex-chip { border-radius: 99px; border: 1px solid var(--border); }
+html .sc-gen-btn { width: 100%; justify-content: center; }
+html .sc-estetica-banner { border-radius: calc(var(--radius) * 1.5); background: color-mix(in srgb, var(--accent) 10%, var(--bg-surface)); border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border)); }
+
+/* Resultados */
+html .sc-empty { color: var(--text-secondary); gap: 12px; }
+html .sc-empty-icon {
+    width: 64px; height: 64px; border-radius: 18px; display: grid; place-items: center; font-size: 0;
+    background: color-mix(in srgb, var(--tool, var(--accent)) 14%, transparent); color: var(--tool, var(--accent));
+    border: 1px dashed color-mix(in srgb, var(--tool, var(--accent)) 45%, transparent);
+}
+html .sc-empty-icon svg.ic { width: 28px; height: 28px; }
+html .sc-grid { gap: 10px; }
+html .sc-card {
+    border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.5); background: color-mix(in srgb, var(--text-primary) 3%, var(--bg-surface));
+    box-shadow: none; overflow: hidden;
+}
+html .sc-card-num { font: 700 11px var(--font-mono); color: var(--accent); }
+html .sc-card-title { font: 700 14px var(--font-display); letter-spacing: -.01em; color: var(--text-primary); }
+html .sc-card-actions { gap: 4px; }
+html .sc-hist-row { border-bottom: 1px solid var(--border); padding: 7px 0; }
