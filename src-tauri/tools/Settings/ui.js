@@ -26,7 +26,7 @@
         }));
     }
     function loadSavedTheme() {
-        return localStorage.getItem("atelier-theme") || "industrial";
+        return localStorage.getItem("atelier-theme") || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "atelier-dark" : "atelier-light");
     }
     function getAllThemeIds() {
         const themes = new Set();
@@ -68,6 +68,7 @@
             let displayVariant = variant;
             if (variant === 'default') displayVariant = 'Oscuro';
             else if (variant === 'light') displayVariant = 'Claro';
+            else if (variant === 'dark') displayVariant = 'Oscuro';
             else if (variant === 'alt') displayVariant = 'Alternativo';
             else displayVariant = variant.charAt(0).toUpperCase() + variant.slice(1);
             if (!groups.has(base)) groups.set(base, { baseName: base, variants: [] });
@@ -75,7 +76,7 @@
         }
         for (const group of groups.values()) {
             group.variants.sort((a,b) => {
-                const order = { 'Oscuro': 1, 'Claro': 2, 'Alternativo': 3 };
+                const order = { 'Claro': 1, 'Oscuro': 2, 'Alternativo': 3 };
                 return (order[a.name]||99) - (order[b.name]||99);
             });
         }

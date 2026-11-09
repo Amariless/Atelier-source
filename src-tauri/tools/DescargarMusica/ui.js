@@ -503,7 +503,7 @@ function pickSuggestion(s) {
     const inp = q("yd-url");
     if (!inp) return;
     inp.value = s.url;
-    q("yd-plat-icon").textContent = platIcon(detectPlatform(s.url));
+    q("yd-plat-icon").innerHTML = platGlyph(detectPlatform(s.url));
     doFetch();
 }
 
@@ -524,12 +524,79 @@ function showInvalidTip(anchorEl) {
     _tipTimer = setTimeout(() => tip.remove(), 2800);
 }
 
-const PLATFORM_ICONS = {
-    "YouTube":"▶","YouTube Music":"♪","Spotify":"●",
-    "SoundCloud":"☁","Bandcamp":"B","Deezer":"◈",
-    "Tidal":"◇","Twitch":"◉","Web":"⊙","Búsqueda":"🔍",
+// Las plataformas se muestran por nombre; el ícono del campo de enlace lo pone
+// platGlyph() con el set de íconos de la app.
+const platIcon = () => "";
+const PLATFORM_CODES = {
+    "YouTube":"YT","YouTube Music":"YM","Spotify":"SP","SoundCloud":"SC","Bandcamp":"BC",
+    "Deezer":"DZ","Tidal":"TD","Twitch":"TW","Web":"WEB","Búsqueda":"BUS",
 };
-const platIcon = n => PLATFORM_ICONS[n] || "⊙";
+function setFetchLabel(btn, text) {
+    const sp = btn.querySelector("span");
+    if (sp) sp.textContent = text; else btn.textContent = text;
+}
+const ICN = (n) => (window.AtelierIcons ? window.AtelierIcons.svg(n) : "");
+function platGlyph(name) { return ICN(name === "Búsqueda" ? "search" : "link"); }
+// Portada provisional: degradado estable según el título (aún no hay carátula real).
+function coverGradient(seed) {
+    let h = 0;
+    for (const c of String(seed || "")) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    const a = h % 360;
+    return `linear-gradient(135deg, hsl(${a} 82% 62%), hsl(${(a + 48) % 360} 78% 46%))`;
+}
+function qualityLabel() {
+    const f = String(S.format || "mp3").toLowerCase();
+    if (f === "mp4") return "MP4";
+    if (f === "opus") return "Opus";
+    return `${f.toUpperCase()} ${S.quality || ""}`.trim();
+}
+function waveBars(seed) {
+    let out = "";
+    for (let k = 0; k < 36; k++) out += `<i style="height:${3 + Math.round(Math.abs(Math.sin(k * 0.9 + seed) * Math.cos(k * 0.31 + seed)) * 11)}px"></i>`;
+    return out;
+}
+// Cuerpo de una card con datos reales (mismos ids que antes; solo cambia la forma).
+function cardBodyHtml(idx, entry) {
+    const seed = (idx + 1) * 1.7;
+    entry.qlabel = entry.qlabel || qualityLabel();
+    return `
+<div class="yd-art" id="yd-art-${idx}" style="background:${coverGradient(entry.title_raw || entry.title)}">
+  ${entry.thumbnail_url ? `<img class="yd-art-img" src="${escHtml(entry.thumbnail_url)}" alt="" loading="lazy" onerror="this.remove()">` : ""}
+  <span class="yd-src">${PLATFORM_CODES[entry.platform] || "WEB"}</span>
+  <div class="yd-ring" id="yd-ring-${idx}" style="--p:0"><i></i><b id="yd-ringn-${idx}">0</b></div>
+  <span class="yd-okb">${ICN("check")}</span>
+</div>
+<div class="yd-track-info">
+  <div class="yd-title-row">
+    <input class="yd-title-edit" id="yd-title-edit-${idx}"
+           value="${escHtml(entry.title)}"
+           placeholder="Título…" spellcheck="false">
+    <span class="yd-qt">${escHtml(entry.qlabel)}</span>
+  </div>
+  <div class="yd-track-meta">
+    ${entry.channel ? `<span class="yd-channel yd-channel--clickable">${escHtml(entry.channel)}</span><span class="yd-sep">·</span>` : ""}
+    <span class="yd-badge">${escHtml(entry.platform || "")}</span>
+    <span class="yd-raw-title" title="Título original">${escHtml(entry.title_raw||"")}</span>
+  </div>
+  <div class="yd-progress-track" id="yd-progress-track-${idx}">
+    <div class="yd-progress-fill" id="yd-progress-${idx}"></div>
+  </div>
+  <div class="yd-wave" id="yd-wave-${idx}">${waveBars(seed)}</div>
+  <div class="yd-sub2"><span class="yd-status-badge" id="yd-status-${idx}">listo</span><span class="yd-eta" id="yd-eta-${idx}"></span></div>
+  <div class="yd-dup-prompt" id="yd-dup-${idx}" style="display:none">
+    <span class="yd-dup-msg">Ya existe en tu carpeta de música</span>
+    <button type="button" class="yd-dup-anyway-btn" id="yd-dup-anyway-${idx}">Descargar de todas formas</button>
+    <button type="button" class="yd-dup-discard-btn" id="yd-dup-discard-${idx}">Descartar</button>
+  </div>
+</div>
+<div class="yd-card-actions">
+  <span class="yd-dur">${entry.duration||""}</span>
+  <button class="yd-play-btn" id="yd-play-${idx}" title="Reproducir" style="display:none">▶</button>
+  <button class="yd-move-btn" id="yd-move-${idx}" title="Mover a la carpeta Música">${ICN("music")}</button>
+  <button class="yd-redown-btn" id="yd-redown-${idx}" title="Volver a descargar">${ICN("refresh")}</button>
+  <button class="yd-delete-btn" id="yd-delete-${idx}" title="Eliminar archivo descargado">${ICN("trash")}</button>
+</div>`;
+}
 
 function detectPlatform(url) {
     const u = url.toLowerCase();
@@ -602,6 +669,7 @@ function renderSmartToggle() {
     if (!btn) return;
     const eff = effectiveSmartSearch();
     btn.classList.toggle("yd-smart-btn--off", !eff);
+    btn.classList.toggle("on", !!eff);
     if (S.format === "mp4") {
         btn.title = "Búsqueda inteligente no aplica a video -- se descarga exactamente la fuente elegida.";
         return;
@@ -637,9 +705,8 @@ function makeSingleCard(entry, idx) {
 
     if (isSkel) {
         card.innerHTML = `
-<div class="yd-wave" id="yd-wave-${idx}">
-  ${Array(12).fill("<span></span>").join("")}
-</div>
+<div class="yd-art skel" id="yd-art-${idx}"></div>
+<div class="yd-wave" id="yd-wave-${idx}" style="display:none"></div>
 <div class="yd-track-info">
   <div class="yd-title-row">
     <span class="skel-line" style="width:62%;height:1rem;border-radius:5px"></span>
@@ -655,40 +722,7 @@ function makeSingleCard(entry, idx) {
 <button class="yd-delete-btn" id="yd-delete-${idx}" title="Quitar de la lista" style="display:none">✕</button>`;
         wireSkeletonDismiss(card, idx);
     } else {
-        card.innerHTML = `
-<div class="yd-wave" id="yd-wave-${idx}">
-  ${Array(12).fill("<span></span>").join("")}
-</div>
-<div class="yd-track-info">
-  <div class="yd-title-row">
-    <input class="yd-title-edit" id="yd-title-edit-${idx}"
-           value="${escHtml(entry.title)}"
-           placeholder="Título…" spellcheck="false">
-    <button class="yd-play-btn" id="yd-play-${idx}" title="Reproducir" style="display:none">▶</button>
-    <span class="yd-status-badge" id="yd-status-${idx}">listo</span>
-  </div>
-  <div class="yd-track-meta">
-    <span class="yd-badge">${platIcon(entry.platform)} ${entry.platform}</span>
-    <span class="yd-dur">${entry.duration||""}</span>
-    <span class="yd-raw-title" title="Título original">${escHtml(entry.title_raw||"")}</span>
-    ${entry.channel ? `<span class="yd-channel yd-channel--clickable">${escHtml(entry.channel)}</span>` : ""}
-  </div>
-  <div class="yd-progress-track" id="yd-progress-track-${idx}">
-    <div class="yd-progress-fill" id="yd-progress-${idx}"></div>
-  </div>
-  <div class="yd-dup-prompt" id="yd-dup-${idx}" style="display:none">
-    <span class="yd-dup-msg">Ya existe en tu carpeta de música</span>
-    <button type="button" class="yd-dup-anyway-btn" id="yd-dup-anyway-${idx}">Descargar de todas formas</button>
-    <button type="button" class="yd-dup-discard-btn" id="yd-dup-discard-${idx}">Descartar</button>
-  </div>
-</div>
-<div class="yd-card-actions">
-  <button class="yd-move-btn" id="yd-move-${idx}" title="Mover a Música">♪ Música</button>
-  <div class="yd-action-row">
-    <button class="yd-delete-btn" id="yd-delete-${idx}" title="Eliminar archivo descargado">✕</button>
-    <button class="yd-redown-btn" id="yd-redown-${idx}" title="Volver a descargar">↓</button>
-  </div>
-</div>`;
+        card.innerHTML = cardBodyHtml(idx, entry);
         wireCardEvents(card, idx, entry);
     }
     return card;
@@ -781,7 +815,7 @@ function wireCardEvents(card, idx, entry) {
                     failCard.style.removeProperty("max-height");
                 }
                 const mb = q(`yd-move-${idx}`);
-                if (mb) { mb.textContent = "♪ Música"; mb.style.pointerEvents = ""; }
+                if (mb) { mb.innerHTML = ICN("music"); mb.style.pointerEvents = ""; }
             });
         };
     }
@@ -944,10 +978,19 @@ function applyPendingRenameIfAny(idx) {
 function setCardStatus(idx, state) {
     const el = q(`yd-status-${idx}`);
     if (!el) return;
-    const labels = {ready:"listo", loading:"analizando…", queued:"en cola", downloading:"descargando…", done:"✓", error:"error"};
+    const labels = {ready:"Listo para descargar", loading:"Analizando…", queued:"En cola", downloading:"Descargando…", done:"Descargada", error:"Error"};
     const clss   = {ready:"",      loading:"loading",     queued:"",        downloading:"active",         done:"done", error:"error"};
     el.textContent = labels[state]||state;
     el.className   = "yd-status-badge "+(clss[state]||"");
+    const cardEl = q(`yd-card-${idx}`);
+    if (cardEl) {
+        cardEl.classList.toggle("run", state === "downloading");
+        cardEl.classList.toggle("done", state === "done");
+        cardEl.classList.toggle("wait", state === "queued");
+        cardEl.classList.toggle("err", state === "error");
+    }
+    const eta = q(`yd-eta-${idx}`);
+    if (eta && state !== "downloading") eta.textContent = "";
 }
 
 function setWave(idx, on) {
@@ -963,10 +1006,17 @@ function setCardProgress(idx, percent, eta) {
     const fill  = q(`yd-progress-${idx}`);
     if (fill) fill.style.width = `${Math.max(0, Math.min(100, percent))}%`;
     if (track) track.classList.add("active");
+    const pct = Math.round(Math.max(0, Math.min(100, percent)));
+    const cardEl = q(`yd-card-${idx}`);
+    if (cardEl) { cardEl.classList.add("run"); cardEl.classList.remove("wait", "done", "err"); }
+    const ring = q(`yd-ring-${idx}`), ringN = q(`yd-ringn-${idx}`);
+    if (ring) ring.style.setProperty("--p", pct);
+    if (ringN) ringN.textContent = pct;
+    const etaEl = q(`yd-eta-${idx}`);
+    if (etaEl) etaEl.textContent = eta ? `quedan ${eta}` : "";
     const el = q(`yd-status-${idx}`);
     if (el) {
-        const pct = Math.round(percent);
-        el.textContent = eta ? `${pct}% · ${eta}` : `${pct}%`;
+        el.textContent = `${pct}%`;
         el.className = "yd-status-badge active";
     }
 }
@@ -976,6 +1026,8 @@ function resetCardProgress(idx) {
     const fill  = q(`yd-progress-${idx}`);
     if (track) track.classList.remove("active");
     if (fill) fill.style.width = "0%";
+    const ring = q(`yd-ring-${idx}`);
+    if (ring) ring.style.setProperty("--p", 0);
 }
 
 // Convierte una card skeleton en una card real con los datos del entry
@@ -984,40 +1036,7 @@ function fillSkeleton(idx, entry) {
     if (!card) return;
     card.classList.remove("skeleton", "active");
 
-    card.innerHTML = `
-<div class="yd-wave" id="yd-wave-${idx}">
-  ${Array(12).fill("<span></span>").join("")}
-</div>
-<div class="yd-track-info">
-  <div class="yd-title-row">
-    <input class="yd-title-edit" id="yd-title-edit-${idx}"
-           value="${escHtml(entry.title)}"
-           placeholder="Título…" spellcheck="false">
-    <button class="yd-play-btn" id="yd-play-${idx}" title="Reproducir" style="display:none">▶</button>
-    <span class="yd-status-badge" id="yd-status-${idx}">listo</span>
-  </div>
-  <div class="yd-track-meta">
-    <span class="yd-badge">${platIcon(entry.platform)} ${entry.platform}</span>
-    <span class="yd-dur">${entry.duration||""}</span>
-    <span class="yd-raw-title" title="Título original">${escHtml(entry.title_raw||"")}</span>
-    ${entry.channel ? `<span class="yd-channel yd-channel--clickable">${escHtml(entry.channel)}</span>` : ""}
-  </div>
-  <div class="yd-progress-track" id="yd-progress-track-${idx}">
-    <div class="yd-progress-fill" id="yd-progress-${idx}"></div>
-  </div>
-  <div class="yd-dup-prompt" id="yd-dup-${idx}" style="display:none">
-    <span class="yd-dup-msg">Ya existe en tu carpeta de música</span>
-    <button type="button" class="yd-dup-anyway-btn" id="yd-dup-anyway-${idx}">Descargar de todas formas</button>
-    <button type="button" class="yd-dup-discard-btn" id="yd-dup-discard-${idx}">Descartar</button>
-  </div>
-</div>
-<div class="yd-card-actions">
-  <button class="yd-move-btn" id="yd-move-${idx}" title="Mover a Música">♪ Música</button>
-  <div class="yd-action-row">
-    <button class="yd-delete-btn" id="yd-delete-${idx}" title="Eliminar archivo descargado">✕</button>
-    <button class="yd-redown-btn" id="yd-redown-${idx}" title="Volver a descargar">↓</button>
-  </div>
-</div>`;
+    card.innerHTML = cardBodyHtml(idx, entry);
 
     void card.offsetWidth;
     card.style.animation = "yd-card-in .28s cubic-bezier(.2,.8,.4,1) both";
@@ -1118,21 +1137,14 @@ registerRenderer("downloader", {
 
   <div class="yd-urlbar">
     <div class="yd-urlbar-inner">
-      <span class="yd-plat-icon" id="yd-plat-icon">⊙</span>
-      <input class="yd-url-input" id="yd-url"
-             placeholder="Pega un link, o escribe Artista - Canción…"
-             type="text" autocomplete="off" spellcheck="false"/>
-      <button class="yd-icon-btn" id="yd-paste-btn" title="Pegar desde portapapeles">⎘</button>
-      <button class="yd-icon-btn" id="yd-clear-btn" title="Limpiar">✕</button>
-      <button class="yd-icon-btn yd-smart-btn" id="yd-smart-toggle">${SMART_SEARCH_ICON}</button>
-      <!-- NUEVO (pedido del usuario -- "más formatos: mp4, m4a y todos los
-           que sean fáciles de implementar"): mismo patrón visual que el
-           selector de bitrate de al lado. mp4 es video -- ahí el bitrate
-           de audio no aplica (se pide el mejor video+audio disponible tal
-           cual), así que el selector de calidad se oculta solo cuando se
-           elige, y la búsqueda inteligente (pensada para encontrar la
-           MISMA canción en otro sitio) se apaga sola -- no tiene sentido
-           para un video puntual. -->
+      <label class="ui-inp yd-url-field">
+        <span class="yd-plat-icon" id="yd-plat-icon">${ICN("link")}</span>
+        <input class="yd-url-input" id="yd-url"
+               placeholder="Pega un enlace o escribe Artista - Canción"
+               type="text" autocomplete="off" spellcheck="false"/>
+        <button class="ui-ib yd-icon-btn" id="yd-paste-btn" title="Pegar desde el portapapeles">${ICN("copy")}</button>
+        <button class="ui-ib yd-icon-btn" id="yd-clear-btn" title="Limpiar">${ICN("x")}</button>
+      </label>
       <div class="yd-quality-wrap" id="yd-format-wrap">
         <div class="yd-quality-btn" id="yd-format-btn">
           <span id="yd-format-label">MP3</span>
@@ -1158,7 +1170,8 @@ registerRenderer("downloader", {
           <div class="yd-q-opt" data-val="96">96 kbps</div>
         </div>
       </div>
-      <button class="yd-action-btn" id="yd-fetch-btn">Analizar</button>
+      <button class="ui-btn tg yd-smart-btn" id="yd-smart-toggle">${ICN("spark")}<span>Inteligente</span></button>
+      <button class="ui-btn pri yd-action-btn" id="yd-fetch-btn">${ICN("down")}<span>Analizar</span></button>
     </div>
     <div class="yd-suggest-dropdown" id="yd-suggest-dropdown" style="display:none"></div>
     <div class="yd-supported">
@@ -1178,7 +1191,7 @@ registerRenderer("downloader", {
            Ver yd-empty-check/showQueueEmptyState más abajo para cuándo se
            muestra/oculta esto. -->
       <div class="yd-singles-empty" id="yd-singles-empty">
-        <div class="yd-singles-empty-icon">♪</div>
+        <div class="yd-singles-empty-icon">${ICN("music")}</div>
         <div class="yd-singles-empty-text">Pega un link o escribe una canción arriba para empezar</div>
       </div>
       <div class="yd-singles-list" id="yd-singles-list"></div>
@@ -1221,13 +1234,17 @@ registerRenderer("downloader", {
             const empty = q("yd-singles-empty");
             const list  = q("yd-singles-list");
             if (!empty || !list) return;
-            const sync = () => empty.classList.toggle("yd-singles-empty--hidden", list.childElementCount > 0);
+            const sync = () => {
+                empty.classList.toggle("yd-singles-empty--hidden", list.childElementCount > 0);
+                const n = list.querySelectorAll(".yd-track-card").length;
+                document.querySelectorAll("#mh-dl-count").forEach(e => { e.textContent = n; e.style.display = n ? "" : "none"; });
+            };
             sync();
             new MutationObserver(sync).observe(list, { childList: true });
         })();
 
         q("yd-url").addEventListener("input", function() {
-            q("yd-plat-icon").textContent = platIcon(detectPlatform(this.value));
+            q("yd-plat-icon").innerHTML = platGlyph(detectPlatform(this.value));
             const val = this.value.trim();
             clearTimeout(_suggestDebounce);
             if (!val || looksLikeUrl(val)) { hideSuggestDropdown(); return; }
@@ -1245,13 +1262,13 @@ registerRenderer("downloader", {
             try {
                 const text = await navigator.clipboard.readText();
                 q("yd-url").value = text.trim();
-                q("yd-plat-icon").textContent = platIcon(detectPlatform(text));
+                q("yd-plat-icon").innerHTML = platGlyph(detectPlatform(text));
                 hideSuggestDropdown();
             } catch(_) {}
         });
         q("yd-clear-btn").addEventListener("click", () => {
             q("yd-url").value = "";
-            q("yd-plat-icon").textContent = "⊙";
+            q("yd-plat-icon").innerHTML = ICN("link");
             q("yd-url").focus();
             hideSuggestDropdown();
         });
@@ -1543,7 +1560,7 @@ function doFetch() {
     const initialPlatform = isSearch ? "Búsqueda" : detectPlatform(url);
 
     const fb = q("yd-fetch-btn");
-    if (fb) { fb.disabled=true; fb.textContent = isSearch ? "Buscando…" : "Analizando…"; }
+    if (fb) { fb.disabled=true; setFetchLabel(fb, isSearch ? "Buscando…" : "Analizando…"); }
 
     let activatedIdx;
     const topIdx   = S.singles.length - 1;
@@ -1565,7 +1582,7 @@ function doFetch() {
     invoke("dl_fetch_info", { url: queryForFetch, smartSearch: effectiveSmartSearch() }).then(msg => {
         S.fetching = false;
         S.platform = msg.platform||"Web";
-        if (fb) { fb.disabled=false; fb.textContent="Analizar"; }
+        if (fb) { fb.disabled=false; setFetchLabel(fb, "Analizar"); }
 
         if (msg.is_playlist) {
             // Esta card solo existía como "suposición" de que sería un
@@ -1610,7 +1627,7 @@ function doFetch() {
         }
     }).catch(err => {
         S.fetching = false;
-        if (fb) { fb.disabled=false; fb.textContent="Analizar"; }
+        if (fb) { fb.disabled=false; setFetchLabel(fb, "Analizar"); }
         if (activatedIdx >= 0) {
             setCardStatus(activatedIdx,"error"); setWave(activatedIdx,false);
             // FIX (pedido del usuario -- "el descargador con link se queda

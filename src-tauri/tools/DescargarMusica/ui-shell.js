@@ -24,9 +24,9 @@ registerRenderer("musichub", {
 
         area.innerHTML = `
 <div class="mh-root">
-  <div class="mh-tabs">
-    <button class="mh-tab active" data-tab="downloader">Descargar</button>
-    <button class="mh-tab"        data-tab="explorer">Explorar</button>
+  <div class="mh-tabs ui-tabs">
+    <button class="mh-tab ui-tab active" data-tab="downloader">Descargas<em id="mh-dl-count" style="display:none">0</em></button>
+    <button class="mh-tab ui-tab"        data-tab="explorer">Explorar</button>
   </div>
   <div class="mh-panel" id="mh-panel-downloader"></div>
   <div class="mh-panel" id="mh-panel-explorer"></div>

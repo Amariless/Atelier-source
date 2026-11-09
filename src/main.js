@@ -570,9 +570,17 @@ async function init() {
     } catch(e) { console.warn("No se pudo cargar themes.css:", e); }
 
     // Aplicar tema y escuchar cambios futuros
-    _applyTheme(localStorage.getItem("atelier-theme") || "industrial");
+    // Rediseño Atelier: una sola vez se pasa al tema nuevo (claro u oscuro según
+    // el sistema). Después se respeta lo que se elija en Configuración.
+    try {
+        if (localStorage.getItem("atelier-design") !== "1") {
+            localStorage.setItem("atelier-design", "1");
+            localStorage.setItem("atelier-theme", _defaultThemeId());
+        }
+    } catch (e) { /* sin almacenamiento */ }
+    _applyTheme(localStorage.getItem("atelier-theme") || _defaultThemeId());
     window.addEventListener("storage", e => {
-        if (e.key === "atelier-theme") _applyTheme(e.newValue || "industrial");
+        if (e.key === "atelier-theme") _applyTheme(e.newValue || _defaultThemeId());
     });
 
     // NUEVO (Apariencia): tamaño general de la interfaz -- a diferencia de
@@ -680,6 +688,9 @@ function _applySidebarPosition(pos) {
     document.documentElement.setAttribute("data-sidebar-pos", resolved);
 }
 
+function _defaultThemeId() {
+    return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "atelier-dark" : "atelier-light";
+}
 function _applyTheme(theme) {
     document.documentElement.setAttribute("data-theme", theme);
 
@@ -708,16 +719,20 @@ function renderSidebar() {
     });
     const groups = [...byGroup.keys()].sort((a, b) => shell.groupOrder.indexOf(a) - shell.groupOrder.indexOf(b));
     groups.forEach((g, gi) => {
-        const sep = el("div", { className: gi === 0 ? "tool-group first" : "tool-group" });
-        sep.dataset.label = g;
-        toolList.appendChild(sep);
+        if (g === "__fondo") {
+            toolList.appendChild(el("div", { className: "rail-gap" }));
+        } else {
+            const sep = el("div", { className: gi === 0 ? "tool-group first" : "tool-group" });
+            sep.dataset.label = g;
+            toolList.appendChild(sep);
+        }
         byGroup.get(g).forEach(tool => {
             // Tab alcanza cada herramienta y Enter o Espacio la abre.
             const meta = shell.meta(tool);
             const item = el("div", { className: "tool-item" }); item.dataset.id = tool.id;
             item.setAttribute("role", "button"); item.tabIndex = 0;
             item.style.setProperty("--tool", meta.color);
-            item.title = tool.name;
+            item.title = tool.name; item.dataset.tip = tool.name;
             const iconHtml = tool.icon_image
                 ? `<img class="tool-item-icon-img" src="${tool.icon_image}" alt="">`
                 : `<span class="tool-item-icon">${shell.icons[meta.icon] || tool.icon}</span>`;

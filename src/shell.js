@@ -4,46 +4,28 @@
 // window.AtelierStatus.
 
 (function () {
-const SVG = (inner, sw = 1.75) =>
-    `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
-
-const ICONS = {
-    music:    SVG('<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>'),
-    tag:      SVG('<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8Z"/><circle cx="7" cy="7" r="1.3"/>'),
-    clock:    SVG('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/>'),
-    film:     SVG('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>'),
-    doc:      SVG('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>'),
-    brush:    SVG('<path d="M9 12l9-9 3 3-9 9"/><path d="M7 15c-1.7 0-3 1.3-3 3 0 1.3-2.5 1.5-2 2 1.1 1.1 2.5 2 4 2 2.2 0 4-1.8 4-4a3 3 0 0 0-3-3Z"/>'),
-    sync:     SVG('<path d="M21 12a9 9 0 0 0-15-6.7L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 15 6.7L21 16"/><path d="M16 16h5v5"/>'),
-    phone:    SVG('<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>'),
-    chip:     SVG('<rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M19 9h3M19 15h3M2 9h3M2 15h3"/>'),
-    sliders:  SVG('<path d="M4 6h8M18 6h2M4 12h3M13 12h7M4 18h10M20 18h0"/><circle cx="15" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>'),
-    download: SVG('<path d="M12 3v12m0 0-4-4m4 4 4-4M4 20h16"/>'),
-    bell:     SVG('<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9Z"/><path d="M10 21a2 2 0 0 0 4 0"/>'),
-    link:     SVG('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1"/>'),
-    folder:   SVG('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>'),
-    up:       SVG('<path d="m6 15 6-6 6 6"/>'),
-    down:     SVG('<path d="m6 9 6 6 6-6"/>'),
-    tune:     SVG('<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'),
-    search:   SVG('<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>'),
-    box:      SVG('<rect x="4" y="4" width="16" height="16" rx="3"/>'),
-};
+// Los íconos vienen de icons.js; estos alias conservan los nombres que usa
+// este archivo.
+const ALIAS = { film: "scene", chip: "cpu", download: "down", tune: "sliders", chevup: "up", chevdown: "dn" };
+const ICONS = new Proxy({}, {
+    get: (_, k) => (typeof k === "string" && window.AtelierIcons ? window.AtelierIcons.svg(ALIAS[k] || k) : ""),
+});
 
 // Color de etiqueta, grupo del riel e ícono de cada herramienta. Una
 // herramienta que no esté aquí cae en gris y en el grupo "Más".
 const TOOL_META = {
     DescargarMusica:      { color: "#ff6a4d", group: "Crear",    icon: "music" },
-    MusicMetadataUpdater: { color: "#ff9f43", group: "Crear",    icon: "tag" },
+    MusicMetadataUpdater: { color: "#14b8a6", group: "Crear",    icon: "tag" },
     GeneradorEscenas:     { color: "#a371f7", group: "Crear",    icon: "film" },
-    GeneradorGDD:         { color: "#4d9fff", group: "Crear",    icon: "doc" },
-    Dibujo:               { color: "#ff5da2", group: "Crear",    icon: "brush" },
-    Reloj:                { color: "#f5a524", group: "Tiempo",   icon: "clock" },
-    SyncManager:          { color: "#2fbf71", group: "Conectar", icon: "sync" },
-    KdeConnect:           { color: "#14b8a6", group: "Conectar", icon: "phone" },
-    Sistema:              { color: "#7c8aa5", group: "Equipo",   icon: "chip" },
-    Settings:             { color: "#98a1b3", group: "Equipo",   icon: "sliders" },
+    GeneradorGDD:         { color: "#4c8dff", group: "Crear",    icon: "doc" },
+    Dibujo:               { color: "#ff5da2", group: "Crear",    icon: "frames" },
+    Reloj:                { color: "#f5a524", group: "Utilidades",   icon: "clock" },
+    SyncManager:          { color: "#3fb950", group: "Conectar", icon: "sync" },
+    KdeConnect:           { color: "#29b6f6", group: "Conectar", icon: "phone" },
+    Sistema:              { color: "#8aa4c8", group: "Utilidades",   icon: "chip" },
+    Settings:             { color: "#a0a8b8", group: "__fondo",   icon: "sliders" },
 };
-const GROUP_ORDER = ["Crear", "Tiempo", "Conectar", "Equipo", "Más"];
+const GROUP_ORDER = ["Crear", "Utilidades", "Conectar", "Más", "__fondo"];
 
 function metaFor(tool) {
     return TOOL_META[tool.id] || { color: "#98a1b3", group: "Más", icon: "box" };
@@ -320,8 +302,8 @@ function renderCustomizer() {
             ${ICONS[WIDGETS[id].icon]}
             <span class="nm">${esc(WIDGETS[id].name)}</span>
             <span class="zt" title="Lado de la barra"><button type="button" data-side="l" class="${cfg.side[id] === "l" ? "on" : ""}">Izq.</button><button type="button" data-side="r" class="${cfg.side[id] === "r" ? "on" : ""}">Der.</button></span>
-            <button type="button" class="ib" data-mv="-1" title="Subir" ${i === 0 ? "disabled" : ""}>${ICONS.up}</button>
-            <button type="button" class="ib" data-mv="1" title="Bajar" ${i === cfg.order.length - 1 ? "disabled" : ""}>${ICONS.down}</button>
+            <button type="button" class="ib" data-mv="-1" title="Subir" ${i === 0 ? "disabled" : ""}>${ICONS.chevup}</button>
+            <button type="button" class="ib" data-mv="1" title="Bajar" ${i === cfg.order.length - 1 ? "disabled" : ""}>${ICONS.chevdown}</button>
             <button type="button" class="sw" role="switch" aria-checked="${cfg.on[id]}" data-on title="Mostrar u ocultar"></button>
         </div>`).join("");
     openPopover.el.innerHTML = `
@@ -475,8 +457,8 @@ function paletteEntries() {
         return { group: "Herramientas", name: t.name, hint: t.description || "", color: m.color, icon: m.icon, run: () => bridge.select(t.id) };
     });
     const actions = [
-        { group: "Acciones", name: "Mostrar u ocultar el riel", icon: "folder", run: () => document.getElementById("immersive-btn")?.click() },
-        { group: "Acciones", name: "Expandir o contraer el riel", icon: "folder", run: () => document.getElementById("rail-toggle")?.click() },
+        { group: "Acciones", name: "Mostrar u ocultar el riel", icon: "menu", run: () => document.getElementById("immersive-btn")?.click() },
+        { group: "Acciones", name: "Expandir o contraer el riel", icon: "menu", run: () => document.getElementById("rail-toggle")?.click() },
         { group: "Acciones", name: "Personalizar la barra inferior", icon: "tune", run: () => { const b = bar.querySelector('[data-w="cust"]'); if (b) togglePopover("cust", b); } },
         { group: "Acciones", name: "Buscar actualizaciones", icon: "sync", run: () => bridge.checkUpdate() },
     ];
