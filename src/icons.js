@@ -27,6 +27,12 @@
         smudge: "M4 18c4-1 6-5 8-9s5-5 8-4c-1 3-2 5-4 7s-6 5-12 6z",
         eraser: "M7 21h13M5.5 13.5L13 6l5 5-7.5 7.5a2 2 0 0 1-2.8 0l-2.2-2.2a2 2 0 0 1 0-2.8z",
         bucket: "M5 11l7-7 7 7-6 6a2 2 0 0 1-2.8 0zM19 15s2 2.2 2 3.5a2 2 0 0 1-4 0c0-1.3 2-3.5 2-3.5z",
+        marquee: "M4 4h3M10 4h4M17 4h3M20 7v3M20 14v3M17 20h3M10 20h4M4 20h3M4 17v-3M4 10V7",
+        wand: "M4 20L15 9M14 6l2-3 2 3 3 2-3 2-2 3-2-3-3-2zM5 5v3M3.5 6.5h3",
+        move: "M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3",
+        cut: "M7 7.5a2.5 2.5 0 1 1 0-.01M7 16.5a2.5 2.5 0 1 1 0-.01M9 9l11 9M9 15L20 6",
+        paste: "M9 3h6v3H9zM7 4.5H5v16h14v-16h-2M8 12h8M8 16h5",
+        gradient: "M4 4h16v16H4zM4 9h16M4 14h16",
         lasso: "M4 11c0-3 3.6-6 8-6s8 2.7 8 6-3.6 6-8 6c-1 0-2-.1-2.9-.3M9 17l-2 4",
         wand: "M15 4V2M15 16v-2M8 9h2M20 9h2M17.8 11.8L19 13M17.8 6.2L19 5M3 21l9-9M12.2 6.2L11 5",
         shape: "M4 4h8v8H4zM14 18a4 4 0 1 0 8 0 4 4 0 0 0-8 0z",
@@ -135,7 +141,7 @@
         radio_button_unchecked: "circle", circle: "circle", sports_esports: "gamepad", work: "briefcase",
         add: "plus", blend: "layers", brush: "brush", call_merge: "layers", chevron_left: "left", chevron_right: "right", colorize: "pipette",
         crop_square: "square", drag_indicator: "drag", edit: "edit", eraser: "eraser", expand_less: "up", expand_more: "dn", fit_screen: "fit",
-        format_color_fill: "bucket", gesture: "lasso", gradient: "layers", horizontal_rule: "minus", save: "save", skip_next: "skip", skip_prev: "prev", undo: "undo",
+        format_color_fill: "bucket", gesture: "lasso", gradient: "gradient", select_all: "marquee", auto_fix_high: "wand", open_with: "move", content_cut: "cut", content_paste: "paste", horizontal_rule: "minus", save: "save", skip_next: "skip", skip_prev: "prev", undo: "undo",
         toggle_on: "check", toggle_off: "minus",
     };
 

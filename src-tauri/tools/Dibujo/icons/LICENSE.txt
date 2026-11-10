@@ -1,6 +1,0 @@
-Estos íconos son de Material Symbols (Google), licencia Apache 2.0:
-https://github.com/google/material-design-icons
-
-Descargados una sola vez y guardados acá mismo en el proyecto -- el
-usuario nunca los descarga en tiempo de ejecución, ui.js solo lee estos
-archivos locales.

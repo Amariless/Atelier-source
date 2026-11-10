@@ -1319,3 +1319,7 @@ html .gdd-left-footer, html .gn-left-footer { flex-wrap: wrap; }
 html .gdd-left-footer .gdd-generate-btn, html .gn-left-footer .gdd-generate-btn { width: auto; flex: 1 1 auto; }
 html .sb-zoom-bar, html .sb-zoom-hint { color: var(--text-secondary); }
 html .sb-zoom-bar { background: var(--bg-surface); border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+
+/* Storyboard: texto sobre el lienzo y sección de ajustes */
+.sb-text-input { position: absolute; z-index: 30; min-width: 180px; height: 30px; padding: 0 10px; border-radius: var(--radius); border: 1px solid var(--accent); background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: 13px; outline: none; }
+.sb-dock-section [data-adj] { width: 100%; }

@@ -1394,10 +1394,12 @@
     const STORYBOARD_SHORTCUTS_DEFAULT = {
         "brush-soft": "b", "brush-hard": "h", smudge: "m", eraser: "e",
         bucket: "g", lasso: "l", rect: "r", ellipse: "o", line: "v",
+        select: "s", wand: "w", move: "x", gradient: "d", text: "t",
     };
     const STORYBOARD_SHORTCUTS_LABELS = [
         ["brush-soft", "Pincel suave"], ["brush-hard", "Pincel duro"], ["smudge", "Mezclar"], ["eraser", "Goma"],
         ["bucket", "Relleno"], ["lasso", "Lazo"], ["rect", "Rectángulo"], ["ellipse", "Elipse"], ["line", "Línea"],
+        ["select", "Selección"], ["wand", "Varita mágica"], ["move", "Mover"], ["gradient", "Degradado"], ["text", "Texto"],
     ];
 
     // ── Generador de GDD ──

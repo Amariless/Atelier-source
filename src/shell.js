@@ -18,7 +18,6 @@ const TOOL_META = {
     MusicMetadataUpdater: { color: "#14b8a6", group: "Crear",    icon: "tag" },
     GeneradorEscenas:     { color: "#a371f7", group: "Crear",    icon: "film" },
     GeneradorGDD:         { color: "#4c8dff", group: "Crear",    icon: "doc" },
-    Dibujo:               { color: "#ff5da2", group: "Crear",    icon: "frames" },
     Reloj:                { color: "#f5a524", group: "Utilidades",   icon: "clock" },
     SyncManager:          { color: "#3fb950", group: "Conectar", icon: "sync" },
     KdeConnect:           { color: "#29b6f6", group: "Conectar", icon: "phone" },

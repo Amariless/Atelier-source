@@ -1,7 +1,0 @@
-{
-  "name": "Dibujo",
-  "icon": "🖌️",
-  "description": "Lienzo con capas, pinceles con presión, selección, deshacer/rehacer, zoom/pan y exportado",
-  "input": "dibujo",
-  "persistent": true
-}

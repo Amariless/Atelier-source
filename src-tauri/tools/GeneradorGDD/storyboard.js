@@ -80,7 +80,7 @@
     // los atajos por defecto son estos -- se sobreescriben con lo que haya
     // en GeneradorGDD/config.json (storyboard_shortcuts, editable desde
     // Settings > Documentos de Diseño) al montar la herramienta.
-    const TOOL_KEYS_DEFAULT = { "brush-soft": "b", "brush-hard": "h", smudge: "m", eraser: "e", bucket: "g", lasso: "l", rect: "r", ellipse: "o", line: "v" };
+    const TOOL_KEYS_DEFAULT = { "brush-soft": "b", "brush-hard": "h", smudge: "m", eraser: "e", bucket: "g", lasso: "l", rect: "r", ellipse: "o", line: "v", select: "s", wand: "w", move: "x", gradient: "d", text: "t" };
     let TOOL_KEYS = invertShortcuts(TOOL_KEYS_DEFAULT);
     function invertShortcuts(byTool) {
         const out = {};
@@ -111,6 +111,11 @@
         ["rect", "crop_square", "Rectángulo relleno", "R"],
         ["ellipse", "circle", "Elipse rellena", "O"],
         ["line", "horizontal_rule", "Línea recta", "V"],
+        ["select", "select_all", "Selección rectangular (Shift suma a la anterior)", "S"],
+        ["wand", "auto_fix_high", "Varita mágica (Shift suma a la anterior)", "W"],
+        ["move", "open_with", "Mover la selección o la capa", "X"],
+        ["gradient", "gradient", "Degradado (Shift = radial)", "D"],
+        ["text", "text_fields", "Texto", "T"],
     ];
     const BLEND_MODES = [
         ["normal", "Normal", "source-over"], ["multiply", "Multiplicar", "multiply"], ["screen", "Trama", "screen"],
@@ -232,13 +237,19 @@
             dctx.drawImage(layerCanvases[i], 0, 0);
         });
         dctx.restore();
+        if (overlayOn) {
+            if (floatDraw) floatDraw(dctx);
+            if (selValid() && sel.overlay) dctx.drawImage(sel.overlay, 0, 0);
+        }
     }
     function saveActiveLayerToPanel() {
+        if (typeof finishAdjustQuiet === "function") finishAdjustQuiet();
         const p = activePanel(); const c = activeLayerCanvas();
         if (!p || !c) return;
         try { p.layers[p.activeLayer].imagen = c.toDataURL("image/png"); } catch (e) {}
     }
     function saveAllLayersToPanel() {
+        if (typeof finishAdjustQuiet === "function") finishAdjustQuiet();
         const p = activePanel();
         if (!p) return;
         p.layers.forEach((layer, i) => { if (layerCanvases[i]) { try { layer.imagen = layerCanvases[i].toDataURL("image/png"); } catch (e) {} } });
@@ -436,7 +447,7 @@
         const p = S.paneles[i];
         const thumb = root && root.querySelector(`.sb-panel-item[data-idx="${i}"] img`);
         const cnv = i === S.activaIdx ? root && root.querySelector("#sb-canvas") : null;
-        if (thumb && cnv) thumb.src = cnv.toDataURL("image/png");
+        if (thumb && cnv) thumb.src = cleanDataUrl(cnv);
         else if (thumb && p && p.layers[0] && p.layers[0].imagen) thumb.src = p.layers[0].imagen;
     }
 
@@ -451,10 +462,318 @@
         cnv.style.cursor = "";
     }
 
+    // ── Selección, mover, copiar/pegar, degradado, texto y ajustes ───────
+    // Portado y simplificado desde la herramienta Dibujo (ya eliminada): una
+    // selección es una máscara de píxeles del tamaño del panel (rectángulo,
+    // varita mágica o combinación con Shift). Todo lo que se dibuja con una
+    // selección activa queda recortado a ella.
+    let sel = null;            // { mask, x, y, w, h, overlay, panel, cw, ch }
+    let selClipboard = null;   // canvas con el recorte copiado
+    let overlayOn = true;      // false mientras se exporta, para no hornear las hormigas
+    let floatDraw = null;      // dibuja el contenido flotante al mover
+    let adj = null;            // { base: ImageData, canvas } mientras se previsualizan ajustes
+    tool.tol = 32;
+
+    function makeSel(mask) {
+        let x0 = CW, y0 = CH, x1 = -1, y1 = -1;
+        for (let y = 0; y < CH; y++) {
+            for (let x = 0; x < CW; x++) {
+                if (!mask[y * CW + x]) continue;
+                if (x < x0) x0 = x; if (x > x1) x1 = x;
+                if (y < y0) y0 = y; if (y > y1) y1 = y;
+            }
+        }
+        if (x1 < 0) return null;
+        const s = { mask, x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1, panel: S.activaIdx, cw: CW, ch: CH, overlay: null };
+        s.overlay = buildSelOverlay(s);
+        return s;
+    }
+    function buildSelOverlay(s) {
+        const cv = document.createElement("canvas"); cv.width = CW; cv.height = CH;
+        const c = cv.getContext("2d");
+        const img = c.createImageData(CW, CH), d = img.data, m = s.mask;
+        for (let y = s.y; y < s.y + s.h; y++) {
+            for (let x = s.x; x < s.x + s.w; x++) {
+                const i = y * CW + x;
+                if (!m[i]) continue;
+                const edge = x === 0 || y === 0 || x === CW - 1 || y === CH - 1 || !m[i - 1] || !m[i + 1] || !m[i - CW] || !m[i + CW];
+                const p = i * 4;
+                if (edge) { const v = ((x + y) >> 2) & 1 ? 255 : 0; d[p] = d[p + 1] = d[p + 2] = v; d[p + 3] = 255; }
+                else { d[p] = 70; d[p + 1] = 140; d[p + 2] = 255; d[p + 3] = 36; }
+            }
+        }
+        c.putImageData(img, 0, 0);
+        return cv;
+    }
+    function selValid() {
+        if (sel && (sel.panel !== S.activaIdx || sel.cw !== CW || sel.ch !== CH)) sel = null;
+        return !!sel;
+    }
+    function setSel(mask, additive) {
+        if (additive && selValid()) { for (let i = 0; i < mask.length; i++) if (sel.mask[i]) mask[i] = 1; }
+        sel = makeSel(mask);
+        compositeLayers();
+    }
+    function deselect() { if (!sel) return; sel = null; compositeLayers(); }
+    function maskRect(x0, y0, x1, y1) {
+        const m = new Uint8Array(CW * CH);
+        const ax = Math.max(0, Math.floor(Math.min(x0, x1))), bx = Math.min(CW, Math.ceil(Math.max(x0, x1)));
+        const ay = Math.max(0, Math.floor(Math.min(y0, y1))), by = Math.min(CH, Math.ceil(Math.max(y0, y1)));
+        for (let y = ay; y < by; y++) for (let x = ax; x < bx; x++) m[y * CW + x] = 1;
+        return m;
+    }
+    function maskWand(ctx, sx, sy, tol) {
+        sx = Math.max(0, Math.min(CW - 1, Math.round(sx))); sy = Math.max(0, Math.min(CH - 1, Math.round(sy)));
+        const d = ctx.getImageData(0, 0, CW, CH).data;
+        const m = new Uint8Array(CW * CH), seen = new Uint8Array(CW * CH);
+        const o = (sy * CW + sx) * 4, r0 = d[o], g0 = d[o + 1], b0 = d[o + 2], a0 = d[o + 3];
+        const close = i => { const p = i * 4; return Math.abs(d[p] - r0) + Math.abs(d[p + 1] - g0) + Math.abs(d[p + 2] - b0) + Math.abs(d[p + 3] - a0) <= tol * 2; };
+        const stack = [sy * CW + sx]; seen[stack[0]] = 1;
+        while (stack.length) {
+            const i = stack.pop();
+            if (!close(i)) continue;
+            m[i] = 1;
+            const x = i % CW, y = (i / CW) | 0;
+            if (x > 0 && !seen[i - 1]) { seen[i - 1] = 1; stack.push(i - 1); }
+            if (x < CW - 1 && !seen[i + 1]) { seen[i + 1] = 1; stack.push(i + 1); }
+            if (y > 0 && !seen[i - CW]) { seen[i - CW] = 1; stack.push(i - CW); }
+            if (y < CH - 1 && !seen[i + CW]) { seen[i + CW] = 1; stack.push(i + CW); }
+        }
+        return m;
+    }
+    // Restaura lo que quedó fuera de la selección usando la foto previa al trazo.
+    function clampToSelection() {
+        if (!selValid()) return;
+        const st = undoStack[undoStack.length - 1], c = activeLayerCtx();
+        if (!st || !c) return;
+        const cur = c.getImageData(0, 0, CW, CH), d = cur.data, o = st.data.data, m = sel.mask;
+        for (let i = 0, p = 0; i < m.length; i++, p += 4) {
+            if (!m[i]) { d[p] = o[p]; d[p + 1] = o[p + 1]; d[p + 2] = o[p + 2]; d[p + 3] = o[p + 3]; }
+        }
+        c.putImageData(cur, 0, 0);
+    }
+    function afterEdit() { saveActiveLayerToPanel(); compositeLayers(); scheduleAutosave(); updateThumb(S.activaIdx); }
+
+    function selectAll() { setSel(maskRect(0, 0, CW, CH)); }
+    function invertSel() {
+        const m = new Uint8Array(CW * CH);
+        if (selValid()) { for (let i = 0; i < m.length; i++) m[i] = sel.mask[i] ? 0 : 1; } else m.fill(1);
+        setSel(m);
+    }
+    function cutoutOf(mask, b) {
+        const cv = document.createElement("canvas"); cv.width = b.w; cv.height = b.h;
+        const c = cv.getContext("2d"), src = activeLayerCtx().getImageData(0, 0, CW, CH).data;
+        const out = c.createImageData(b.w, b.h);
+        for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) {
+            const i = (b.y + y) * CW + (b.x + x);
+            if (!mask[i]) continue;
+            const p = i * 4, q = (y * b.w + x) * 4;
+            out.data[q] = src[p]; out.data[q + 1] = src[p + 1]; out.data[q + 2] = src[p + 2]; out.data[q + 3] = src[p + 3];
+        }
+        c.putImageData(out, 0, 0);
+        return cv;
+    }
+    function clearMasked(mask) {
+        const c = activeLayerCtx(), img = c.getImageData(0, 0, CW, CH), d = img.data;
+        for (let i = 0; i < mask.length; i++) if (mask[i]) d[i * 4 + 3] = 0;
+        c.putImageData(img, 0, 0);
+    }
+    function copySel() {
+        if (!selValid()) { U.toast("No hay selección para copiar.", "warn"); return false; }
+        selClipboard = cutoutOf(sel.mask, sel);
+        U.toast("Copiado.", "ok");
+        return true;
+    }
+    function cutSel() {
+        if (isActiveLayerLocked()) return;
+        if (!copySel()) return;
+        pushUndo(); clearMasked(sel.mask); afterEdit();
+    }
+    function clearSel() {
+        if (isActiveLayerLocked() || !selValid()) return;
+        pushUndo(); clearMasked(sel.mask); afterEdit();
+    }
+    function pasteSel() {
+        if (!selClipboard) { U.toast("No hay nada copiado.", "warn"); return; }
+        if (isActiveLayerLocked()) { U.toast("Esta capa está oculta.", "warn"); return; }
+        pushUndo();
+        const w = selClipboard.width, h = selClipboard.height;
+        const x = Math.round((CW - w) / 2), y = Math.round((CH - h) / 2);
+        activeLayerCtx().drawImage(selClipboard, x, y);
+        const d = selClipboard.getContext("2d").getImageData(0, 0, w, h).data;
+        const m = new Uint8Array(CW * CH);
+        for (let ry = 0; ry < h; ry++) for (let rx = 0; rx < w; rx++) {
+            const gx = x + rx, gy = y + ry;
+            if (gx < 0 || gy < 0 || gx >= CW || gy >= CH) continue;
+            if (d[(ry * w + rx) * 4 + 3] > 0) m[gy * CW + gx] = 1;
+        }
+        setSel(m);
+        afterEdit();
+        selectTool("move");
+    }
+
+    // Mover: levanta los píxeles de la selección (o la capa entera) y los arrastra.
+    let mv = null;
+    function beginMove(p) {
+        const c = activeLayerCtx(); if (!c) return false;
+        pushUndo();
+        const hasSel = selValid();
+        const b = hasSel ? { x: sel.x, y: sel.y, w: sel.w, h: sel.h } : { x: 0, y: 0, w: CW, h: CH };
+        const mask = hasSel ? sel.mask : new Uint8Array(CW * CH).fill(1);
+        const floating = cutoutOf(mask, b);
+        clearMasked(mask);
+        mv = { floating, b, mask, hasSel, start: p, dx: 0, dy: 0 };
+        floatDraw = dctx => { dctx.drawImage(mv.floating, mv.b.x + mv.dx, mv.b.y + mv.dy); };
+        compositeLayers();
+        return true;
+    }
+    function dragMove(p) { if (!mv) return; mv.dx = Math.round(p.x - mv.start.x); mv.dy = Math.round(p.y - mv.start.y); compositeLayers(); }
+    function endMove() {
+        if (!mv) return;
+        const { floating, b, mask, hasSel, dx, dy } = mv;
+        activeLayerCtx().drawImage(floating, b.x + dx, b.y + dy);
+        if (hasSel) {
+            const m = new Uint8Array(CW * CH);
+            for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) {
+                if (!mask[y * CW + x]) continue;
+                const nx = x + dx, ny = y + dy;
+                if (nx >= 0 && ny >= 0 && nx < CW && ny < CH) m[ny * CW + nx] = 1;
+            }
+            sel = makeSel(m);
+        }
+        mv = null; floatDraw = null;
+        afterEdit();
+    }
+
+    // Degradado: del color actual a transparente (Shift = radial).
+    function applyGradient(a, b, radial) {
+        const c = activeLayerCtx(); if (!c) return;
+        const g = radial
+            ? c.createRadialGradient(a.x, a.y, 0, a.x, a.y, Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)))
+            : c.createLinearGradient(a.x, a.y, b.x, b.y);
+        g.addColorStop(0, tool.color);
+        g.addColorStop(1, tool.color + "00");
+        c.save(); c.fillStyle = g; c.fillRect(0, 0, CW, CH); c.restore();
+    }
+    function previewGradient(a, b) {
+        compositeLayers();
+        const dctx = root.querySelector("#sb-canvas").getContext("2d");
+        dctx.save(); dctx.strokeStyle = "#fff"; dctx.lineWidth = 2; dctx.beginPath(); dctx.moveTo(a.x, a.y); dctx.lineTo(b.x, b.y); dctx.stroke();
+        dctx.strokeStyle = "#000"; dctx.lineWidth = 1; dctx.stroke(); dctx.restore();
+    }
+
+    // Texto: una caja de escritura flotante sobre el lienzo; Enter lo estampa.
+    function openTextBox(cnv, ev, p) {
+        const host = cnv.parentElement;
+        host.querySelectorAll(".sb-text-input").forEach(n => n.remove());
+        const hr = host.getBoundingClientRect();
+        const inp = document.createElement("input");
+        inp.type = "text"; inp.className = "sb-text-input"; inp.placeholder = "Escribe y pulsa Enter";
+        inp.style.left = (ev.clientX - hr.left) + "px"; inp.style.top = (ev.clientY - hr.top - 14) + "px";
+        host.appendChild(inp);
+        setTimeout(() => inp.focus(), 0);
+        const close = () => inp.remove();
+        inp.onkeydown = e => {
+            e.stopPropagation();
+            if (e.key === "Escape") { close(); return; }
+            if (e.key !== "Enter") return;
+            const txt = inp.value; close();
+            if (!txt.trim()) return;
+            pushUndo();
+            const c = activeLayerCtx();
+            c.save();
+            c.font = `600 ${Math.max(12, Math.round(tool.size * 1.6))}px "Hanken Grotesk", sans-serif`;
+            c.fillStyle = tool.color; c.textBaseline = "middle";
+            c.fillText(txt, p.x, p.y);
+            c.restore();
+            clampToSelection();
+            afterEdit();
+        };
+        inp.onblur = () => setTimeout(close, 120);
+    }
+
+    // Ajustes de imagen con vista previa en vivo sobre la capa activa.
+    const adjVals = { brillo: 0, contraste: 0, saturacion: 0, tono: 0 };
+    function adjustPixels(src, v) {
+        const out = new Uint8ClampedArray(src.length);
+        const b = v.brillo * 2.55, cc = v.contraste * 2.55, cf = (259 * (cc + 255)) / (255 * (259 - cc));
+        const sat = 1 + v.saturacion / 100, th = v.tono * Math.PI / 180, cs = Math.cos(th), sn = Math.sin(th);
+        const m = [
+            .213 + cs * .787 - sn * .213, .715 - cs * .715 - sn * .715, .072 - cs * .072 + sn * .928,
+            .213 - cs * .213 + sn * .143, .715 + cs * .285 + sn * .140, .072 - cs * .072 - sn * .283,
+            .213 - cs * .213 - sn * .787, .715 - cs * .715 + sn * .715, .072 + cs * .928 + sn * .072,
+        ];
+        for (let i = 0; i < src.length; i += 4) {
+            let r = src[i], g = src[i + 1], bl = src[i + 2];
+            if (v.tono) { const nr = r * m[0] + g * m[1] + bl * m[2], ng = r * m[3] + g * m[4] + bl * m[5], nb = r * m[6] + g * m[7] + bl * m[8]; r = nr; g = ng; bl = nb; }
+            if (v.saturacion) { const gr = .299 * r + .587 * g + .114 * bl; r = gr + (r - gr) * sat; g = gr + (g - gr) * sat; bl = gr + (bl - gr) * sat; }
+            r = cf * (r + b - 128) + 128; g = cf * (g + b - 128) + 128; bl = cf * (bl + b - 128) + 128;
+            out[i] = r; out[i + 1] = g; out[i + 2] = bl; out[i + 3] = src[i + 3];
+        }
+        return out;
+    }
+    function previewAdjust() {
+        const p = activePanel(), cnvLayer = activeLayerCanvas();
+        if (!p || !cnvLayer) return;
+        if (!adj || adj.canvas !== cnvLayer) { const ctx = cnvLayer.getContext("2d"); adj = { canvas: cnvLayer, base: ctx.getImageData(0, 0, CW, CH) }; }
+        const res = adjustPixels(adj.base.data, adjVals);
+        if (selValid()) { for (let i = 0; i < sel.mask.length; i++) if (!sel.mask[i]) { const q = i * 4; res[q] = adj.base.data[q]; res[q + 1] = adj.base.data[q + 1]; res[q + 2] = adj.base.data[q + 2]; } }
+        adj.canvas.getContext("2d").putImageData(new ImageData(res, CW, CH), 0, 0);
+        compositeLayers();
+    }
+    function resetAdjustUI() {
+        Object.keys(adjVals).forEach(k => { adjVals[k] = 0; const el = root && root.querySelector(`[data-adj="${k}"]`); if (el) el.value = 0; });
+    }
+    function finishAdjustQuiet() {
+        if (!adj) return;
+        const idx = layerCanvases.indexOf(adj.canvas);
+        if (idx >= 0) { undoStack.push({ layerIdx: idx, data: adj.base }); if (undoStack.length > 30) undoStack.shift(); }
+        adj = null; resetAdjustUI();
+    }
+    function commitAdjust() {
+        if (!adj) return;
+        finishAdjustQuiet(); afterEdit();
+    }
+    function cancelAdjust() {
+        if (!adj) return;
+        adj.canvas.getContext("2d").putImageData(adj.base, 0, 0);
+        adj = null; resetAdjustUI(); compositeLayers();
+    }
+    function quickAdjust(kind) {
+        commitAdjust();
+        if (isActiveLayerLocked()) return;
+        pushUndo();
+        const c = activeLayerCtx(), img = c.getImageData(0, 0, CW, CH), d = img.data;
+        for (let i = 0; i < d.length; i += 4) {
+            if (selValid() && !sel.mask[i / 4]) continue;
+            if (kind === "invert") { d[i] = 255 - d[i]; d[i + 1] = 255 - d[i + 1]; d[i + 2] = 255 - d[i + 2]; }
+            else { const g = .299 * d[i] + .587 * d[i + 1] + .114 * d[i + 2]; d[i] = d[i + 1] = d[i + 2] = g; }
+        }
+        c.putImageData(img, 0, 0);
+        afterEdit();
+    }
+    function cleanDataUrl(cnv) {
+        const had = overlayOn; overlayOn = false; compositeLayers();
+        const u = cnv.toDataURL("image/png");
+        overlayOn = had; compositeLayers();
+        return u;
+    }
+
+    function renderSelPreview(cnv, a, b) {
+        compositeLayers();
+        const dctx = cnv.getContext("2d");
+        const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y), w = Math.abs(b.x - a.x), h = Math.abs(b.y - a.y);
+        dctx.save(); dctx.lineWidth = 1; dctx.setLineDash([4, 4]);
+        dctx.strokeStyle = "#fff"; dctx.strokeRect(x + .5, y + .5, w, h);
+        dctx.strokeStyle = "#000"; dctx.lineDashOffset = 4; dctx.strokeRect(x + .5, y + .5, w, h);
+        dctx.restore();
+    }
+
     function wireCanvas(cnv) {
         undoStack = [];
         let dragStart = null;
         let lassoPoints = null;
+        let selAdd = false;
 
         cnv.onpointerdown = ev => {
             if (resizeBrush.active) return;
@@ -480,9 +799,15 @@
             }
 
             const p = canvasPoint(cnv, ev);
+            commitAdjust();
+            if (tool.kind === "select") { dragStart = p; selAdd = ev.shiftKey; drawing = true; cnv.setPointerCapture(ev.pointerId); return; }
+            if (tool.kind === "wand") { const wc = activeLayerCtx(); if (wc) setSel(maskWand(wc, p.x, p.y, tool.tol), ev.shiftKey); return; }
+            if (tool.kind === "move") { if (beginMove(p)) { drawing = true; cnv.setPointerCapture(ev.pointerId); } return; }
+            if (tool.kind === "gradient") { pushUndo(); dragStart = p; drawing = true; cnv.setPointerCapture(ev.pointerId); return; }
+            if (tool.kind === "text") { openTextBox(cnv, ev, p); return; }
             if (tool.kind === "bucket") {
                 const c = activeLayerCtx();
-                if (c) { pushUndo(); floodFill(c, Math.round(p.x), Math.round(p.y), tool.color); saveActiveLayerToPanel(); compositeLayers(); scheduleAutosave(); updateThumb(S.activaIdx); }
+                if (c) { pushUndo(); floodFill(c, Math.round(p.x), Math.round(p.y), tool.color); clampToSelection(); saveActiveLayerToPanel(); compositeLayers(); scheduleAutosave(); updateThumb(S.activaIdx); }
                 return;
             }
             if (tool.kind === "lasso") {
@@ -495,6 +820,7 @@
             pushUndo();
             lastX = p.x; lastY = p.y;
             if (tool.kind !== "smudge") drawAt(p.x, p.y, p.x, p.y);
+            clampToSelection();
             compositeLayers();
             cnv.setPointerCapture(ev.pointerId);
         };
@@ -506,6 +832,9 @@
                 return;
             }
             if (!drawing) return;
+            if (tool.kind === "select") { renderSelPreview(cnv, dragStart, canvasPoint(cnv, ev)); return; }
+            if (tool.kind === "move") { dragMove(canvasPoint(cnv, ev)); return; }
+            if (tool.kind === "gradient") { previewGradient(dragStart, canvasPoint(cnv, ev)); return; }
             if (tool.kind === "lasso") { const p = canvasPoint(cnv, ev); lassoPoints.push([p.x, p.y]); renderLassoPreview(cnv, lassoPoints); return; }
             if (tool.kind === "rect" || tool.kind === "ellipse" || tool.kind === "line") { renderShapePreview(cnv, tool.kind, dragStart, canvasPoint(cnv, ev)); return; }
             const events = (ev.getCoalescedEvents && ev.getCoalescedEvents()) || [ev];
@@ -514,12 +843,25 @@
                 drawAt(lastX, lastY, p.x, p.y);
                 lastX = p.x; lastY = p.y;
             });
+            clampToSelection();
             compositeLayers();
         };
         const finish = ev => {
             if (panning) { panning = false; updateCanvasCursor(cnv); return; }
             if (!drawing) return;
             drawing = false;
+            if (tool.kind === "select") {
+                const q = ev && ev.clientX !== undefined ? canvasPoint(cnv, ev) : dragStart;
+                if (Math.abs(q.x - dragStart.x) < 2 && Math.abs(q.y - dragStart.y) < 2) deselect();
+                else setSel(maskRect(dragStart.x, dragStart.y, q.x, q.y), selAdd);
+                dragStart = null; return;
+            }
+            if (tool.kind === "move") { endMove(); return; }
+            if (tool.kind === "gradient") {
+                const q = ev && ev.clientX !== undefined ? canvasPoint(cnv, ev) : dragStart;
+                applyGradient(dragStart, q, !!(ev && ev.shiftKey));
+                clampToSelection(); dragStart = null; afterEdit(); return;
+            }
             if (tool.kind === "lasso") {
                 const c = activeLayerCtx();
                 if (c && lassoPoints && lassoPoints.length > 2) {
@@ -538,6 +880,7 @@
                 if (c && dragStart) drawShapeFinal(c, tool.kind, dragStart, p);
                 dragStart = null;
             }
+            clampToSelection();
             saveActiveLayerToPanel();
             compositeLayers();
             scheduleAutosave();
@@ -794,6 +1137,13 @@
         if (ev.key === "Alt") { altHeld = true; if (cnv) updateCanvasCursor(cnv); }
         if (isTypingTarget(ev)) return;
         if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "z") { ev.preventDefault(); doUndo(); return; }
+        if (ev.ctrlKey || ev.metaKey) {
+            const k = ev.key.toLowerCase();
+            const act = { c: copySel, x: cutSel, v: pasteSel, a: selectAll, d: deselect }[k];
+            if (act) { ev.preventDefault(); act(); return; }
+        }
+        if (!ev.ctrlKey && !ev.metaKey && (ev.key === "Delete" || ev.key === "Backspace") && selValid()) { ev.preventDefault(); clearSel(); return; }
+        if (ev.key === "Escape" && selValid()) { deselect(); return; }
         if (ev.key.toLowerCase() === "f" && !resizeBrush.active && cnv) {
             beginResizeBrush(cnv, lastMouseX, lastMouseY);
             return;
@@ -1196,6 +1546,32 @@
                 <button type="button" class="gdd-mini-btn" id="sb-clear-btn" title="Vaciar la capa activa">${U.icon("delete_sweep")} Vaciar capa</button>
               </div>
             </section>
+            <section class="sb-dock-section">
+              <div class="sb-dock-title">Selección</div>
+              <div class="sb-tool-group">
+                <button type="button" class="gdd-mini-btn" id="sb-sel-copy" title="Copiar (Ctrl+C)">${U.icon("content_copy")} Copiar</button>
+                <button type="button" class="gdd-mini-btn" id="sb-sel-cut" title="Cortar (Ctrl+X)">${U.icon("content_cut")} Cortar</button>
+                <button type="button" class="gdd-mini-btn" id="sb-sel-paste" title="Pegar (Ctrl+V)">${U.icon("content_paste")} Pegar</button>
+              </div>
+              <div class="sb-tool-group">
+                <button type="button" class="gdd-mini-btn" id="sb-sel-all" title="Seleccionar todo (Ctrl+A)">Todo</button>
+                <button type="button" class="gdd-mini-btn" id="sb-sel-invert" title="Invertir la selección">Invertir</button>
+                <button type="button" class="gdd-mini-btn" id="sb-sel-none" title="Quitar la selección (Ctrl+D o Esc)">Quitar</button>
+              </div>
+              <label class="sb-size-label">Tolerancia de la varita <input type="range" id="sb-tol" min="0" max="100" value="${tool.tol}"/></label>
+            </section>
+            <section class="sb-dock-section">
+              <div class="sb-dock-title">Ajustes de imagen</div>
+              ${[["brillo", "Brillo"], ["contraste", "Contraste"], ["saturacion", "Saturación"], ["tono", "Tono"]].map(([k, l]) => `<label class="sb-size-label">${l} <input type="range" data-adj="${k}" min="${k === "tono" ? -180 : -100}" max="${k === "tono" ? 180 : 100}" value="${adjVals[k]}"/></label>`).join("")}
+              <div class="sb-tool-group">
+                <button type="button" class="gdd-mini-btn" id="sb-adj-apply" title="Aplicar los ajustes a la capa (o a la selección)">${U.icon("check")} Aplicar</button>
+                <button type="button" class="gdd-mini-btn" id="sb-adj-reset" title="Descartar la vista previa">Restablecer</button>
+              </div>
+              <div class="sb-tool-group">
+                <button type="button" class="gdd-mini-btn" id="sb-adj-invert">Invertir colores</button>
+                <button type="button" class="gdd-mini-btn" id="sb-adj-gray">Grises</button>
+              </div>
+            </section>
             <!-- NUEVO (pedido del usuario -- "la resolución debería vivir en
                  su propio panel, no mezclada con las herramientas"): sección
                  propia, separada de "Herramientas" -- antes vivía pegada
@@ -1413,6 +1789,12 @@
             $("sb-zoom-reset").onclick = () => fitToScreen(cnv, $("sb-canvas-wrap"));
 
             root.querySelectorAll("[data-tool]").forEach(btn => { btn.onclick = () => selectTool(btn.dataset.tool); });
+            $("sb-sel-copy").onclick = copySel; $("sb-sel-cut").onclick = cutSel; $("sb-sel-paste").onclick = pasteSel;
+            $("sb-sel-all").onclick = selectAll; $("sb-sel-invert").onclick = invertSel; $("sb-sel-none").onclick = deselect;
+            $("sb-tol").oninput = e => { tool.tol = parseInt(e.target.value, 10) || 0; };
+            root.querySelectorAll("[data-adj]").forEach(inp => inp.oninput = () => { adjVals[inp.dataset.adj] = parseInt(inp.value, 10) || 0; previewAdjust(); });
+            $("sb-adj-apply").onclick = commitAdjust; $("sb-adj-reset").onclick = cancelAdjust;
+            $("sb-adj-invert").onclick = () => quickAdjust("invert"); $("sb-adj-gray").onclick = () => quickAdjust("gray");
             // NUEVO: flyout de formas (rect/ellipse/line) -- el botón
             // principal repite directo la última forma usada, la flechita
             // abre el popover para elegir otra (reusa openFloatingPopover/
@@ -1663,7 +2045,7 @@
             if (!cnv) return;
             const name = `${U.slugFrom(S.titulo || "storyboard")}-panel-${S.activaIdx + 1}.png`;
             const a = document.createElement("a");
-            a.href = cnv.toDataURL("image/png"); a.download = name;
+            a.href = cleanDataUrl(cnv); a.download = name;
             document.body.appendChild(a); a.click(); a.remove();
             U.notifyDownload(name);
         };
@@ -1719,7 +2101,8 @@
         "save", "check", "brush", "edit", "blend", "eraser", "colorize", "palette", "undo", "delete_sweep",
         "delete", "download", "refresh", "image", "format_color_fill", "gesture", "crop_square", "circle",
         "horizontal_rule", "fit_screen", "chevron_left", "chevron_right", "visibility", "visibility_off",
-        "expand_less", "expand_more", "content_copy", "call_merge", "gradient", "apps", "drag_indicator"];
+        "expand_less", "expand_more", "content_copy", "call_merge", "gradient", "apps", "drag_indicator",
+        "select_all", "auto_fix_high", "open_with", "text_fields", "content_cut", "content_paste"];
 
     function onDocClickCloseSaveMenu(ev) {
         const menu = document.getElementById("sb-save-menu");

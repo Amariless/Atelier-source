@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 -960 960 960">
-  <g fill="currentColor">
-    <rect x="460" y="-880" width="120" height="480" rx="30" transform="rotate(45 520 -640)"/>
-    <circle cx="660" cy="-800" r="90"/>
-    <polygon points="180,-320 300,-200 220,-120 140,-200"/>
-  </g>
-</svg>

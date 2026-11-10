@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 -960 960 960">
-  <g fill="currentColor">
-    <line x1="150" y1="-150" x2="600" y2="-600" stroke="currentColor" stroke-width="55" stroke-linecap="round"/>
-    <polygon points="700,-800 724.7,-724.7 800,-700 724.7,-675.3 700,-600 675.3,-675.3 600,-700 675.3,-724.7"/>
-    <rect x="-15" y="-15" width="30" height="30" transform="translate(190,-830) rotate(45)"/>
-    <rect x="-11" y="-11" width="22" height="22" transform="translate(860,-390) rotate(45)"/>
-  </g>
-</svg>
