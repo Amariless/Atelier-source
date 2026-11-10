@@ -14,7 +14,7 @@
     display: flex;
     flex-direction: column;
     border-right: 1px solid var(--border);
-    /* FIX: el panel entero scrollea como una sola columna — cantidad,
+    /* FIX: el panel entero scrollea como una sola columna: cantidad,
        densidad, checks, botón de generar e historial (con cada entrada
        nueva que se agregue) quedan todos dentro del mismo scroll, así que
        nunca hace falta agrandar la ventana para llegar al botón o ver el
@@ -41,7 +41,7 @@
 }
 .sc-ctrl-block--grow {
     flex: 1 0 auto;   /* ocupa el espacio sobrante cuando hay lugar, pero
-                         nunca se encoge por debajo de su contenido — el
+                         nunca se encoge por debajo de su contenido: el
                          scroll ahora lo maneja .sc-left como un todo */
     display: flex;
     flex-direction: column;
@@ -182,7 +182,7 @@
 .sc-gen-btn:active  { transform: scale(.98); }
 .sc-gen-btn:disabled { opacity: .35; cursor: not-allowed; transform: none; }
 
-/* Historial — sin scroll propio: crece con su contenido y queda incluido
+/* Historial: sin scroll propio: crece con su contenido y queda incluido
    en el scroll único de .sc-left junto con el resto de las opciones. */
 .sc-history {
     display: flex;
@@ -333,7 +333,7 @@
 
 .sc-card-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
 
-/* NUEVO: banner de la estética — separado del prompt, con más énfasis que
+/* NUEVO: banner de la estética: separado del prompt, con más énfasis que
    los demás tags secundarios (paleta/hora/enfoque/etc). */
 .sc-estetica-banner {
     display: flex;
@@ -376,7 +376,7 @@
 .sc-tag-icon { font-size: .75rem; }
 .sc-card:hover .sc-tag { color: var(--text-secondary); }
 
-/* NUEVO: contenedor de acciones de la card (guardar + copiar) — mismo
+/* NUEVO: contenedor de acciones de la card (guardar + copiar): mismo
    comportamiento hover-para-revelar que tenía antes el botón de copiar
    solo. En las cards de "Guardados" (.sc-card-actions--saved) quedan
    siempre visibles, ya que ahí SON el contenido principal de la fila. */
@@ -500,7 +500,7 @@
 }
 .sc-info-tooltip-wrap:hover .sc-info-tooltip { opacity: 1; transform: translateY(0); }
 /* ═══════════════════════════════════════════════════════════════════════
-   Rediseño Atelier — Escenas
+   Rediseño Atelier: Escenas
    ═══════════════════════════════════════════════════════════════════════ */
 html .sc-root { gap: 0; background: transparent; }
 html .sc-left { width: 280px; min-width: 240px; border-right: 1px solid var(--border); background: transparent; }
@@ -520,8 +520,8 @@ html .sc-slider, html .sc-check input { accent-color: var(--accent); }
 html .sc-density-lbl { font-size: 11.5px; color: var(--text-secondary); }
 html .sc-check { font-size: 12.5px; gap: 8px; color: var(--text-primary); }
 html .sc-check .ic.in { color: var(--text-secondary); }
-html .sc-tag { border-radius: 99px; background: var(--bg-hover); color: var(--text-secondary); padding: 2px 9px; font-size: 11.5px; }
-html .sc-hex-chip { border-radius: 99px; border: 1px solid var(--border); }
+html .sc-tag { border-radius: var(--pill); background: var(--bg-hover); color: var(--text-secondary); padding: 2px 9px; font-size: 11.5px; }
+html .sc-hex-chip { border-radius: var(--pill); border: 1px solid var(--border); }
 html .sc-gen-btn { width: 100%; justify-content: center; }
 html .sc-estetica-banner { border-radius: calc(var(--radius) * 1.5); background: color-mix(in srgb, var(--accent) 10%, var(--bg-surface)); border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border)); }
 
@@ -542,3 +542,13 @@ html .sc-card-num { font: 700 11px var(--font-mono); color: var(--accent); }
 html .sc-card-title { font: 700 14px var(--font-display); letter-spacing: -.01em; color: var(--text-primary); }
 html .sc-card-actions { gap: 4px; }
 html .sc-hist-row { border-bottom: 1px solid var(--border); padding: 7px 0; }
+
+/* Corrige el recorte con muchas escenas: las tarjetas conservan su alto y el botón queda fijo abajo */
+html .sc-grid { overflow-y: auto; padding-bottom: 14px; }
+html .sc-card { flex: none; overflow: visible; min-height: min-content; }
+html .sc-card-body { min-width: 0; }
+html .sc-card-title { overflow-wrap: anywhere; }
+html .sc-estetica-banner { flex: none; width: fit-content; max-width: 100%; padding: 4px 10px; }
+.sc-gen-wrap { position: sticky; bottom: 0; z-index: 2; padding: 12px 16px; background: var(--bg-surface); border-top: 1px solid var(--border); flex: none; margin-top: auto; }
+html .sc-gen-btn.ui-btn.pri { width: 100%; margin: 0; height: 38px; }
+html .sc-left { padding-bottom: 4px; }

@@ -1,4 +1,4 @@
-// ui.js — Generador GDD (100% JavaScript)
+// ui.js: Generador GDD (100% JavaScript)
 
 // NUEVO (pedido del usuario -- pestañas de más documentos de diseño):
 // registro global y genérico -- cada documento nuevo (guion.js,
@@ -495,7 +495,7 @@ registerRenderer("gdd", (() => {
     // tablas -- son andamiaje del documento, no una pista para borrar); el
     // texto libre tipo pista se guarda aparte como `placeholder` y se
     // muestra en gris hasta que el usuario escriba algo encima (ver
-    // renderContentBlock/renderContentDisplay) — si lo deja intacto,
+    // renderContentBlock/renderContentDisplay): si lo deja intacto,
     // generarGdd ya lo trata como sección vacía.
     function mkSubFromCatalog(nombre) {
         const tpl = (GDD_CATALOG.contenido && GDD_CATALOG.contenido[nombre]) || "";
@@ -594,7 +594,7 @@ registerRenderer("gdd", (() => {
         afterLeftChange();
     }
 
-    // NUEVO: progreso visible del documento — antes era solo un texto chico
+    // NUEVO: progreso visible del documento: antes era solo un texto chico
     // "N/M con contenido" escondido en la barra de la lista de secciones.
     // Ahora además hay una barra de progreso real arriba del documento (la
     // parte que el usuario realmente mira mientras trabaja), con
@@ -619,7 +619,7 @@ registerRenderer("gdd", (() => {
     function renderTplSelect() {
         const sel = $("gdd-tpl-select");
         if (!sel) return;
-        sel.innerHTML = `<option value="">— Elegir plantilla base —</option>`;
+        sel.innerHTML = `<option value="">Elegir plantilla base</option>`;
         S.plantillaCats.forEach(cat => {
             const og = document.createElement("optgroup");
             og.label = cat.categoria;
@@ -697,7 +697,7 @@ registerRenderer("gdd", (() => {
     function renderGeneroSelect() {
         const sel = $("gdd-genero-select");
         if (!sel) return;
-        sel.innerHTML = `<option value="">— Elegir género/enfoque —</option>` +
+        sel.innerHTML = `<option value="">Elegir género/enfoque</option>` +
             S.generos.map(g => {
                 const ya = S.enfoquesAplicados.includes(g.id);
                 return `<option value="${g.id}" ${ya ? "disabled" : ""}>${g.emoji} ${g.nombre}${ya ? " (ya aplicado)" : ""}</option>`;
@@ -999,7 +999,7 @@ registerRenderer("gdd", (() => {
             flushList(); flushTable(); flushQuote();
             if (/^####\s+/.test(trimmed)) { html.push(`<h4>${inlineMd(trimmed.replace(/^####\s+/, ""))}</h4>`); i++; continue; }
             if (/^(-{3,}|\*{3,})$/.test(trimmed)) { html.push('<hr class="gdd-pv-hr"/>'); i++; continue; }
-            // NUEVO: imágenes de referencia (![nombre](data:...) o URL) —
+            // NUEVO: imágenes de referencia (![nombre](data:...) o URL) -
             // se guardan como su propia línea de markdown, igual que
             // cualquier otro contenido, así viajan solas con el resto del
             // documento (guardado, exportado a .md, y copiado con formato
@@ -1020,7 +1020,7 @@ registerRenderer("gdd", (() => {
         const t = (text || "").trim();
         if (!t) {
             const hint = (placeholder || "").trim()
-                ? mdToHtml(placeholder) + `<span class="gdd-pv-placeholder-tag">pista — clic para reemplazar</span>`
+                ? mdToHtml(placeholder) + `<span class="gdd-pv-placeholder-tag">pista: clic para reemplazar</span>`
                 : `<span class="gdd-pv-placeholder">Clic para escribir contenido…</span>`;
             return `<div class="gdd-pv-placeholder-block">${hint}</div>`;
         }
@@ -1126,7 +1126,7 @@ registerRenderer("gdd", (() => {
         scheduleAutosave();
     }
 
-    // NUEVO: adjuntar imágenes — disponible en cualquier subsección (no
+    // NUEVO: adjuntar imágenes: disponible en cualquier subsección (no
     // solo Referencias), útil para mockups de UI, arte de personajes,
     // capturas de nivel, etc.
     function renderContentBlock(text, i, j, hijoIdx, placeholder, allowImages) {
@@ -1217,7 +1217,7 @@ registerRenderer("gdd", (() => {
     }
 
     // NUEVO: versión HTML "limpia" del documento (sin los controles de
-    // edición del panel en vivo — contenteditable, botones de +/-, etc.)
+    // edición del panel en vivo: contenteditable, botones de +/-, etc.)
     // usada solo para la copia con formato al portapapeles (ver
     // gdd-copy-btn). Reutiliza mdToHtml para el cuerpo de cada subsección,
     // así que checklists/tablas/citas/imágenes salen exactamente igual que
@@ -1257,7 +1257,7 @@ registerRenderer("gdd", (() => {
                     }
                 });
             } else {
-                html += `<blockquote>⚠️ <em>Sección vacía — añade subsecciones para completarla.</em></blockquote>`;
+                html += `<blockquote>⚠️ <em>Sección vacía: añade subsecciones para completarla.</em></blockquote>`;
             }
             html += `<hr/>`;
         });
@@ -1356,7 +1356,7 @@ registerRenderer("gdd", (() => {
         go();
     }
 
-    // NUEVO: buscador dentro del documento (Ctrl+F / F3) — para GDDs largos,
+    // NUEVO: buscador dentro del documento (Ctrl+F / F3): para GDDs largos,
     // en vez de tener que scrollear a mano buscando dónde se mencionó algo.
     // Busca en título + contenido de cada subsección (y sub-subtítulos) y
     // salta entre coincidencias reutilizando el mismo scroll+flash que ya
@@ -1423,7 +1423,7 @@ registerRenderer("gdd", (() => {
         updateSearchCount();
     }
     // Un solo listener global (este script se ejecuta una vez por sesión,
-    // no en cada render — ver _loadedUiScripts en main.js), filtrado por
+    // no en cada render: ver _loadedUiScripts en main.js), filtrado por
     // gddIsActive() para no interceptar Ctrl+F/F3 en otras herramientas.
     document.addEventListener("keydown", e => {
         if (!gddIsActive()) return;
@@ -1631,7 +1631,7 @@ registerRenderer("gdd", (() => {
         sel.addRange(range);
     }
 
-    // NUEVO: adjuntar imágenes a una subsección de Referencias — se leen
+    // NUEVO: adjuntar imágenes a una subsección de Referencias: se leen
     // como data URL (base64) y se insertan como su propia línea de
     // markdown (![nombre](data:...)) al final del contenido, así quedan
     // guardadas junto con el resto del GDD (archivo .gdd.json), se
@@ -2161,7 +2161,7 @@ registerRenderer("gdd", (() => {
             else if ($("gdd-version")) $("gdd-version").value = "0.1";
 
             // NUEVO: valores predeterminados desde Settings > Generador de
-            // GDD — solo se aplican si no había un borrador autoguardado
+            // GDD: solo se aplican si no había un borrador autoguardado
             // (si lo había, esos valores ya reflejan lo que el usuario
             // dejó la última vez, no hay que pisarlos).
             loadGddConfig(TOOL_ID).then(cfg => {
@@ -2220,7 +2220,7 @@ registerRenderer("gdd", (() => {
                 const config = buildConfig();
                 const doc = generarGdd(config);
                 if (!doc.trim()) return;
-                // NUEVO: copia con formato — antes solo se copiaba el
+                // NUEVO: copia con formato: antes solo se copiaba el
                 // markdown como texto plano, así que las imágenes de
                 // Referencias pegaban como un link/texto crudo en Notion en
                 // vez de aparecer embebidas. Ahora se escriben DOS formatos
@@ -2245,7 +2245,7 @@ registerRenderer("gdd", (() => {
             $("gdd-pdf-btn").onclick = () => {
                 // Imprimir necesita la vista "estilizada" con formato Notion
                 // u Obsidian (la que realmente tiene títulos/tablas/checklists
-                // reales) — el textarea de texto plano no sirve para esto.
+                // reales): el textarea de texto plano no sirve para esto.
                 if (S.vista !== "estilizado") { S.vista = "estilizado"; renderResultView(); syncToggleButtons(); }
                 closeSearchBar();
                 setTimeout(() => window.print(), 60);

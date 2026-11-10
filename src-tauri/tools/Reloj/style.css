@@ -1,4 +1,4 @@
-/* ── Pomodoro — style.css ── */
+/* ── Pomodoro: style.css ── */
 
 @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=DM+Sans:wght@400;500;600;700&display=swap');
 
@@ -50,7 +50,7 @@
 .pomo-display.alert { color: var(--error, #e05252); }
 .pomo-tenths { font-size: 40px; font-weight: 400; opacity: .5; }
 
-/* ── Modo "pantalla completa" — número grande y centrado, sin cajas de
+/* ── Modo "pantalla completa": número grande y centrado, sin cajas de
    configuración, mientras el pomodoro o el temporizador están corriendo
    o en pausa. Se activa/desactiva agregando/quitando .pomo-focus en
    #pomo-main-panel (ver _updateFocusMode en ui.js). Las cajas de config
@@ -113,7 +113,7 @@
 .pomo-cfg-row input[type=number] { width: 48px; padding: 4px 6px; background: var(--bg-surface, #1a1a1a); border: 1px solid var(--border, #2a2a2a); color: var(--theme-accent, #f0a500); font-family: var(--font-mono, 'JetBrains Mono', monospace); font-size: 12px; font-weight: 700; text-align: center; outline: none; border-radius: var(--radius, 0); }
 .pomo-cfg-row input[type=number]:focus { border-color: var(--theme-accent, #f0a500); }
 
-/* ── Spinner propio para <input type="number"> — solo dentro de esta
+/* ── Spinner propio para <input type="number">: solo dentro de esta
    herramienta (.pomo-root), sin tocar styles.css global. Oculta el
    spinner nativo del navegador y añade botones ▲▼ + rueda del mouse
    (ver _enhanceNumberInputs en ui.js). ── */
@@ -139,7 +139,7 @@
 
 /* ── Alarmas MP3 (trabajo / descanso / temporizador) ──
    Dropdown propio (no <select> nativo) para poder poner el botón ▶ de
-   preview adentro de cada opción — un <option> nativo no admite HTML. ── */
+   preview adentro de cada opción: un <option> nativo no admite HTML. ── */
 .pomo-alarm-row { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
 
 .pomo-alarm-picker { position: relative; display: flex; align-items: center; gap: 6px; }
@@ -182,7 +182,7 @@
 }
 .pomo-alarm-item-preview:hover { background: var(--bg-active, #282828); color: var(--text-primary, #e0e0e0); }
 
-/* Botón discreto para abrir la carpeta de alarmas — solo el ícono */
+/* Botón discreto para abrir la carpeta de alarmas: solo el ícono */
 .pomo-folder-btn {
     display: flex; align-items: center; justify-content: center;
     background: transparent; border: 1px solid transparent;
@@ -296,7 +296,7 @@
 .wth-hour-temp { font-family: var(--font-mono, 'JetBrains Mono', monospace); font-size: 12px; font-weight: 700; color: var(--text-primary, #e0e0e0); }
 .wth-hour-rain { font-family: var(--font-mono, 'JetBrains Mono', monospace); font-size: 9px; color: var(--accent, #4c8cd2); }
 /* ═══════════════════════════════════════════════════════════════════════
-   Rediseño Atelier — Reloj
+   Rediseño Atelier: Reloj
    ═══════════════════════════════════════════════════════════════════════ */
 html .pomo-root { padding: 14px 16px 0; gap: 12px; background: transparent; }
 html .pomo-panel { gap: 18px; }
@@ -313,7 +313,7 @@ html .pomo-dot.active { border-color: var(--accent); }
 html .pomo-controls { gap: 10px; }
 html .pomo-btn { height: 36px; padding: 0 20px; letter-spacing: 0; text-transform: none; font-family: var(--font); font-size: 12.5px; font-weight: 500; }
 html .pomo-btn.primary { min-width: 140px; font-weight: 700; }
-html .pomo-bar-wrap { margin: 0; height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--text-primary) 13%, transparent); }
+html .pomo-bar-wrap { margin: 0; height: 6px; border-radius: var(--pill); background: color-mix(in srgb, var(--text-primary) 13%, transparent); }
 html .pomo-bar { border-radius: inherit; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #fff)); }
 html .pomo-bar.short { background: var(--success); }
 html .pomo-bar.long { background: var(--tool, var(--accent)); }
@@ -324,7 +324,7 @@ html .pomo-cfg-row input[type="number"], html .pomo-cfg-row input[type="text"] {
     height: 32px; border: 1px solid var(--border); border-radius: calc(var(--radius) + 1px); background: var(--bg-base); color: var(--text-primary);
     font: 500 12.5px var(--font-mono); padding: 0 8px; box-shadow: inset 0 1px 2px rgba(0,0,0,.08); text-align: center;
 }
-html .pomo-cfg-row input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+html .pomo-cfg-row input:focus { outline: none; border-color: var(--accent); }
 html .pomo-num-btns button { border-radius: 4px; background: var(--bg-hover); color: var(--text-secondary); }
 html .pomo-num-btns button:hover { color: var(--text-primary); }
 html .pomo-alarm-trigger { height: 32px; border-radius: calc(var(--radius) + 1px); border: 1px solid var(--border); background: var(--bg-base); font: 500 12px var(--font); }

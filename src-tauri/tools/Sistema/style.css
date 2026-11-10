@@ -1,4 +1,4 @@
-/* ── Sistema — style.css ── */
+/* ── Sistema: style.css ── */
 
 .sis-root {
     display: flex; flex-direction: column;
@@ -431,7 +431,7 @@
 .sis-modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   Rediseño Atelier — Sistema
+   Rediseño Atelier: Sistema
    Sin cajas dentro de cajas: cada sección es un título y su contenido; las
    filas se separan con líneas finas; solo lo que se puede medir va en baldosas.
    ═══════════════════════════════════════════════════════════════════════ */
@@ -468,7 +468,7 @@ html .sis-stat, html .sis-perf-graph, html .sis-specs-box {
 html .sis-stat-label, html .sis-perf-graph-label { font: 500 10px var(--font-mono); letter-spacing: .09em; text-transform: uppercase; color: var(--text-secondary); }
 html .sis-stat-value, html .sis-perf-graph-val { font: 800 22px var(--font-display); letter-spacing: -.02em; color: var(--text-primary); }
 html .sis-stat-sub { color: var(--text-secondary); font-size: 11.5px; }
-html .sis-bar, html .sis-disk-bar-wrap { height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--text-primary) 13%, transparent); overflow: hidden; }
+html .sis-bar, html .sis-disk-bar-wrap { height: 6px; border-radius: var(--pill); background: color-mix(in srgb, var(--text-primary) 13%, transparent); overflow: hidden; }
 html .sis-bar-fill { border-radius: inherit; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #fff)); }
 
 /* Listas en filas con línea */
@@ -481,7 +481,7 @@ html .sis-health-row--clickable:hover, html .sis-startup-row:hover, html .sis-un
 html .sis-health-row--ok .sis-icon { color: var(--success); }
 html .sis-health-row--warn .sis-icon { color: var(--warning); }
 html .sis-health-row--bad .sis-icon { color: var(--error); }
-html .sis-badge { border-radius: 99px; padding: 2px 9px; font-size: 11px; font-weight: 600; background: var(--bg-hover); color: var(--text-secondary); border: none; }
+html .sis-badge { border-radius: var(--pill); padding: 2px 9px; font-size: 11px; font-weight: 600; background: var(--bg-hover); color: var(--text-secondary); border: none; }
 html .sis-proc-table { border-collapse: collapse; }
 html .sis-proc-head, html .sis-proc-col-head { font: 500 10px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); border-bottom: 1px solid var(--border); background: none; }
 html .sis-proc-row { border-bottom: 1px solid var(--border); }

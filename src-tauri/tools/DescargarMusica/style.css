@@ -1,4 +1,4 @@
-/* Audio Downloader v3 — style.css */
+/* Audio Downloader v3: style.css */
 
 /* ── Pestañas (fusión con Explorador de Canciones, ver ui-shell.js) ──
    Mismo patrón visual que .md-tabs/.md-tab/.md-panel de Music Metadata
@@ -520,7 +520,7 @@
 .yd-status-badge.done         { background: rgba(74,222,128,.12); color: var(--success); }
 .yd-status-badge.error        { background: rgba(248,113,113,.12); color: var(--error); }
 
-/* NUEVO: barra de progreso real por card (% real que reporta yt-dlp) —
+/* NUEVO: barra de progreso real por card (% real que reporta yt-dlp) -
    oculta hasta que arranca una descarga con datos de avance. */
 .yd-progress-track {
     height: 3px; border-radius: 2px; overflow: hidden;
@@ -566,7 +566,7 @@
 }
 .yd-redown-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
 
-/* Delete button — mismo tamaño que redescargar, hover en rojo */
+/* Delete button: mismo tamaño que redescargar, hover en rojo */
 .yd-delete-btn {
     flex-shrink: 0;
     height: 28px; padding: 0;
@@ -783,7 +783,7 @@
    ya no choca con nada de .yd- de arriba).
    ══════════════════════════════════════════════════════ */
 
-/* Explorador de Canciones — style.css */
+/* Explorador de Canciones: style.css */
 
 .ex-root {
     display: flex;
@@ -1024,7 +1024,7 @@
 .ex-pager-btn:disabled { opacity: .35; cursor: not-allowed; }
 .ex-page-label { font-size: .72rem; color: var(--text-muted); min-width: 70px; text-align: center; }
 
-/* ── Modo Radio — reproductor grande, una canción a la vez ─── */
+/* ── Modo Radio: reproductor grande, una canción a la vez ─── */
 .ex-radio {
     flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
     gap: 10px; padding: 30px; overflow: hidden; text-align: center;
@@ -1132,7 +1132,7 @@
 .ex-radio-dl-btn.done { color: var(--success); border-color: var(--success); background: rgba(74,222,128,.1); }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   Rediseño Atelier — Música
+   Rediseño Atelier: Música
    ═══════════════════════════════════════════════════════════════════════ */
 html .mh-root { padding: 14px 16px 0; gap: 12px; }
 html .mh-panel { gap: 12px; }
@@ -1190,7 +1190,7 @@ html .yd-track-card {
 html .yd-track-card.run {
     border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
     background: linear-gradient(100deg, color-mix(in srgb, var(--accent) 15%, var(--bg-surface)), var(--bg-surface) 68%);
-    box-shadow: 0 8px 20px -12px color-mix(in srgb, var(--accent) 75%, transparent);
+    
 }
 html .yd-track-card.wait { border-style: dashed; background: transparent; }
 html .yd-track-card.err { border-color: color-mix(in srgb, var(--error) 60%, var(--border)); }
@@ -1228,7 +1228,7 @@ html .yd-raw-title { overflow: hidden; text-overflow: ellipsis; opacity: .75; }
 html .yd-raw-title:not(:empty)::before { content: "· "; }
 html .yd-channel--clickable:hover { color: var(--text-primary); text-decoration: underline; }
 html .yd-sep { opacity: .6; }
-html .yd-progress-track { display: none; height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--text-primary) 13%, transparent); overflow: hidden; margin-top: 2px; }
+html .yd-progress-track { display: none; height: 6px; border-radius: var(--pill); background: color-mix(in srgb, var(--text-primary) 13%, transparent); overflow: hidden; margin-top: 2px; }
 html .yd-track-card.run .yd-progress-track { display: block; }
 html .yd-progress-fill { height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #fff)); }
 html .yd-wave { display: none; align-items: center; gap: 2px; height: 16px; margin-top: 1px; }
@@ -1257,7 +1257,7 @@ html .yd-pl-footer { padding: 10px 0 0; border-top: 1px solid var(--border); bac
 html .yd-art-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   Rediseño Atelier — Música › Explorar
+   Rediseño Atelier: Música › Explorar
    ═══════════════════════════════════════════════════════════════════════ */
 html .ex-root { background: transparent; padding: 14px 16px 0; gap: 12px; }
 html .ex-header { gap: 4px; }
@@ -1265,7 +1265,7 @@ html .ex-title { font: 800 22px var(--font-display); letter-spacing: -.02em; col
 html .ex-subtitle { color: var(--text-secondary); font-size: 12px; }
 html .ex-toolbar, html .ex-filters-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 html .ex-search-wrap { flex: 1; min-width: 220px; }
-html .ex-search-chip { border-radius: 99px; padding: 3px 10px; font-size: 11px; font-weight: 600; background: color-mix(in srgb, var(--tool, var(--accent)) 14%, transparent); color: var(--text-primary); border: none; }
+html .ex-search-chip { border-radius: var(--pill); padding: 3px 10px; font-size: 11px; font-weight: 600; background: color-mix(in srgb, var(--tool, var(--accent)) 14%, transparent); color: var(--text-primary); border: none; }
 html .ex-list { gap: 8px; }
 html .ex-row { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.5); background: color-mix(in srgb, var(--text-primary) 3%, var(--bg-surface)); }
 html .ex-row:hover { border-color: color-mix(in srgb, var(--tool, var(--accent)) 50%, var(--border)); background: var(--bg-hover); }
@@ -1275,7 +1275,7 @@ html .ex-info { min-width: 0; }
 html .ex-row .ex-title { font: 700 14px var(--font-display); letter-spacing: -.01em; }
 html .ex-artist, html .ex-meta, html .ex-dur { color: var(--text-secondary); font-size: 12px; }
 html .ex-dur, html .ex-seek-time, html .ex-seek-total { font-family: var(--font-mono); }
-html .ex-source-tag { border-radius: 99px; padding: 1px 8px; font: 500 10px var(--font-mono); letter-spacing: .05em; text-transform: uppercase; background: var(--bg-hover); color: var(--text-secondary); border: none; }
+html .ex-source-tag { border-radius: var(--pill); padding: 1px 8px; font: 500 10px var(--font-mono); letter-spacing: .05em; text-transform: uppercase; background: var(--bg-hover); color: var(--text-secondary); border: none; }
 html .ex-actions { display: flex; gap: 2px; }
 html .ex-empty { border: 1px dashed color-mix(in srgb, var(--tool, var(--accent)) 45%, var(--border)); border-radius: calc(var(--radius) * 1.5); background: color-mix(in srgb, var(--tool, var(--accent)) 6%, var(--bg-surface)); padding: 28px; color: var(--text-secondary); text-align: center; }
 html .ex-pager { display: flex; align-items: center; justify-content: center; gap: 8px; }
@@ -1283,15 +1283,15 @@ html .ex-page-label { font: 500 12px var(--font-mono); color: var(--text-seconda
 html .ex-radio { border: 1px solid var(--border); border-radius: calc(var(--radius) * 2); background: color-mix(in srgb, var(--text-primary) 3%, var(--bg-surface)); }
 html .ex-radio-cover, html .ex-radio-cover-fallback { border-radius: 14px; }
 html .ex-radio-title { font: 800 22px var(--font-display); letter-spacing: -.02em; }
-html .ex-radio-tag { border-radius: 99px; font: 500 10px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
-html .ex-seek-track { height: 4px; border-radius: 99px; background: var(--border); }
-html .ex-seek-fill { border-radius: 99px; background: var(--tool, var(--accent)); }
+html .ex-radio-tag { border-radius: var(--pill); font: 500 10px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
+html .ex-seek-track { height: 4px; border-radius: var(--pill); background: var(--border); }
+html .ex-seek-fill { border-radius: var(--pill); background: var(--tool, var(--accent)); }
 html .ex-ctxmenu { border-radius: 12px; border: 1px solid var(--border); background: var(--bg-surface); box-shadow: 0 14px 34px rgba(0,0,0,.25); padding: 4px; }
 html .ex-ctxmenu-item { border-radius: 8px; }
 html .ex-ctxmenu-item:hover { background: var(--bg-hover); }
 html .ex-dl-btn { border-radius: 10px; }
 
-/* Explorar — ajustes de limpieza (sin cajas heredadas) */
+/* Explorar: ajustes de limpieza (sin cajas heredadas) */
 html .ex-toolbar, html .ex-filters-bar, html .ex-pager, html .ex-header, html .ex-body { background: transparent; border: none; box-shadow: none; }
 html .ex-toolbar { padding: 4px 0; }
 html .ex-filters-bar { padding: 0 0 8px; border-bottom: 1px solid var(--border); }

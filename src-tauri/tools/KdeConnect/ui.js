@@ -1,4 +1,4 @@
-// ui.js — KDE Connect (motor: kdeconnect-cli.exe, ver kdeconnect.rs)
+// ui.js: KDE Connect (motor: kdeconnect-cli.exe, ver kdeconnect.rs)
 //
 // A diferencia de SyncManager (que habla HTTP con un Syncthing embebido),
 // aquí cada acción es una llamada de línea de comandos por separado -- no
@@ -174,7 +174,7 @@ async function doTogglePower() {
 async function loadMyId() {
     try { S.myId = await invoke("kc_my_id"); } catch (e) { S.myId = ""; }
     const el = q("kc-my-id");
-    if (el) el.textContent = S.myId || "—";
+    if (el) el.textContent = S.myId || "-";
 }
 
 async function loadDevices() {
@@ -620,7 +620,7 @@ registerRenderer("kdeconnect", {
         <div class="kc-topbar">
           <div class="kc-my-id-wrap">
             <span class="kc-topbar-label">Este equipo</span>
-            <span class="kc-my-id" id="kc-my-id">—</span>
+            <span class="kc-my-id" id="kc-my-id">-</span>
           </div>
           <button type="button" class="kc-btn kc-btn-primary" id="kc-refresh-btn">${icon("refresh")} Buscar dispositivos</button>
         </div>

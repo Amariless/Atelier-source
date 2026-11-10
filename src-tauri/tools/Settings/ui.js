@@ -235,7 +235,7 @@
     }
 
     // ═══════════════════════════════════════════════════════
-    //  HELPERS FS — config.json por herramienta
+    //  HELPERS FS: config.json por herramienta
     // ═══════════════════════════════════════════════════════
     let _toolsDirCache = null;
     async function toolsDir() {
@@ -274,7 +274,7 @@
         setTimeout(() => { el.textContent = ""; }, 2500);
     }
 
-    // NUEVO: botón "Restablecer" por sección — vuelve el config.json de esa
+    // NUEVO: botón "Restablecer" por sección: vuelve el config.json de esa
     // herramienta a sus valores de fábrica (los mismos "defaults" que ya se
     // usan como fallback al cargar) y refresca la vista.
     function wireResetButton(btnId, msgId, relPath, defaults, rerender) {
@@ -298,8 +298,8 @@
     const KNOWN_APIS = [
         { key: "DISCOGS_TOKEN", name: "Discogs", provides: "álbumes, portadas", url: "https://www.discogs.com/settings/developers" },
         { key: "LASTFM_KEY", name: "Last.fm", provides: "género", url: "https://www.last.fm/api/account/create" },
-        { key: "SPOTIFY_CLIENT_ID", name: "Spotify — Client ID", provides: "álbumes, portadas, año", url: "https://developer.spotify.com/dashboard" },
-        { key: "SPOTIFY_CLIENT_SECRET", name: "Spotify — Client Secret", provides: "álbumes, portadas, año", url: "https://developer.spotify.com/dashboard" },
+        { key: "SPOTIFY_CLIENT_ID", name: "Spotify: Client ID", provides: "álbumes, portadas, año", url: "https://developer.spotify.com/dashboard" },
+        { key: "SPOTIFY_CLIENT_SECRET", name: "Spotify: Client Secret", provides: "álbumes, portadas, año", url: "https://developer.spotify.com/dashboard" },
     ];
 
     async function renderApiKeysSection(mount) {
@@ -438,7 +438,7 @@
         return emoji;
     }
 
-    // NUEVO: indicador de "personalizado" — si el config.json de esa
+    // NUEVO: indicador de "personalizado": si el config.json de esa
     // herramienta ya existe en disco, es porque el usuario guardó algo ahí
     // alguna vez (nunca se crea solo). Para Temas se usa localStorage en
     // vez de un archivo, así que se chequea aparte.
@@ -991,7 +991,7 @@
         };
         document.getElementById("stg-dl-save").onclick = async () => {
             // FIX: antes esto sobreescribía TODO el config.json con solo
-            // estos dos campos — si algo más llegara a guardarse ahí (o
+            // estos dos campos: si algo más llegara a guardarse ahí (o
             // si el archivo tenía campos de una versión anterior), se
             // perdía sin aviso. Se fusiona con lo que ya había guardado.
             const merged = await loadJson("DescargarMusica/config.json", cfg);
@@ -1094,7 +1094,7 @@
                 </div>
                 <div class="stg-footer">
                     <button type="button" class="stg-save-btn" id="stg-md-save">Guardar</button>
-                    <button type="button" class="stg-btn" id="stg-md-reset" title="Solo restablece carpeta/calidad/campos — no borra tus claves de API">Restablecer</button>
+                    <button type="button" class="stg-btn" id="stg-md-reset" title="Solo restablece carpeta/calidad/campos: no borra tus claves de API">Restablecer</button>
                     <span class="stg-save-msg" id="stg-md-msg"></span>
                 </div>
                 <div id="stg-apikeys-mount"></div>
@@ -1299,7 +1299,7 @@
     // ── Generador de Escenas ──
     function escTextarea(s) { return (s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 
-    // NUEVO: vocabulario personalizado — una categoría por bloque, una
+    // NUEVO: vocabulario personalizado: una categoría por bloque, una
     // palabra/frase por línea (o separadas por coma). Se mezcla con el
     // vocabulario que ya viene incluido en engine.js, no lo reemplaza.
     const VOCAB_CATS = [
@@ -1341,7 +1341,7 @@
                     ${SUG_LABELS.map(([k,l]) => `<label class="stg-check"><input type="checkbox" id="stg-sc-${k}" ${sug[k]?"checked":""}><span>${l}</span></label>`).join("")}
                 </div>
                 <div class="cfg-section-title" style="margin-top:14px;">Vocabulario personalizado (opcional)</div>
-                <div class="stg-vocab-hint">Una palabra o frase por línea (o separadas por coma) — se mezclan con las que ya vienen incluidas, no las reemplazan.</div>
+                <div class="stg-vocab-hint">Una palabra o frase por línea (o separadas por coma): se mezclan con las que ya vienen incluidas, no las reemplazan.</div>
                 <div class="stg-vocab-grid">
                     ${VOCAB_CATS.map(([key,label]) => `
                         <div class="stg-field">
@@ -1525,7 +1525,7 @@
 
             area.innerHTML = `
                 <nav class="stg-nav" id="stg-nav">
-                    <div class="stg-nav-title">⚙️ Configuración</div>
+                    <div class="stg-nav-title">Ajustes</div>
                     <div class="stg-nav-item stg-nav-item--overview active" data-nav="__overview">
                         <span class="stg-nav-item-icon">⚙️</span>
                         <span class="stg-nav-item-label">General</span>
@@ -1542,6 +1542,7 @@
 
             document.querySelectorAll("#stg-nav .stg-nav-item").forEach(el => {
                 el.onclick = () => {
+                    if (el.classList.contains("active")) return;
                     if (el.dataset.nav === "__overview") renderLanding();
                     else openSection(el.dataset.nav);
                 };

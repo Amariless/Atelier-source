@@ -1,4 +1,4 @@
-// ui-shell.js — Fusión de Audio Downloader + Explorador de Canciones
+// ui-shell.js: Fusión de Audio Downloader + Explorador de Canciones
 // (pedido explícito del usuario) en una sola herramienta con 2 pestañas,
 // Descargar primero -- mismo patrón visual que ya usa Music Metadata
 // Updater con sus pestañas Actualizar/Escanear.

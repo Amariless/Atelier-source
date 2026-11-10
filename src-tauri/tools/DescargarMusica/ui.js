@@ -1,8 +1,8 @@
-// ui.js — Audio Downloader v4 (motor Rust, sin proceso Python persistente)
+// ui.js: Audio Downloader v4 (motor Rust, sin proceso Python persistente)
 // NUEVO: lee tools/DescargarMusica/config.json (editable desde Settings >
 // Audio Downloader) para la carpeta de descarga y la calidad predeterminada.
 // Si el archivo no existe o algún campo falta, cae a los valores de siempre
-// (carpeta Downloads del usuario, 320kbps) — no rompe nada si el usuario
+// (carpeta Downloads del usuario, 320kbps): no rompe nada si el usuario
 // nunca abrió Settings.
 (function () {
 
@@ -96,7 +96,7 @@ async function loadDownloaderConfig() {
     // detección de duplicados funcione sin tener que configurar nada antes.
     if (!S.musicFolder) {
         try { S.musicFolder = await invoke("dl_default_music_dir"); }
-        catch (e) { /* sin carpeta Música accesible — se omite la detección */ }
+        catch (e) { /* sin carpeta Música accesible: se omite la detección */ }
     }
     publishFolderContext();
 }
@@ -126,7 +126,7 @@ async function publishFolderContext() {
 }
 
 // ── Reproducción de vista previa (candidatos del buscador Y canciones ya
-// descargadas) — un solo <audio> compartido; el botón que lo disparó
+// descargadas): un solo <audio> compartido; el botón que lo disparó
 // pasa a mostrar "‖" mientras suena. Clic en el mismo botón pausa/reanuda
 // en el mismo lugar (no reinicia) -- "detener" no tenía sentido cuando lo
 // que se quiere es poder seguir donde estaba.
@@ -375,7 +375,7 @@ async function onCardPlayClick(idx) {
 }
 
 // ── NUEVO: detección de duplicados en la carpeta de música antes de
-// descargar — compara "artista - título" normalizado (sin tildes,
+// descargar: compara "artista - título" normalizado (sin tildes,
 // mayúsculas, ni puntuación) contra los nombres de archivo ya existentes.
 function normalizeForCompare(s) {
     return (s || "").toLowerCase()
@@ -402,7 +402,7 @@ async function findDuplicateInMusicFolder(artist, title) {
 }
 
 // ── NUEVO: desplegable de sugerencias mientras se escribe "Artista -
-// Canción" — busca en vivo (debounced) y muestra portada + botón de
+// Canción": busca en vivo (debounced) y muestra portada + botón de
 // reproducción por candidato; clic en la fila (fuera del botón) la elige y
 // dispara el análisis/descarga normal con esa URL.
 let _suggestDebounce = null;
@@ -680,7 +680,7 @@ function renderSmartToggle() {
 }
 
 // NUEVO: permite escribir "Artista - Canción" directo en la barra en vez de
-// tener que ir a buscar el link primero — cualquier texto que no tenga
+// tener que ir a buscar el link primero: cualquier texto que no tenga
 // pinta de URL real se manda como búsqueda (ver doFetch).
 function looksLikeUrl(text) {
     const t = text.trim();
@@ -761,7 +761,7 @@ function wireSkeletonDismiss(card, idx) {
     };
 }
 
-// Animación compartida de "vuela y desaparece hacia la izquierda" — usada
+// Animación compartida de "vuela y desaparece hacia la izquierda": usada
 // tanto al eliminar una card con error/sin archivo como al descartar una
 // canción marcada como duplicada (mismo gesto visual en los dos casos).
 function flyOutAndRemoveCard(card, idx) {
@@ -804,9 +804,9 @@ function wireCardEvents(card, idx, entry) {
             }, { once: true });
 
             invoke("dl_move_file", { filePath: fp }).then(() => {
-                // éxito — la card ya desapareció con la animación
+                // éxito: la card ya desapareció con la animación
             }).catch(() => {
-                // El move falló — la animación ya corrió pero la card aún existe si
+                // El move falló: la animación ya corrió pero la card aún existe si
                 // llegamos aquí antes de que animationend haya limpiado el DOM.
                 const failCard = q(`yd-card-${idx}`);
                 if (failCard) {
@@ -854,7 +854,7 @@ function wireCardEvents(card, idx, entry) {
             const fp = cur && cur.file_path;
 
             if (!fp) {
-                // No hay archivo real (descarga fallida / URL inválida) —
+                // No hay archivo real (descarga fallida / URL inválida) -
                 // solo se quita la card, sin tocar disco ni pedir confirmación.
                 flyOutAndRemoveCard(card, idx);
                 return;
@@ -978,7 +978,7 @@ function applyPendingRenameIfAny(idx) {
 function setCardStatus(idx, state) {
     const el = q(`yd-status-${idx}`);
     if (!el) return;
-    const labels = {ready:"Listo para descargar", loading:"Analizando…", queued:"En cola", downloading:"Descargando…", done:"Descargada", error:"Error"};
+    const labels = {ready:"Listo para descargar", loading:"Buscando…", queued:"En cola", downloading:"Descargando…", done:"Descargada", error:"Error"};
     const clss   = {ready:"",      loading:"loading",     queued:"",        downloading:"active",         done:"done", error:"error"};
     el.textContent = labels[state]||state;
     el.className   = "yd-status-badge "+(clss[state]||"");
@@ -998,7 +998,7 @@ function setWave(idx, on) {
     if (w) w.classList.toggle("active", on);
 }
 
-// NUEVO: barra de progreso real por card — antes solo había una animación
+// NUEVO: barra de progreso real por card: antes solo había una animación
 // sin indicar cuánto faltaba. percent/eta llegan de yt-dlp vía dl-progress
 // (ver --progress-template en downloader.rs).
 function setCardProgress(idx, percent, eta) {
@@ -1170,8 +1170,8 @@ registerRenderer("downloader", {
           <div class="yd-q-opt" data-val="96">96 kbps</div>
         </div>
       </div>
-      <button class="ui-btn tg yd-smart-btn" id="yd-smart-toggle">${ICN("spark")}<span>Inteligente</span></button>
-      <button class="ui-btn pri yd-action-btn" id="yd-fetch-btn">${ICN("down")}<span>Analizar</span></button>
+      <button class="ui-btn tg yd-smart-btn" id="yd-smart-toggle">${ICN("zap")}<span>Inteligente</span></button>
+      <button class="ui-btn pri yd-action-btn" id="yd-fetch-btn">${ICN("search")}<span>Buscar</span></button>
     </div>
     <div class="yd-suggest-dropdown" id="yd-suggest-dropdown" style="display:none"></div>
     <div class="yd-supported">
@@ -1200,7 +1200,7 @@ registerRenderer("downloader", {
     <div class="yd-playlist" id="yd-playlist" style="display:none">
       <div class="yd-pl-header">
         <div class="yd-pl-meta">
-          <span class="yd-badge" id="yd-pl-platform">—</span>
+          <span class="yd-badge" id="yd-pl-platform">-</span>
           <span class="yd-pl-title" id="yd-pl-title">Playlist</span>
           <span class="yd-pl-count" id="yd-pl-count"></span>
         </div>
@@ -1343,7 +1343,7 @@ registerRenderer("downloader", {
 
         // NUEVO: cargar config.json de Settings (carpeta + calidad predeterminada)
         // y reflejar la calidad en el dropdown una vez cargada. Es async y no
-        // bloquea el render — si tarda, el usuario simplemente ve 320kbps
+        // bloquea el render: si tarda, el usuario simplemente ve 320kbps
         // (el valor de siempre) hasta que la config llegue.
         loadDownloaderConfig().then(() => {
             const opt = qMenu.querySelector(`.yd-q-opt[data-val="${S.quality}"]`);
@@ -1352,13 +1352,13 @@ registerRenderer("downloader", {
                 qMenu.querySelectorAll(".yd-q-opt").forEach(o => o.classList.remove("selected"));
                 opt.classList.add("selected");
             } else {
-                // valor guardado no está entre las opciones fijas — se
+                // valor guardado no está entre las opciones fijas: se
                 // mantiene igual, la descarga usa S.quality tal cual.
                 q("yd-quality-label").textContent = `${S.quality} kbps`;
             }
         });
 
-        // NOTA: ya no se invoca run_tool aquí — no hay proceso persistente
+        // NOTA: ya no se invoca run_tool aquí: no hay proceso persistente
         // que arrancar. fetch_info/download/move/rename son comandos Tauri
         // normales invocados bajo demanda (ver doFetch/doDownload*). Tampoco
         // se pre-crea un skeleton vacío: doFetch() crea el primero cuando
@@ -1552,7 +1552,7 @@ function doFetch() {
 
     // NUEVO: si lo escrito no tiene pinta de URL (p. ej. "Bad Bunny - Titi
     // Me Preguntó"), se manda como búsqueda en vez de intentar leerlo como
-    // link — yt-dlp resuelve "ytsearch1:..." solo, y de ahí en más el resto
+    // link: yt-dlp resuelve "ytsearch1:..." solo, y de ahí en más el resto
     // del flujo (incluida la búsqueda multi-fuente del backend) es idéntico
     // a cuando se pega un link real.
     const isSearch = !looksLikeUrl(url);
@@ -1560,7 +1560,7 @@ function doFetch() {
     const initialPlatform = isSearch ? "Búsqueda" : detectPlatform(url);
 
     const fb = q("yd-fetch-btn");
-    if (fb) { fb.disabled=true; setFetchLabel(fb, isSearch ? "Buscando…" : "Analizando…"); }
+    if (fb) { fb.disabled=true; setFetchLabel(fb, isSearch ? "Buscando…" : "Buscando…"); }
 
     let activatedIdx;
     const topIdx   = S.singles.length - 1;
@@ -1582,12 +1582,12 @@ function doFetch() {
     invoke("dl_fetch_info", { url: queryForFetch, smartSearch: effectiveSmartSearch() }).then(msg => {
         S.fetching = false;
         S.platform = msg.platform||"Web";
-        if (fb) { fb.disabled=false; setFetchLabel(fb, "Analizar"); }
+        if (fb) { fb.disabled=false; setFetchLabel(fb, "Buscar"); }
 
         if (msg.is_playlist) {
             // Esta card solo existía como "suposición" de que sería un
             // single mientras se analizaba la URL. Al resultar playlist,
-            // nunca se usa — hay que quitarla o se queda animando (shimmer)
+            // nunca se usa: hay que quitarla o se queda animando (shimmer)
             // detrás del menú de selección para siempre.
             removeSkeletonPlaceholder(activatedIdx);
 
@@ -1627,7 +1627,7 @@ function doFetch() {
         }
     }).catch(err => {
         S.fetching = false;
-        if (fb) { fb.disabled=false; setFetchLabel(fb, "Analizar"); }
+        if (fb) { fb.disabled=false; setFetchLabel(fb, "Buscar"); }
         if (activatedIdx >= 0) {
             setCardStatus(activatedIdx,"error"); setWave(activatedIdx,false);
             // FIX (pedido del usuario -- "el descargador con link se queda
@@ -1655,9 +1655,9 @@ function doFetch() {
 }
 
 // NUEVO: antes de arrancar la descarga de un single, se fija si ya existe
-// algo parecido en la carpeta de música — si es así, se pausa (no se
+// algo parecido en la carpeta de música: si es así, se pausa (no se
 // llama a doDownloadSingle todavía) y se muestra el prompt inline de la
-// card para que el usuario decida. `onSettled(ok)` es opcional — lo usa
+// card para que el usuario decida. `onSettled(ok)` es opcional: lo usa
 // window.AlejoDownloaderAPI (ver más abajo) para que otra herramienta
 // (Explorador de Canciones) sepa cuándo terminó/falló/se descartó.
 async function checkDuplicateAndProceed(cardIdx, onSettled) {
@@ -1898,10 +1898,10 @@ function doDownloadPlaylist() {
 // real en esta lista, en vez de reimplementar su propia cola de descargas.
 // Todos los ui.js se cargan una sola vez al arrancar la app (ver
 // loadToolUi en main.js), así que esto ya existe apenas la app termina de
-// iniciar — no hace falta haber visitado esta herramienta primero.
+// iniciar: no hace falta haber visitado esta herramienta primero.
 window.AlejoDownloaderAPI = {
     // entry: { title, title_raw?, channel, url, duration?, thumbnail_url? }
-    // Devuelve una Promise<boolean> — true si terminó bien, false si falló
+    // Devuelve una Promise<boolean>: true si terminó bien, false si falló
     // o el usuario la descartó por ser duplicada.
     //
     // FIX: antes esto descargaba directo de entry.url tal cual (la URL de

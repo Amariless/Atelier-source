@@ -1,4 +1,4 @@
-// capture.rs — capturas de pantalla DIRECTO al portapapeles (nunca se
+// capture.rs: capturas de pantalla DIRECTO al portapapeles (nunca se
 // guardan como archivo en el disco -- la única excepción es un archivo
 // TEMPORAL efímero que el OCR necesita para poder leer la imagen, borrado
 // apenas termina de usarlo, ver ocr_recognize), selector de ventana

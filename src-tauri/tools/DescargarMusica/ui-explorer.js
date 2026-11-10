@@ -1,4 +1,4 @@
-// ui-explorer.js — Explorador de Canciones (motor Rust)
+// ui-explorer.js: Explorador de Canciones (motor Rust)
 //
 // NUEVO (general #1, ronda nueva): esta herramienta se fusionó con Audio
 // Downloader en una sola, con pestañas (Descargar primero, Explorar
@@ -129,7 +129,7 @@ function countBandToMinMax(band) {
     }
 }
 
-// ── Caché del último pool visto — primer pintado instantáneo ───────────
+// ── Caché del último pool visto: primer pintado instantáneo ───────────
 // FIX: antes esto usaba localStorage, pero seguía sintiéndose igual de
 // lento en cada arranque -- localStorage en el webview de Tauri no está
 // garantizado que persista igual que en un navegador normal según cómo
@@ -170,7 +170,7 @@ async function loadPoolCache() {
     } catch (e) { return null; }
 }
 
-// ── NUEVO: historial de "mostradas recientemente" — antes solo se evitaba
+// ── NUEVO: historial de "mostradas recientemente": antes solo se evitaba
 // repetir una canción DENTRO del pool actual (S.pool, que se vacía por
 // completo cada vez que se hace "Actualizar"/reiniciar), así que apenas se
 // reiniciaba, las mismas canciones de siempre volvían a aparecer primero.
@@ -258,7 +258,7 @@ async function loadFacets() {
     } catch (e) { /* el filtro de género queda solo con "todos" */ }
 }
 
-// ── Precarga de URLs de audio — para que "reproducir" no tenga que
+// ── Precarga de URLs de audio: para que "reproducir" no tenga que
 // esperar a yt-dlp cada vez. Se resuelve de a poco en cuanto se pinta una
 // página o arranca una canción de radio. ─────────────────────────────
 const _streamUrlCache = new Map(); // url de la sugerencia -> url de stream resuelta
@@ -486,7 +486,7 @@ async function onDownloadClick(btn, s) {
         if (!ok) throw new Error("download failed or discarded");
         btn.textContent = "✓";
         btn.classList.add("done");
-        btn.title = "Descargada — mírala en Audio Downloader";
+        btn.title = "Descargada: mírala en Audio Downloader";
         if (notifId && window.AlejoNotify) window.AlejoNotify.update(notifId, `Se descargó ${label}`, "success");
     } catch (e) {
         btn.disabled = false;
@@ -577,7 +577,7 @@ async function fetchBatch(forceRescan) {
 }
 
 // Asegura que haya suficientes sugerencias (después de filtrar) para
-// cubrir hasta `pageIdx` — pide lotes de más en silencio si hace falta.
+// cubrir hasta `pageIdx`: pide lotes de más en silencio si hace falta.
 // FIX: esto se había bajado a 3 vueltas para que un género sin
 // coincidencias fallara rápido, pero de paso le cortaba las piernas al
 // browsing normal (cada vuelta puede perder bastantes candidatos por la
@@ -597,7 +597,7 @@ async function ensurePageLoaded(pageIdx, forceFirst) {
     }
 }
 
-// ── Búsqueda directa (botón de lupa / Enter) — reemplaza el pool entero
+// ── Búsqueda directa (botón de lupa / Enter): reemplaza el pool entero
 // por resultados centrados solo en lo buscado, ver explorer.rs. ────────
 async function runArtistSearch(query) {
     const text = (query || "").trim();
@@ -687,7 +687,7 @@ function rowHtml(s, i) {
         </div>`;
 }
 
-// ── Portada en grande — clic en Modo Radio, clic derecho en Modo Lista ─
+// ── Portada en grande: clic en Modo Radio, clic derecho en Modo Lista ─
 function openLightbox(url) {
     if (!url) return;
     const box = q("ex-lightbox"), img = q("ex-lightbox-img");
@@ -1162,15 +1162,15 @@ registerRenderer("explorer", {
          diferencia de lista (menú contextual), son botones fijos a la
          derecha porque aquí no hay "fila" sobre la que hacer clic derecho. -->
     <div class="ex-radio-discard-rail">
-      <button type="button" class="ex-radio-discard-btn" id="ex-radio-discard-soft" title="Ya la tengo — quitar de esta lista">✓</button>
-      <button type="button" class="ex-radio-discard-btn ex-radio-discard-btn--danger" id="ex-radio-discard-hard" title="No me interesa — no volver a sugerirla">✕</button>
+      <button type="button" class="ex-radio-discard-btn" id="ex-radio-discard-soft" title="Ya la tengo: quitar de esta lista">✓</button>
+      <button type="button" class="ex-radio-discard-btn ex-radio-discard-btn--danger" id="ex-radio-discard-hard" title="No me interesa: no volver a sugerirla">✕</button>
     </div>
     <div class="ex-radio-cover" id="ex-radio-cover" title="Clic para ver en grande">
       <img id="ex-radio-cover-img" alt="" style="display:none"/>
       <span class="ex-radio-cover-fallback" id="ex-radio-cover-fallback">♪</span>
     </div>
-    <div class="ex-radio-title" id="ex-radio-title">—</div>
-    <div class="ex-radio-artist" id="ex-radio-artist">—</div>
+    <div class="ex-radio-title" id="ex-radio-title">-</div>
+    <div class="ex-radio-artist" id="ex-radio-artist">-</div>
     <div class="ex-radio-tag" id="ex-radio-tag"></div>
     <div class="ex-radio-seek">
       <span class="ex-seek-time" id="ex-radio-cur">0:00</span>

@@ -56,7 +56,7 @@ def make_profile(name, min_fn, max_fn, close_fn):
     print(f"  ✓ {name}")
 
 
-# ── 1. THIN — líneas finas, redondeadas. Para: industrial, vaporwave, y2k
+# ── 1. THIN: líneas finas, redondeadas. Para: industrial, vaporwave, y2k
 def thin():
     def mn():
         return svg(S, S, line(3, 11, 13, 11, width=1.5))
@@ -69,7 +69,7 @@ def thin():
     make_profile("thin", mn, mx, cl)
 
 
-# ── 2. BOLD — líneas gruesas, sin redondear. Para: industrial-light, dos, bios
+# ── 2. BOLD: líneas gruesas, sin redondear. Para: industrial-light, dos, bios
 def bold():
     def mn():
         return svg(S, S, line(3, 10, 13, 10, width=2.5, cap="square"))
@@ -82,7 +82,7 @@ def bold():
     make_profile("bold", mn, mx, cl)
 
 
-# ── 3. PIXEL — todo en coordenadas enteras, sin antialias. Para: 1-bit, gameboy, nes
+# ── 3. PIXEL: todo en coordenadas enteras, sin antialias. Para: 1-bit, gameboy, nes
 def pixel():
     # Usar shape-rendering="crispEdges" para pixel perfecto
     def mn():
@@ -110,7 +110,7 @@ def pixel():
     make_profile("pixel", mn, mx, cl)
 
 
-# ── 4. AERO — redondeado suave, con drop-shadow via filter. Para: windows7
+# ── 4. AERO: redondeado suave, con drop-shadow via filter. Para: windows7
 def aero():
     def mn():
         inner = line(3, 11, 13, 11, stroke="currentColor", width=1.5)
@@ -130,7 +130,7 @@ def aero():
     make_profile("aero", mn, mx, cl)
 
 
-# ── 5. LUNA (XP) — iconos más pequeños, con sombra de texto. Para: windowsxp
+# ── 5. LUNA (XP): iconos más pequeños, con sombra de texto. Para: windowsxp
 def luna():
     def mn():
         return svg(S, S,
@@ -150,7 +150,7 @@ def luna():
     make_profile("luna", mn, mx, cl)
 
 
-# ── 6. AQUA — "gummy bear" Mac OS X 10.0-10.4. Círculos con gradiente SVG
+# ── 6. AQUA: "gummy bear" Mac OS X 10.0-10.4. Círculos con gradiente SVG
 def aqua():
     # Minimize: yellow dot, Maximize: green dot, Close: red dot
     # Para close usamos solo el path de la X, el fondo circular lo hace CSS
@@ -171,7 +171,7 @@ def aqua():
     make_profile("aqua", mn, mx, cl)
 
 
-# ── 7. LEOPARD — Mac OS X 10.5. Círculos con gloss, iconos dentro. Igual que aqua
+# ── 7. LEOPARD: Mac OS X 10.5. Círculos con gloss, iconos dentro. Igual que aqua
 #    (el color/gloss lo hace CSS; el SVG solo provee el glifo)
 def leopard():
     def mn():
@@ -186,7 +186,7 @@ def leopard():
     make_profile("leopard", mn, mx, cl)
 
 
-# ── 8. MACOS-MODERN — macOS 11+. Círculos sólidos, sin icono visible
+# ── 8. MACOS-MODERN: macOS 11+. Círculos sólidos, sin icono visible
 #    Los iconos aparecen solo en hover (el CSS controla opacidad)
 def macos_modern():
     def mn():
@@ -207,7 +207,7 @@ def macos_modern():
     make_profile("macos-modern", mn, mx, cl)
 
 
-# ── 9. AMIGA — flechas y símbolos retro. Para: amiga
+# ── 9. AMIGA: flechas y símbolos retro. Para: amiga
 def amiga():
     def mn():
         # Flecha abajo (Workbench usa ▼ para scroll down/minimize)
@@ -216,12 +216,12 @@ def amiga():
         # Flecha arriba
         return svg(S, S, path("M8 4 L12 10 L4 10 Z", fill="currentColor", stroke="none", width=0))
     def cl():
-        # Cuadrado relleno — el "gadget" de cierre del Amiga
+        # Cuadrado relleno: el "gadget" de cierre del Amiga
         return svg(S, S, rect(4,4,8,8, fill="currentColor", stroke="none", width=0))
     make_profile("amiga", mn, mx, cl)
 
 
-# ── 10. MACOS9 — Classic Mac. Cuadraditos con relieve
+# ── 10. MACOS9: Classic Mac. Cuadraditos con relieve
 def macos9():
     def mn():
         return svg(S, S, line(4,10,12,10,width=2,cap="square"))
@@ -237,7 +237,7 @@ def macos9():
     make_profile("macos9", mn, mx, cl)
 
 
-# ── 11. PS1 — PlayStation 1 BIOS. Iconos de formas (○ □ △ ×)
+# ── 11. PS1: PlayStation 1 BIOS. Iconos de formas (○ □ △ ×)
 def ps1():
     def mn():
         # △ = minimize (arriba)
@@ -253,7 +253,7 @@ def ps1():
     make_profile("ps1", mn, mx, cl)
 
 
-# ── 12. CRT — fósforo, iconos simples con glow (el glow lo hace CSS)
+# ── 12. CRT: fósforo, iconos simples con glow (el glow lo hace CSS)
 def crt():
     def mn():
         return svg(S, S, line(3,11,13,11,width=1.5,cap="square"))
@@ -266,7 +266,7 @@ def crt():
     make_profile("crt", mn, mx, cl)
 
 
-# ── 13. Y2K — cromado, con path más expresivo
+# ── 13. Y2K: cromado, con path más expresivo
 def y2k():
     def mn():
         # Línea con terminaciones en diamante

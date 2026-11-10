@@ -26,10 +26,10 @@ mod systool;
 mod capture;
 
 /// Contador para darle un label único a cada mini-ventana de búsqueda que
-/// se abre (ver open_mini_browser) — Tauri exige labels únicos por ventana.
+/// se abre (ver open_mini_browser): Tauri exige labels únicos por ventana.
 static MINI_BROWSER_COUNTER: AtomicU32 = AtomicU32::new(0);
 
-/// Última posición/tamaño usada por una mini-ventana de búsqueda — se
+/// Última posición/tamaño usada por una mini-ventana de búsqueda: se
 /// reaplica la próxima vez que se abre una (general #6).
 static MINI_BROWSER_BOUNDS: std::sync::Mutex<Option<(i32, i32, u32, u32)>> = std::sync::Mutex::new(None);
 
@@ -62,7 +62,7 @@ pub struct ToolInfo {
     pub has_style:   bool,
     pub has_ui:      bool,
     pub ui:          Option<serde_json::Value>,
-    // NUEVO (auditoría — bug real encontrado): este campo faltaba por
+    // NUEVO (auditoría: bug real encontrado): este campo faltaba por
     // completo. tool.json de DescargarMusica/MusicMetadataUpdater/Reloj ya
     // declaraba "persistent": true desde antes, pero list_tools() nunca lo
     // leía ni lo incluía en el ToolInfo enviado al JS -- por lo tanto
@@ -330,7 +330,7 @@ fn resolve_python() -> String {
 }
 
 // ══════════════════════════════════════════════════════
-//  HERRAMIENTAS — listado y recursos
+//  HERRAMIENTAS: listado y recursos
 // ══════════════════════════════════════════════════════
 
 #[tauri::command]
@@ -554,7 +554,7 @@ fn pick_paths(folder: bool, multiple: bool, mode: Option<String>) -> Vec<String>
 }
 
 // ══════════════════════════════════════════════════════
-//  FS GENÉRICO — comandos propios para reemplazar window.__TAURI__.fs
+//  FS GENÉRICO: comandos propios para reemplazar window.__TAURI__.fs
 // ══════════════════════════════════════════════════════
 
 #[derive(Serialize)]
@@ -655,7 +655,7 @@ fn fs_remove(path: String) -> Result<(), String> {
 }
 
 // ══════════════════════════════════════════════════════
-//  AUDIO — leer archivo como base64 (fallback waveform)
+//  AUDIO: leer archivo como base64 (fallback waveform)
 // ══════════════════════════════════════════════════════
 
 #[tauri::command]
@@ -815,7 +815,7 @@ async fn kill_tool(
 }
 
 // ══════════════════════════════════════════════════════
-//  VENTANA — controles y skin
+//  VENTANA: controles y skin
 // ══════════════════════════════════════════════════════
 
 #[tauri::command]
@@ -1190,7 +1190,7 @@ const MINI_BROWSER_INIT_SCRIPT: &str = r#"
 
 // NUEVO (reconstrucción completa, 2da vuelta): abre una ventanita propia de
 // la app apuntando a una URL externa (letra, info de MusicBrainz/Wikipedia/
-// Google/etc.) en vez de mandar al navegador del sistema — así se siente
+// Google/etc.) en vez de mandar al navegador del sistema: así se siente
 // parte de la app y no interrumpe lo que el usuario tenga abierto afuera.
 //
 // El usuario pidió olvidarse por completo de cualquier sistema de "cerrarla
@@ -1341,7 +1341,7 @@ async fn open_mini_browser_many(app: AppHandle, tabs: Vec<MiniBrowserTabInput>) 
 
 // NUEVO (general #3): F5/F12 se manejan desde main.js (recargar / abrir
 // inspector). Abrir el inspector en sí solo se puede hacer desde el lado
-// de Rust — requiere el feature "devtools" habilitado en Cargo.toml.
+// de Rust: requiere el feature "devtools" habilitado en Cargo.toml.
 #[tauri::command]
 fn toggle_devtools(webview_window: tauri::WebviewWindow) -> Result<(), String> {
     if webview_window.is_devtools_open() {
@@ -1661,7 +1661,7 @@ pub fn run() {
             fs_exists,
             fs_mkdir,
             fs_remove,
-            // metadata (music metadata updater — motor Rust)
+            // metadata (music metadata updater: motor Rust)
             metadata::md_scan_folder,
             metadata::md_update_folder,
             metadata::md_read_tags,
@@ -1678,7 +1678,7 @@ pub fn run() {
             metadata::find_lyrics_page_all,
             metadata::find_metadata_page_all,
             metadata::find_cover_candidates,
-            // downloader (audio downloader — motor Rust)
+            // downloader (audio downloader: motor Rust)
             downloader::dl_fetch_info,
             downloader::dl_download,
             downloader::dl_move_file,
@@ -1689,7 +1689,7 @@ pub fn run() {
             downloader::dl_search_suggestions,
             downloader::dl_get_stream_url,
             downloader::dl_default_music_dir,
-            // explorador de canciones (recomendaciones — motor Rust)
+            // explorador de canciones (recomendaciones: motor Rust)
             explorer::expl_get_recommendations,
             explorer::expl_get_library_facets,
             explorer::expl_blacklist_song,

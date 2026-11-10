@@ -1,10 +1,10 @@
-// ui.js — Scene Generator (100% JavaScript, sin proceso Python)
+// ui.js: Scene Generator (100% JavaScript, sin proceso Python)
 // v2: control "Estética" + fuerza + checkbox de estilo visual aleatorio +
 // swatches de paleta con copia de HEX.
 //
 // v3 (esta revisión):
 // - FIX: todo el panel de opciones (.sc-left) scrollea como una sola
-//   columna — cantidad, densidad, checks, botón de generar e historial
+//   columna: cantidad, densidad, checks, botón de generar e historial
 //   (incluidas las entradas nuevas) quedan siempre alcanzables sin
 //   necesidad de agrandar la ventana (ver style.css).
 // - La estética seleccionada ahora se muestra en un banner propio arriba
@@ -14,7 +14,7 @@
 // - Tooltip explicativo al pasar el mouse sobre "Fuerza de la estética".
 //
 // NUEVO: cantidad, densidad y sugerencias activas predeterminadas ya no
-// están hardcodeadas — se leen de tools/GeneradorEscenas/config.json
+// están hardcodeadas: se leen de tools/GeneradorEscenas/config.json
 // (editable desde Settings > Generador de Escenas). Si el archivo no existe
 // todavía, se usan los mismos valores de siempre (5 escenas, densidad 0.7,
 // paleta/hora/enfoque activadas por defecto).
@@ -25,7 +25,7 @@ registerRenderer("scene", (() => {
     let _session = 0;
     let _toolId  = null;
 
-    // NUEVO: "Guardados" — a diferencia del historial (últimos 10 lotes,
+    // NUEVO: "Guardados": a diferencia del historial (últimos 10 lotes,
     // se pisa solo), aquí el usuario guarda prompts puntuales que quiere
     // volver a leer mientras trabaja con ellos afuera (Midjourney, etc.),
     // persistidos en disco (sobreviven cerrar la app) y con orden/borrado
@@ -72,7 +72,7 @@ registerRenderer("scene", (() => {
         }
     }
 
-    // Valores por defecto de siempre — se usan mientras la config carga, o
+    // Valores por defecto de siempre: se usan mientras la config carga, o
     // si el usuario nunca abrió Settings > Generador de Escenas.
     const DEFAULT_SCENE_CFG = {
         default_count: 5,
@@ -103,7 +103,7 @@ registerRenderer("scene", (() => {
                 default_density: typeof cfg.default_density === "number" ? cfg.default_density : DEFAULT_SCENE_CFG.default_density,
                 suggestions: { ...DEFAULT_SCENE_CFG.suggestions, ...(cfg.suggestions || {}) },
                 // NUEVO: vocabulario personalizado por categoría, editable
-                // desde Settings > Generador de Escenas — se mezcla con las
+                // desde Settings > Generador de Escenas: se mezcla con las
                 // palabras que ya vienen incluidas (ver setCustomVocab en
                 // engine.js).
                 custom_vocab: cfg.custom_vocab || {},
@@ -167,7 +167,7 @@ registerRenderer("scene", (() => {
         const btn = $("sc-gen-btn");
         if (!btn) return;
         btn.disabled = loading;
-        btn.textContent = loading ? "Generando…" : (_modo === "sujeto" ? "✦ Generar sujetos" : "✦ Generar escenas");
+        btn.textContent = loading ? "Generando…" : (_modo === "sujeto" ? "Generar sujetos" : "Generar escenas");
     }
 
     function generar() {
@@ -207,7 +207,7 @@ registerRenderer("scene", (() => {
     }
 
     // Tags secundarios (la Estética se renderiza aparte, en su propio
-    // banner por encima del prompt — ver .sc-estetica-banner en style.css).
+    // banner por encima del prompt: ver .sc-estetica-banner en style.css).
     const TAG_META = {
         tipoSujeto:      { icon: "🧬" },
         paleta:          { icon: "🖌" },
@@ -273,7 +273,7 @@ registerRenderer("scene", (() => {
             card.innerHTML = `
                 <div class="sc-card-num">${String(i + 1).padStart(2, "0")}</div>
                 <div class="sc-card-body">
-                    <div class="sc-estetica-banner"><span class="sc-estetica-banner-icon">${sc.esteticaIcono || "✨"}</span>${sc.estetica}</div>
+                    <div class="sc-estetica-banner"><span class="sc-estetica-banner-icon">${sc.esteticaIcono || "🎨"}</span>${sc.estetica}</div>
                     <div class="sc-card-title">${sc.escena}</div>
                     <div class="sc-tags">${tagsHtml}</div>
                     ${hexHtml}
@@ -324,7 +324,7 @@ registerRenderer("scene", (() => {
         }
         _history.forEach(h => {
             const hms = new Date(h.ts).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit" });
-            const esteticasUnicas = new Set(h.data.map(sc => sc.esteticaIcono || "✨"));
+            const esteticasUnicas = new Set(h.data.map(sc => sc.esteticaIcono || "🎨"));
             const row = document.createElement("div");
             row.className = "sc-hist-row";
             row.innerHTML = `
@@ -381,7 +381,7 @@ registerRenderer("scene", (() => {
         if (label) label.textContent = `${_saved.length} prompt${_saved.length === 1 ? "" : "s"} guardado${_saved.length === 1 ? "" : "s"}`;
 
         if (!_saved.length) {
-            grid.innerHTML = `<div class="sc-saved-empty">Sin prompts guardados — usa el botón 💾 en cualquier escena generada para agregarla aquí.</div>`;
+            grid.innerHTML = `<div class="sc-saved-empty">Sin prompts guardados: usa el botón 💾 en cualquier escena generada para agregarla aquí.</div>`;
             const empty = $("sc-empty"), result = $("sc-result");
             if (empty) empty.style.display = "none";
             if (result) result.style.display = "flex";
@@ -405,7 +405,7 @@ registerRenderer("scene", (() => {
             card.innerHTML = `
                 <div class="sc-card-num">${String(i + 1).padStart(2, "0")}</div>
                 <div class="sc-card-body">
-                    <div class="sc-estetica-banner"><span class="sc-estetica-banner-icon">${sc.esteticaIcono || "✨"}</span>${sc.estetica}</div>
+                    <div class="sc-estetica-banner"><span class="sc-estetica-banner-icon">${sc.esteticaIcono || "🎨"}</span>${sc.estetica}</div>
                     <div class="sc-card-title">${sc.escena}</div>
                     <div class="sc-tags">${tagsHtml}</div>
                     ${hexHtml}
@@ -464,7 +464,7 @@ registerRenderer("scene", (() => {
                   <div class="sc-ctrl-label">TIPO DE GENERACIÓN</div>
                   <div class="sc-count-row sc-modo-row">
                     <button type="button" class="sc-count-btn sc-modo-btn active" data-modo="escena">🏞 Escenas</button>
-                    <button type="button" class="sc-count-btn sc-modo-btn" data-modo="sujeto">🧬 Personajes / Criaturas / Props</button>
+                    <button type="button" class="sc-count-btn sc-modo-btn" data-modo="sujeto">Personajes / Criaturas / Props</button>
                   </div>
                   <div class="sc-count-row sc-tiposujeto-row hidden" id="sc-tiposujeto-row">
                     <button type="button" class="sc-count-btn sc-tiposujeto-btn active" data-tiposujeto="personaje">🧑 Personaje</button>
@@ -492,7 +492,7 @@ registerRenderer("scene", (() => {
                   </div>
                 </div>
                 <div class="sc-ctrl-block">
-                  <div class="sc-ctrl-label" id="sc-lugar-label">LUGAR — separa varios con ", " (opcional)</div>
+                  <div class="sc-ctrl-label" id="sc-lugar-label">LUGAR: separa varios con ", " (opcional)</div>
             <input class="sc-input" id="sc-lugar" type="text" autocomplete="off"
        name="sc-lugar-${Date.now()}"
        placeholder="catedral, selva oscura, nave espacial…"/>
@@ -533,7 +533,7 @@ registerRenderer("scene", (() => {
                     <label class="sc-check"><input type="checkbox" id="sc-estilovisual"/><span>🎲 Estilo visual</span></label>
                   </div>
                 </div>
-                <button type="button" class="sc-gen-btn" id="sc-gen-btn">✦ Generar escenas</button>
+                <div class="sc-gen-wrap"><button type="button" class="sc-gen-btn" id="sc-gen-btn">Generar escenas</button></div>
                 <div class="sc-ctrl-block sc-ctrl-block--grow">
                   <div class="sc-ctrl-label">HISTORIAL</div>
                   <div class="sc-history" id="sc-history">
@@ -578,7 +578,7 @@ registerRenderer("scene", (() => {
                 $("sc-tiposujeto-row")?.classList.toggle("hidden", _modo !== "sujeto");
                 $("sc-densidad-block")?.classList.toggle("hidden", _modo === "sujeto");
                 const lbl = $("sc-lugar-label");
-                if (lbl) lbl.textContent = _modo === "sujeto" ? "NOMBRE (opcional)" : "LUGAR — separa varios con \", \" (opcional)";
+                if (lbl) lbl.textContent = _modo === "sujeto" ? "NOMBRE (opcional)" : "LUGAR: separa varios con \", \" (opcional)";
                 const inp = $("sc-lugar");
                 if (inp) inp.placeholder = _modo === "sujeto" ? "déjalo vacío para que se invente uno…" : "catedral, selva oscura, nave espacial…";
                 setBtn(false);
@@ -599,7 +599,7 @@ registerRenderer("scene", (() => {
                 if (!hint) return;
                 const items = val ? val.split(",").map(s => s.trim()).filter(Boolean) : [];
                 hint.textContent = items.length > 1
-                    ? `${items.length} lugares — se alternarán aleatoriamente`
+                    ? `${items.length} lugares: se alternarán aleatoriamente`
                     : "";
             };
 
@@ -616,7 +616,7 @@ registerRenderer("scene", (() => {
 
             // NUEVO: cargar valores predeterminados desde Settings > Generador
             // de Escenas (config.json) y aplicarlos a los controles recién
-            // montados. Es async y no bloquea el render — mientras carga, el
+            // montados. Es async y no bloquea el render: mientras carga, el
             // usuario ve los valores de siempre (5 / 0.7 / paleta+hora+enfoque).
             loadSceneConfig(tool.id).then(cfg => {
                 _sceneCfg = cfg;
@@ -625,7 +625,7 @@ registerRenderer("scene", (() => {
             });
 
             // NUEVO: cargar los prompts guardados desde disco (sobreviven
-            // reinicios de la app) — si el usuario ya está en la pestaña
+            // reinicios de la app): si el usuario ya está en la pestaña
             // "Guardados" cuando termina de cargar (poco probable pero
             // posible si vuelve rápido a la herramienta), se re-renderiza.
             loadSavedPrompts(tool.id).then(list => {

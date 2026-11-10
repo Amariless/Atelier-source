@@ -1,12 +1,12 @@
-// fullscreen.rs — pantalla completa "a mano" con Win32 nativo, en vez de
+// fullscreen.rs: pantalla completa "a mano" con Win32 nativo, en vez de
 // window.setFullscreen() de Tauri/tao.
 //
 // Por qué no usar el de Tauri: probado en vivo en otro proyecto (Sonora,
-// reproductor de música con Tauri 2 + Rust) — al pedir fullscreen mientras
+// reproductor de música con Tauri 2 + Rust): al pedir fullscreen mientras
 // la ventana ya estaba MAXIMIZADA, quedaba una franja negra del alto de la
 // barra de tareas en un borde del monitor. Causa raíz: tao intenta
 // "desmaximizar" primero llamando a unmaximize() (ShowWindow(SW_RESTORE)
-// por dentro) — esa llamada devuelve el control de inmediato, pero DWM
+// por dentro): esa llamada devuelve el control de inmediato, pero DWM
 // sigue animando la restauración en otro hilo un instante más. El pedido
 // de fullscreen llegaba antes de que esa animación terminara, así que
 // Windows todavía tenía datos viejos del tamaño/posición real y calculaba
@@ -14,11 +14,11 @@
 //
 // Solución (la misma que se aplicó en Sonora):
 //   1. Si la ventana está maximizada, restaurarla con SetWindowPlacement
-//      (no ShowWindow(SW_RESTORE)) — cambia el estado de una sola vez, de
+//      (no ShowWindow(SW_RESTORE)): cambia el estado de una sola vez, de
 //      forma síncrona y SIN ninguna animación de por medio (es lo mismo
 //      que usa Windows para restaurar sesiones o en Alt+Tab).
 //   2. Leer el estilo de la ventana (GWL_STYLE) DESPUÉS de ese restore, no
-//      antes — si se reusara el estilo capturado antes, todavía tendría el
+//      antes: si se reusara el estilo capturado antes, todavía tendría el
 //      bit WS_MAXIMIZE prendido, y al sacarle los bordes se "reintroduce"
 //      el estado maximizado justo en ese momento: Windows termina
 //      corrigiendo la ventana al área de trabajo (rcWork, que excluye la
@@ -27,7 +27,7 @@
 //      (WS_CAPTION, WS_THICKFRAME, WS_MINIMIZEBOX, WS_MAXIMIZEBOX,
 //      WS_SYSMENU).
 //   4. SetWindowPos contra el rectángulo COMPLETO del monitor (rcMonitor),
-//      no el área de trabajo (rcWork) — así cubre la barra de tareas de
+//      no el área de trabajo (rcWork): así cubre la barra de tareas de
 //      verdad en vez de depender de que Windows/tao decidan bien el
 //      tamaño.
 // El estado anterior (estilo, posición/tamaño, si estaba maximizada) se

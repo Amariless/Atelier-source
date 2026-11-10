@@ -1,4 +1,4 @@
-/* ── Music Metadata Updater v7 — style.css ── */
+/* ── Music Metadata Updater v7: style.css ── */
 
 @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=DM+Sans:wght@400;500;600&display=swap');
 
@@ -363,7 +363,7 @@
 .md-genre-pick { cursor: pointer; transition: color .1s; }
 .md-genre-pick:hover { color: var(--theme-accent,#f0a500) !important; text-decoration: underline dotted; }
 
-/* Botón portada — siempre hoverable aunque tenga ✓ */
+/* Botón portada: siempre hoverable aunque tenga ✓ */
 .md-cover-btn { cursor: pointer; transition: opacity .1s; display: inline-block; }
 .md-cover-btn:hover { opacity: .7; }
 
@@ -425,7 +425,7 @@
 .md-dup-del-btn:disabled { opacity: .4; cursor: not-allowed; }
 
 /* ══════════════════════════════════════════════════════════════
-   Marca de advertencia — ASCII "!" rojo (punto 4, reemplaza al ⚠️)
+   Marca de advertencia: ASCII "!" rojo (punto 4, reemplaza al ⚠️)
 ══════════════════════════════════════════════════════════════ */
 .md-warn-mark {
     color: var(--error,#e05252);
@@ -434,7 +434,7 @@
 }
 
 /* ══════════════════════════════════════════════════════════════
-   Pestaña "Tamaño" — encabezados ordenables + filtro por clic derecho
+   Pestaña "Tamaño": encabezados ordenables + filtro por clic derecho
 ══════════════════════════════════════════════════════════════ */
 .md-size-toolbar {
     display: flex; align-items: center; gap: 12px; padding: 4px 6px 10px; flex-wrap: wrap;
@@ -498,7 +498,7 @@
 .md-redl-error  { color: var(--error,#e05252); font-size: 11px; }
 .md-redl-warning { font-size: 10px; color: var(--warning,#d9a441); margin-top: 2px; }
 
-/* Barra "descargando" indeterminada — no tenemos progreso real de yt-dlp,
+/* Barra "descargando" indeterminada: no tenemos progreso real de yt-dlp,
    así que se anima un bloque deslizante (mismo patrón visual que el
    shimmer de Audio Downloader). */
 .md-redl-bar-wrap {
@@ -542,7 +542,7 @@
 }
 .md-modal-close:hover { color: var(--error,#e05252); }
 
-/* Wrapper de búsqueda + cuerpo con scroll genéricos — usados por el modal
+/* Wrapper de búsqueda + cuerpo con scroll genéricos: usados por el modal
    de selección de género (escáner #4); los modales de letra/portada tienen
    su propio contenido a medida y no los necesitan. */
 .md-modal-search-wrap { padding: 10px 16px 0; flex-shrink: 0; }
@@ -590,7 +590,7 @@
 }
 .md-modal-hint { flex: 1; font-size: 10px; color: var(--text-muted,#555); font-family: var(--font-mono,'JetBrains Mono',monospace); }
 
-/* ── Modal portada — cuerpo con preview ── */
+/* ── Modal portada: cuerpo con preview ── */
 .md-cover-body {
     display: flex; justify-content: center; align-items: center;
     padding: 20px; min-height: 260px;
@@ -616,7 +616,7 @@
 }
 .md-cover-placeholder.hidden { display: none; }
 
-/* ── Picker de portadas (escáner — clic derecho en portada) ──
+/* ── Picker de portadas (escáner: clic derecho en portada) ──
    Grilla de candidatas de varias fuentes a la vez; clic en una la manda
    al modal de portada de siempre (con Guardar) ya precargada. */
 .md-cover-picker-body {
@@ -764,7 +764,7 @@
     font-size: 12px; color: var(--text-muted,#666);
 }
 /* ═══════════════════════════════════════════════════════════════════════
-   Rediseño Atelier — Metadata
+   Rediseño Atelier: Metadata
    ═══════════════════════════════════════════════════════════════════════ */
 html .md-root { padding: 14px 16px 0; gap: 12px; background: transparent; }
 html .md-panel { padding: 0 2px 14px 0; gap: 12px; }
@@ -789,7 +789,7 @@ html .md-run-btn { padding: 0 18px; width: auto; letter-spacing: 0; text-transfo
 html .md-field-row:has(> .md-run-btn) { justify-content: flex-start; }
 
 /* Progreso, contadores y registro */
-html .md-progress-bar, html .md-redl-bar-wrap, html .md-dist-bar-wrap, html .md-song-progress-track { height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--text-primary) 13%, transparent); overflow: hidden; }
+html .md-progress-bar, html .md-redl-bar-wrap, html .md-dist-bar-wrap, html .md-song-progress-track { height: 6px; border-radius: var(--pill); background: color-mix(in srgb, var(--text-primary) 13%, transparent); overflow: hidden; }
 html .md-progress-fill, html .md-dist-bar, html .md-redl-bar, html .md-song-progress-fill { border-radius: inherit; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #fff)); }
 html .md-progress-label { font-size: 12px; color: var(--text-secondary); }
 html .md-counters { gap: 10px; }

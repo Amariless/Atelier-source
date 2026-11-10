@@ -1,4 +1,4 @@
-// ui.js — Sistema (monitor de recursos, brillo, pantallas, filtros de
+// ui.js: Sistema (monitor de recursos, brillo, pantallas, filtros de
 // color, mantener despierta, buscar drivers -- ver systool.rs).
 //
 // Pensada para que nada de lo que activa quede pegado: cerrar Atelier
@@ -323,7 +323,7 @@ function renderPerfGraphs() {
         const data = S.perfHistory[s.key] || [];
         drawPerfGraph(q(`sis-perf-${s.key}`), data, s.color, s.fixedMax);
         const valEl = q(`sis-perf-${s.key}-val`);
-        if (valEl) valEl.textContent = data.length ? s.fmt(data[data.length - 1]) : "—";
+        if (valEl) valEl.textContent = data.length ? s.fmt(data[data.length - 1]) : "-";
     });
 }
 
@@ -341,7 +341,7 @@ function renderSnapshot(snap) {
             <div class="sis-stat-label">${icon("developer_board")} CPU</div>
             <div class="sis-stat-value">${snap.cpu_percent.toFixed(0)}%</div>
             <div class="sis-bar"><div class="sis-bar-fill ${pctClass(snap.cpu_percent)}" style="width:${Math.min(100, snap.cpu_percent)}%"></div></div>
-            <div class="sis-stat-sub">${escHtml(snap.cpu_name) || "—"} · ${snap.cpu_cores} núcleos</div>
+            <div class="sis-stat-sub">${escHtml(snap.cpu_name) || "-"} · ${snap.cpu_cores} núcleos</div>
         </div>
         <div class="sis-stat">
             <div class="sis-stat-label">${icon("memory")} RAM</div>
@@ -351,9 +351,9 @@ function renderSnapshot(snap) {
         </div>
         <div class="sis-stat">
             <div class="sis-stat-label">${icon("monitor")} GPU</div>
-            <div class="sis-stat-value">${gpuKnown ? snap.gpu_percent.toFixed(0) + "%" : "—"}</div>
+            <div class="sis-stat-value">${gpuKnown ? snap.gpu_percent.toFixed(0) + "%" : "-"}</div>
             <div class="sis-bar"><div class="sis-bar-fill ${gpuKnown ? pctClass(snap.gpu_percent) : ""}" style="width:${gpuKnown ? Math.min(100, snap.gpu_percent) : 0}%"></div></div>
-            <div class="sis-stat-sub">${escHtml(snap.gpu_name) || "—"}${gpuKnown ? " · aproximado" : " · no disponible"}</div>
+            <div class="sis-stat-sub">${escHtml(snap.gpu_name) || "-"}${gpuKnown ? " · aproximado" : " · no disponible"}</div>
         </div>`;
 
     const disksWrap = q("sis-disks");
@@ -542,6 +542,8 @@ async function loadColorMode() {
 function renderColorMode() {
     const wrap = q("sis-color-modes");
     if (!wrap) return;
+    // El filtro de color usa la API de lupa de Windows; en Linux no existe equivalente universal.
+    if (!isWindows()) { wrap.classList.add("hidden"); wrap.previousElementSibling?.classList.add("hidden"); return; }
     wrap.innerHTML = COLOR_MODES.map(m => `
         <button type="button" class="sis-btn sis-btn-toggle${S.colorMode === m.id ? " active" : ""}" data-mode="${m.id}">
             ${icon(m.icon)} ${m.label}
@@ -740,7 +742,7 @@ const PROC_COLUMN_LABELS = { name: "Nombre", cpu: "CPU", gpu: "GPU", ram: "RAM",
 
 function fmtMb(v) { return v >= 1024 ? `${(v / 1024).toFixed(1)} GB` : `${v.toFixed(0)} MB`; }
 function fmtKbps(v) {
-    if (v === null || v === undefined) return "—";
+    if (v === null || v === undefined) return "-";
     return v >= 1024 ? `${(v / 1024).toFixed(1)} MB/s` : `${v.toFixed(0)} KB/s`;
 }
 
@@ -866,7 +868,7 @@ function procCellHtml(p, col) {
             return `<div class="sis-proc-num">${p.cpu_percent.toFixed(0)}%</div>`;
         case "gpu": {
             const g = S.gpuPerProcess[p.pid];
-            return `<div class="sis-proc-num">${g !== undefined ? g.toFixed(0) + "%" : "—"}</div>`;
+            return `<div class="sis-proc-num">${g !== undefined ? g.toFixed(0) + "%" : "-"}</div>`;
         }
         case "ram":
             return `<div class="sis-proc-num">${fmtMb(p.mem_mb)}</div>`;
@@ -1451,7 +1453,7 @@ registerRenderer("sistema", {
               <div class="sis-perf-graph">
                 <div class="sis-perf-graph-head">
                   <span class="sis-perf-graph-label" style="--sis-perf-color:${s.color}">${s.label}</span>
-                  <span class="sis-perf-graph-val" id="sis-perf-${s.key}-val">—</span>
+                  <span class="sis-perf-graph-val" id="sis-perf-${s.key}-val">-</span>
                 </div>
                 <canvas class="sis-perf-canvas" id="sis-perf-${s.key}"></canvas>
               </div>`).join("")}

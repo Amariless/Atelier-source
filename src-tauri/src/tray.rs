@@ -1,4 +1,4 @@
-// tray.rs — ícono de bandeja del sistema.
+// tray.rs: ícono de bandeja del sistema.
 //
 // Pedido del usuario (varias rondas):
 //  - Si Syncthing está corriendo o hay un pomodoro/temporizador activo, la
@@ -85,7 +85,7 @@ fn timer_status_line() -> Option<String> {
     let remaining_secs = ((end - now_ms) / 1000).max(0);
     let mm = remaining_secs / 60;
     let ss = remaining_secs % 60;
-    Some(format!("{label} — {mm:02}:{ss:02} restantes"))
+    Some(format!("{label} · {mm:02}:{ss:02} restantes"))
 }
 
 fn status_text() -> String {
@@ -106,7 +106,7 @@ fn status_text() -> String {
     if parts.is_empty() {
         "Atelier".to_string()
     } else {
-        format!("Atelier — {}", parts.join(" · "))
+        format!("Atelier · {}", parts.join(" · "))
     }
 }
 

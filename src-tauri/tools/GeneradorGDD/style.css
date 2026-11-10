@@ -171,7 +171,7 @@
 
 .gdd-left-footer { flex-shrink: 0; display: flex; border-top: 1px solid var(--border); }
 /* FIX: antes esta regla usaba el selector de clase ".gdd-clear-btn", con la
-   MISMA especificidad que ".gdd-mini-btn" (definida más abajo) — al empatar,
+   MISMA especificidad que ".gdd-mini-btn" (definida más abajo): al empatar,
    ganaba la que apareciera después en el archivo (.gdd-mini-btn), así que
    "Vaciar todo" terminaba con el look de píldora genérica (fondo, bordes
    redondeados, padding chico) en vez de la franja plana del pie de página
@@ -314,7 +314,7 @@
 .gdd-search-close { font-size: .75rem; }
 
 /* ══════════════════════════════════════════════════════════════
-   NUEVO: Exportar a PDF — reutiliza el diálogo de impresión nativo
+   NUEVO: Exportar a PDF: reutiliza el diálogo de impresión nativo
    ("Guardar como PDF" como impresora) en vez de armar un generador de PDF
    propio. Esta hoja de estilos, al imprimir, oculta TODO el chrome de la
    app (título, sidebar, barra de herramientas, buscador, botones de
@@ -490,7 +490,7 @@
 .gdd-pv-content-display > *:last-child { margin-bottom: 0; }
 .gdd-pv-placeholder { color: var(--text-muted); font-style: italic; font-size: .8rem; }
 /* NUEVO: pista de ejemplo del catálogo (p. ej. "¿Cómo se debe sentir jugar
-   esto?") — se ve atenuada y con una etiqueta aclaratoria para que quede
+   esto?"): se ve atenuada y con una etiqueta aclaratoria para que quede
    claro que NO es contenido real todavía; desaparece sola apenas se
    escribe algo encima, sin que haya que borrarla a mano. */
 .gdd-pv-placeholder-block { opacity: .55; font-style: italic; }
@@ -546,7 +546,7 @@
 }
 .gdd-pv-img-add:hover { color: var(--text-primary); border-color: var(--accent-dim); background: var(--bg-hover); }
 
-/* NUEVO: contenido con imágenes intercaladas — cada imagen es su propio
+/* NUEVO: contenido con imágenes intercaladas: cada imagen es su propio
    bloque (no editable como texto) y cada tramo de texto se edita aparte,
    así hacer clic en una imagen ya no abre un textarea gigante con el
    base64 adentro. */
@@ -1257,7 +1257,7 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 #sb-anim-close { position: absolute; top: 10px; right: 10px; }
 .gdd-custom-subs:focus { border-color: var(--accent-dim); }
 /* ═══════════════════════════════════════════════════════════════════════
-   Rediseño Atelier — Preproducción y Storyboard
+   Rediseño Atelier: Preproducción y Storyboard
    ═══════════════════════════════════════════════════════════════════════ */
 html .gdd-tabs-root { padding: 0; background: transparent; }
 html .gdd-doctabs-row { background: none; border-bottom: 1px solid var(--border); margin: 0 16px; padding-top: 12px; }
@@ -1291,7 +1291,7 @@ html .gdd-sec-item, html .gdd-section-block, html .gn-esc-item, html .gn-persona
 }
 html .gdd-sec-header { gap: 8px; }
 html .gdd-sec-name, html .gdd-block-title { font-weight: 700; color: var(--text-primary); }
-html .gdd-sec-badge, html .gn-esc-badge { border-radius: 99px; padding: 1px 8px; font-size: 10.5px; font-weight: 600; }
+html .gdd-sec-badge, html .gn-esc-badge { border-radius: var(--pill); padding: 1px 8px; font-size: 10.5px; font-weight: 600; }
 html .gdd-result-toolbar, html .gn-export-bar { gap: 8px; border-bottom: 1px solid var(--border); background: none; padding: 10px 16px; }
 html .gn-stats { font: 500 11px var(--font-mono); color: var(--text-secondary); }
 html .gdd-result-empty, html .gdd-empty-text { color: var(--text-secondary); }
@@ -1305,7 +1305,7 @@ html .gdd-modal-overlay { background: rgba(8,10,14,.45); }
 html .gdd-modal, html .gn-save-menu, html .gdd-combo-modal { border-radius: 14px; background: var(--bg-surface); border: 1px solid var(--border); box-shadow: 0 20px 50px rgba(0,0,0,.35); }
 html .gdd-modal-header { font: 800 15px var(--font-display); letter-spacing: -.01em; border-bottom: 1px solid var(--border); }
 html .gdd-toast { border-radius: 12px; background: var(--bg-surface); border: 1px solid var(--border); box-shadow: 0 14px 34px rgba(0,0,0,.28); }
-html .gdd-progress-bar-wrap { height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--text-primary) 13%, transparent); overflow: hidden; }
+html .gdd-progress-bar-wrap { height: 6px; border-radius: var(--pill); background: color-mix(in srgb, var(--text-primary) 13%, transparent); overflow: hidden; }
 html .gdd-progress-bar-fill { border-radius: inherit; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #fff)); }
 
 /* Storyboard: barra de herramientas compacta y pies de panel que no se cortan */

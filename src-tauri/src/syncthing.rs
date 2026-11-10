@@ -1,4 +1,4 @@
-// syncthing.rs — panel de control para Syncthing, manejado 100% por Atelier
+// syncthing.rs: panel de control para Syncthing, manejado 100% por Atelier
 // (no depende de tener SyncTrayzor corriendo).
 //
 // Reutiliza la MISMA carpeta "home" de Syncthing que ya usa SyncTrayzor
@@ -962,7 +962,7 @@ pub async fn st_resolve_conflict(
 }
 
 // ══════════════════════════════════════════════════════════════════════════
-//  Archivos duplicados — protección extra pedida por el usuario, separada
+//  Archivos duplicados: protección extra pedida por el usuario, separada
 //  de los conflictos de sincronización: aquí no hay ningún ".sync-conflict-"
 //  de por medio, son archivos con contenido IDÉNTICO que quedaron
 //  duplicados dentro de la misma carpeta sincronizada (copiados a mano dos

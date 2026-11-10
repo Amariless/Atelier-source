@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-tool.py — CASCARÓN VACÍO A PROPÓSITO.
+tool.py: CASCARÓN VACÍO A PROPÓSITO.
 
 Toda la lógica de esta herramienta (limpieza de título, fetch_info, download,
 move_file, rename_file) vive ahora en src-tauri/src/downloader.rs, invocada

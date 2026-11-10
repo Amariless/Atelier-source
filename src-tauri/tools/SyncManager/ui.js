@@ -1,4 +1,4 @@
-// ui.js — Sincronización (panel de control de Syncthing)
+// ui.js: Sincronización (panel de control de Syncthing)
 //
 // Syncthing corre como proceso propio manejado por Atelier (ver
 // src-tauri/src/syncthing.rs) -- no depende de tener SyncTrayzor abierto.
@@ -321,7 +321,7 @@ function renderStatusBar() {
 
 async function renderMyDevice() {
     const idEl = q("#sm-my-id");
-    if (idEl) idEl.textContent = S.myId || "—";
+    if (idEl) idEl.textContent = S.myId || "-";
     if (!S.myId || S.qrLoaded) return;
     const box = q("#sm-qr-box");
     if (!box) return;
@@ -345,7 +345,7 @@ function folderStateBadge(f) {
     }
     if (state === "idle") return `<span class="sm-badge ok">Al día</span>`;
     if (state === "scanning") return `<span class="sm-badge syncing">Escaneando</span>`;
-    return `<span class="sm-badge">${state || "—"}</span>`;
+    return `<span class="sm-badge">${state || "-"}</span>`;
 }
 
 // NUEVO (punto 2): las carpetas que otro dispositivo ofrece pero que
@@ -464,7 +464,7 @@ function renderFolders() {
     const body = q("#sm-folders-body");
     if (!body) return;
     if (!S.folders.length) {
-        body.innerHTML = `<div class="sm-empty">Sin carpetas todavía — agrega una abajo</div>`;
+        body.innerHTML = `<div class="sm-empty">Sin carpetas todavía: agrega una abajo</div>`;
         return;
     }
     body.innerHTML = S.folders.map(f => {
@@ -655,7 +655,7 @@ function renderDevices() {
     // por nombre (el nombre "Yo" podría cambiar).
     const others = S.devices.filter(d => d.deviceID !== S.myId);
     if (!others.length) {
-        body.innerHTML = `<div class="sm-empty">Sin dispositivos todavía — agrega uno abajo</div>`;
+        body.innerHTML = `<div class="sm-empty">Sin dispositivos todavía: agrega uno abajo</div>`;
         return;
     }
     body.innerHTML = others.map(d => {
@@ -693,7 +693,7 @@ function escAttr(s) {
     return String(s || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;");
 }
 function fmtDate(secs) {
-    if (!secs) return "—";
+    if (!secs) return "-";
     const d = new Date(secs * 1000);
     const pad = n => String(n).padStart(2, "0");
     return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -999,7 +999,7 @@ registerRenderer("syncmanager", {
         <div class="sm-my-device">
           <div class="sm-qr-box loading" id="sm-qr-box">cargando…</div>
           <div class="sm-my-id-wrap">
-            <div class="sm-my-id" id="sm-my-id">—</div>
+            <div class="sm-my-id" id="sm-my-id">-</div>
             <button class="sm-btn sm-btn-small" id="sm-copy-id-btn">Copiar ID</button>
             <div class="sm-hint">Desde el celular: abre Syncthing → Dispositivos → Agregar dispositivo remoto → Escanear código QR, y apuntale a este.</div>
           </div>

@@ -1,5 +1,5 @@
 // ══════════════════════════════════════════════════════════════════════════
-//  explorer.rs — Explorador de Canciones (motor Rust)
+//  explorer.rs: Explorador de Canciones (motor Rust)
 //
 //  Herramienta de recomendaciones conectada al Audio Downloader: mira los
 //  artistas que ya tienes en tu carpeta de música (fuente principal, según
@@ -66,7 +66,7 @@ fn is_audio_file(path: &Path) -> bool {
 }
 
 // Mismo criterio de normalización que normalizeForCompare() en el frontend
-// del downloader (minúsculas, sin tildes, sin puntuación) — así "ya la
+// del downloader (minúsculas, sin tildes, sin puntuación): así "ya la
 // tengo" se detecta igual en los dos lados.
 fn normalize_compare(s: &str) -> String {
     let lower = s.to_lowercase();
@@ -972,7 +972,7 @@ pub async fn expl_get_recommendations(
 }
 
 // ══════════════════════════════════════════════════════════════════════════
-//  "No me interesa" — blacklist persistente de canciones descartadas
+//  "No me interesa": blacklist persistente de canciones descartadas
 //
 //  A diferencia de "ya la tengo" (que solo saca la card de la lista actual
 //  en el frontend, ver rememberShown/S_recentShown en ui-explorer.js), esto
@@ -1033,7 +1033,7 @@ pub fn expl_blacklist_song(app: AppHandle, artist: String, title: String) -> Res
 }
 
 // ══════════════════════════════════════════════════════════════════════════
-//  expl_get_library_facets — datos rápidos (sin yt-dlp/Last.fm/Spotify)
+//  expl_get_library_facets: datos rápidos (sin yt-dlp/Last.fm/Spotify)
 //  para poblar los filtros del frontend: lista de artistas con cuántas
 //  canciones tienes de cada uno, y qué géneros aparecen en tu biblioteca.
 // ══════════════════════════════════════════════════════════════════════════

@@ -1,5 +1,5 @@
-// engine.js — Motor de generación de escenas (100% JS, sin proceso Python)
-// v2: sistema de Estéticas — el vocabulario completo (modificadores, estados,
+// engine.js: Motor de generación de escenas (100% JS, sin proceso Python)
+// v2: sistema de Estéticas: el vocabulario completo (modificadores, estados,
 // atmósferas, complementos, paletas, iluminación) se filtra y enriquece según
 // la estética elegida, con un slider de "fuerza" que controla qué tan
 // estrictamente se respeta esa curación.
@@ -365,18 +365,18 @@ const HORA_DIA = [
 ];
 
 const ENFOQUE = [
-    "gran angular — entorno completo", "plano medio — objeto central",
-    "primer plano — detalle de textura", "vista aérea — desde arriba",
-    "vista en picado — desde el suelo", "perspectiva dramática — ángulo bajo",
-    "vista isométrica", "plano holandés — inclinado",
-    "ojo de pez — distorsión extrema", "macro — detalle microscópico",
+    "gran angular: entorno completo", "plano medio: objeto central",
+    "primer plano: detalle de textura", "vista aérea: desde arriba",
+    "vista en picado: desde el suelo", "perspectiva dramática: ángulo bajo",
+    "vista isométrica", "plano holandés: inclinado",
+    "ojo de pez: distorsión extrema", "macro: detalle microscópico",
     "contrapicado dramático", "cenital puro", "perspectiva de túnel",
-    "primer plano extremo — textura de piel", "plano secuencia imaginario",
+    "primer plano extremo: textura de piel", "plano secuencia imaginario",
     "simetría central perfecta", "vista en tres cuartos", "encuadre asimétrico",
     "profundidad de campo extrema", "perspectiva forzada",
     // NUEVO: ampliación de vocabulario
     "plano cenital extremo", "plano contrapicado extremo", "vista subjetiva en primera persona",
-    "plano detalle — objeto solo", "vista panorámica 360°", "plano americano",
+    "plano detalle: objeto solo", "vista panorámica 360°", "plano americano",
     "encuadre a través de un marco natural", "toma con lente tilt-shift (miniatura)",
     "vista desde un dron a baja altura", "perspectiva de gusano (extreme low angle)",
 ];
@@ -458,7 +458,7 @@ const ESTADO_CLIMA = [
     "bruma que se aferra al suelo", "escarcha que se forma en segundos",
 ];
 
-// Lista plana de los 60 estilos visuales "de siempre" — ya no fuerzan nada
+// Lista plana de los 60 estilos visuales "de siempre": ya no fuerzan nada
 // en el prompt, solo sirven como tag decorativo opcional e independiente
 // (checkbox "Estilo visual (aleatorio)").
 const ESTILOS_VISUALES_LEGACY = [
@@ -482,7 +482,7 @@ const ESTILOS_VISUALES_LEGACY = [
 ];
 
 // ════════════════════════════════════════════════════════════
-//  ESTÉTICAS — cada una filtra/enriquece los pools de arriba
+//  ESTÉTICAS: cada una filtra/enriquece los pools de arriba
 // ════════════════════════════════════════════════════════════
 
 const ESTETICAS = {
@@ -863,7 +863,7 @@ expandPaletteVariants();
 //  HELPERS DE SELECCIÓN CON ESTÉTICA + FUERZA
 // ════════════════════════════════════════════════════════════
 
-// NUEVO: vocabulario personalizado — el usuario puede agregar sus propias
+// NUEVO: vocabulario personalizado: el usuario puede agregar sus propias
 // palabras por categoría desde Settings > Generador de Escenas, que se
 // mezclan con las que ya vienen incluidas. setCustomVocab() lo carga
 // ui.js al montar la herramienta; si nunca se configuró nada, CUSTOM_VOCAB
@@ -871,12 +871,12 @@ expandPaletteVariants();
 let CUSTOM_VOCAB = {};
 function setCustomVocab(v) { CUSTOM_VOCAB = v || {}; }
 
-// NUEVO: evitar repeticiones dentro del mismo lote — antes solo el lugar
+// NUEVO: evitar repeticiones dentro del mismo lote: antes solo el lugar
 // no se repetía en un lote de varias escenas; el resto de categorías
 // (paleta, atmósfera, complemento, etc.) podían salir varias veces en el
 // mismo lote por pura casualidad. Ahora cada categoría lleva su propio Set
 // de "ya usados" durante la generación de un lote (ver generarEscena), y
-// poolCategoria/pickCategoria/pickSimple lo filtran automáticamente — si
+// poolCategoria/pickCategoria/pickSimple lo filtran automáticamente: si
 // filtrar dejara el pool vacío (lote muy grande, pool muy chico), se cae de
 // vuelta al pool completo en vez de trabarse.
 function poolCategoria(general, esteticaId, categoria, fuerza, customExtra, usedSet) {
@@ -911,7 +911,7 @@ function pickCategoria(general, esteticaId, categoria, fuerza, customExtra, used
 }
 
 // Para categorías planas sin curación por estética (hora del día, enfoque,
-// prop destacado, clima) — mismo soporte de vocabulario personalizado y
+// prop destacado, clima): mismo soporte de vocabulario personalizado y
 // anti-repetición, sin la lógica de hardExclude/extra que no les aplica.
 function pickSimple(general, customExtra, usedSet) {
     let pool = (customExtra && customExtra.length) ? general.concat(customExtra) : general;
@@ -1036,7 +1036,7 @@ function capitalize(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 // realmente invariable (mismo terminación para ambos géneros). Los
 // terminados en "-ista" son invariables por regla general del español
 // (el/la futurista, el/la ciclista); el resto de invariables verdaderos
-// van en este set curado a mano — todo lo demás SIEMPRE flexiona.
+// van en este set curado a mano: todo lo demás SIEMPRE flexiona.
 const CONCORDAR_INVARIANTES = new Set([
     "colosal", "flotante", "susurrante", "monumental", "atemporal",
     "espectral", "fractal", "nómada", "latente", "insondable",
@@ -1045,7 +1045,7 @@ const CONCORDAR_INVARIANTES = new Set([
 ]);
 
 function concordar(mod, genero) {
-    // Frases compuestas (con espacio) son invariables — cambiar una letra en
+    // Frases compuestas (con espacio) son invariables: cambiar una letra en
     // medio de una frase arbitraria rompería la palabra final, no solo el
     // género.
     if (mod.includes(" ")) return mod;
@@ -1090,7 +1090,7 @@ function parsearLugaresCustom(texto) {
 
 // NUEVO: lugares personalizados desde Settings se mezclan con LUGARES_BASE
 // (a diferencia del campo "Lugar" de la propia herramienta, que REEMPLAZA
-// el pool entero mientras tenga texto — este es aditivo y permanente).
+// el pool entero mientras tenga texto: este es aditivo y permanente).
 function customLugarTuples() {
     const raw = CUSTOM_VOCAB.lugares || [];
     return raw.map((item) => {
@@ -1125,7 +1125,7 @@ function generarEscena(opts = {}) {
     const lugaresBaseConCustom = LUGARES_BASE.concat(customLugarTuples());
 
     // NUEVO: un Set "ya usado" por categoría, compartido por TODAS las
-    // escenas del lote (no por escena individual) — así ninguna categoría
+    // escenas del lote (no por escena individual): así ninguna categoría
     // se repite dentro del mismo lote mientras el pool alcance, igual que
     // ya pasaba solo con lugares.
     const usados = {
@@ -1185,7 +1185,7 @@ function generarEscena(opts = {}) {
 
         // FIX (Generador de Escenas #1): antes, cada "extra" (paleta, hora,
         // enfoque...) tenía además una probabilidad de aparecer aunque su
-        // checkbox estuviera marcado — el usuario podía activar "Paleta de
+        // checkbox estuviera marcado: el usuario podía activar "Paleta de
         // color" y aun así recibir escenas sin paleta. Ahora, si el check
         // está activo, el campo SIEMPRE se genera; el checkbox es la única
         // condición.

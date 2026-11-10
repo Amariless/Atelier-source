@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-tool.py — CASCARÓN VACÍO A PROPÓSITO.
+tool.py: CASCARÓN VACÍO A PROPÓSITO.
 
 Toda la lógica de esta herramienta (red, caché, lectura/escritura de tags)
 vive ahora en engine.js (window.MetadataEngine), ejecutado en el frontend.

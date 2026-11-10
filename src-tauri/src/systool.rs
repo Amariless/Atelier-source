@@ -1,4 +1,4 @@
-// systool.rs — herramienta "Sistema": controles del sistema pensados para
+// systool.rs: herramienta "Sistema": controles del sistema pensados para
 // NO dejar nada permanente atrás -- todo lo que activa esta herramienta
 // (filtro de color de pantalla, "mantener despierta la PC", pantallas
 // suspendidas) se deshace solo si el proceso de Atelier muere, sin
@@ -348,9 +348,9 @@ mod ddcci {
                     // terminen mostrando el mismo texto, sea cual sea lo
                     // que haya devuelto la descripción.
                     let label = match &dev {
-                        Some(d) if !desc.is_empty() => format!("Pantalla {} — {} ({})", mi + 1, desc, d),
+                        Some(d) if !desc.is_empty() => format!("Pantalla {}: {} ({})", mi + 1, desc, d),
                         Some(d) => format!("Pantalla {} ({})", mi + 1, d),
-                        None if !desc.is_empty() => format!("Pantalla {} — {}", mi + 1, desc),
+                        None if !desc.is_empty() => format!("Pantalla {}: {}", mi + 1, desc),
                         None => format!("Pantalla {}", mi + 1),
                     };
                     let mut min = 0u32;
@@ -560,10 +560,15 @@ mod linux_brightness {
                 .await;
             let Ok(out) = out else { continue };
             let text = String::from_utf8_lossy(&out.stdout);
-            // Formato --brief: "VCP 10 C <valor actual> <valor máximo>"
-            let nums: Vec<u32> = text.split_whitespace().filter_map(|w| w.parse().ok()).collect();
-            if nums.len() >= 2 {
-                return Some((nums[0], nums[1]));
+            // Formato --brief: "VCP 10 C <valor actual> <valor máximo>". El "10" del
+            // código de función no es el brillo: hay que leer lo que viene tras la "C".
+            let words: Vec<&str> = text.split_whitespace().collect();
+            if let Some(pos) = words.iter().position(|w| *w == "C") {
+                let cur = words.get(pos + 1).and_then(|w| w.parse::<u32>().ok());
+                let max = words.get(pos + 2).and_then(|w| w.parse::<u32>().ok());
+                if let (Some(cur), Some(max)) = (cur, max) {
+                    return Some((cur, max));
+                }
             }
         }
         None
@@ -579,7 +584,7 @@ mod linux_brightness {
             let brightness = getvcp_10(&bus).await.map(|(cur, max)| {
                 if max == 0 { 0 } else { ((cur as f64 / max as f64) * 100.0).round() as u32 }
             });
-            out.push((format!("lddc-{bus}"), format!("Pantalla {} — {}", i + 1, model), brightness));
+            out.push((format!("lddc-{bus}"), format!("Pantalla {}: {}", i + 1, model), brightness));
         }
         out
     }
@@ -1162,8 +1167,34 @@ fn apply_execution_state(awake: bool) {
         }
     }
 }
+// Linux: un `systemd-inhibit` bloquea suspensión y apagado de
+// pantalla por inactividad mientras "mantener despierta" esté activo. Al
+// apagarlo se mata ese proceso y el sistema vuelve a su comportamiento normal.
 #[cfg(not(windows))]
-fn apply_execution_state(_awake: bool) {}
+static INHIBITOR: Mutex<Option<std::process::Child>> = Mutex::new(None);
+
+#[cfg(not(windows))]
+fn apply_execution_state(awake: bool) {
+    let Ok(mut guard) = INHIBITOR.lock() else { return };
+    if awake {
+        // Cada llamada relanza un inhibidor corto y retira el anterior: si
+        // Atelier se cierra de golpe, el bloqueo caduca solo en un par de minutos.
+        let fresh = std::process::Command::new("systemd-inhibit")
+            .args(["--what=idle:sleep", "--who=Atelier", "--why=Mantener despierta la PC", "--mode=block", "sleep", "130"])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .ok();
+        if let Some(mut old) = std::mem::replace(&mut *guard, fresh) {
+            let _ = old.kill();
+            let _ = old.wait();
+        }
+    } else if let Some(mut child) = guard.take() {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+}
 
 #[tauri::command]
 pub fn sys_set_keep_awake(enabled: bool) {

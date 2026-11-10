@@ -1,4 +1,4 @@
-// guion-literario.js — Documento "Guion Literario" (tratamiento narrativo
+// guion-literario.js: Documento "Guion Literario" (tratamiento narrativo
 // en prosa, por capítulos/escenas) + roster de Personajes con fichas
 // ricas (historia, físico, actitud, biografía, imagen…) y un visualizador
 // de relaciones entre ellos, al estilo de Story Architect. Ver
@@ -75,7 +75,7 @@
         ov.id = "gl-lectura-overlay";
         ov.innerHTML = `
             <div class="gl-lectura-toolbar">
-                <span class="gl-lectura-title">${U.esc(S.titulo || "Guion literario")}${S.autor ? ` — ${U.esc(S.autor)}` : ""}</span>
+                <span class="gl-lectura-title">${U.esc(S.titulo || "Guion literario")}${S.autor ? `: ${U.esc(S.autor)}` : ""}</span>
                 <button type="button" class="gdd-mini-btn" id="gl-lectura-close">${U.icon("close")} Cerrar</button>
             </div>
             <div class="gl-lectura-body">
@@ -359,7 +359,7 @@
         S.titulo = meta.titulo;
         S.autor = meta.autor;
         const label = root && root.querySelector("#gl-proyecto-label");
-        if (label) label.innerHTML = `${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? " — " + U.esc(S.autor) : "") : "Sin título -- configúralo en \"Documento de Diseño\""}`;
+        if (label) label.innerHTML = `${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? ": " + U.esc(S.autor) : "") : "Sin título -- configúralo en \"Documento de Diseño\""}`;
         refreshComboBadge();
     }
     // NUEVO (pedido del usuario -- "las herramientas de preproducción no
@@ -434,7 +434,7 @@
                 ${S.relaciones.map((r, i) => {
                     const pa = S.personajes.find(p => p.id === r.a), pb = S.personajes.find(p => p.id === r.b);
                     if (!pa || !pb) return "";
-                    return `<div class="gdd-std-row"><span class="gdd-std-name">${U.esc(pa.nombre)} ↔ ${U.esc(pb.nombre)}${r.tipo ? ` — ${U.esc(r.tipo)}` : ""}</span><button type="button" class="gdd-mini-btn gdd-tpl-delete-btn" data-reldel="${i}">${U.icon("close")}</button></div>`;
+                    return `<div class="gdd-std-row"><span class="gdd-std-name">${U.esc(pa.nombre)} ↔ ${U.esc(pb.nombre)}${r.tipo ? `: ${U.esc(r.tipo)}` : ""}</span><button type="button" class="gdd-mini-btn gdd-tpl-delete-btn" data-reldel="${i}">${U.icon("close")}</button></div>`;
                 }).join("")}
               </div>
             </div>`;
@@ -473,7 +473,7 @@
             <div class="gn-root${_focoActivo ? " gl-foco" : ""}">
               <div class="gn-left">
                 <div class="gn-left-scroll">
-                  <div class="gn-proyecto-label" id="gl-proyecto-label" title="Se edita desde la pestaña &quot;Documento de Diseño&quot;">${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? " — " + U.esc(S.autor) : "") : "Sin título -- configúralo en \"Documento de Diseño\""}</div>
+                  <div class="gn-proyecto-label" id="gl-proyecto-label" title="Se edita desde la pestaña &quot;Documento de Diseño&quot;">${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? ": " + U.esc(S.autor) : "") : "Sin título -- configúralo en \"Documento de Diseño\""}</div>
                   <div class="gdd-toggle-group gn-view-toggle">
                     <button type="button" class="gdd-toggle-btn${S.vista === "capitulos" ? " active" : ""}" id="gl-view-capitulos">Capítulos</button>
                     <button type="button" class="gdd-toggle-btn${S.vista === "personajes" ? " active" : ""}" id="gl-view-personajes">Personajes${S.personajes.length ? ` (${S.personajes.length})` : ""}</button>

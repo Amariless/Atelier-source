@@ -1,4 +1,4 @@
-// storyboard.js — Documento "Storyboard": una secuencia de paneles, cada
+// storyboard.js: Documento "Storyboard": una secuencia de paneles, cada
 // uno con un dibujo por capas (canvas propio, con pinceles, goma, gotero,
 // relleno, lazo, formas, rueda de colores, paleta guardada y variaciones
 // de color) más metadata de escena/plano/acción/voz off. Ver
@@ -172,7 +172,7 @@
         if (p.escena) partes.push(`Esc.${p.escena}`);
         if (p.plano) partes.push(`Pl.${p.plano}`);
         const txt = (p.accion || p.vozOff || "").slice(0, 24);
-        return (partes.length ? partes.join(" ") + " — " : "") + (txt || "(sin descripción)");
+        return (partes.length ? partes.join(" ") + ": " : "") + (txt || "(sin descripción)");
     }
 
     function scheduleAutosave() {
@@ -983,7 +983,7 @@
         if (S.autor) l.push(`*por ${S.autor}*`);
         l.push("");
         S.paneles.forEach((p, i) => {
-            const cab = [`Panel ${i + 1}`, p.escena ? `Escena ${p.escena}` : null, p.plano ? `Plano ${p.plano}` : null].filter(Boolean).join(" — ");
+            const cab = [`Panel ${i + 1}`, p.escena ? `Escena ${p.escena}` : null, p.plano ? `Plano ${p.plano}` : null].filter(Boolean).join(": ");
             l.push(`## ${cab}`);
             const img0 = p.layers && p.layers[0] && p.layers[0].imagen;
             if (img0) l.push(`![panel ${i + 1}](${img0})`);
@@ -1063,7 +1063,7 @@
         S.titulo = meta.titulo;
         S.autor = meta.autor;
         const label = root && root.querySelector("#sb-proyecto-label");
-        if (label) label.innerHTML = `${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? " — " + U.esc(S.autor) : "") : "Sin título -- configúralo en \"Documento de Diseño\""}`;
+        if (label) label.innerHTML = `${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? ": " + U.esc(S.autor) : "") : "Sin título -- configúralo en \"Documento de Diseño\""}`;
         refreshComboBadge();
     }
     // NUEVO (pedido del usuario -- "las herramientas de preproducción no
@@ -1092,7 +1092,7 @@
         // estado viejo.
         document.querySelectorAll('.sb-wheel-pop[data-floating], .sb-shades-pop[data-floating], .sb-shape-flyout[data-floating]').forEach(el => el.remove());
         const p = S.paneles[S.activaIdx];
-        const proyectoTxt = S.titulo ? `${U.esc(S.titulo)}${S.autor ? " — " + U.esc(S.autor) : ""}` : "Sin título -- configúralo en \"Documento de Diseño\"";
+        const proyectoTxt = S.titulo ? `${U.esc(S.titulo)}${S.autor ? ": " + U.esc(S.autor) : ""}` : "Sin título -- configúralo en \"Documento de Diseño\"";
         const dockCollapsed = localStorage.getItem(DOCK_KEY) === "1";
         root.innerHTML = `
             <div class="sb-root">

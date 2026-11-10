@@ -148,7 +148,7 @@ const styleOverride = document.getElementById("tool-style-override");
 // ════════════════════════════════════════════════════════
 // Herramientas marcadas con "persistent": true en su tool.json (por ahora:
 // descargarMusica, musicMetadataUpdater, Reloj) reciben un contenedor propio
-// que NUNCA se destruye al cambiar de herramienta — solo se oculta. Su
+// que NUNCA se destruye al cambiar de herramienta: solo se oculta. Su
 // render() se ejecuta una única vez (la primera vez que se abren); cambiar
 // de pestaña y volver simplemente muestra/oculta ese contenedor, así que
 // cualquier descarga, escaneo o cronómetro en curso sigue vivo de fondo.
@@ -192,7 +192,7 @@ function hideAllPersistentContainersExcept(keepId) {
 }
 
 // NUEVO: monta (sin mostrar) una herramienta persistente aunque el usuario
-// nunca la haya abierto en esta sesión — para que otra herramienta pueda
+// nunca la haya abierto en esta sesión: para que otra herramienta pueda
 // usar su API pública en window (ver window.AlejoDownloaderAPI en
 // DescargarMusica/ui.js) desde el arranque. Sin esto, render() de esa
 // herramienta nunca corre hasta que el usuario le hace clic en la barra
@@ -256,7 +256,7 @@ const SkinManager = (() => {
         _container.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:9000;";
         document.body.appendChild(_container);
 
-        // Inyectar CSS del skin — anula cualquier tema activo
+        // Inyectar CSS del skin: anula cualquier tema activo
         const skinStyleEl = document.createElement("style");
         skinStyleEl.id = "skin-global-style";
         skinStyleEl.textContent = `
@@ -783,7 +783,7 @@ async function selectTool(tool) {
         try{ await Promise.race([invoke("kill_tool",{toolId:activeTool.id}), new Promise(r=>setTimeout(r,300))]); }catch(e){}
         await new Promise(r => setTimeout(r, 150));
     } else if (activeTool && activeTool.persistent) {
-        // Solo se oculta — nunca se destruye ni se llama onLeave/kill_tool,
+        // Solo se oculta: nunca se destruye ni se llama onLeave/kill_tool,
         // así descargas/escaneos/cronómetros en curso siguen vivos de fondo.
         const entry = persistentTools[activeTool.id];
         if (entry) entry.el.style.display = "none";
@@ -940,17 +940,17 @@ function _fmt(s){ const m=Math.floor(Math.abs(s)/60),sec=Math.abs(s)%60; return`
 // dropdown nativo al volver a hacer clic. Como cada herramienta inyecta sus
 // propios inputs de forma dinámica (ver loadToolUi / persistentTools), un
 // autocomplete="off" puesto una sola vez al cargar el documento no alcanza
-// para los inputs que aparecen después — hace falta aplicarlo también a
+// para los inputs que aparecen después: hace falta aplicarlo también a
 // cualquier input nuevo que se agregue al DOM en cualquier momento, sin que
 // cada herramienta tenga que acordarse de ponerlo por su cuenta.
 //
-// FIX: autocomplete="off" no basta — Chromium/WebView2 lo ignoran a
+// FIX: autocomplete="off" no basta: Chromium/WebView2 lo ignoran a
 // propósito para inputs que su heurística interna cree que son de
 // nombre/dirección/búsqueda, y siguen mostrando el dropdown con lo último
 // escrito ahí. "new-password" es el único valor que Chromium respeta sin
 // excepciones (es un workaround ampliamente documentado, se usa aunque el
 // campo no sea una contraseña). Además, un atributo name/id estable es lo
-// que el navegador usa para "recordar" un campo entre sesiones — como esta
+// que el navegador usa para "recordar" un campo entre sesiones: como esta
 // app no usa <form> reales en ningún lado, quitar el name no rompe nada.
 // FIX (punto 3, downloader y "ninguna herramienta"): quitar el "name" del
 // todo no alcanzaba -- WebView2 puede seguir mostrando el dropdown de
@@ -987,19 +987,19 @@ new MutationObserver(mutations => {
 
 // ── Menú contextual nativo deshabilitado (general #2) ───
 // El WebView (Chromium por debajo) muestra su propio menú de clic derecho
-// con "Actualizar", "Imprimir", "Inspeccionar", etc. — no tiene sentido en
+// con "Actualizar", "Imprimir", "Inspeccionar", etc.: no tiene sentido en
 // una app de escritorio. Se bloquea globalmente aquí; los elementos que sí
 // quieren ofrecer un menú propio (ver clic derecho en artista/título/letra
 // en MusicMetadataUpdater_ui.js) llaman a su propio preventDefault() en su
 // handler de contextmenu, que corre ANTES de que el evento burbujee hasta
-// este listener — no hay conflicto entre ambos.
+// este listener: no hay conflicto entre ambos.
 document.addEventListener("contextmenu", e => e.preventDefault());
 
 // ── F5 recarga / F12 abre el inspector (general #3) ─────
 // "Actualizar" ya no está disponible en el menú de clic derecho (ver
-// arriba) — se reasigna al lugar donde cualquier usuario de escritorio
+// arriba): se reasigna al lugar donde cualquier usuario de escritorio
 // esperaría encontrarlo. F12 pide al lado de Rust que abra/cierre el
-// inspector (toggle_devtools en lib.rs — requiere el feature "devtools"
+// inspector (toggle_devtools en lib.rs: requiere el feature "devtools"
 // habilitado en Cargo.toml).
 document.addEventListener("keydown", e => {
     if (e.key === "F5") {

@@ -1,4 +1,4 @@
-// diseno-sonoro.js — Documento "Diseño Sonoro". Dos formas de organizarlo
+// diseno-sonoro.js: Documento "Diseño Sonoro". Dos formas de organizarlo
 // (elegidas una sola vez al crear el documento, como en guion.js):
 //   · "lineal": una sola lista de sonidos, sin categorías -- para
 //     describir un video/secuencia de un tirón.
@@ -324,7 +324,7 @@
         S.titulo = meta.titulo;
         S.autor = meta.autor;
         const label = root && root.querySelector("#ds-proyecto-label");
-        if (label) label.innerHTML = `${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? " — " + U.esc(S.autor) : "") : "Sin título -- configúralo en \"Documento de Diseño\""}`;
+        if (label) label.innerHTML = `${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? ": " + U.esc(S.autor) : "") : "Sin título -- configúralo en \"Documento de Diseño\""}`;
         refreshComboBadge();
     }
     // NUEVO (pedido del usuario -- "las herramientas de preproducción no
@@ -421,7 +421,7 @@
             <div class="gn-root">
               <div class="gn-left">
                 <div class="gn-left-scroll">
-                  <div class="gn-proyecto-label" id="ds-proyecto-label" title="Se edita desde la pestaña &quot;Documento de Diseño&quot;">${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? " — " + U.esc(S.autor) : "") : "Sin título -- configúralo en \"Documento de Diseño\""}</div>
+                  <div class="gn-proyecto-label" id="ds-proyecto-label" title="Se edita desde la pestaña &quot;Documento de Diseño&quot;">${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? ": " + U.esc(S.autor) : "") : "Sin título -- configúralo en \"Documento de Diseño\""}</div>
                   ${S.tipoProyecto === "listas" ? `
                   <div class="gn-esc-list-title">Categorías <button type="button" class="gdd-mini-btn" id="ds-add-cat">${U.icon("add")} Categoría</button></div>
                   <div class="gn-esc-list">

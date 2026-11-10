@@ -1,4 +1,4 @@
-// console_encoding.rs — decodificar la salida de un subproceso de consola.
+// console_encoding.rs: decodificar la salida de un subproceso de consola.
 //
 // FIX (auditoría -- código duplicado): esto vivía copiado literal en
 // kdeconnect.rs Y systool.rs, cada uno con su propia versión (windows y

@@ -200,10 +200,10 @@
     // ── Emojis y símbolos en las etiquetas -> íconos ────────────────────────
     const EMO = {
         "✓": "check", "✔": "check", "✅": "check", "☑": "check", "✕": "x", "✗": "x", "❌": "x", "▶": "play", "⬇": "down", "↓": "down",
-        "✦": "spark", "✨": "spark", "▼": "dn", "▾": "dn", "▲": "up", "🔺": "up", "🗑": "trash", "💾": "save", "💡": "bulb", "🎲": "dice",
+        "✦": "brush", "✨": "brush", "▼": "dn", "▾": "dn", "▲": "up", "🔺": "up", "🗑": "trash", "💾": "save", "💡": "bulb", "🎲": "dice",
         "⭐": "star", "♪": "music", "🎵": "music", "🎼": "music", "🕐": "clock", "📦": "package", "🖌": "brush", "🔍": "search", "📷": "camera",
         "📌": "pin", "📄": "doc", "🎨": "palette", "🌀": "refresh", "⚠": "alert", "⚙": "gear", "🖼": "image", "📋": "copy", "📊": "chart",
-        "🎮": "gamepad", "🕹": "gamepad", "🎬": "scene", "🎥": "scene", "⛶": "fit", "⚪": "circle", "↩": "undo", "🧬": "spark", "🟢": "dot",
+        "🎮": "gamepad", "🕹": "gamepad", "🎬": "scene", "🎥": "scene", "⛶": "fit", "⚪": "circle", "↩": "undo", "🧬": "user", "🟢": "dot",
         "🔗": "link", "🔑": "key", "🔄": "refresh", "📂": "folder", "🏷": "tag", "➕": "plus", "🚀": "zap", "🌡": "thermo",
         "🌧": "rain", "🌨": "snow", "⛈": "storm", "🌦": "rain", "🌫": "fog", "❄": "snow", "⛅": "suncloud", "🌤": "suncloud", "☀": "sun",
     };

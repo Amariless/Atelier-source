@@ -1,8 +1,8 @@
-// ui.js — Reloj (ex Pomodoro) (ADHD-friendly)
+// ui.js: Reloj (ex Pomodoro) (ADHD-friendly)
 // Migrado de main.js a herramienta independiente.
 //
 // NUEVO: la ciudad usada por la pestaña Clima ya no está hardcodeada a
-// Medellín — se lee de Reloj/pomodoro_config.json (weather_city_name,
+// Medellín: se lee de Reloj/pomodoro_config.json (weather_city_name,
 // weather_lat, weather_lon), editable desde Settings > Reloj. Si esos campos
 // no existen todavía en el config guardado, se usan los mismos valores de
 // siempre como fallback. _saveConfig() ahora también escribe esos tres
@@ -475,7 +475,7 @@ let _lastLapTime  = 0;
 
 let _selectedTz   = "America/Bogota";
 
-// NUEVO: ciudad/coordenadas para la pestaña Clima — configurable desde
+// NUEVO: ciudad/coordenadas para la pestaña Clima: configurable desde
 // Settings > Reloj (guardado en pomodoro_config.json). Estos son los
 // valores por defecto de siempre (Medellín) hasta que _loadConfig() los
 // reemplace con lo que haya guardado el usuario.
@@ -483,13 +483,13 @@ let _weatherCityName = "Medellín, Colombia";
 let _weatherLat = 6.2518;
 let _weatherLon = -75.5636;
 
-// Clima: cache en memoria — sobrevive a que el DOM del panel se
+// Clima: cache en memoria: sobrevive a que el DOM del panel se
 // reconstruya cada vez que se vuelve a abrir la herramienta (el bug real
 // no era Python ni red: era esta bandera sin re-render sobre el DOM nuevo).
 let _climaData    = null;
 let _climaLoadedAt= 0;
 
-// Alarmas — carpeta "alarmas" dentro de la propia herramienta
+// Alarmas: carpeta "alarmas" dentro de la propia herramienta
 let _toolId        = null;
 let _alarmDirCache = null;
 let _alarms        = [];   // [{name, path}]
@@ -498,13 +498,13 @@ let _alarmBreak    = null; // ruta mp3 para "fin de descanso" (pomodoro)
 let _alarmTimer    = null; // ruta mp3 para "fin de temporizador"
 
 let _cfg = { pomodoro: 25, short: 5, long: 15, interval: 4, timerMin: 10 };
-// NUEVO: interruptor de notificaciones de escritorio (Settings > Reloj) —
+// NUEVO: interruptor de notificaciones de escritorio (Settings > Reloj) -
 // el campo "notifications" ya se escribía en pomodoro_config.json desde
 // hace un tiempo pero nunca se leía de vuelta ni tenía un control en la UI
 // para cambiarlo; ahora sí se respeta.
 let _notificationsEnabled = true;
 
-// Ícono de carpeta en SVG (currentColor) — más discreto que el emoji 📁
+// Ícono de carpeta en SVG (currentColor): más discreto que el emoji 📁
 const FOLDER_SVG = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>';
 
 // ── helpers ─────────────────────────────────────────────────
@@ -560,7 +560,7 @@ function pushTrayStatus(active) {
     invoke("reloj_set_active", { active: true, endEpochMs, label }).catch(() => {});
 }
 
-// NUEVO: notificación de escritorio — antes solo sonaba un audio al
+// NUEVO: notificación de escritorio: antes solo sonaba un audio al
 // terminar una fase de pomodoro/temporizador, así que si la app estaba
 // minimizada o en otra ventana no había forma de enterarse sin volver a
 // mirarla. is_permission_granted/request_permission siguen el mismo
@@ -859,7 +859,7 @@ const RelojRenderer = {
         if (openBtnTimer) openBtnTimer.onclick = doOpen;
 
         // Revisa la carpeta de alarmas cada 2s en vez de un botón manual de
-        // recargar — si cambió algo, repuebla los dropdowns (pero no si el
+        // recargar: si cambió algo, repuebla los dropdowns (pero no si el
         // usuario tiene uno abierto en ese momento, para no interrumpirlo).
         clearInterval(_alarmPollInterval);
         _alarmPollInterval = setInterval(async () => {
@@ -906,7 +906,7 @@ const RelojRenderer = {
     q("#pomo-main-panel")   .classList.toggle("hidden", !isMain);
     q("#pomo-clock-panel")  .classList.toggle("hidden", !isClock);
     q("#pomo-clima-panel")  .classList.toggle("hidden", !isClima);
-    // La barra de progreso es exclusiva de pomodoro/timer/stopwatch — si se
+    // La barra de progreso es exclusiva de pomodoro/timer/stopwatch: si se
     // deja visible en reloj mundial / clima queda un rectángulo de color
     // sobrante abajo con el ancho/color que tenía la última vez que corrió.
     q("#pomo-bar-wrap")     .classList.toggle("hidden", !isMain);
@@ -965,7 +965,7 @@ const RelojRenderer = {
   },
 
   // Activa/desactiva el modo "pantalla completa" (número grande, centrado,
-  // sin cajas de configuración) — solo aplica a pomodoro y temporizador,
+  // sin cajas de configuración): solo aplica a pomodoro y temporizador,
   // y solo mientras hay una cuenta en marcha o en pausa (no en idle).
   _updateFocusMode() {
     const panel = q("#pomo-main-panel");
@@ -979,7 +979,7 @@ const RelojRenderer = {
   },
 
   // Muestra (con transición suave) el nombre de la fase actual arriba del
-  // número — solo tiene sentido en modo pomodoro.
+  // número: solo tiene sentido en modo pomodoro.
   _setPhaseLabel(text, cls) {
     const lbl = q("#pomo-phase-label");
     if (!lbl) return;
@@ -1143,7 +1143,7 @@ const RelojRenderer = {
     // en idle -- en los dos casos ya no hay una cuenta regresiva corriendo
     // de verdad, así que ya no hace falta mantener la app viva por esto.
     pushTrayStatus(false);
-    r._updateFocusMode(); // vuelve a mostrar cfg/sublabel — la info de "sesión completa" ya la da el sublabel
+    r._updateFocusMode(); // vuelve a mostrar cfg/sublabel: la info de "sesión completa" ya la da el sublabel
 
     if (_mode === "pomodoro") {
         const endedPhase = _phase; // fase que acaba de terminar (antes de reasignar)
@@ -1161,14 +1161,14 @@ const RelojRenderer = {
         if (sub) sub.textContent = `Sesión ${_sessionCount} · ¡Toca "${label}" para empezar!`;
         sendDesktopNotification(
             endedPhase === "work" ? "¡Hora de descansar!" : "¡Hora de volver al trabajo!",
-            `${label} de ${mins} min — toca "${label}" en Atelier para empezar.`
+            `${label} de ${mins} min: toca "${label}" en Atelier para empezar.`
         );
         // NUEVO (notificaciones -- whitelist punto 5): además del toast de
         // escritorio de arriba (que no depende de qué pestaña estés
         // mirando), esto avisa en el panel lateral -- pero solo si no
         // estás ya mirando esta herramienta.
         if (!isOnRelojTab()) {
-            window.AlejoNotify?.push(endedPhase === "work" ? "¡Hora de descansar! — pomodoro" : "¡Hora de volver al trabajo! — pomodoro");
+            window.AlejoNotify?.push(endedPhase === "work" ? "Pomodoro: ¡hora de descansar!" : "Pomodoro: ¡hora de volver al trabajo!");
         }
 
         const d = q("#pomo-display");
@@ -1183,7 +1183,7 @@ const RelojRenderer = {
         r._startNegCount(d);
         r._renderDots();
     } else {
-        // Temporizador — ahora con su propio sonido, igual que el pomodoro
+        // Temporizador: ahora con su propio sonido, igual que el pomodoro
         r._startSound("timer");
         const sub = q("#pomo-sublabel");
         if (sub) sub.textContent = "¡Tiempo! Pulsa Reiniciar";
@@ -1191,7 +1191,7 @@ const RelojRenderer = {
         // NUEVO (notificaciones -- whitelist punto 5): ídem pomodoro más
         // arriba -- panel lateral aparte del toast de escritorio, solo si
         // no estás mirando esta herramienta.
-        if (!isOnRelojTab()) window.AlejoNotify?.push("¡Tiempo cumplido! — temporizador");
+        if (!isOnRelojTab()) window.AlejoNotify?.push("Temporizador: ¡tiempo cumplido!");
         const d = q("#pomo-display");
         r._startNegCount(d);
         q("#pomo-start").disabled = true;
@@ -1212,7 +1212,7 @@ const RelojRenderer = {
   },
 
   // ════════════════════════════════════════════════════════
-  //  SONIDOS — beep genérico (fallback) + alarmas MP3 propias
+  //  SONIDOS: beep genérico (fallback) + alarmas MP3 propias
   // ════════════════════════════════════════════════════════
   _startSound(kind) {
     const r = this;
@@ -1265,7 +1265,7 @@ const RelojRenderer = {
   },
 
   // ════════════════════════════════════════════════════════
-  //  ALARMAS — carpeta dinámica de MP3 propios
+  //  ALARMAS: carpeta dinámica de MP3 propios
   // ════════════════════════════════════════════════════════
   async _getAlarmDir() {
     if (_alarmDirCache) return _alarmDirCache;
@@ -1301,7 +1301,7 @@ const RelojRenderer = {
   },
 
   // Construye el contenido de los 3 dropdowns propios (trabajo/descanso/
-  // temporizador) — cada opción lleva su ▶ de preview al lado, adentro del
+  // temporizador): cada opción lleva su ▶ de preview al lado, adentro del
   // propio desplegable, en vez de un botón aparte en la UI.
   _populateAlarmPickers() {
     const r = this;
@@ -1422,7 +1422,7 @@ const RelojRenderer = {
             alarm_break:         _alarmBreak,
             alarm_timer:         _alarmTimer,
             // NUEVO: se reescriben también estos tres campos para no
-            // perderlos — este mismo archivo es el que edita Settings >
+            // perderlos: este mismo archivo es el que edita Settings >
             // Reloj, así que si _saveConfig() (llamado desde los inputs de
             // duración de esta misma herramienta) no los incluyera, los
             // borraría cada vez que el usuario cambia un valor aquí.
@@ -1529,7 +1529,7 @@ const RelojRenderer = {
   _stopClock() { clearInterval(_clockInterval); },
 
   // ════════════════════════════════════════════════════════
-  //  CLIMA (Open-Meteo, sin API key — 100% JS, sin Python)
+  //  CLIMA (Open-Meteo, sin API key: 100% JS, sin Python)
   // ════════════════════════════════════════════════════════
   _loadClima(force) {
     const r = this;
@@ -1582,44 +1582,44 @@ const RelojRenderer = {
     const desc = c => WMO_DESC[c] || "";
     const fmtT = iso => new Date(iso).toLocaleTimeString("es-CO", { hour:"2-digit", minute:"2-digit", hour12: false });
 
-    // NUEVO: tooltip explicativo por caja — el texto se arma según el valor
+    // NUEVO: tooltip explicativo por caja: el texto se arma según el valor
     // real de esa caja (no es un texto fijo genérico), para que el usuario
     // entienda qué significa concretamente ese número/porcentaje.
     const tipEsc = s => (s || "").replace(/"/g, "&quot;");
     const tip = (kind, v) => {
       switch (kind) {
         case "humedad":
-          if (v < 30) return `Aire seco (${v}%) — puede resecar la piel y las vías respiratorias.`;
-          if (v < 60) return `Humedad cómoda (${v}%) — nivel agradable para el cuerpo.`;
-          if (v < 80) return `Ambiente húmedo (${v}%) — puede sentirse pesado o bochornoso.`;
-          return `Muy húmedo (${v}%) — el sudor cuesta evaporarse, sensación de bochorno.`;
+          if (v < 30) return `Aire seco (${v}%): puede resecar la piel y las vías respiratorias.`;
+          if (v < 60) return `Humedad cómoda (${v}%): nivel agradable para el cuerpo.`;
+          if (v < 80) return `Ambiente húmedo (${v}%): puede sentirse pesado o bochornoso.`;
+          return `Muy húmedo (${v}%): el sudor cuesta evaporarse, sensación de bochorno.`;
         case "viento":
-          if (v < 5)  return `Calma (${v} km/h) — apenas se perciben brisas.`;
-          if (v < 20) return `Brisa suave (${v} km/h) — se mueven las hojas de los árboles.`;
-          if (v < 39) return `Viento moderado (${v} km/h) — mueve ramas y papeles sueltos.`;
-          if (v < 62) return `Viento fuerte (${v} km/h) — dificulta caminar con paraguas.`;
-          return `Viento muy fuerte (${v} km/h) — riesgo de daños menores.`;
+          if (v < 5)  return `Calma (${v} km/h): apenas se perciben brisas.`;
+          if (v < 20) return `Brisa suave (${v} km/h): se mueven las hojas de los árboles.`;
+          if (v < 39) return `Viento moderado (${v} km/h): mueve ramas y papeles sueltos.`;
+          if (v < 62) return `Viento fuerte (${v} km/h): dificulta caminar con paraguas.`;
+          return `Viento muy fuerte (${v} km/h): riesgo de daños menores.`;
         case "precip":
           if (v <= 0)  return `Sin lluvia registrada en este momento.`;
-          if (v < 2.5) return `Llovizna ligera — ${v} mm acumulados ahora.`;
-          if (v < 7.6) return `Lluvia moderada — ${v} mm acumulados ahora.`;
-          return `Lluvia intensa — ${v} mm acumulados ahora, posibles charcos.`;
+          if (v < 2.5) return `Llovizna ligera: ${v} mm acumulados ahora.`;
+          if (v < 7.6) return `Lluvia moderada: ${v} mm acumulados ahora.`;
+          return `Lluvia intensa: ${v} mm acumulados ahora, posibles charcos.`;
         case "precipSum":
           if (v <= 0)  return `Sin acumulado de lluvia previsto para el día.`;
-          if (v < 2.5) return `Acumulado bajo (${v} mm) — llovizna ocasional en el día.`;
+          if (v < 2.5) return `Acumulado bajo (${v} mm): llovizna ocasional en el día.`;
           if (v < 10)  return `Acumulado moderado (${v} mm) previsto para todo el día.`;
-          return `Acumulado alto (${v} mm) — día lluvioso.`;
+          return `Acumulado alto (${v} mm): día lluvioso.`;
         case "uv":
-          if (v < 3)  return `Índice UV bajo (${v}) — exposición segura sin protección.`;
-          if (v < 6)  return `Índice UV moderado (${v}) — se recomienda protector solar.`;
-          if (v < 8)  return `Índice UV alto (${v}) — usa protección y evita el sol del mediodía.`;
-          if (v < 11) return `Índice UV muy alto (${v}) — alto riesgo de quemaduras, protégete bien.`;
-          return `Índice UV extremo (${v}) — evita la exposición directa al sol.`;
+          if (v < 3)  return `Índice UV bajo (${v}): exposición segura sin protección.`;
+          if (v < 6)  return `Índice UV moderado (${v}): se recomienda protector solar.`;
+          if (v < 8)  return `Índice UV alto (${v}): usa protección y evita el sol del mediodía.`;
+          if (v < 11) return `Índice UV muy alto (${v}): alto riesgo de quemaduras, protégete bien.`;
+          return `Índice UV extremo (${v}): evita la exposición directa al sol.`;
         case "lluviaProb":
-          if (v <= 20) return `Probabilidad baja (${v}%) — poco probable que llueva.`;
-          if (v <= 50) return `Probabilidad media (${v}%) — podría llover en algún momento del día.`;
-          if (v <= 80) return `Probabilidad alta (${v}%) — es bastante probable que llueva.`;
-          return `Probabilidad muy alta (${v}%) — lluvia casi asegurada.`;
+          if (v <= 20) return `Probabilidad baja (${v}%): poco probable que llueva.`;
+          if (v <= 50) return `Probabilidad media (${v}%): podría llover en algún momento del día.`;
+          if (v <= 80) return `Probabilidad alta (${v}%): es bastante probable que llueva.`;
+          return `Probabilidad muy alta (${v}%): lluvia casi asegurada.`;
         case "amanecer": return `El sol sale hoy a las ${v}.`;
         case "atardecer": return `El sol se oculta hoy a las ${v}.`;
         default: return "";

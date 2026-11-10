@@ -39,7 +39,7 @@ debug = false
 strip = true
 
 [dependencies]
-# NUEVO: se agrega el feature "devtools" — sin esto, WebviewWindow::open_devtools()
+# NUEVO: se agrega el feature "devtools": sin esto, WebviewWindow::open_devtools()
 # no compila en builds release (solo estaría disponible en debug por defecto).
 # Se usa para poder abrir el inspector con F12 (ver toggle_devtools en lib.rs).
 # NUEVO (ícono de bandeja del sistema): al cerrar con Sync o un
@@ -54,14 +54,14 @@ tauri = { version = "2", features = ["protocol-asset", "devtools", "tray-icon"] 
 tauri-runtime = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-fs = "2"
-# NUEVO (Reloj — notificación de escritorio): antes solo sonaba un audio al
+# NUEVO (Reloj: notificación de escritorio): antes solo sonaba un audio al
 # terminar una fase de pomodoro/temporizador, sin avisar si la app estaba
 # minimizada. tauri-plugin-notification expone un comando invocable desde
 # JS igual que cualquier otro (plugin:notification|notify), sin necesitar
 # el paquete npm -- consistente con que esta app nunca hizo npm install de
 # nada, todo se llama vía window.__TAURI__ / invoke().
 tauri-plugin-notification = "2"
-# NUEVO (Sistema — capturas en Linux): en Windows, copiar texto (OCR) al
+# NUEVO (Sistema: capturas en Linux): en Windows, copiar texto (OCR) al
 # portapapeles usa la API cruda de Win32 (ver capture.rs, mod clip) -- en
 # Linux no hay un binario garantizado para eso (xclip/wl-copy no vienen
 # instalados de fábrica en casi ninguna distro), así que se usa este plugin
@@ -97,25 +97,25 @@ reqwest = { version = "0.13", features = ["json"] }
 once_cell = "1"
 sha2 = "0.10"
 # id3 ya se usaba en metadata.rs (lectura/escritura de letra en MP3, para
-# esquivar un bug de lofty con USLT que tiene "description" no vacía — ver
+# esquivar un bug de lofty con USLT que tiene "description" no vacía: ver
 # comentario junto a read_mp3_lyrics/write_mp3_lyrics) pero nunca estuvo
-# declarado como dependencia directa aquí — solo faltaba esta línea.
+# declarado como dependencia directa aquí: solo faltaba esta línea.
 id3 = "1"
 # open también se usa directamente en lib.rs (open_tools_folder / abrir URLs)
-# pero antes solo llegaba de forma TRANSITIVA a través de rfd — un crate no
+# pero antes solo llegaba de forma TRANSITIVA a través de rfd: un crate no
 # se puede `use` directamente si no está declarado como dependencia propia,
 # aunque el compilador ya lo tenga descargado por otra vía.
 open = "5"
-# NUEVO (punto 10, análisis de espectro de audio — pestaña Tamaño):
+# NUEVO (punto 10, análisis de espectro de audio: pestaña Tamaño):
 # symphonia decodifica el audio a PCM; rustfft calcula la transformada de
 # Fourier sobre esas muestras para detectar la frecuencia de corte real.
 symphonia = { version = "0.5", features = ["mp3", "aac", "isomp4", "flac", "vorbis", "ogg"] }
 rustfft = "6"
 regex = "1"
-# NUEVO: igual que con "open" arriba — "url" ya llegaba de forma transitiva
+# NUEVO: igual que con "open" arriba: "url" ya llegaba de forma transitiva
 # (tauri y reqwest la usan internamente), pero para poder construir un
 # tauri::Url a mano en open_mini_browser (mini ventana de búsqueda al hacer
-# clic derecho en artista/título — ver lib.rs) hace falta declararla como
+# clic derecho en artista/título: ver lib.rs) hace falta declararla como
 # dependencia directa propia. Al ya estar resuelta en Cargo.lock, esto no
 # descarga nada nuevo, solo la vuelve utilizable directamente.
 url = "2"

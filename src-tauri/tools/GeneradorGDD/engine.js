@@ -1,4 +1,4 @@
-// engine.js — Generación de GDD (sin Python)
+// engine.js: Generación de GDD (sin Python)
 
 const SECTION_EMOJI = {
     vision:"🎯", historia:"📖", gameplay:"🎮", niveles:"🗺️", personajes:"🧙",
@@ -15,7 +15,7 @@ function mkSub(titulo, contenido) {
 
 // Genera el documento final a partir de la estructura ya editada por el
 // usuario (S.seleccionadas). El contenido de cada subsección/hijo ya viene
-// resuelto — engine.js solo se encarga del formato final por flavor.
+// resuelto: engine.js solo se encarga del formato final por flavor.
 function generarGdd(config) {
     const titulo    = (config.titulo   || "Nuevo Juego").trim();
     const autor     = (config.autor    || "").trim();
@@ -91,8 +91,8 @@ function generarGdd(config) {
                 }
             });
         } else {
-            if (formato === "obsidian")    lineas.push("> [!warning] Sección aún vacía — añade subsecciones para completarla.", "");
-            else if (formato === "notion") lineas.push("> ⚠️ *Sección vacía — añade subsecciones para completarla.*", "");
+            if (formato === "obsidian")    lineas.push("> [!warning] Sección aún vacía: añade subsecciones para completarla.", "");
+            else if (formato === "notion") lineas.push("> ⚠️ *Sección vacía: añade subsecciones para completarla.*", "");
             else                            lineas.push("(Sección vacía)", "");
         }
 

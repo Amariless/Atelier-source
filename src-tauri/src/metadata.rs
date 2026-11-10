@@ -1,13 +1,13 @@
 // ══════════════════════════════════════════════════════════════════════════
-//  metadata.rs — Music Metadata Updater, motor 100% Rust
+//  metadata.rs: Music Metadata Updater, motor 100% Rust
 //
 //  NOTA IMPORTANTE PARA ALEJO:
 //  Este archivo se escribió sin poder compilarlo en el entorno donde lo
 //  redacté (no hay rustc disponible ahí). Si `cargo check` tira errores,
-//  pégamelos tal cual y los arreglo — casi seguro son ajustes menores de
+//  pégamelos tal cual y los arreglo: casi seguro son ajustes menores de
 //  nombres de métodos, no de lógica.
 //
-//  NUEVO (segunda ronda de auditoría — velocidad del escaneo, punto 2):
+//  NUEVO (segunda ronda de auditoría: velocidad del escaneo, punto 2):
 //  Tanto md_scan_folder como md_analyze_spectrum usaban un límite de
 //  concurrencia fijo (12 y 4 respectivamente) sin importar la máquina. Ahora
 //  ambos se calculan según los núcleos disponibles:
@@ -94,7 +94,7 @@ pub struct SongEntry {
     pub bitrate_kbps: Option<u32>,
     pub quality_flag: bool,
     // NUEVO (metadata #1): se usa para filtrar candidatos de redescarga
-    // por duración antes de rankearlos por bitrate — sin esto no había
+    // por duración antes de rankearlos por bitrate: sin esto no había
     // forma de detectar que una fuente encontrada en línea no tenía nada
     // que ver con la canción real (ej. un cover de 1 minuto).
     pub duration_secs: Option<u64>,
@@ -135,10 +135,10 @@ pub struct UpdateCounters {
     pub updated: usize,
     pub skipped: usize,
     pub error: usize,
-    // RENOMBRADO (actualizador #2/#3): antes "from_cache" — ese dato no le
+    // RENOMBRADO (actualizador #2/#3): antes "from_cache": ese dato no le
     // servía al usuario (no distingue si algo se saltó por caché o por
     // "sin cambios"). Ahora cuenta canciones para las que SÍ se hizo una
-    // búsqueda en línea pero no se encontró nada aplicable — antes esto se
+    // búsqueda en línea pero no se encontró nada aplicable: antes esto se
     // mezclaba silenciosamente dentro de "skipped".
     pub not_found: usize,
 }
@@ -403,7 +403,7 @@ fn format_lrc_timestamp(ms: u64) -> String {
 }
 
 /// Escribe/pisa el .lrc real al lado del archivo de audio (mismo nombre,
-/// extensión .lrc) — ver el comentario grande junto a donde se llama, en
+/// extensión .lrc): ver el comentario grande junto a donde se llama, en
 /// write_song_tags, sobre por qué esto es lo que unifica la sincronía
 /// entre Atelier y Sonora (y cualquier otro reproductor que respete
 /// el estándar).
@@ -552,7 +552,7 @@ pub(crate) fn write_song_tags(path: &Path, updates: &TagUpdates) -> Result<(), S
     tag.save_to_path(path, WriteOptions::default())
         .map_err(|e| format!("No se pudo guardar {}: {e}", path.display()))?;
 
-    // Unificación de letras (pedido del usuario, del lado de Sonora — la
+    // Unificación de letras (pedido del usuario, del lado de Sonora: la
     // app hermana que reproduce la música): la letra sincronizada de
     // flac/m4a/ogg (que ni tienen un SYLT equivalente) solo puede vivir en
     // el .lrc al lado del archivo -- el estándar real que sí entienden
@@ -864,7 +864,7 @@ const ALBUM_EXCLUIR: &[&str] = &[
     "anniversary", "remastered", "now that's what i call", "now!",
     "single", "ep ", "b-sides", "festival", "fest ", "live at", "live from",
     "in concert", "sesión en vivo", "sesion en vivo",
-    // NUEVO (metadata #1): compilaciones genéricas / de varios artistas —
+    // NUEVO (metadata #1): compilaciones genéricas / de varios artistas -
     // no tienen nada que ver con el álbum real de la canción.
     "exitos", "éxitos", "hits", "various artists", "varios artistas",
     "va - ", "sampler", "mixtape", "compilado", "recopilación", "recopilacion",
@@ -913,7 +913,7 @@ fn looks_like_junk_album(s: &str) -> bool {
     if trimmed.matches(',').count() >= 2 { return true; }
 
     // NUEVO (metadata #1): el mismo tipo de "lista de nombres" también
-    // aparece sin comas, separada por "x", "/" o "&" — típico de un cartel
+    // aparece sin comas, separada por "x", "/" o "&": típico de un cartel
     // de festival ("Artista A x Artista B x Artista C").
     let lineup_seps = trimmed.matches(" x ").count()
         + trimmed.matches(" X ").count()
@@ -930,7 +930,7 @@ fn looks_like_junk_album(s: &str) -> bool {
     if BARE_YEAR_RE.is_match(trimmed) { return true; }
 
     // NUEVO (metadata #1): título compuesto mayormente de símbolos/decoración
-    // en vez de letras o números reales — típico de metadata corrupta o de
+    // en vez de letras o números reales: típico de metadata corrupta o de
     // adornos tipo "★•¸.•*´`*•.¸¸.•*". Un título de álbum real, aunque tenga
     // puntuación normal, siempre es mayormente alfanumérico.
     let alnum = trimmed.chars().filter(|c| c.is_alphanumeric()).count();
@@ -947,7 +947,7 @@ fn album_valido(s: Option<&str>, artist: Option<&str>, title: Option<&str>) -> b
     if low == "single" { return true; }
     if let Some(a) = artist {
         // NUEVO (metadata #1): comparación normalizada (sin mayúsculas,
-        // acentos ni puntuación) en vez de comparar el string crudo — así
+        // acentos ni puntuación) en vez de comparar el string crudo: así
         // "LA MODA" vs "La Moda!" o con espacios extra también se detectan
         // como el mismo nombre, no solo una coincidencia carácter a
         // carácter exacta.
@@ -1483,7 +1483,7 @@ pub async fn mb_lookup_urls(artist: String, title: String) -> Result<MbLookup, S
 }
 
 // ══════════════════════════════════════════════════════════════════════════
-//  BUSCADOR DE PÁGINA EXTERNA (escáner — clic derecho en cualquier metadato)
+//  BUSCADOR DE PÁGINA EXTERNA (escáner: clic derecho en cualquier metadato)
 // ══════════════════════════════════════════════════════════════════════════
 // NUEVO (reconstrucción completa del sistema de mini-ventanas): antes había
 // un solo sitio fijo por tipo de dato (MusicBrainz para todo, una búsqueda
@@ -2305,7 +2305,7 @@ async fn fetch_lyrics_ovh(artist: &str, title: &str) -> Option<String> {
 
 // NUEVO (metadata #3): quita las marcas de tiempo tipo "[00:12.34]" del
 // formato LRC (letra sincronizada), dejando solo el texto de cada línea
-// con su salto de línea real — sin esto, cuando lrclib solo tenía
+// con su salto de línea real: sin esto, cuando lrclib solo tenía
 // syncedLyrics (sin plainLyrics), la letra quedaba con un timestamp pegado
 // al inicio de cada renglón.
 static LRC_TIMESTAMP_RE: Lazy<Regex> = Lazy::new(|| {
@@ -2321,7 +2321,7 @@ fn strip_lrc_timestamps(s: &str) -> String {
 
 // NUEVO (metadata #3): normaliza saltos de línea (\r\n / \r sueltos ->
 // \n), recorta espacios sobrantes al final de cada línea y quita
-// espacio en blanco extra al principio/final del texto completo — esto
+// espacio en blanco extra al principio/final del texto completo: esto
 // se aplica a CUALQUIER letra encontrada, sin importar la fuente, para
 // que el resultado final sea consistente.
 fn normalize_lyrics(raw: &str) -> String {
@@ -2352,7 +2352,7 @@ async fn fetch_lyrics_lrclib(artist: &str, title: &str) -> Option<String> {
         if !title_ok { continue; }
 
         // FIX (metadata #3): plainLyrics ya viene bien formateado (letra
-        // real, línea por línea) — se prioriza explícitamente en vez de
+        // real, línea por línea): se prioriza explícitamente en vez de
         // aceptar lo primero que exista entre plainLyrics/syncedLyrics.
         // Solo si NO hay plainLyrics se usa syncedLyrics, y en ese caso se
         // le quitan las marcas de tiempo LRC.
@@ -2369,7 +2369,7 @@ async fn fetch_lyrics_lrclib(artist: &str, title: &str) -> Option<String> {
     None
 }
 
-// NUEVO (metadata #3): Genius como tercera fuente de letras — antes solo
+// NUEVO (metadata #3): Genius como tercera fuente de letras: antes solo
 // había lyrics.ovh y lrclib.net, que entre las dos cubren bastante menos
 // catálogo que Genius (con diferencia, la base de letras más grande y
 // mejor curada que existe). No hay una API pública oficial sin token, pero
@@ -2580,7 +2580,7 @@ async fn search_all(artist: &str, title: &str, cache: Arc<Mutex<Cache>>, force: 
     );
     // FIX (metadata #3): ly1 = lyrics.ovh, ly2 = lrclib.net. Antes se
     // priorizaba ly1 (lyrics.ovh) si respondía algo, cayendo a lrclib solo
-    // si lyrics.ovh fallaba del todo — pero lyrics.ovh es la fuente menos
+    // si lyrics.ovh fallaba del todo: pero lyrics.ovh es la fuente menos
     // confiable en cuanto a formato (a veces devuelve el texto entero
     // pegado, sin saltos de línea reales). lrclib.net normalmente trae
     // datos estructurados línea por línea, así que ahora se prioriza esa.
@@ -2702,7 +2702,7 @@ pub async fn md_scan_folder(app: AppHandle, folder: String) -> Result<ScanResult
     let total = files.len();
     let done = Arc::new(AtomicUsize::new(0));
 
-    // NUEVO (punto 2 — velocidad): antes fijo en 12. El escaneo es I/O +
+    // NUEVO (punto 2: velocidad): antes fijo en 12. El escaneo es I/O +
     // parsing ligero, no CPU-bound (los hilos de spawn_blocking pasan la
     // mayor parte del tiempo esperando disco), así que un paralelismo
     // notablemente mayor a los núcleos físicos sigue dando ganancia real.
@@ -2773,7 +2773,7 @@ fn compute_stats(songs: &[SongEntry]) -> ScanStats {
     // FIX (escáner #1): antes se agrupaba solo por genre_canonical, así que
     // una canción con género escrito pero no reconocido por la whitelist
     // caía en "sin dato" aunque al hacer clic sí se viera un valor. Ahora
-    // se usa el canónico si existe, y si no, el crudo — "sin dato" real
+    // se usa el canónico si existe, y si no, el crudo: "sin dato" real
     // solo cuando NINGUNO de los dos existe.
     let genre = group(songs, |s| s.genre_canonical.clone().or_else(|| s.genre.clone()));
     let year = group(songs, |s| s.year.clone());
@@ -3020,7 +3020,7 @@ async fn process_file(
         // Mismo bug/arreglo que el modo online (ver el comentario grande
         // más abajo, junto a needs_artist/needs_title): esto pisaba
         // artista/título con lo que dijera el nombre de archivo cada vez
-        // que no coincidiera EXACTO con la etiqueta — sin mirar si la
+        // que no coincidiera EXACTO con la etiqueta: sin mirar si la
         // etiqueta ya tenía algo bueno (el caso real que rompió 61
         // canciones: archivos viejos con el nombre "saneado", apóstrofe
         // cambiado por "_", mientras la etiqueta sí tenía el título
@@ -3099,14 +3099,14 @@ async fn process_file(
     // el apóstrofe reemplazado por "_" en el título): esto comparaba
     // "¿la etiqueta coincide EXACTO con lo que dice el nombre de
     // archivo?" y, si no, pisaba la etiqueta con la versión parseada del
-    // archivo — sin importar si la etiqueta ya tenía algo bueno. Muchos
+    // archivo: sin importar si la etiqueta ya tenía algo bueno. Muchos
     // archivos vienen de descargas viejas con el nombre "saneado" (el
     // apóstrofe cambiado por "_" porque en algún momento alguna
     // herramienta lo sacó del nombre de archivo), mientras la ETIQUETA sí
-    // tenía el título real con apóstrofe — esto los igualaba pisando la
+    // tenía el título real con apóstrofe: esto los igualaba pisando la
     // etiqueta buena con la versión rota del nombre de archivo. El nombre
     // de archivo ahora solo RELLENA artista/título si la etiqueta está
-    // vacía — nunca pisa una que ya tiene algo. Para forzar el resync
+    // vacía: nunca pisa una que ya tiene algo. Para forzar el resync
     // desde el nombre de archivo a mano en un caso puntual, sigue estando
     // el checkbox de "forzar campos".
     let needs_artist = tag.artist.as_deref().unwrap_or("").trim().is_empty()
@@ -3268,7 +3268,7 @@ async fn process_file(
         || apply_year.is_some() || apply_cover.is_some() || apply_lyrics.is_some() || apply_lyrics_sync.is_some();
     if !changed {
         // FIX (actualizador #3): esta rama solo se alcanza DESPUÉS de haber
-        // llamado a search_all (líneas arriba) — es decir, sí se buscó en
+        // llamado a search_all (líneas arriba): es decir, sí se buscó en
         // línea y no se encontró nada aplicable. Antes esto se reportaba
         // como "skip"/"sin cambios", indistinguible de una canción que ni
         // siquiera necesitaba búsqueda. Ahora se distingue como "sin
@@ -3654,7 +3654,7 @@ pub async fn md_update_single(app: AppHandle, path: String) -> Result<SongEntry,
 }
 
 // ══════════════════════════════════════════════════════════════════════════
-//  análisis de espectro de audio — OPCIONAL, bajo demanda.
+//  análisis de espectro de audio: OPCIONAL, bajo demanda.
 // ══════════════════════════════════════════════════════════════════════════
 
 #[derive(Serialize, Clone)]
@@ -3802,7 +3802,7 @@ fn detect_cutoff_hz(samples: &[f32], sample_rate: u32) -> u32 {
 pub async fn md_analyze_spectrum(app: AppHandle, paths: Vec<String>) -> Result<Vec<SpectrumResult>, String> {
     let total = paths.len();
     let done = Arc::new(AtomicUsize::new(0));
-    // NUEVO (punto 2 — velocidad): antes fijo en 4. Esta tarea SÍ es
+    // NUEVO (punto 2: velocidad): antes fijo en 4. Esta tarea SÍ es
     // CPU-bound (decodificación + FFT), así que aquí el límite correcto es
     // el número de núcleos físicos disponibles, no un múltiplo -- pasarse
     // de los núcleos aquí solo generaría cambios de contexto sin beneficio.

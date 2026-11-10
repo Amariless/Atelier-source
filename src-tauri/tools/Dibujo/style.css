@@ -1,4 +1,4 @@
-/* Dibujo — lienzo con capas. Ver ui.js para la lógica. */
+/* Dibujo: lienzo con capas. Ver ui.js para la lógica. */
 
 /* NUEVO (pedido del usuario -- "quitarle todos los emojis y usar SIEMPRE
    iconos reales"): mismo patrón que .sis-icon/.gdd-icon -- un <span> que

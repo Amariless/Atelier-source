@@ -1,9 +1,9 @@
-// guion.js — Documento "Guion" (guion de diálogos por escena, formato de
+// guion.js: Documento "Guion" (guion de diálogos por escena, formato de
 // videojuego/cine) dentro de Documentos de Diseño. Ver window.GDD_DOCS en
 // ui.js para el sistema de pestañas que carga este archivo.
 //
 // Modelo simple y plano a propósito -- una lista de escenas, cada una con
-// un encabezado (INT./EXT. — LUGAR — MOMENTO, convención estándar de
+// un encabezado (INT./EXT. - LUGAR - MOMENTO, convención estándar de
 // guion) y una secuencia de bloques (acción o diálogo). Exporta a
 // Fountain (formato de texto plano estándar de la industria -- cualquier
 // programa de guionismo lo lee), además de Notion/Obsidian/TXT.
@@ -96,7 +96,7 @@
                     <p class="gn-formato-modal-hint">Se aplica a TODAS las escenas de este guion, para que no queden mezcladas -- se puede cambiar después desde el botón de formato en el panel izquierdo.</p>
                     <button type="button" class="gn-formato-opt" data-fmt="cine">
                         <strong>Formato cine</strong>
-                        <span>INT./EXT. — LUGAR — MOMENTO, la convención estándar de cine y TV.</span>
+                        <span>INT./EXT. - LUGAR - MOMENTO, la convención estándar de cine y TV.</span>
                     </button>
                     <button type="button" class="gn-formato-opt" data-fmt="libre">
                         <strong>Formato libre</strong>
@@ -156,11 +156,11 @@
     // ── Exportado ────────────────────────────────────────────────────
     // NUEVO: en modo "libre" el encabezado es solo el título de texto que
     // haya puesto el usuario -- en modo "cine" sigue siendo la convención
-    // INT./EXT. — LUGAR — MOMENTO de siempre.
+    // INT./EXT. - LUGAR - MOMENTO de siempre.
     function encabezadoTexto(escena) {
         if (S.formatoEscena === "libre") return escena.titulo && escena.titulo.trim() ? escena.titulo.trim() : "Escena sin título";
         const e = escena.encabezado;
-        const partes = [e.tipo || "INT.", (e.lugar || "LUGAR SIN NOMBRE").toUpperCase(), "—", e.momento || "DÍA"];
+        const partes = [e.tipo || "INT.", (e.lugar || "LUGAR SIN NOMBRE").toUpperCase(), "-", e.momento || "DÍA"];
         return partes.join(" ");
     }
     function estadoInfo(id) { return ESTADOS.find(s => s.id === id) || ESTADOS[0]; }
@@ -198,11 +198,11 @@
         lineas.push("");
         if (S.personajes.length) {
             lineas.push("PERSONAJES"); lineas.push("-".repeat(40));
-            S.personajes.forEach(p => { if (p.nombre.trim()) lineas.push(`  ${p.nombre.trim().toUpperCase()}${p.descripcion ? ` — ${p.descripcion.trim()}` : ""}`); });
+            S.personajes.forEach(p => { if (p.nombre.trim()) lineas.push(`  ${p.nombre.trim().toUpperCase()}${p.descripcion ? `: ${p.descripcion.trim()}` : ""}`); });
             lineas.push("");
         }
         S.escenas.forEach((e, i) => {
-            lineas.push(`ESCENA ${i + 1} — ${encabezadoTexto(e)} [${estadoInfo(e.estado).label}]`);
+            lineas.push(`ESCENA ${i + 1} - ${encabezadoTexto(e)} [${estadoInfo(e.estado).label}]`);
             lineas.push("-".repeat(40));
             if (e.notas && e.notas.trim()) { lineas.push(`  Nota: ${e.notas.trim()}`); }
             e.bloques.forEach(b => {
@@ -231,11 +231,11 @@
         lineas.push("");
         if (S.personajes.length) {
             lineas.push("## Personajes");
-            S.personajes.forEach(p => { if (p.nombre.trim()) lineas.push(`- **${p.nombre.trim()}**${p.descripcion ? ` — ${p.descripcion.trim()}` : ""}`); });
+            S.personajes.forEach(p => { if (p.nombre.trim()) lineas.push(`- **${p.nombre.trim()}**${p.descripcion ? `: ${p.descripcion.trim()}` : ""}`); });
             lineas.push("");
         }
         S.escenas.forEach((e, i) => {
-            lineas.push(`## Escena ${i + 1} — ${encabezadoTexto(e)} \`${estadoInfo(e.estado).label}\``);
+            lineas.push(`## Escena ${i + 1} - ${encabezadoTexto(e)} \`${estadoInfo(e.estado).label}\``);
             if (e.notas && e.notas.trim()) lineas.push(`> **Nota:** ${e.notas.trim()}`);
             e.bloques.forEach(b => {
                 if (b.tipo === "accion") {
@@ -347,7 +347,7 @@
         S.titulo = meta.titulo;
         S.autor = meta.autor;
         const label = root && root.querySelector("#gn-proyecto-label");
-        if (label) label.innerHTML = `${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? " — " + U.esc(S.autor) : "") : "Sin título -- configúralo en \"Documento de Diseño\""}`;
+        if (label) label.innerHTML = `${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? ": " + U.esc(S.autor) : "") : "Sin título -- configúralo en \"Documento de Diseño\""}`;
         refreshComboBadge();
     }
     // NUEVO (pedido del usuario -- "las herramientas de preproducción no
@@ -372,13 +372,13 @@
             <div class="gn-root">
               <div class="gn-left">
                 <div class="gn-left-scroll">
-                  <div class="gn-proyecto-label" id="gn-proyecto-label" title="Se edita desde la pestaña &quot;Documento de Diseño&quot;">${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? " — " + U.esc(S.autor) : "") : "Sin título -- configúralo en \"Documento de Diseño\""}</div>
+                  <div class="gn-proyecto-label" id="gn-proyecto-label" title="Se edita desde la pestaña &quot;Documento de Diseño&quot;">${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? ": " + U.esc(S.autor) : "") : "Sin título -- configúralo en \"Documento de Diseño\""}</div>
                   <div class="gdd-toggle-group gn-view-toggle">
                     <button type="button" class="gdd-toggle-btn${S.vista === "escenas" ? " active" : ""}" id="gn-view-escenas">Escenas</button>
                     <button type="button" class="gdd-toggle-btn${S.vista === "personajes" ? " active" : ""}" id="gn-view-personajes">Personajes${S.personajes.length ? ` (${S.personajes.length})` : ""}</button>
                   </div>
                   ${S.formatoElegido ? `
-                  <div class="gdd-toggle-group gn-formato-toggle" title="Cine: convención INT./EXT. — LUGAR — MOMENTO. Libre: solo un título de texto, para guiones de juego/audio/cómic que no son cine. Cambiarlo se aplica a TODAS las escenas.">
+                  <div class="gdd-toggle-group gn-formato-toggle" title="Cine: convención INT./EXT. - LUGAR - MOMENTO. Libre: solo un título de texto, para guiones de juego/audio/cómic que no son cine. Cambiarlo se aplica a TODAS las escenas.">
                     <button type="button" class="gdd-toggle-btn${S.formatoEscena !== "libre" ? " active" : ""}" id="gn-fmt-cine">Formato cine</button>
                     <button type="button" class="gdd-toggle-btn${S.formatoEscena === "libre" ? " active" : ""}" id="gn-fmt-libre">Formato libre</button>
                   </div>` : ""}
@@ -429,7 +429,7 @@
                     </div>
                     <button type="button" class="gdd-mini-btn gn-dup-btn" id="gn-dup-esc" title="Duplicar esta escena">${U.icon("content_copy")} Duplicar</button>
                   </div>
-                  <textarea class="gn-esc-notas" id="gn-esc-notas" placeholder="Notas / beat de esta escena (qué tiene que pasar, propósito narrativo…) — no sale en el guion final">${U.esc(e.notas)}</textarea>
+                  <textarea class="gn-esc-notas" id="gn-esc-notas" placeholder="Notas / beat de esta escena (qué tiene que pasar, propósito narrativo…): no sale en el guion final">${U.esc(e.notas)}</textarea>
                   <div class="gn-bloques" id="gn-bloques">
                     ${e.bloques.map((b, j) => renderBloque(b, j)).join("") || `<div class="gdd-placeholder-sm">Agrega acción o diálogo abajo.</div>`}
                   </div>

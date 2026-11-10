@@ -1,4 +1,4 @@
-// tools/Dibujo/ui.js — Lienzo de dibujo con capas.
+// tools/Dibujo/ui.js: Lienzo de dibujo con capas.
 //
 // NUEVO (pedido del usuario -- herramienta nueva, "un primer paso sólido"):
 // esto es un editor de dibujo chico pero de VERDAD -- capas con opacidad,

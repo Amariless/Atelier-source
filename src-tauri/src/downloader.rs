@@ -1,7 +1,7 @@
 // ══════════════════════════════════════════════════════════════════════════
-//  downloader.rs — Audio Downloader, motor 100% Rust
+//  downloader.rs: Audio Downloader, motor 100% Rust
 //
-//  NUEVO (auditoría — punto 12, redescargas desde Music Metadata Updater):
+//  NUEVO (auditoría: punto 12, redescargas desde Music Metadata Updater):
 //  dl_redownload_and_replace ANTES tomaba a ciegas el primer resultado de
 //  "ytsearch1:{artist} {title}" -- si YouTube devolvía como primer resultado
 //  una subida de baja calidad (128kbps, por ejemplo), la "redescarga" no
@@ -113,7 +113,7 @@ fn primary_artist(s: &str) -> String {
 }
 
 static ALT_SEP: Lazy<Regex> = Lazy::new(|| Regex::new(r"\s*[|｜·•／/]\s*").unwrap());
-static NUM_PREFIX: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\d{1,3}[\s.\-–—:]+").unwrap());
+static NUM_PREFIX: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\d{1,3}[\s.\-–-:]+").unwrap());
 static MULTI_SPACE: Lazy<Regex> = Lazy::new(|| Regex::new(r"\s{2,}").unwrap());
 static TRAILING_DASH: Lazy<Regex> = Lazy::new(|| Regex::new(r"\s*-\s*$").unwrap());
 static LEADING_DASH: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\s*-\s*").unwrap());
@@ -522,7 +522,7 @@ pub(crate) async fn run_ytdlp(args: &[&str], timeout_secs: u64) -> Result<(i32, 
     // FIX (downloader #1): yt-dlp es Python por debajo. Sin forzar la
     // codificación, en Windows su salida estándar cae al codepage de la
     // consola heredado del proceso padre (casi nunca UTF-8) porque aquí no
-    // hay una consola real adjunta (CREATE_NO_WINDOW) — así que cualquier
+    // hay una consola real adjunta (CREATE_NO_WINDOW): así que cualquier
     // título/artista con tilde o "ñ" llega como bytes que no son UTF-8
     // válido y String::from_utf8_lossy los reemplaza por "?" / el símbolo
     // de reemplazo. Esto ya se hacía para el subproceso Python de
@@ -547,7 +547,7 @@ pub(crate) async fn run_ytdlp(args: &[&str], timeout_secs: u64) -> Result<(i32, 
     Ok((code, stdout, stderr))
 }
 
-/// Contexto para reportar avance real (%) de una descarga en curso — ver
+/// Contexto para reportar avance real (%) de una descarga en curso: ver
 /// run_ytdlp_download_streaming. None cuando la descarga no necesita
 /// reportar progreso (p. ej. dl_redownload_and_replace, que no tiene un
 /// AppHandle a mano ni una card en la UI a la que actualizar).
@@ -562,13 +562,13 @@ struct ProgressCtx<'a> {
 
 /// NUEVO (downloader #3, barra de progreso real): antes las descargas
 /// usaban --no-progress y esperaban a que todo el proceso terminara para
-/// recién ahí emitir un solo evento "done" — la UI no tenía forma de saber
+/// recién ahí emitir un solo evento "done": la UI no tenía forma de saber
 /// si faltaban 3 segundos o 3 minutos. Ahora, cuando hay un ProgressCtx, se
 /// usa --newline + --progress-template para que yt-dlp imprima una línea
 /// por cada actualización de progreso (en vez de un progress bar de una
 /// sola línea con \r, pensado para una terminal real) y se lee esa salida
 /// INCREMENTALMENTE línea por línea a medida que llega, en vez de esperar a
-/// que el proceso completo termine — así se puede emitir un evento
+/// que el proceso completo termine: así se puede emitir un evento
 /// "dl-progress" con el % real cada vez que yt-dlp lo reporta.
 async fn run_ytdlp_download_streaming(
     progress: &ProgressCtx<'_>,
@@ -787,7 +787,7 @@ async fn bandcamp_guess_candidate(artist: &str, title: &str) -> Option<(String, 
 /// Busca la mejor fuente disponible para redescargar una canción.
 ///
 /// NUEVO (metadata #1): antes solo se buscaba en YouTube y se rankeaba
-/// ÚNICAMENTE por bitrate sondeado — sin validar que el candidato fuera
+/// ÚNICAMENTE por bitrate sondeado: sin validar que el candidato fuera
 /// siquiera remotamente la misma canción. Eso permitía que un video de un
 /// minuto totalmente ajeno (ej. un cover de guitarra suelto) "ganara" solo
 /// por reportar un bitrate más alto que las fuentes correctas, produciendo
@@ -795,12 +795,12 @@ async fn bandcamp_guess_candidate(artist: &str, title: &str) -> Option<(String, 
 ///
 /// Ahora:
 /// 1. Se buscan candidatos en YouTube, SoundCloud Y Bandcamp (adivinado) en
-///    paralelo — SoundCloud suele tener subidas directas de artistas/sellos
+///    paralelo: SoundCloud suele tener subidas directas de artistas/sellos
 ///    a mejor calidad que los rips de YouTube, y Bandcamp, cuando existe,
 ///    suele tener la mejor calidad de las tres (ver bandcamp_guess_candidate).
 /// 2. Si se conoce la duración original, se DESCARTAN los candidatos cuya
 ///    duración se aleje demasiado (más del 25%, mínimo 20s de tolerancia)
-///    antes de mirar el bitrate — así un clip de duración totalmente
+///    antes de mirar el bitrate: así un clip de duración totalmente
 ///    distinta nunca puede "ganar" aunque reporte mejor bitrate.
 /// 3. Recién entre los candidatos que sí tienen una duración plausible se
 ///    sondea el bitrate real de cada uno en paralelo y se elige el mejor.
@@ -878,7 +878,7 @@ async fn find_best_candidate(artist: &str, title: &str, expected_duration_secs: 
 }
 
 // ══════════════════════════════════════════════════════════════════════════
-//  dl_find_song_candidates — usado por Music Metadata Updater para el
+//  dl_find_song_candidates: usado por Music Metadata Updater para el
 //  "menú de re-descarga" (metadata #5): en vez de que find_best_candidate
 //  elija una fuente a ciegas, esto devuelve TODAS las candidatas plausibles
 //  (con duración, bitrate real sondeado y de qué sitio salió cada una) para
@@ -1066,7 +1066,7 @@ async fn run_download(
         // NUEVO (downloader #3): --progress-template imprime una línea por
         // cada actualización en vez del progress bar de una sola línea (que
         // usa \r, pensado para pintarse sobre sí mismo en una terminal real)
-        // — --newline fuerza eso incluso cuando yt-dlp detecta que no hay
+        //: --newline fuerza eso incluso cuando yt-dlp detecta que no hay
         // una terminal real adjunta.
         args.push("--newline".into());
         args.push("--progress-template".into());
@@ -1078,7 +1078,7 @@ async fn run_download(
         "--no-part".into(),
         // NUEVO (downloader #2): antes, cualquier fallo de red puntual
         // (timeout, hipo de conexión, un 403 esporádico) tumbaba la
-        // descarga entera de una — el usuario tenía que notar el error y
+        // descarga entera de una: el usuario tenía que notar el error y
         // volver a pulsar "Analizar" a mano para reintentar. yt-dlp trae
         // su propia lógica de reintento, pero no estaba activada.
         "--retries".into(), "6".into(),
@@ -1133,7 +1133,7 @@ async fn run_download_video(
 // de una misma invocación una vez que ya empezó a bajar el stream.
 // Algunos fallos ocurren ANTES de eso (falla al extraer la info de la
 // página, error puntual de la API de YouTube) y esos --retries no los
-// cubren — de ahí que en la práctica siguiera fallando seguido pese a
+// cubren: de ahí que en la práctica siguiera fallando seguido pese a
 // tener reintentos internos. Se agrega un reintento extra a nivel de la
 // app completa, con una pequeña espera entre intentos. Compartido por
 // audio (run_download) y video (run_download_video) -- misma lógica de
@@ -1356,7 +1356,7 @@ pub async fn dl_fetch_info(url: String, smart_search: Option<bool>) -> Result<se
 }
 
 // ══════════════════════════════════════════════════════════════════════════
-//  dl_search_suggestions — desplegable de resultados mientras se escribe
+//  dl_search_suggestions: desplegable de resultados mientras se escribe
 //  "Artista - Canción" (downloader #6). A diferencia de find_best_candidate
 //  (que sondea bitrate real de varios candidatos, pensado para elegir la
 //  MEJOR fuente al descargar), esto solo necesita ser rápido: un
@@ -1850,7 +1850,7 @@ pub async fn dl_download(
     }
 }
 
-// NUEVO: expone la carpeta Música del usuario al frontend — usada como
+// NUEVO: expone la carpeta Música del usuario al frontend: usada como
 // valor por defecto de "carpeta de música" (detección de duplicados y
 // destino de "♪ Música") cuando Settings todavía no tiene una guardada.
 #[tauri::command]
@@ -1859,7 +1859,7 @@ pub fn dl_default_music_dir() -> Result<String, String> {
 }
 
 // ══════════════════════════════════════════════════════════════════════════
-//  dl_move_file — mover a la carpeta Música del usuario
+//  dl_move_file: mover a la carpeta Música del usuario
 // ══════════════════════════════════════════════════════════════════════════
 
 #[tauri::command]
@@ -1902,7 +1902,7 @@ pub fn dl_delete_file(file_path: String) -> Result<(), String> {
 }
 
 // ══════════════════════════════════════════════════════════════════════════
-//  dl_rename_file — renombrar el MP3 ya descargado
+//  dl_rename_file: renombrar el MP3 ya descargado
 // ══════════════════════════════════════════════════════════════════════════
 
 fn temp_suffix() -> String {
@@ -2002,7 +2002,7 @@ fn rename_file_impl(old_path: &str, new_title: &str) -> Result<String, String> {
 }
 
 // ══════════════════════════════════════════════════════════════════════════
-//  dl_redownload_and_replace — usado por Music Metadata Updater (pestaña
+//  dl_redownload_and_replace: usado por Music Metadata Updater (pestaña
 //  "Tamaño") para reemplazar un archivo de baja calidad real con una nueva
 //  descarga a la calidad configurada en Settings > Metadata Editor.
 //
@@ -2034,7 +2034,7 @@ pub async fn dl_redownload_and_replace(
     artist: String,
     title: String,
     quality: String,
-    // NUEVO (metadata #1): duración original en segundos, si se conoce —
+    // NUEVO (metadata #1): duración original en segundos, si se conoce -
     // permite descartar candidatos de duración totalmente distinta antes
     // de rankear por bitrate (ver find_best_candidate). Opcional para no
     // romper llamadas viejas: sin esto, simplemente no se filtra por

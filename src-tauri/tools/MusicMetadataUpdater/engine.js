@@ -1,17 +1,17 @@
-// engine.js — Music Metadata Updater v10 (motor 100% Rust)
+// engine.js: Music Metadata Updater v10 (motor 100% Rust)
 //
 // Este archivo YA NO contiene lógica de negocio (eso vive ahora en
 // src-tauri/src/metadata.rs, usando la crate `lofty`). Su único trabajo es
 // exponer window.MetadataEngine con la MISMA forma que tenía antes, para que
 // ui.js no necesite ningún cambio.
 //
-// NUEVO (auditoría): se eliminó clearCacheFor — ya no existe un botón de
+// NUEVO (auditoría): se eliminó clearCacheFor: ya no existe un botón de
 // "Limpiar caché" en la UI. Forzar un campo específico ya reescribe esa
 // entrada del caché directamente (ver metadata.rs::search_all), así que
 // borrar todo el caché a mano no aportaba nada adicional.
 //
 // IMPORTANTE: `invoke` ya viene como parámetro de la función que envuelve a
-// engine.js + ui.js (ver main.js) — no se redeclara aquí. `listen` no viene
+// engine.js + ui.js (ver main.js): no se redeclara aquí. `listen` no viene
 // como parámetro, así que se toma de window.__TAURI__.event (global real).
 
 (function (global) {
@@ -96,7 +96,7 @@
         return await invoke("md_update_single", { path });
     }
 
-    // Análisis de espectro de audio — opcional, bajo demanda (nunca se
+    // Análisis de espectro de audio: opcional, bajo demanda (nunca se
     // llama durante el escaneo normal). Decodifica cada archivo y estima el
     // bitrate "real" a partir de su frecuencia de corte.
     async function analyzeSpectrum(paths, onProgress) {

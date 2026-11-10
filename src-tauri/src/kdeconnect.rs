@@ -1,4 +1,4 @@
-// kdeconnect.rs — integración con KDE Connect, EMPAQUETADO dentro de Atelier
+// kdeconnect.rs: integración con KDE Connect, EMPAQUETADO dentro de Atelier
 // (no depende de la Microsoft Store ni de que esté en el PATH).
 //
 // A diferencia de Syncthing (un binario propio, portable, con una API REST

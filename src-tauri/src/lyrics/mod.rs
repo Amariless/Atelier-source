@@ -1,5 +1,5 @@
 // ══════════════════════════════════════════════════════════════════════════
-//  lyrics/ — Letras SINCRONIZADAS (con timestamp por línea, no solo texto
+//  lyrics/: Letras SINCRONIZADAS (con timestamp por línea, no solo texto
 //  plano) para el reproductor/gestor de música.
 //
 //  Comando expuesto: get_synced_lyrics(artist, title, album?, duration_secs?)
@@ -9,8 +9,8 @@
 //  en el frontend -- para no pelear con CORS/red desde el WebView.
 //
 //  Fuentes (ver cada archivo para el detalle):
-//    1. lrclib.rs      — LRCLIB (api pública, gratis, hecha justo para esto).
-//    2. netease.rs     — NetEase Cloud Music (endpoints públicos no
+//    1. lrclib.rs     : LRCLIB (api pública, gratis, hecha justo para esto).
+//    2. netease.rs    : NetEase Cloud Music (endpoints públicos no
 //                         oficiales, pero estables y muy usados).
 //
 //  QUITADO (pedido del usuario): había una tercera fuente, musixmatch.rs,
