@@ -610,10 +610,57 @@ pub fn set_startup_mode(app: AppHandle, mode: String) -> Result<(), String> {
     std::fs::write(&path, v.to_string()).map_err(|e| e.to_string())
 }
 
+// Linux: el plugin deriva el nombre del .desktop del ejecutable, que en un
+// AppImage cambia entre versiones y renombres; así quedaban entradas viejas
+// que el interruptor no veía ni podía quitar. Aquí se maneja el archivo a
+// mano y se reconoce cualquier entrada de Atelier (incluida la de "Alejo Tools").
+#[cfg(target_os = "linux")]
+mod linux_autostart {
+    use std::path::PathBuf;
+
+    fn dir() -> Option<PathBuf> { dirs::config_dir().map(|d| d.join("autostart")) }
+
+    /// Entradas del usuario que arrancan esta app, por nombre o por su Exec.
+    pub fn entries() -> Vec<PathBuf> {
+        let Some(d) = dir() else { return vec![] };
+        let Ok(rd) = std::fs::read_dir(&d) else { return vec![] };
+        rd.flatten().map(|e| e.path()).filter(|p| {
+            if p.extension().and_then(|x| x.to_str()) != Some("desktop") { return false; }
+            let stem = p.file_stem().and_then(|x| x.to_str()).unwrap_or("").to_lowercase();
+            if stem == "atelier" || stem == "alejo-tools" || stem == "alejo tools" { return true; }
+            let body = std::fs::read_to_string(p).unwrap_or_default().to_lowercase();
+            body.lines().any(|l| l.starts_with("exec=") && (l.contains("atelier") || l.contains("alejo-tools") || l.contains("alejo_tools")))
+        }).collect()
+    }
+    pub fn is_enabled() -> bool { !entries().is_empty() }
+    pub fn disable() -> Result<(), String> {
+        for p in entries() { std::fs::remove_file(&p).map_err(|e| format!("No se pudo quitar {}: {e}", p.display()))?; }
+        Ok(())
+    }
+    pub fn enable() -> Result<(), String> {
+        disable()?;
+        let d = dir().ok_or("No se pudo ubicar ~/.config/autostart")?;
+        std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+        let wrapper = dirs::home_dir().map(|h| h.join(".local/bin/atelier")).filter(|p| p.exists());
+        let exec = match (wrapper, std::env::var("APPIMAGE")) {
+            (Some(w), _) => w.to_string_lossy().to_string(),
+            (None, Ok(a)) if !a.is_empty() => a,
+            _ => std::env::current_exe().map_err(|e| e.to_string())?.to_string_lossy().to_string(),
+        };
+        let body = format!("[Desktop Entry]\nType=Application\nVersion=1.0\nName=Atelier\nComment=Abre Atelier al iniciar sesión\nExec=\"{exec}\" --autostart\nStartupNotify=false\nTerminal=false\n");
+        std::fs::write(d.join("atelier.desktop"), body).map_err(|e| e.to_string())
+    }
+}
+
 #[tauri::command]
 pub fn get_autostart_enabled(app: AppHandle) -> bool {
-    use tauri_plugin_autostart::ManagerExt;
-    app.autolaunch().is_enabled().unwrap_or(false)
+    #[cfg(target_os = "linux")]
+    { let _ = &app; return linux_autostart::is_enabled(); }
+    #[cfg(not(target_os = "linux"))]
+    {
+        use tauri_plugin_autostart::ManagerExt;
+        app.autolaunch().is_enabled().unwrap_or(false)
+    }
 }
 
 // NUEVO (pedido del usuario -- "cuando se abre [al iniciar el dispositivo],
@@ -693,8 +740,16 @@ pub fn save_screenshot_hotkey(app: &AppHandle, hotkey: &str) -> Result<(), Strin
 
 #[tauri::command]
 pub fn set_autostart_enabled(app: AppHandle, enabled: bool) -> Result<(), String> {
-    use tauri_plugin_autostart::ManagerExt;
-    let mgr = app.autolaunch();
-    let result = if enabled { mgr.enable() } else { mgr.disable() };
-    result.map_err(|e| e.to_string())
+    #[cfg(target_os = "linux")]
+    {
+        let _ = &app;
+        return if enabled { linux_autostart::enable() } else { linux_autostart::disable() };
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        use tauri_plugin_autostart::ManagerExt;
+        let mgr = app.autolaunch();
+        let result = if enabled { mgr.enable() } else { mgr.disable() };
+        result.map_err(|e| e.to_string())
+    }
 }

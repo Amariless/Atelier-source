@@ -27,7 +27,7 @@ html { --pill: calc(var(--radius, 6px) * 4); }
 html[data-theme^="atelier"] { --pill: 99px; }
 
 /* ── Temas Atelier ──────────────────────────────────────────────────────── */
-html[data-theme="atelier-light"] {
+[data-theme="atelier-light"] {
   color-scheme: light;
   --bg-base: #e9ebf0; --bg-sidebar: #e9ebf0; --bg-surface: #f7f8fa; --bg-hover: rgba(18,21,28,.07); --bg-active: rgba(18,21,28,.11);
   --accent: var(--tool, #ff6a4d); --accent-dim: color-mix(in srgb, var(--accent) 40%, transparent); --accent-fg: #0c0f14;
@@ -38,7 +38,7 @@ html[data-theme="atelier-light"] {
   --sheet-sh: 0 1px 2px rgba(18,21,28,.08), 0 8px 22px rgba(18,21,28,.07);
   --ui-hl: rgba(255,255,255,.7);
 }
-html[data-theme="atelier-dark"] {
+[data-theme="atelier-dark"] {
   color-scheme: dark;
   --bg-base: #0e1116; --bg-sidebar: #0e1116; --bg-surface: #161a21; --bg-hover: rgba(255,255,255,.07); --bg-active: rgba(255,255,255,.11);
   --accent: var(--tool, #ff6a4d); --accent-dim: color-mix(in srgb, var(--accent) 40%, transparent); --accent-fg: #0c0f14;
@@ -75,35 +75,42 @@ html[data-theme^="atelier"] #content { background-color: var(--bg-surface); }
 
 /* Barra de título */
 #titlebar {
-  height: 44px; padding: 3px 10px 0; gap: 8px; background: transparent; border-bottom: none;
+  height: 34px; padding: 0 8px; gap: 8px; align-items: center;
   position: relative; z-index: 4; flex: none;
 }
-html[data-theme^="atelier"] #titlebar { background: transparent; }
+html[data-theme^="atelier"] #titlebar { height: 44px; padding: 3px 10px 0; background: transparent; border-bottom: none; }
 #titlebar::after { content: none; }
-#tb-left { gap: 9px; }
-#tb-left .tb-ib { width: 28px; height: 28px; }
+#tb-left { gap: 8px; align-items: center; }
+#tb-left .tb-ib { width: 24px; height: 24px; }
+html[data-theme^="atelier"] #tb-left { gap: 9px; }
+html[data-theme^="atelier"] #tb-left .tb-ib { width: 28px; height: 28px; }
 #tb-badge {
-  width: 26px; height: 26px; border-radius: calc(var(--radius) - 1px); flex: none;
+  width: 20px; height: 20px; border-radius: calc(var(--radius) - 1px); flex: none;
   display: inline-grid; place-items: center; background: var(--tool, var(--accent)); color: #0c0f14;
 }
 #tb-badge:empty { display: none; }
-#tb-badge svg { width: 18px; height: 18px; }
-#tb-badge img { width: 18px; height: 18px; object-fit: contain; }
-#titlebar-title {
+#tb-badge svg, #tb-badge img { width: 14px; height: 14px; object-fit: contain; }
+html[data-theme^="atelier"] #tb-badge { width: 26px; height: 26px; }
+html[data-theme^="atelier"] #tb-badge svg, html[data-theme^="atelier"] #tb-badge img { width: 18px; height: 18px; }
+#titlebar-title { white-space: nowrap; }
+html[data-theme^="atelier"] #titlebar-title {
   font-family: var(--font-display); font-weight: 800; font-size: 16px; letter-spacing: -.01em; text-transform: none;
-  color: var(--text-primary); white-space: nowrap;
+  color: var(--text-primary);
 }
 .tb-ib {
-  max-height: calc(100% - 4px); width: 28px; height: 28px; border-radius: var(--radius); color: var(--text-primary); display: inline-grid; place-items: center; padding: 0;
+  max-height: calc(100% - 4px); width: 24px; height: 24px; border-radius: var(--radius); color: var(--text-primary); display: inline-grid; place-items: center; padding: 0;
 }
-.tb-ib svg { width: 18px; height: 18px; stroke-width: 1.75; }
+.tb-ib svg { width: 16px; height: 16px; stroke-width: 1.75; }
+html[data-theme^="atelier"] .tb-ib { width: 28px; height: 28px; }
+html[data-theme^="atelier"] .tb-ib svg { width: 18px; height: 18px; }
 .tb-ib:hover { background: var(--bg-hover); }
 #palette-pill {
-  max-height: calc(100% - 4px); height: 28px; flex: 0 1 300px; padding: 0 10px; gap: 8px; border-radius: var(--pill); background: var(--bg-surface);
+  max-height: calc(100% - 4px); height: 24px; flex: 0 1 300px; padding: 0 10px; gap: 8px; border-radius: var(--pill); background: var(--bg-surface);
   border: 1px solid var(--border); font-size: 12.5px; color: var(--text-secondary);
 }
 #palette-pill svg { width: 16px; height: 16px; }
 #palette-pill kbd { font-family: var(--font-mono); font-size: 10px; border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; opacity: .85; }
+html[data-theme^="atelier"] #palette-pill { height: 28px; }
 #palette-pill:hover { border-color: color-mix(in srgb, var(--tool, var(--accent)) 55%, var(--border)); color: var(--text-primary); }
 #titlebar-btns { gap: 4px; margin-left: 2px; }
 #update-btn.has-update::after { content: ""; position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: 2px; background: var(--tool, var(--accent)); outline: 2px solid var(--bg-base); }

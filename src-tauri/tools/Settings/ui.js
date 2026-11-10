@@ -88,6 +88,8 @@
         const temp = document.createElement('div');
         temp.style.display = 'none';
         temp.setAttribute('data-theme', themeId);
+        // El acento de los temas Atelier sigue a --tool (color de la herramienta abierta); la vista previa usa el acento propio del tema.
+        temp.style.setProperty('--tool', '#ff6a4d');
         document.body.appendChild(temp);
         const computed = getComputedStyle(temp);
         const bgBase      = computed.getPropertyValue('--bg-base').trim()      || '#1a1a1a';
