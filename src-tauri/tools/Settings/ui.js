@@ -537,6 +537,8 @@
 
         let curCloseMode = "auto";
         try { curCloseMode = await invoke("get_close_mode"); } catch (e) {}
+        let curGraphics = "auto";
+        try { curGraphics = await invoke("get_graphics_mode"); } catch (e) {}
         let curAutostart = false;
         let curStartupMode = "foreground";
         let curAutostartSync = false, curAutostartKde = false;
@@ -601,6 +603,19 @@
                     </div>
                 </div>
 
+                ${/linux/i.test(navigator.platform || "") ? `
+                <div class="cfg-section-title" style="margin-top:18px;">Gráficos (Linux)</div>
+                <div class="stg-field-row">
+                    <div class="stg-field">
+                        <select class="stg-select" id="stg-gen-graphics">
+                            <option value="auto" ${curGraphics === "auto" ? "selected" : ""}>Automático (recomendado)</option>
+                            <option value="safe" ${curGraphics === "safe" ? "selected" : ""}>Compatible -- sin aceleración, por si la ventana se cierra sola o se ve rota</option>
+                            <option value="default" ${curGraphics === "default" ? "selected" : ""}>Acelerado siempre</option>
+                        </select>
+                        <span class="stg-vocab-hint">Automático solo desactiva la aceleración con el driver NVIDIA propietario. El cambio se aplica al volver a abrir Atelier.</span>
+                    </div>
+                </div>` : ""}
+
                 <div class="cfg-section-title" style="margin-top:18px;">Acerca de</div>
                 <div class="stg-field-row">
                     <div class="stg-field">
@@ -620,6 +635,11 @@
         })();
         document.getElementById("stg-about-update").onclick = () => window.AtelierUpdate?.check();
 
+        const gfx = document.getElementById("stg-gen-graphics");
+        if (gfx) gfx.onchange = async function () {
+            try { await invoke("set_graphics_mode", { mode: this.value }); }
+            catch (e) { alert("No se pudo guardar: " + (e.message || e)); }
+        };
         document.getElementById("stg-gen-restore").onchange = function () {
             try { localStorage.setItem("atelier-restore-session", this.checked ? "1" : "0"); } catch (e) {}
         };

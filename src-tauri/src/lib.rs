@@ -1265,13 +1265,37 @@ fn migrate_legacy_app_dirs() {
 // cerrar la ventana al abrir o mostrar imágenes rotas, por su renderer
 // DMA-BUF y la composición por GPU. Se apagan solo cuando se detecta ese
 // driver, porque en el resto de equipos solo restan rendimiento.
-// ATELIER_GRAPHICS=safe los fuerza siempre; ATELIER_GRAPHICS=default los
-// desactiva siempre. Una variable WEBKIT_* ya definida se respeta.
+// Modo gráfico: "auto" (detecta), "safe" (siempre) o "default" (nunca). Se
+// elige en Configuración > General y se guarda en un archivo propio porque
+// hay que leerlo antes de que arranque WebKit. ATELIER_GRAPHICS lo pisa.
+// Una variable WEBKIT_* ya definida se respeta.
+fn graphics_mode_file() -> Option<PathBuf> {
+    dirs::config_dir().map(|d| d.join("com.alejo.atelier").join("graphics_mode"))
+}
+
+#[tauri::command]
+fn get_graphics_mode() -> String {
+    graphics_mode_file()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .map(|s| s.trim().to_string())
+        .filter(|s| s == "safe" || s == "default")
+        .unwrap_or_else(|| "auto".to_string())
+}
+
+#[tauri::command]
+fn set_graphics_mode(mode: String) -> Result<(), String> {
+    let path = graphics_mode_file().ok_or("No se encontró la carpeta de configuración")?;
+    if let Some(dir) = path.parent() { std::fs::create_dir_all(dir).map_err(|e| e.to_string())?; }
+    let mode = if mode == "safe" || mode == "default" { mode } else { "auto".to_string() };
+    std::fs::write(path, mode).map_err(|e| e.to_string())
+}
+
 #[cfg(target_os = "linux")]
 fn apply_webkit_workarounds() {
-    let apply = match std::env::var("ATELIER_GRAPHICS").as_deref() {
-        Ok("safe") => true,
-        Ok("default") => false,
+    let mode = std::env::var("ATELIER_GRAPHICS").unwrap_or_else(|_| get_graphics_mode());
+    let apply = match mode.as_str() {
+        "safe" => true,
+        "default" => false,
         _ => std::path::Path::new("/proc/driver/nvidia/version").exists(),
     };
     if !apply {
@@ -1533,6 +1557,8 @@ pub fn run() {
             get_tool_ui,
             get_tools_dir,
             get_user_data_dir,
+            get_graphics_mode,
+            set_graphics_mode,
             get_themes_css,
             // íconos personalizados por herramienta
             get_tool_icon_overrides,
