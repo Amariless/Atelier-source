@@ -99,7 +99,7 @@ fn normalize_compare(s: &str) -> String {
 static JUNK_WORDS_RE: Lazy<Regex> = Lazy::new(|| {
     Regex::new(r"\b(video|official|audio|lyrics?|hd|hq|4k|remaster(?:ed)?|live|version|mv|visualizer|clip|explicit|clean)\b").unwrap()
 });
-fn normalize_title_for_dupe(s: &str) -> String {
+pub(crate) fn normalize_title_for_dupe(s: &str) -> String {
     let base = normalize_compare(s);
     let stripped = JUNK_WORDS_RE.replace_all(&base, "");
     stripped.split_whitespace().collect::<Vec<_>>().join(" ")
@@ -112,7 +112,7 @@ fn normalize_title_for_dupe(s: &str) -> String {
 // ya la tienes). También evita que un lado muy corto (≤3) haga match por
 // containment contra algo mucho más largo (falso positivo con palabras
 // sueltas comunes).
-fn titles_match(a: &str, b: &str) -> bool {
+pub(crate) fn titles_match(a: &str, b: &str) -> bool {
     if a.is_empty() || b.is_empty() {
         return false;
     }

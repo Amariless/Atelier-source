@@ -381,31 +381,13 @@ async function onCardPlayClick(idx) {
     }
 }
 
-// ── NUEVO: detección de duplicados en la carpeta de música antes de
-// descargar: compara "artista - título" normalizado (sin tildes,
-// mayúsculas, ni puntuación) contra los nombres de archivo ya existentes.
-function normalizeForCompare(s) {
-    return (s || "").toLowerCase()
-        .normalize("NFD").replace(/[̀-ͯ]/g, "")
-        .replace(/[^a-z0-9]+/g, " ").trim();
-}
-const AUDIO_EXT_RE = /\.(mp3|flac|m4a|wav|ogg|aac|opus)$/i;
+// El criterio vive en Rust (dl_find_duplicate): recorre subcarpetas y es el
+// mismo para descargar, enviar a música y descarga directa.
 async function findDuplicateInMusicFolder(artist, title) {
     const folder = (S.musicFolder || "").trim();
     if (!folder || !title) return null;
-    let entries;
-    try { entries = await invoke("fs_read_dir", { path: folder }); }
+    try { return await invoke("dl_find_duplicate", { folder, artist: artist || null, title }); }
     catch (e) { return null; }
-    const wantFull  = normalizeForCompare(`${artist||""} - ${title}`);
-    const wantTitle = normalizeForCompare(title);
-    for (const e of entries) {
-        if (!e.isFile || !AUDIO_EXT_RE.test(e.name)) continue;
-        const norm = normalizeForCompare(e.name.replace(AUDIO_EXT_RE, ""));
-        if (!norm) continue;
-        if (norm === wantFull || norm === wantTitle) return e.name;
-        if (wantTitle.length > 3 && norm.includes(wantTitle)) return e.name;
-    }
-    return null;
 }
 
 // ── NUEVO: desplegable de sugerencias mientras se escribe "Artista -
@@ -1720,12 +1702,17 @@ async function checkDuplicateAndProceed(cardIdx, onSettled) {
     }
 }
 
-function showDuplicatePrompt(cardIdx, existingName, onSettled) {
+function showDuplicatePrompt(cardIdx, existing, onSettled) {
     setCardStatus(cardIdx, "ready");
     const dup = q(`yd-dup-${cardIdx}`);
     if (!dup) { doDownloadSingle(cardIdx, onSettled); return; }
     const msgEl = dup.querySelector(".yd-dup-msg");
-    if (msgEl) msgEl.textContent = `Ya existe en tu carpeta de música: "${existingName}"`;
+    if (msgEl) {
+        const mb = existing.size ? ` (${(existing.size / 1048576).toFixed(1)} MB)` : "";
+        msgEl.textContent = existing.exact
+            ? `Ya la tienes en tu música: "${existing.name}"${mb}`
+            : `Ya tienes algo parecido en tu música: "${existing.name}"${mb}`;
+    }
     dup.style.display = "flex";
     dup._onSettled = onSettled || null;
 }

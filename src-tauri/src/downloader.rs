@@ -1877,6 +1877,75 @@ pub fn dl_default_music_dir() -> Result<String, String> {
     Ok(music_dir()?.to_string_lossy().to_string())
 }
 
+
+// ══════════════════════════════════════════════════════════════════════════
+//  dl_find_duplicate: ¿ya está esta canción en la carpeta de música?
+//  Se hace aquí (no en la UI) para que descargar, mover y descarga directa
+//  usen exactamente el mismo criterio, y recorre subcarpetas (Artista/Álbum).
+// ══════════════════════════════════════════════════════════════════════════
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DupHit {
+    pub name: String,
+    pub path: String,
+    pub size: u64,
+    /// true = mismo "artista - título" o mismo título; false = solo parecido.
+    pub exact: bool,
+}
+
+fn scan_for_duplicate(root: &Path, want_full: &str, want_title: &str) -> Option<DupHit> {
+    const EXTS: [&str; 7] = ["mp3", "flac", "m4a", "wav", "ogg", "aac", "opus"];
+    let mut stack = vec![(root.to_path_buf(), 0u8)];
+    let mut seen = 0usize;
+    let mut probable: Option<DupHit> = None;
+    while let Some((dir, depth)) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+        for e in rd.flatten() {
+            seen += 1;
+            if seen > 30_000 { return probable; }
+            let path = e.path();
+            let Ok(ft) = e.file_type() else { continue };
+            if ft.is_dir() {
+                if depth < 4 { stack.push((path, depth + 1)); }
+                continue;
+            }
+            let ext_ok = path.extension().and_then(|x| x.to_str())
+                .map(|x| EXTS.contains(&x.to_ascii_lowercase().as_str())).unwrap_or(false);
+            if !ext_ok { continue; }
+            let stem = path.file_stem().and_then(|x| x.to_str()).unwrap_or("");
+            let norm = crate::explorer::normalize_title_for_dupe(stem);
+            if norm.is_empty() { continue; }
+            let hit = |exact| DupHit {
+                name: path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string(),
+                path: path.to_string_lossy().to_string(),
+                size: e.metadata().map(|m| m.len()).unwrap_or(0),
+                exact,
+            };
+            if norm == want_full || norm == want_title {
+                return Some(hit(true));
+            }
+            if probable.is_none() && crate::explorer::titles_match(&norm, want_title) {
+                probable = Some(hit(false));
+            }
+        }
+    }
+    probable
+}
+
+#[tauri::command]
+pub async fn dl_find_duplicate(folder: String, artist: Option<String>, title: String) -> Result<Option<DupHit>, String> {
+    let root = PathBuf::from(folder.trim());
+    if folder.trim().is_empty() || title.trim().is_empty() || !root.is_dir() {
+        return Ok(None);
+    }
+    let want_title = crate::explorer::normalize_title_for_dupe(&title);
+    let want_full = crate::explorer::normalize_title_for_dupe(&format!("{} - {}", artist.unwrap_or_default(), title));
+    tauri::async_runtime::spawn_blocking(move || scan_for_duplicate(&root, &want_full, &want_title))
+        .await
+        .map_err(|e| e.to_string())
+}
+
 // ══════════════════════════════════════════════════════════════════════════
 //  dl_move_file: mover a la carpeta Música del usuario
 // ══════════════════════════════════════════════════════════════════════════
@@ -2242,5 +2311,26 @@ mod score_tests {
         let live = candidate_score(&c("Eagles - Hotel California Live", "Eagles"), "Eagles", "Hotel California");
         assert!(official > cover && official > live);
         assert!(cover < 0 && live < official);
+    }
+}
+
+#[cfg(test)]
+mod dup_tests {
+    use super::*;
+
+    #[test]
+    fn finds_in_subfolders_and_ignores_unrelated() {
+        let root = std::env::temp_dir().join(format!("atelier-dup-{}", temp_suffix()));
+        let sub = root.join("Artista").join("Álbum");
+        std::fs::create_dir_all(&sub).unwrap();
+        std::fs::write(sub.join("Daft Punk - One More Time (Official Video).mp3"), b"x").unwrap();
+        std::fs::write(root.join("otra cosa.mp3"), b"x").unwrap();
+        std::fs::write(root.join("notas.txt"), b"x").unwrap();
+        let t = crate::explorer::normalize_title_for_dupe("One More Time");
+        let f = crate::explorer::normalize_title_for_dupe("Daft Punk - One More Time");
+        let hit = scan_for_duplicate(&root, &f, &t).expect("debe encontrarla");
+        assert!(hit.exact);
+        assert!(scan_for_duplicate(&root, "x - nada", "nada de nada").is_none());
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
