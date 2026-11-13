@@ -149,6 +149,11 @@
     // sin tener que recargar nada). El trabajo visual real (incluida la
     // reconversión en pestañas horizontales para arriba/abajo) vive en
     // styles.css, ver [data-sidebar-pos=...].
+    const MOTION_KEY = "atelier-motion";
+    function applyMotion(v) {
+        try { localStorage.setItem(MOTION_KEY, v); } catch (e) {}
+        window.dispatchEvent(new StorageEvent("storage", { key: MOTION_KEY, newValue: v }));
+    }
     const SIDEBAR_POS_KEY = "atelier-sidebar-pos";
     function applySidebarPosition(pos) {
         localStorage.setItem(SIDEBAR_POS_KEY, pos);
@@ -910,6 +915,8 @@
         const curScale = loadSavedUiScale();
         const curAccent = loadSavedAccentOverride();
         const curSidebarPos = loadSavedSidebarPosition();
+        let curMotion = "auto";
+        try { curMotion = localStorage.getItem("atelier-motion") || "auto"; } catch (e) {}
         const SIDEBAR_POS_LABELS = { left: "Izquierda", right: "Derecha", top: "Arriba", bottom: "Abajo" };
         _area.innerHTML = `
             <div class="stg-subview stg-subview-wide">
@@ -947,6 +954,18 @@
                     </div>
                 </div>
 
+                <div class="stg-field-row">
+                    <div class="stg-field">
+                        <label class="stg-label">Animaciones</label>
+                        <div class="stg-row" id="stg-ap-motion">
+                            ${[["auto", "Como el sistema"], ["reduce", "Reducidas"], ["full", "Completas"]].map(([v, l]) => `
+                                <button type="button" class="stg-btn stg-btn-toggle${v === curMotion ? " active" : ""}" data-motion="${v}">${l}</button>
+                            `).join("")}
+                        </div>
+                        <span class="stg-vocab-hint">"Reducidas" quita los recorridos y desplazamientos (útil en equipos lentos o si te marean). "Como el sistema" respeta la opción de accesibilidad de tu sistema operativo.</span>
+                    </div>
+                </div>
+
                 <!-- NUEVO: "Al cerrar la ventana"/arranque automático/carpeta
                      de desarrollo se mudaron a General (primer ítem del
                      riel) -- no son ajustes "visuales", no pintaban aquí.
@@ -973,6 +992,12 @@
             document.getElementById("stg-ap-accent").value = "#f0a500";
             this.disabled = true;
         };
+        document.querySelectorAll("#stg-ap-motion [data-motion]").forEach(btn => {
+            btn.onclick = () => {
+                applyMotion(btn.dataset.motion);
+                document.querySelectorAll("#stg-ap-motion [data-motion]").forEach(b => b.classList.toggle("active", b === btn));
+            };
+        });
         document.querySelectorAll("#stg-ap-sidebar-pos [data-pos]").forEach(btn => {
             btn.onclick = () => {
                 applySidebarPosition(btn.dataset.pos);

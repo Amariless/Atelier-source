@@ -797,3 +797,17 @@ html[data-theme="gameboy"] .tool-item, html[data-theme="onebit"] .tool-item, htm
 html[data-theme="bios"] .tool-item, html[data-theme="bios-dark"] .tool-item, html[data-theme="bios-light"] .tool-item,
 html[data-theme="gameboy"] #tb-badge, html[data-theme="onebit"] #tb-badge, html[data-theme="onebit-light"] #tb-badge, html[data-theme="crt"] #tb-badge,
 html[data-theme="bios"] #tb-badge, html[data-theme="bios-dark"] #tb-badge, html[data-theme="bios-light"] #tb-badge { --tool: var(--accent) !important; }
+
+/* Animaciones reducidas: por ajuste propio (data-motion="reduce") o, en
+   automático, cuando el sistema lo pide. Quedan los cambios de estado, sin
+   recorrido: transiciones casi instantáneas y animaciones de una sola vuelta. */
+html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-motion="reduce"] *::after {
+    animation-duration: .01ms !important; animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important; scroll-behavior: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+    html:not([data-motion="full"]) *, html:not([data-motion="full"]) *::before, html:not([data-motion="full"]) *::after {
+        animation-duration: .01ms !important; animation-iteration-count: 1 !important;
+        transition-duration: .01ms !important; scroll-behavior: auto !important;
+    }
+}

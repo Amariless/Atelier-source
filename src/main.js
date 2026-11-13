@@ -529,6 +529,17 @@ async function init() {
         if (e.key === "atelier-accent-override") _applyAccentOverride(e.newValue || "");
     });
 
+    // Animaciones: "auto" sigue al sistema (prefers-reduced-motion), "reduce"
+    // las acorta siempre y "full" las deja siempre. Ver [data-motion] en styles.css.
+    const _applyMotion = v => {
+        if (v === "reduce" || v === "full") document.documentElement.setAttribute("data-motion", v);
+        else document.documentElement.removeAttribute("data-motion");
+    };
+    _applyMotion(localStorage.getItem("atelier-motion") || "auto");
+    window.addEventListener("storage", e => {
+        if (e.key === "atelier-motion") _applyMotion(e.newValue || "auto");
+    });
+
     // NUEVO (Apariencia): posición del panel lateral (izquierda/derecha/
     // arriba/abajo) -- ver reglas [data-sidebar-pos=...] en styles.css.
     _applySidebarPosition(localStorage.getItem("atelier-sidebar-pos") || "left");
