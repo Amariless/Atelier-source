@@ -387,6 +387,40 @@
         { id: "gdd",        icon: "📋", name: "Preproducción",       desc: "Autor, formato y carpeta de guardado predeterminados" },
     ];
 
+    // Palabras que NO están en el nombre pero con las que la gente buscaría
+    // cada sección: la búsqueda del riel las usa además del nombre y la descripción.
+    const SECTION_KEYWORDS = {
+        __overview:  "general cerrar ventana bandeja tray segundo plano arranque iniciar inicio automatico sesion desarrollo carpeta",
+        temas:       "tema colores oscuro claro paleta modo familia catppuccin nord gruvbox dracula solarized rose pine tokyo",
+        apariencia:  "escala zoom tamano acento iconos posicion panel interfaz animaciones",
+        barra:       "widgets cpu ram reloj orden densidad estado inferior",
+        downloader:  "descarga calidad bitrate mp3 m4a opus formato carpeta directo musica yt-dlp youtube spotify soundcloud duplicados",
+        metadata:    "etiquetas tags api claves last.fm lastfm genero campos portada letras",
+        reloj:       "temporizador cronometro alarma pomodoro clima ciudad tiempo",
+        scene:       "escenas prompt cantidad densidad sugerencias",
+        gdd:         "documento autor formato guardado preproduccion guion",
+    };
+    const _fold = t => (t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    function filterNav(query) {
+        const qn = _fold(query).trim();
+        const nav = document.getElementById("stg-nav");
+        if (!nav) return null;
+        let first = null, shown = 0;
+        nav.querySelectorAll(".stg-nav-item").forEach(el => {
+            const id = el.dataset.nav;
+            const sec = SECTIONS.find(x => x.id === id);
+            const hay = _fold(`${sec ? sec.name + " " + sec.desc : "General"} ${SECTION_KEYWORDS[id] || ""}`);
+            const ok = !qn || qn.split(/\s+/).every(w => hay.includes(w));
+            el.classList.toggle("hidden", !ok);
+            if (ok) { shown++; if (!first) first = el; }
+        });
+        const sep = nav.querySelector(".stg-nav-sep");
+        if (sep) sep.classList.toggle("hidden", !!qn);
+        const none = nav.querySelector(".stg-nav-none");
+        if (none) none.classList.toggle("hidden", shown > 0);
+        return first;
+    }
+
     let _area = null;
     let _onLanding = true;   // NUEVO: ver wireEscBack más abajo
     let _toolId = null;
@@ -1535,6 +1569,7 @@
             area.innerHTML = `
                 <nav class="stg-nav" id="stg-nav">
                     <div class="stg-nav-title">Ajustes</div>
+                    <input type="search" class="stg-nav-search" id="stg-nav-search" placeholder="Buscar ajuste…" aria-label="Buscar ajuste" autocomplete="off" spellcheck="false">
                     <div class="stg-nav-item stg-nav-item--overview active" data-nav="__overview">
                         <span class="stg-nav-item-icon">⚙️</span>
                         <span class="stg-nav-item-label">General</span>
@@ -1546,8 +1581,16 @@
                             <span class="stg-nav-item-label">${s.name}</span>
                             <span class="stg-nav-item-badge hidden" data-navbadge="${s.id}" title="Ya tienes esta sección personalizada"></span>
                         </div>`).join("")}
+                    <div class="stg-nav-none hidden">Nada coincide con esa búsqueda</div>
                 </nav>
                 <div class="stg-content" id="stg-content"></div>`;
+
+            const navSearch = document.getElementById("stg-nav-search");
+            navSearch.oninput = () => filterNav(navSearch.value);
+            navSearch.onkeydown = ev => {
+                if (ev.key === "Enter") { const f = filterNav(navSearch.value); if (f) f.click(); }
+                else if (ev.key === "Escape" && navSearch.value) { navSearch.value = ""; filterNav(""); ev.stopPropagation(); }
+            };
 
             document.querySelectorAll("#stg-nav .stg-nav-item").forEach(el => {
                 el.onclick = () => {

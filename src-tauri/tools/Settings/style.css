@@ -492,3 +492,15 @@ html .themes-groups-container { display: grid; grid-template-columns: repeat(aut
 html .theme-group-card { width: auto; min-width: 0; transform: none; box-shadow: none; }
 html .theme-group-card:hover { transform: none; box-shadow: none; }
 html .stg-nav-title { padding: 6px 10px 10px; }
+
+/* Búsqueda de ajustes en el riel */
+.stg-nav-search {
+    width: 100%; box-sizing: border-box; margin: 0 0 8px; padding: 7px 10px;
+    font: inherit; font-size: .8rem; color: var(--text-primary);
+    background: var(--bg-base); border: 1px solid var(--border);
+    border-radius: var(--radius, 6px); outline: none;
+}
+.stg-nav-search:focus { border-color: var(--accent); }
+.stg-nav-search::placeholder { color: var(--text-muted); }
+.stg-nav .hidden { display: none !important; }
+.stg-nav-none { padding: 10px; font-size: .78rem; color: var(--text-muted); }
