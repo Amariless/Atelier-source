@@ -15,7 +15,6 @@ const { listen }  = window.__TAURI__.event;
 
 let tools      = [];
 let activeTool = null;
-let isRunning  = false;
 let _appVersion = "";
 
 const toolList      = document.getElementById("tool-list");
@@ -406,88 +405,18 @@ const SKINS_WITH_SKIN = new Set();
 // ════════════════════════════════════════════════════════
 const RENDERERS = {};
 const registerRenderer = (type, r) => RENDERERS[type] = r;
-const getRenderer      = (type)    => RENDERERS[type] || RENDERERS["text"];
+const getRenderer      = (type)    => RENDERERS[type] || RENDERERS["none"];
 
 window._toolCtx = {
-    invoke, el, lbl, runTool,
-    appendLine, appendSeparator, resetBtn, classifyLine,
-    defaultOut, defaultDone, registerRenderer,
+    invoke, el, lbl, registerRenderer,
     get activeTool()    { return activeTool; },
     get toolOutput()    { return toolOutput; },
     get toolInputArea() { return toolInputArea; },
 };
 
-// ── text ──────────────────────────────────────────────
-registerRenderer("text", {
-    render(tool, area) {
-        const row = el("div", { className: "input-row" });
-        const inp = el("input", { type:"text", placeholder:"Escribe algo...", id:"main-input" });
-        const btn = el("button", { textContent:"Ejecutar", id:"run-btn" });
-        btn.onclick = () => { const v = inp.value.trim(); if(v) runTool(tool,[v]); };
-        inp.onkeydown = e => { if(e.key==="Enter") btn.click(); };
-        row.append(inp, btn);
-        area.append(lbl("Entrada"), row);
-    },
-    onOutput: defaultOut, onDone: defaultDone("Ejecutar")
-});
-
-// ── none ──────────────────────────────────────────────
-registerRenderer("none", {
-    render(tool, area) {
-        const btn = el("button", { textContent:"Ejecutar", id:"run-btn" });
-        btn.onclick = () => runTool(tool, []);
-        area.appendChild(btn);
-    },
-    onOutput: defaultOut, onDone: defaultDone("Ejecutar")
-});
-
-// ── url ───────────────────────────────────────────────
-registerRenderer("url", {
-    render(tool, area) {
-        const row = el("div", { className:"input-row" });
-        row.style.cssText = "align-items:flex-end;";
-        const urlWrap = el("div"); urlWrap.style.cssText = "display:flex;flex-direction:column;gap:4px;flex:1;";
-        const inp = el("input", { type:"text", placeholder:"https://youtube.com/watch?v=...", id:"main-input" });
-        urlWrap.append(lbl("URL de YouTube"), inp);
-        const qw = el("div"); qw.style.cssText = "display:flex;flex-direction:column;gap:4px;";
-        const sel = el("select", { id:"quality-select" });
-        [["320","320kbps (máx)"],["256","256kbps"],["192","192kbps"],["128","128kbps"],["96","96kbps"]].forEach(([v,t]) => {
-            const o = el("option", { value:v, textContent:t }); if(v==="192") o.selected=true; sel.appendChild(o);
-        });
-        qw.append(lbl("Calidad"), sel);
-        const btnWrap = el("div"); btnWrap.style.cssText = "display:flex;align-items:flex-end;";
-        const btn = el("button", { textContent:"Descargar", id:"run-btn" });
-        btn.onclick = () => { const u = inp.value.trim(); if(u) runTool(tool,[u,sel.value]); };
-        inp.onkeydown = e => { if(e.key==="Enter") btn.click(); };
-        btnWrap.appendChild(btn);
-        row.append(urlWrap, qw, btnWrap);
-        area.appendChild(row);
-    },
-    onOutput: defaultOut, onDone: defaultDone("Descargar")
-});
-
-// ── folder ────────────────────────────────────────────
-registerRenderer("folder", {
-    render(tool, area) {
-        const row = el("div", { className:"input-row" });
-        row.style.cssText = "align-items:flex-end;";
-        const fw = el("div"); fw.style.cssText = "display:flex;flex-direction:column;gap:4px;flex:1;";
-        const inp = el("input", { type:"text", id:"main-input", value:"C:\\Users\\User\\Music" });
-        fw.append(lbl("Carpeta de música"), inp);
-        const mw = el("div"); mw.style.cssText = "display:flex;flex-direction:column;gap:4px;";
-        const sel = el("select", { id:"mode-select" });
-        [["online","Online"],["offline","Offline"]].forEach(([v,t]) => sel.appendChild(el("option",{value:v,textContent:t})));
-        mw.append(lbl("Modo"), sel);
-        const btnWrap = el("div"); btnWrap.style.cssText = "display:flex;align-items:flex-end;";
-        const btn = el("button", { textContent:"Ejecutar", id:"run-btn" });
-        btn.onclick = () => runTool(tool, [inp.value.trim()||"C:\\Users\\User\\Music", sel.value]);
-        inp.onkeydown = e => { if(e.key==="Enter") btn.click(); };
-        btnWrap.appendChild(btn);
-        row.append(fw, mw, btnWrap);
-        area.appendChild(row);
-    },
-    onOutput: defaultOut, onDone: defaultDone("Ejecutar")
-});
+// Las herramientas registran su propio renderer desde su ui.js. Este es el
+// de reserva para una herramienta sin ui.js: no muestra nada.
+registerRenderer("none", { render() {} });
 
 // ════════════════════════════════════════════════════════
 //  CARGA DINÁMICA DE style.css POR HERRAMIENTA
@@ -536,8 +465,6 @@ async function loadToolUi(tool) {
     try {
         const fn = new Function(
             "ctx","registerRenderer","getRenderer","invoke","el","lbl",
-            "runTool","appendLine","appendSeparator","resetBtn",
-            "classifyLine","defaultOut","defaultDone",
             "toolOutput","toolInputArea",
             "SkinManager",
             code
@@ -548,8 +475,6 @@ async function loadToolUi(tool) {
         // DescargarMusica/ui-shell.js) -- antes solo se exponía
         // registerRenderer (para dar de alta el propio), nunca el getter.
         fn(window._toolCtx, registerRenderer, getRenderer, invoke, el, lbl,
-           runTool, appendLine, appendSeparator, resetBtn,
-           classifyLine, defaultOut, defaultDone,
            toolOutput, toolInputArea,
            SkinManager);
         _loadedUiScripts.add(tool.id);
@@ -635,8 +560,6 @@ async function init() {
     try { _appVersion = await window.__TAURI__.app.getVersion(); } catch (e) { _appVersion = ""; }
     window.AtelierShell.refresh();
     renderSidebar();
-    await listen("tool-output", onToolOutput);
-    await listen("tool-done",   onToolDone);
 
     // NUEVO (ícono de bandeja): cuando la app volvió desde la bandeja
     // (clic en el ícono o "Abrir" del menú), el lado Rust manda esto con
@@ -780,7 +703,6 @@ async function selectTool(tool) {
     if (activeTool && !activeTool.persistent) {
         const prev = getRenderer(activeTool.input);
         if(prev?.onLeave) prev.onLeave();
-        try{ await Promise.race([invoke("kill_tool",{toolId:activeTool.id}), new Promise(r=>setTimeout(r,300))]); }catch(e){}
         await new Promise(r => setTimeout(r, 150));
     } else if (activeTool && activeTool.persistent) {
         // Solo se oculta: nunca se destruye ni se llama onLeave/kill_tool,
@@ -789,7 +711,7 @@ async function selectTool(tool) {
         if (entry) entry.el.style.display = "none";
     }
 
-    activeTool=tool; isRunning=false;
+    activeTool=tool;
     document.querySelectorAll(".tool-item").forEach(e=>e.classList.toggle("active",e.dataset.id===tool.id));
     welcome.classList.add("hidden"); toolView.classList.remove("hidden");
 
@@ -898,41 +820,10 @@ document.getElementById("tabs-hide-btn")?.addEventListener("click", () => {
     try { localStorage.setItem("alejo-gdd-tabs-collapsed", tabsRoot.classList.contains("tabs-collapsed") ? "1" : "0"); } catch (e) {}
 });
 
-async function runTool(tool, args) {
-    if(isRunning) return; isRunning=true;
-    toolOutput.innerHTML=""; appendSeparator(toolOutput);
-    const btn=document.getElementById("run-btn");
-    if(btn){ btn.disabled=true; btn.textContent="Ejecutando..."; }
-    try{ await invoke("run_tool",{toolId:tool.id,args}); }
-    catch(e){ appendLine(toolOutput,e.toString(),"error"); isRunning=false; }
-}
-
-function onToolOutput(e) {
-    const {tool,line,stream}=e.payload;
-    if(activeTool?.id!==tool) return;
-    getRenderer(activeTool.input).onOutput(line,stream,toolOutput);
-}
-
-function onToolDone(e) {
-    const {tool, code} = e.payload;
-    const renderer = tools.find(t => t.id === tool);
-    const r = renderer ? getRenderer(renderer.input) : null;
-    if (!r?.onDone) return;
-    if (activeTool?.id !== tool) { r.onDone(code, toolOutput); return; }
-    if (code === -1 || code === 1) return;
-    isRunning = false;
-    r.onDone(code, toolOutput);
-}
 
 // ── Helpers ────────────────────────────────────────────
 function el(tag,props={}){ const e=document.createElement(tag); Object.assign(e,props); return e; }
 function lbl(text){ return el("div",{className:"input-label",textContent:text}); }
-function classifyLine(l){ if(/✓|completad|listo|✅/i.test(l)) return"success"; if(/✗|error|fallo|❌/i.test(l)) return"error"; if(/warning|advertencia|⚠/i.test(l)) return"warning"; if(/^[\s═─=\-]{5,}/.test(l)) return"dim"; return""; }
-function appendLine(out,text,cls=""){ const s=el("span",{className:"out-line"+(cls?` ${cls}`:""),textContent:text}); out.appendChild(s); out.scrollTop=out.scrollHeight; }
-function appendSeparator(out){ out.appendChild(el("hr",{className:"out-separator"})); }
-function resetBtn(label){ isRunning=false; const b=document.getElementById("run-btn"); if(b){b.disabled=false;b.textContent=label;} }
-function defaultOut(line,stream,out){ appendLine(out,line,stream==="stderr"?"error":classifyLine(line)); }
-function defaultDone(label){ return (code,out)=>{ appendSeparator(out); appendLine(out,code===0?"✓ Completado":`✗ Código ${code}`,code===0?"success":"error"); resetBtn(label); }; }
 function _fmt(s){ const m=Math.floor(Math.abs(s)/60),sec=Math.abs(s)%60; return`${String(m).padStart(2,"0")}:${String(sec).padStart(2,"0")}`; }
 
 // ── Autocompletado deshabilitado globalmente ────────────

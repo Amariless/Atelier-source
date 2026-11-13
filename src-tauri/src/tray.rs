@@ -312,10 +312,31 @@ fn build_tool_submenu(app: &AppHandle, label: &str, tool_id: &str, status_line: 
     Submenu::with_items(app, label, true, &refs).ok()
 }
 
+static LAST_MENU_SIG: Mutex<String> = Mutex::new(String::new());
+
+/// Resumen de todo lo que el menú muestra. En KDE el menú es DBusMenu:
+/// reemplazarlo sin que haya cambiado nada cierra el menú abierto y hace
+/// parpadear el ítem bajo el cursor, así que solo se reconstruye cuando
+/// esta firma cambia.
+fn menu_signature() -> String {
+    format!(
+        "{}|{}|{}|{}|{}|{}",
+        status_text(),
+        crate::syncthing::is_running(),
+        crate::kdeconnect::is_running(),
+        if is_timer_active() { timer_status_line().unwrap_or_default() } else { String::new() },
+        crate::systool::sys_get_color_mode(),
+        crate::systool::sys_get_keep_awake(),
+    )
+}
+
 /// Reconstruye el menú entero (texto de estado + submenú de herramientas
-/// activas) -- más simple y menos propenso a errores que ir actualizando
-/// ítems del submenú uno por uno a mano cada vez que algo cambia.
+/// activas) cuando algo de lo que muestra cambió.
 fn rebuild_menu(app: &AppHandle) {
+    let sig = menu_signature();
+    if LAST_MENU_SIG.lock().map(|l| *l == sig).unwrap_or(false) {
+        return;
+    }
     let Ok(open_item) = MenuItem::with_id(app, "open", "Abrir Atelier", true, None::<&str>) else { return };
     // NUEVO (pedido del usuario -- "añade un acceso directo al
     // administrador de tareas desde el tray icon"): siempre visible (a
@@ -391,6 +412,7 @@ fn rebuild_menu(app: &AppHandle) {
                 let _ = h.tray.set_menu(Some(menu));
                 let _ = h.tray.set_tooltip(Some(&status_text_now));
                 h.status_item = status_item;
+                if let Ok(mut last) = LAST_MENU_SIG.lock() { *last = sig; }
             }
         }
     }

@@ -1,12 +1,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::process::Stdio;
 use std::sync::atomic::{AtomicU32, Ordering as AtomicOrdering};
-use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::process::{Child, ChildStdin, Command};
-use tokio::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use rfd::FileDialog;
 
@@ -23,6 +18,7 @@ mod lyrics;
 mod fullscreen;
 mod tray;
 mod systool;
+mod linux_updates;
 mod capture;
 
 /// Contador para darle un label único a cada mini-ventana de búsqueda que
@@ -44,13 +40,6 @@ static MINI_BROWSER_BOUNDS: std::sync::Mutex<Option<(i32, i32, u32, u32)>> = std
 // -- ahora es una lista, una por fuente abierta a la vez.
 static MINI_BROWSER: std::sync::Mutex<Vec<tauri::WebviewWindow>> = std::sync::Mutex::new(Vec::new());
 
-
-struct ProcessEntry {
-    child: Arc<Mutex<Child>>,
-    stdin: Arc<Mutex<ChildStdin>>,
-}
-
-type ProcessMap = Arc<Mutex<HashMap<String, ProcessEntry>>>;
 
 #[derive(Serialize, Deserialize, Clone)]
 pub struct ToolInfo {
@@ -282,52 +271,6 @@ fn get_user_data_dir(app: AppHandle) -> String {
     s.strip_prefix(r"\\?\").unwrap_or(&s).to_string()
 }
 
-#[cfg(windows)]
-fn resolve_python() -> String {
-    let direct = r"C:\Users\User\AppData\Local\Python\bin\python.exe";
-    if std::path::Path::new(direct).exists() {
-        return direct.to_string();
-    }
-    let out = std::process::Command::new("where.exe")
-        .arg("python")
-        .output()
-        .ok()
-        .and_then(|o| String::from_utf8(o.stdout).ok())
-        .unwrap_or_default();
-    out.lines()
-        .filter(|l| { let l = l.trim(); l.ends_with(".exe") && !l.contains("WindowsApps") })
-        .last()
-        .map(|l| l.trim().to_string())
-        .unwrap_or_else(|| direct.to_string())
-}
-
-// FIX (compatibilidad Linux): antes esto devolvía SIEMPRE la ruta de
-// Windows de arriba (hardcodeada), sin ninguna rama para otro sistema --
-// en Linux, spawnear literalmente "C:\Users\..." como comando falla con
-// "No such file or directory" (falla clara, no un crash, pero inútil).
-// Ahora busca "python3" primero (el nombre estándar en toda distro
-// moderna -- Debian/Ubuntu/Fedora ya no instalan un "python" pelado por
-// default) y cae a "python" si no lo encuentra.
-#[cfg(not(windows))]
-fn resolve_python() -> String {
-    for candidate in ["python3", "python"] {
-        let found = std::process::Command::new("which")
-            .arg(candidate)
-            .output()
-            .ok()
-            .filter(|o| o.status.success())
-            .and_then(|o| String::from_utf8(o.stdout).ok())
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty());
-        if let Some(path) = found {
-            return path;
-        }
-    }
-    // Ninguno en PATH -- se deja "python3" igual (el error de spawn
-    // resultante ["No such file or directory"] ya es claro de por sí, sin
-    // necesitar ninguna ruta absoluta inventada).
-    "python3".to_string()
-}
 
 // ══════════════════════════════════════════════════════
 //  HERRAMIENTAS: listado y recursos
@@ -348,9 +291,8 @@ fn list_tools(app: AppHandle) -> Vec<ToolInfo> {
         let path = entry.path();
         if !path.is_dir() { continue; }
 
-        let tool_py   = path.join("tool.py");
         let tool_json = path.join("tool.json");
-        if !tool_py.exists() || !tool_json.exists() { continue; }
+        if !tool_json.exists() { continue; }
 
         let json_str = match std::fs::read_to_string(&tool_json) {
             Ok(s)  => s,
@@ -679,139 +621,6 @@ fn read_audio_file(path: String) -> Result<String, String> {
         out.push(if chunk.len() > 2 { C[(n & 63) as usize] as char }         else { '=' });
     }
     Ok(out)
-}
-
-// ══════════════════════════════════════════════════════
-//  PROCESOS PYTHON
-// ══════════════════════════════════════════════════════
-
-#[tauri::command]
-async fn run_tool(
-    app: AppHandle,
-    tool_id: String,
-    args: Vec<String>,
-    state: tauri::State<'_, ProcessMap>,
-) -> Result<(), String> {
-    {
-        let mut map = state.lock().await;
-        if let Some(entry) = map.remove(&tool_id) {
-            let mut child = entry.child.lock().await;
-            let _ = child.kill().await;
-        }
-    }
-
-    let tool_path = tools_dir(&app).join(&tool_id).join("tool.py");
-    let tool_dir  = tool_path.parent().expect("No se pudo obtener el directorio");
-    let python    = resolve_python();
-
-    let mut cmd = Command::new(&python);
-    cmd.current_dir(tool_dir)
-        .arg(&tool_path)
-        .args(&args)
-        .env("PYTHONIOENCODING", "utf-8")
-        .env("PYTHONUNBUFFERED", "1")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    // FIX (compatibilidad Linux): creation_flags (ocultar la ventana de
-    // consola que Python abriría de otra forma) es un método exclusivo de
-    // Windows (std::os::windows::process::CommandExt, que tokio::process::
-    // Command también expone SOLO en Windows) -- encadenado sin cfg aquí
-    // rompía la compilación entera en Linux. En Linux no hace falta: no se
-    // abre ninguna consola visible al spawnear un proceso hijo para
-    // empezar.
-    #[cfg(windows)]
-    cmd.creation_flags(0x08000000);
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| format!("Error al iniciar Python ({}): {e}", python))?;
-
-    let stdout    = child.stdout.take().unwrap();
-    let stderr    = child.stderr.take().unwrap();
-    let stdin     = child.stdin.take().unwrap();
-    let child_arc = Arc::new(Mutex::new(child));
-    let stdin_arc = Arc::new(Mutex::new(stdin));
-
-    state.lock().await.insert(tool_id.clone(), ProcessEntry {
-        child: child_arc.clone(),
-        stdin: stdin_arc,
-    });
-
-    let app1 = app.clone(); let tid1 = tool_id.clone();
-    tokio::spawn(async move {
-        let mut lines = BufReader::new(stdout).lines();
-        while let Ok(Some(line)) = lines.next_line().await {
-            let _ = app1.emit("tool-output", serde_json::json!({
-                "tool": tid1, "line": line, "stream": "stdout"
-            }));
-        }
-    });
-
-    let app2 = app.clone(); let tid2 = tool_id.clone();
-    tokio::spawn(async move {
-        let mut lines = BufReader::new(stderr).lines();
-        while let Ok(Some(line)) = lines.next_line().await {
-            let _ = app2.emit("tool-output", serde_json::json!({
-                "tool": tid2, "line": line, "stream": "stderr"
-            }));
-        }
-    });
-
-    let app3 = app.clone(); let tid3 = tool_id.clone();
-    let child_wait = child_arc.clone();
-    tokio::spawn(async move {
-        // FIX (auditoría): esto era .unwrap() -- si .wait() alguna vez
-        // fallara (por ejemplo si algo externo ya reapropió/mató el pid),
-        // esta tarea de fondo paniqueaba en silencio (tokio no tumba toda
-        // la app por el panic de una tarea suelta, pero el evento
-        // "tool-done" nunca llegaba, y la UI se quedaba pensando para
-        // siempre que la herramienta seguía corriendo). Ahora, si falla, se
-        // manda el mismo evento igual, con code:-1 -- el frontend ya sabe
-        // tratar cualquier código != 0 como error.
-        let code = match child_wait.lock().await.wait().await {
-            Ok(status) => status.code().unwrap_or(-1),
-            Err(e) => {
-                eprintln!("tool {tid3}: error esperando a que el proceso termine: {e}");
-                -1
-            }
-        };
-        let _ = app3.emit("tool-done", serde_json::json!({
-            "tool": tid3, "code": code
-        }));
-    });
-
-    Ok(())
-}
-
-#[tauri::command]
-async fn send_input(
-    tool_id: String,
-    input: String,
-    state: tauri::State<'_, ProcessMap>,
-) -> Result<(), String> {
-    let map = state.lock().await;
-    let entry = map.get(&tool_id)
-        .ok_or_else(|| format!("Proceso no activo para '{tool_id}'."))?;
-    let mut stdin = entry.stdin.lock().await;
-    let line = format!("{}\n", input);
-    stdin.write_all(line.as_bytes()).await
-        .map_err(|e| format!("Error enviando input: {e}"))?;
-    stdin.flush().await
-        .map_err(|e| format!("Error flushing stdin: {e}"))?;
-    Ok(())
-}
-
-#[tauri::command]
-async fn kill_tool(
-    tool_id: String,
-    state: tauri::State<'_, ProcessMap>,
-) -> Result<(), String> {
-    let mut map = state.lock().await;
-    if let Some(entry) = map.remove(&tool_id) {
-        let mut child = entry.child.lock().await;
-        let _ = child.kill().await;
-    }
-    Ok(())
 }
 
 // ══════════════════════════════════════════════════════
@@ -1459,10 +1268,8 @@ pub fn run() {
     #[cfg(target_os = "linux")]
     apply_webkit_workarounds();
 
-    let process_map: ProcessMap = Arc::new(Mutex::new(HashMap::new()));
 
     tauri::Builder::default()
-        .manage(process_map)
         // NUEVO (bug encontrado depurando KDE Connect -- ver el comentario
         // grande junto a la dependencia en Cargo.toml): sin esto, abrir
         // Atelier una segunda vez (doble clic de nuevo, un acceso
@@ -1643,10 +1450,6 @@ pub fn run() {
             get_tools_dir,
             get_user_data_dir,
             get_themes_css,
-            // procesos python
-            run_tool,
-            send_input,
-            kill_tool,
             // íconos personalizados por herramienta
             get_tool_icon_overrides,
             set_tool_icon,
@@ -1762,6 +1565,9 @@ pub fn run() {
             systool::sys_search_driver_updates,
             systool::sys_install_driver_update,
             systool::sys_open_windows_update,
+            linux_updates::sys_linux_updates_info,
+            linux_updates::sys_linux_updates_check,
+            linux_updates::sys_linux_updates_run,
             systool::sys_is_elevated,
             systool::sys_restart_elevated,
             systool::sys_program_icon,
