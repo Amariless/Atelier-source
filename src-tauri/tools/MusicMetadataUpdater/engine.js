@@ -96,6 +96,17 @@
         return await invoke("md_update_single", { path });
     }
 
+    // Archivos cuyo nombre ("Artista - Título") no coincide con sus etiquetas.
+    async function nameMismatches(folder) {
+        return await invoke("md_name_mismatches", { folder });
+    }
+
+    // choice: "name" (escribe las etiquetas desde el nombre) o "tag" (renombra
+    // el archivo según las etiquetas). Devuelve la ruta final.
+    async function applyNameChoice(path, choice) {
+        return await invoke("md_apply_name_choice", { path, choice });
+    }
+
     // Análisis de espectro de audio: opcional, bajo demanda (nunca se
     // llama durante el escaneo normal). Decodifica cada archivo y estima el
     // bitrate "real" a partir de su frecuencia de corte.
@@ -119,6 +130,8 @@
         getLyricsText,
         renameFile,
         updateSingle,
+        nameMismatches,
+        applyNameChoice,
         analyzeSpectrum,
         // Ya no dependemos del plugin fs de JS para nada: siempre disponible.
         fsAvailable: () => true,

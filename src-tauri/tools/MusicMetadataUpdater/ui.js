@@ -120,6 +120,60 @@ function isOnActualizarTab() {
     return !!(t && t.classList.contains("active"));
 }
 function ce(t,c,x) { const e=document.createElement(t); if(c) e.className=c; if(x) e.textContent=x; return e; }
+
+function escapeHtml(v) { return String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+
+// ── Nombre de archivo y etiquetas que no coinciden ──────────────────────
+// Lista con una decisión por archivo (usar el nombre, usar las etiquetas o
+// dejarlo como está) y botones para aplicar una a todos. Nada se modifica
+// hasta confirmar. Devuelve true si se debe seguir con la actualización.
+function resolveNameMismatches(eng, items) {
+    return new Promise(resolve => {
+        const bg = ce("div", "md-modal-bg");
+        const rows = items.map((m, i) => `
+            <div class="md-mm-row" data-i="${i}">
+                <div class="md-mm-names">
+                    <div><span class="md-mm-k">Nombre</span>${escapeHtml(m.name_artist)} - ${escapeHtml(m.name_title)}</div>
+                    <div><span class="md-mm-k">Etiquetas</span>${escapeHtml(m.tag_artist || "(vacío)")} - ${escapeHtml(m.tag_title || "(vacío)")}</div>
+                </div>
+                <select class="md-mm-sel">
+                    <option value="name">Usar el nombre</option>
+                    <option value="tag">Usar las etiquetas</option>
+                    <option value="skip">Dejar como está</option>
+                </select>
+            </div>`).join("");
+        bg.innerHTML = `
+            <div class="md-modal md-mm-modal">
+                <div class="md-modal-header"><span>${items.length} ${items.length === 1 ? "archivo no coincide" : "archivos no coinciden"} con sus etiquetas</span></div>
+                <div class="md-mm-hint">El nombre del archivo y las etiquetas dicen cosas distintas. "Usar el nombre" corrige las etiquetas; "Usar las etiquetas" renombra el archivo.</div>
+                <div class="md-modal-body md-mm-list">${rows}</div>
+                <div class="md-modal-footer md-mm-foot">
+                    <button type="button" class="md-btn-secondary" data-all="name">Todos: usar el nombre</button>
+                    <button type="button" class="md-btn-secondary" data-all="tag">Todos: usar las etiquetas</button>
+                    <span style="flex:1"></span>
+                    <button type="button" class="md-btn-secondary" data-act="cancel">Cancelar</button>
+                    <button type="button" class="md-run-btn" data-act="apply">Aplicar y actualizar</button>
+                </div>
+            </div>`;
+        document.body.appendChild(bg);
+        const close = (v) => { bg.remove(); resolve(v); };
+        bg.querySelectorAll("[data-all]").forEach(b => b.onclick = () => bg.querySelectorAll(".md-mm-sel").forEach(sel => sel.value = b.dataset.all));
+        bg.querySelector('[data-act="cancel"]').onclick = () => close(false);
+        bg.querySelector('[data-act="apply"]').onclick = async () => {
+            const btn = bg.querySelector('[data-act="apply"]');
+            btn.disabled = true; btn.textContent = "Aplicando…";
+            let failed = 0;
+            for (const row of bg.querySelectorAll(".md-mm-row")) {
+                const choice = row.querySelector(".md-mm-sel").value;
+                if (choice === "skip") continue;
+                try { await eng.applyNameChoice(items[+row.dataset.i].path, choice); }
+                catch (e) { failed++; }
+            }
+            if (failed) alert(`${failed} ${failed === 1 ? "archivo no se pudo" : "archivos no se pudieron"} resolver. Se sigue con el resto.`);
+            close(true);
+        };
+    });
+}
 function escAttrJs(s) { return (s||"").replace(/&/g,"&amp;").replace(/"/g,"&quot;"); }
 
 // NUEVO (general #1 -- alejarse de los emoji): mismo mecanismo que ya usa
@@ -600,6 +654,16 @@ registerRenderer("metadata", {
         }
 
         const forceFields = Array.from(qa(".md-force-chk")).filter(c => c.checked).map(c => c.value);
+
+        // Antes de tocar nada: si algún archivo se renombró (o sus etiquetas
+        // cambiaron) por fuera, se pregunta qué manda en cada caso.
+        try {
+            const mism = await eng.nameMismatches(folder);
+            if (mism.length) {
+                const go = await resolveNameMismatches(eng, mism);
+                if (!go) return;
+            }
+        } catch (e) { /* si la comprobación falla, se sigue con la actualización normal */ }
 
         S.busy = true;
         q("#md-update-log").innerHTML = "";

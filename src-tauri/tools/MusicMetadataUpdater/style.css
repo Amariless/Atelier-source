@@ -829,3 +829,13 @@ html .md-modal-close { width: 28px; height: 28px; border-radius: var(--radius); 
 html .md-modal-close:hover { background: var(--bg-hover); color: var(--text-primary); }
 html .md-run-btn { flex: 0 0 auto; }
 html .md-counter, html .md-stat-card { text-align: left; }
+
+/* ── Nombre y etiquetas que no coinciden ── */
+.md-mm-modal { width: min(720px, 94vw); max-height: 80vh; display: flex; flex-direction: column; }
+.md-mm-hint { padding: 8px 16px; font-size: 12px; color: var(--text-muted); }
+.md-mm-list { display: flex; flex-direction: column; gap: 6px; overflow: auto; }
+.md-mm-row { display: flex; align-items: center; gap: 10px; padding: 7px 9px; background: var(--bg-hover); border-radius: var(--radius, 4px); font-size: 12px; }
+.md-mm-names { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; word-break: break-word; }
+.md-mm-k { display: inline-block; width: 72px; color: var(--text-muted); font-size: 10px; text-transform: uppercase; letter-spacing: .04em; }
+.md-mm-sel { flex: none; }
+.md-mm-foot { display: flex; gap: 8px; align-items: center; }

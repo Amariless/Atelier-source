@@ -970,6 +970,10 @@
                     <span class="stg-vocab-hint">Adonde se manda una canción con "♪ Música" y adonde se revisa si una canción ya existe antes de descargarla de nuevo.</span>
                 </div>
                 <div class="stg-field">
+                    <label class="stg-check"><input type="checkbox" id="stg-dl-direct" ${cfg.direct_download ? "checked" : ""}> Descargar directo a la carpeta de música</label>
+                    <span class="stg-vocab-hint">Las canciones se guardan en la carpeta de música sin pasar por la de descargas, y el botón de enviar pasa a abrir esa carpeta. Si ya existe una con el mismo nombre se conservan las dos.</span>
+                </div>
+                <div class="stg-field">
                     <label class="stg-label">Calidad predeterminada</label>
                     <select class="stg-select" id="stg-dl-quality">
                         ${["320","256","192","128","96"].map(q => `<option value="${q}" ${q===cfg.default_quality?"selected":""}>${q} kbps</option>`).join("")}
@@ -1002,6 +1006,7 @@
                 download_folder: document.getElementById("stg-dl-folder").value.trim(),
                 music_folder: document.getElementById("stg-dl-music-folder").value.trim(),
                 default_quality: document.getElementById("stg-dl-quality").value,
+                direct_download: document.getElementById("stg-dl-direct").checked,
             };
             const msg = document.getElementById("stg-dl-msg");
             try { await saveJson("DescargarMusica/config.json", data); flashMsg(msg, true); }

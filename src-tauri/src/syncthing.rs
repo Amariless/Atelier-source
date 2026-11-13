@@ -652,15 +652,10 @@ pub async fn st_connections() -> Result<serde_json::Value, String> {
 // de 7 grupos de 7 caracteres. Se arma el SVG a mano (un <rect> por módulo
 // oscuro) para no necesitar el feature "svg" del crate ni ninguna otra
 // dependencia extra -- QrCode::to_colors() ya da todo lo que hace falta.
-#[tauri::command]
-pub async fn st_my_id_qr() -> Result<String, String> {
-    let sys = st_get("/rest/system/status").await?;
-    let my_id = sys
-        .get("myID")
-        .and_then(|v| v.as_str())
-        .ok_or("No se pudo leer el ID de este dispositivo")?;
-
-    let code = qrcode::QrCode::new(my_id.as_bytes()).map_err(|e| e.to_string())?;
+/// SVG del QR de un texto cualquiera. No depende de que Syncthing esté
+/// encendido: el ID del dispositivo no cambia mientras exista su certificado.
+fn qr_svg(text: &str) -> Result<String, String> {
+    let code = qrcode::QrCode::new(text.as_bytes()).map_err(|e| e.to_string())?;
     let width = code.width();
     let colors = code.to_colors();
     let scale: usize = 6;
@@ -683,6 +678,49 @@ pub async fn st_my_id_qr() -> Result<String, String> {
     }
     svg.push_str("</svg>");
     Ok(svg)
+}
+
+#[tauri::command]
+pub async fn st_my_id_qr() -> Result<String, String> {
+    let sys = st_get("/rest/system/status").await?;
+    let my_id = sys
+        .get("myID")
+        .and_then(|v| v.as_str())
+        .ok_or("No se pudo leer el ID de este dispositivo")?;
+    qr_svg(my_id)
+}
+
+/// QR de un ID ya conocido (por ejemplo el guardado de la última vez),
+/// sin necesidad de que Syncthing esté encendido.
+#[tauri::command]
+pub fn st_qr_svg(text: String) -> Result<String, String> {
+    qr_svg(text.trim())
+}
+
+/// Lee el ID del dispositivo con el propio binario, sin arrancar el daemon.
+/// Syncthing 2 usa el subcomando `device-id`; el 1 usaba `--device-id`.
+#[tauri::command]
+pub async fn st_device_id_offline(app: AppHandle) -> Result<String, String> {
+    let exe = syncthing_exe_path(&app).ok_or("Syncthing no está descargado todavía")?;
+    let home = syncthing_home_dir();
+    if !home.join("cert.pem").exists() {
+        return Err("Todavía no hay identidad: se crea al encender Sync por primera vez".to_string());
+    }
+    let home_str = home.to_string_lossy().to_string();
+    for args in [vec!["device-id", "--home", &home_str], vec!["--device-id", "--home", &home_str]] {
+        let out = tokio::process::Command::new(&exe)
+            .args(&args)
+            .stdin(std::process::Stdio::null())
+            .output()
+            .await;
+        if let Ok(o) = out {
+            let id = String::from_utf8_lossy(&o.stdout).trim().to_string();
+            if o.status.success() && id.len() >= 50 && id.contains('-') {
+                return Ok(id);
+            }
+        }
+    }
+    Err("No se pudo leer el ID de este dispositivo".to_string())
 }
 
 // ══════════════════════════════════════════════════════════════════════════

@@ -1705,8 +1705,20 @@ async fn download_one(
     artist: &str,
     thumbnail_url: Option<&str>,
     format: &str,
+    keep_existing: bool,
 ) -> Result<Option<String>, String> {
-    let safe = sanitize_filename(title);
+    let mut safe = sanitize_filename(title);
+    // Descarga directa a la carpeta de música: si ya hay un archivo con ese
+    // nombre se conserva y el nuevo recibe un sufijo, en vez de pisarlo.
+    if keep_existing && !safe.is_empty() {
+        let ext = if format == "mp4" { "mp4" } else { audio_format_flag(format) };
+        if downloads.join(format!("{safe}.{ext}")).exists() {
+            let base = safe.clone();
+            let mut n = 2;
+            while downloads.join(format!("{base} ({n}).{ext}")).exists() { n += 1; }
+            safe = format!("{base} ({n})");
+        }
+    }
     let tpl = if !safe.is_empty() {
         downloads.join(format!("{safe}.%(ext)s"))
     } else {
@@ -1757,6 +1769,8 @@ pub async fn dl_download(
     // (de siempre) si no se manda nada, para que llamadas viejas del
     // frontend sigan funcionando igual sin tocarlas.
     format: Option<String>,
+    // Modo "directo a la carpeta de música": nunca pisa un archivo existente.
+    keep_existing: Option<bool>,
 ) -> Result<String, String> {
     let downloads = resolve_downloads_dir(&custom_folder)?;
     std::fs::create_dir_all(&downloads).map_err(|e| e.to_string())?;
@@ -1769,7 +1783,7 @@ pub async fn dl_download(
         let ctx = ProgressCtx { app: &app, idx: 0, token: &tok, title: &title_clean, current: 0, total: 1 };
         match download_one(
             Some(&ctx), &downloads, &clean_url(&url), &quality, &title_clean, source_abr,
-            &artist, thumbnail_url.as_deref(), &format,
+            &artist, thumbnail_url.as_deref(), &format, keep_existing.unwrap_or(false),
         ).await {
             Ok(final_path) => {
                 emit_progress_tok(&app, 0, &tok, &title_clean, "done", 1, 1, final_path.clone(), None, None, None, Some(url.clone()));
@@ -1812,6 +1826,7 @@ pub async fn dl_download(
             let url2 = url.clone();
             let done2 = done_counter.clone();
             let format2 = format.clone();
+            let keep2 = keep_existing.unwrap_or(false);
 
             set.spawn(async move {
                 let _permit = permit;
@@ -1831,7 +1846,7 @@ pub async fn dl_download(
                 let ctx = ProgressCtx { app: &app2, idx: track.idx, token: "", title: &t_title, current: current_now, total };
                 match download_one(
                     Some(&ctx), &downloads2, &t_url, &quality2, &t_title, t_abr,
-                    &track.channel, None, &format2,
+                    &track.channel, None, &format2, keep2,
                 ).await {
                     Ok(final_path) => {
                         let n = done2.fetch_add(1, Ordering::SeqCst) + 1;

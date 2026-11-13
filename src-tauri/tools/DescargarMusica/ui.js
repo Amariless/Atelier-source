@@ -23,6 +23,7 @@ const S = {
     singles:         [],
     _plIdxToSingle:  null,  // mapeo idx_playlist → idx_singles durante descarga de playlist
     customFolder:    "",    // NUEVO: carpeta de descarga desde Settings (vacío = Downloads)
+    directDownload:  false, // true = las descargas caen directo en la carpeta de música
     musicFolder:     "",    // NUEVO: carpeta de música desde Settings (vacío = Música del usuario)
     // NUEVO (pedido del usuario -- "quiero poder desactivar la búsqueda
     // que busca la misma canción en otros sitios con mejor calidad"): esa
@@ -82,6 +83,7 @@ async function loadDownloaderConfig() {
             if (cfg.music_folder && cfg.music_folder.trim() && (isWindows || !looksLikeWindowsPath(cfg.music_folder.trim()))) {
                 S.musicFolder = cfg.music_folder.trim();
             }
+            S.directDownload = !!cfg.direct_download;
             if (cfg.default_quality) {
                 S.quality = String(cfg.default_quality);
             }
@@ -101,11 +103,16 @@ async function loadDownloaderConfig() {
     publishFolderContext();
 }
 
+// Carpeta donde se guarda realmente: en modo directo es la de música.
+function downloadTarget() {
+    return S.directDownload ? (S.musicFolder || S.customFolder) : S.customFolder;
+}
+
 // Widget de contexto de la barra inferior: carpeta de destino y espacio libre
 // en el disco que la contiene.
 async function publishFolderContext() {
     const api = window.AtelierStatus;
-    const folder = (S.customFolder || S.musicFolder || "").trim();
+    const folder = (downloadTarget() || S.musicFolder || "").trim();
     if (!api || !folder) return;
     const name = folder.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || folder;
     api.setContext("DescargarMusica", `Destino: ${name}`);
@@ -782,7 +789,17 @@ function flyOutAndRemoveCard(card, idx) {
 // Adjunta listeners a una card ya con datos reales
 function wireCardEvents(card, idx, entry) {
     const moveBtn = card.querySelector(`#yd-move-${idx}`);
-    if (moveBtn) {
+    if (moveBtn && S.directDownload) {
+        // Modo directo: el archivo ya está en la carpeta de música, así que
+        // el botón pasa a abrir esa carpeta en lugar de mover nada.
+        moveBtn.style.display = "none";
+        moveBtn.title = "Abrir carpeta de música";
+        moveBtn.innerHTML = ICN("folder");
+        moveBtn.onclick = () => {
+            const fp = S.singles[idx] && S.singles[idx].file_path;
+            if (fp) invoke("sys_open_file_location", { path: fp }).catch(() => {});
+        };
+    } else if (moveBtn) {
         moveBtn.style.display = "none";
         moveBtn.onclick = () => {
             const fp = S.singles[idx] && S.singles[idx].file_path;
@@ -1732,7 +1749,8 @@ function doDownloadSingle(cardIdx, onSettled) {
         titleClean,
         tracks: [],
         sourceAbr: entry.source_abr ?? null,
-        customFolder: S.customFolder || null,
+        customFolder: downloadTarget() || null,
+        keepExisting: S.directDownload,
         artist: entry.channel || null,
         thumbnailUrl: entry.thumbnail_url || null,
         token,
@@ -1873,7 +1891,8 @@ function doDownloadPlaylist() {
         titleClean: "",
         tracks: S.tracks,
         indices: [...S.selected],
-        customFolder: S.customFolder || null,
+        customFolder: downloadTarget() || null,
+        keepExisting: S.directDownload,
     }).then(() => {
         S.downloading = false;
         S._plIdxToSingle = null;

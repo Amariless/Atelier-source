@@ -322,14 +322,22 @@ function renderStatusBar() {
 async function renderMyDevice() {
     const idEl = q("#sm-my-id");
     if (idEl) idEl.textContent = S.myId || "-";
-    if (!S.myId || S.qrLoaded) return;
     const box = q("#sm-qr-box");
-    if (!box) return;
+    if (!box || S.qrFor === S.myId && S.myId) return;
+    // El ID no cambia mientras exista el certificado: si no lo tenemos de
+    // una sesión anterior se lee del binario (sin encender Syncthing).
+    if (!S.myId && S.binaryInstalled) {
+        try { S.myId = await invoke("st_device_id_offline"); if (idEl) idEl.textContent = S.myId; } catch (e) { /* aún sin identidad */ }
+    }
+    if (!S.myId) {
+        box.classList.add("loading");
+        box.textContent = "El QR aparece al encender Sync por primera vez";
+        return;
+    }
     try {
-        const svg = await invoke("st_my_id_qr");
-        box.innerHTML = svg;
+        box.innerHTML = await invoke("st_qr_svg", { text: S.myId });
         box.classList.remove("loading");
-        S.qrLoaded = true;
+        S.qrFor = S.myId;
     } catch (e) {
         box.textContent = "No se pudo generar el QR";
     }

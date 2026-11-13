@@ -294,6 +294,41 @@ fn read_mp3_lyrics(path: &Path) -> Option<String> {
     found
 }
 
+/// Aplica una edición a un archivo del usuario sin tocarlo hasta que termine
+/// bien: copia a un temporal junto al original, edita el temporal y recién
+/// entonces lo renombra encima. Si la edición falla o entra en pánico, el
+/// original queda intacto. Respeta los enlaces simbólicos (edita el destino).
+fn atomic_edit<F>(path: &Path, edit: F) -> Result<(), String>
+where
+    F: FnOnce(&Path) -> Result<(), String>,
+{
+    let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let ext = real.extension().and_then(|e| e.to_str()).unwrap_or("mp3").to_string();
+    let tmp = real.with_extension(format!("atelier-tmp.{ext}"));
+    std::fs::copy(&real, &tmp)
+        .map_err(|e| format!("No se pudo preparar la escritura de {}: {e}", path.display()))?;
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| edit(&tmp)));
+    let outcome: Result<(), String> = match result {
+        Ok(r) => r,
+        Err(payload) => {
+            let msg = payload
+                .downcast_ref::<&str>().map(|s| s.to_string())
+                .or_else(|| payload.downcast_ref::<String>().cloned())
+                .unwrap_or_else(|| "panic desconocido".to_string());
+            Err(format!("La librería de tags falló internamente escribiendo {} ({msg})", path.display()))
+        }
+    };
+    if outcome.is_ok() {
+        if let Err(e) = std::fs::rename(&tmp, &real) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(format!("No se pudo reemplazar {} con la versión nueva: {e}", path.display()));
+        }
+    } else {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    outcome
+}
+
 fn write_mp3_lyrics(path: &Path, value: &str) -> Result<(), String> {
     use id3::TagLike;
     // FIX (ver el comentario grande junto a write_mp3_tags -- partial_tag_ok):
@@ -313,8 +348,10 @@ fn write_mp3_lyrics(path: &Path, value: &str) -> Result<(), String> {
             text: value.to_string(),
         });
     }
-    tag.write_to_path(path, id3::Version::Id3v24)
-        .map_err(|e| format!("No se pudo guardar letra ID3v2 en {}: {e}", path.display()))
+    atomic_edit(path, |p| {
+        tag.write_to_path(p, id3::Version::Id3v24)
+            .map_err(|e| format!("No se pudo guardar letra ID3v2 en {}: {e}", path.display()))
+    })
 }
 
 // NUEVO (letra sincronizada -- "Actualizar" ahora también la busca/guarda,
@@ -391,8 +428,10 @@ fn write_mp3_synced_lyrics(path: &Path, lines: &[(u64, String)]) -> Result<(), S
             content,
         });
     }
-    tag.write_to_path(path, id3::Version::Id3v24)
-        .map_err(|e| format!("No se pudo guardar letra sincronizada ID3v2 en {}: {e}", path.display()))
+    atomic_edit(path, |p| {
+        tag.write_to_path(p, id3::Version::Id3v24)
+            .map_err(|e| format!("No se pudo guardar letra sincronizada ID3v2 en {}: {e}", path.display()))
+    })
 }
 
 fn format_lrc_timestamp(ms: u64) -> String {
@@ -549,8 +588,10 @@ pub(crate) fn write_song_tags(path: &Path, updates: &TagUpdates) -> Result<(), S
         tag.push_picture(pic);
     }
 
-    tag.save_to_path(path, WriteOptions::default())
-        .map_err(|e| format!("No se pudo guardar {}: {e}", path.display()))?;
+    atomic_edit(path, |p| {
+        tag.save_to_path(p, WriteOptions::default())
+            .map_err(|e| format!("No se pudo guardar {}: {e}", path.display()))
+    })?;
 
     // Unificación de letras (pedido del usuario, del lado de Sonora: la
     // app hermana que reproduce la música): la letra sincronizada de
@@ -2685,6 +2726,13 @@ fn collect_audio_files(folder: &Path) -> std::io::Result<Vec<PathBuf>> {
     for entry in std::fs::read_dir(folder)? {
         let entry = entry?;
         let path = entry.path();
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        // Temporal de una escritura atómica que quedó a medias (cierre
+        // forzado, corte de luz): no es una canción, se limpia.
+        if name.contains(".atelier-tmp.") || name.ends_with(".atelier-tmp") {
+            let _ = std::fs::remove_file(&path);
+            continue;
+        }
         if path.is_file() && is_supported(&path) {
             files.push(path);
         }
@@ -2851,8 +2899,10 @@ fn clear_one_field(path: &Path, field: &str) -> Result<(), String> {
             // Todas las portadas, no solo CoverFront -- "borrar portada"
             // tiene que dejar el archivo sin ninguna imagen embebida.
             while !tag.pictures().is_empty() { tag.remove_picture(0); }
-            return tag.save_to_path(path, WriteOptions::default())
-                .map_err(|e| format!("No se pudo guardar {}: {e}", path.display()));
+            return atomic_edit(path, |p| {
+                tag.save_to_path(p, WriteOptions::default())
+                    .map_err(|e| format!("No se pudo guardar {}: {e}", path.display()))
+            });
         }
         _ => {}
     }
@@ -3432,6 +3482,95 @@ pub struct RenameResult {
     pub success: bool,
     pub new_path: Option<String>,
     pub message: Option<String>,
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+//  NOMBRE DE ARCHIVO ≠ ETIQUETAS
+// ══════════════════════════════════════════════════════════════════════════
+// El flujo de actualización toma "Artista - Título" del nombre del archivo.
+// Si alguien renombró un archivo desde el explorador (o cambió sus etiquetas
+// con otro programa), nombre y etiquetas dejan de coincidir. Esto lo detecta
+// antes de actualizar para que se decida qué manda, sin aplicar nada solo.
+
+#[derive(Serialize)]
+pub struct NameMismatch {
+    pub path: String,
+    pub file: String,
+    pub name_artist: String,
+    pub name_title: String,
+    pub tag_artist: String,
+    pub tag_title: String,
+}
+
+/// Forma comparable: solo letras y números en minúscula. Ignora signos,
+/// espacios y los caracteres que el sistema de archivos no admite.
+fn fold_cmp(s: &str) -> String {
+    s.chars().filter(|c| c.is_alphanumeric()).flat_map(|c| c.to_lowercase()).collect()
+}
+
+#[tauri::command]
+pub async fn md_name_mismatches(folder: String) -> Result<Vec<NameMismatch>, String> {
+    tokio::task::spawn_blocking(move || {
+        let files = collect_audio_files(Path::new(&folder)).map_err(|e| format!("No se pudo leer la carpeta: {e}"))?;
+        let mut out = Vec::new();
+        for path in files {
+            let file = path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+            let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
+            let Some(idx) = stem.find(" - ") else { continue };
+            let name_artist = stem[..idx].trim().to_string();
+            let name_title = stem[idx + 3..].trim().to_string();
+            let tag = read_song_tag(&path);
+            let tag_artist = tag.artist.clone().unwrap_or_default();
+            let tag_title = tag.title.clone().unwrap_or_default();
+            // Sin etiquetas de artista ni título no hay nada con qué comparar:
+            // la actualización las llena desde el nombre.
+            if tag_artist.trim().is_empty() && tag_title.trim().is_empty() { continue; }
+            let name_key = fold_cmp(&format!("{name_artist}{name_title}"));
+            let tag_key = fold_cmp(&format!("{tag_artist}{tag_title}"));
+            if name_key != tag_key {
+                out.push(NameMismatch {
+                    path: path.to_string_lossy().to_string(),
+                    file, name_artist, name_title, tag_artist, tag_title,
+                });
+            }
+        }
+        Ok(out)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Resuelve un desacuerdo: `name` escribe en las etiquetas lo que dice el
+/// nombre del archivo; `tag` renombra el archivo según las etiquetas.
+/// Devuelve la ruta final del archivo.
+#[tauri::command]
+pub async fn md_apply_name_choice(path: String, choice: String) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || -> Result<String, String> {
+        let p = PathBuf::from(&path);
+        match choice.as_str() {
+            "name" => {
+                let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
+                let idx = stem.find(" - ").ok_or("El nombre no tiene el formato 'Artista - Título'")?;
+                let mut up = TagUpdates::default();
+                up.artist = Some(stem[..idx].trim().to_string());
+                up.title = Some(stem[idx + 3..].trim().to_string());
+                write_song_tags(&p, &up)?;
+                Ok(path)
+            }
+            "tag" => {
+                let tag = read_song_tag(&p);
+                let (a, t) = (tag.artist.unwrap_or_default(), tag.title.unwrap_or_default());
+                if a.trim().is_empty() || t.trim().is_empty() {
+                    return Err("Las etiquetas no tienen artista y título completos".to_string());
+                }
+                let r = rename_file_impl(&path, &format!("{} - {}", a.trim(), t.trim()))?;
+                if r.success { Ok(r.new_path.unwrap_or(path)) } else { Err(r.message.unwrap_or_else(|| "No se pudo renombrar".to_string())) }
+            }
+            _ => Ok(path),
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
