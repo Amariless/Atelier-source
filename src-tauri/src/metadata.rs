@@ -3384,7 +3384,11 @@ pub async fn md_update_folder(
     let files = collect_audio_files(&folder_path).map_err(|e| format!("No se pudo leer la carpeta: {e}"))?;
     let total = files.len();
 
-    snapshot_tags(&folder_path, &files);
+    {
+        // Lee las etiquetas de todos los archivos: trabajo de disco, fuera del runtime async.
+        let (fp, fl) = (folder_path.clone(), files.clone());
+        let _ = tauri::async_runtime::spawn_blocking(move || snapshot_tags(&fp, &fl)).await;
+    }
 
     let mut cache = Cache::new(&folder_path);
     cache.load().map_err(|e| e.to_string())?;
