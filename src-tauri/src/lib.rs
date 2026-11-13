@@ -1284,6 +1284,64 @@ fn apply_webkit_workarounds() {
     }
 }
 
+// ── Tamaño de la ventana principal ─────────────────────────────────────────
+// Se recuerda el tamaño (y si estaba maximizada) entre sesiones. La posición
+// no se guarda a propósito: en Wayland el compositor la decide y en varios
+// monitores una posición vieja puede dejar la ventana fuera de pantalla.
+static WIN_SAVE_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn window_state_path(app: &AppHandle) -> PathBuf {
+    user_data_dir(app).join("window_state.json")
+}
+
+fn save_window_state(app: &AppHandle, win: &tauri::WebviewWindow) {
+    let maximized = win.is_maximized().unwrap_or(false);
+    let path = window_state_path(app);
+    // Maximizada: se conserva el tamaño normal ya guardado.
+    let (mut w, mut h) = (0u32, 0u32);
+    if maximized {
+        if let Some(v) = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()) {
+            w = v["width"].as_u64().unwrap_or(0) as u32;
+            h = v["height"].as_u64().unwrap_or(0) as u32;
+        }
+    } else if win.is_minimized().unwrap_or(false) || !win.is_visible().unwrap_or(true) {
+        return;
+    } else if let Ok(size) = win.inner_size() {
+        w = size.width;
+        h = size.height;
+    }
+    if w < 200 || h < 200 { return; }
+    let json = serde_json::json!({ "width": w, "height": h, "maximized": maximized });
+    if let Some(dir) = path.parent() { let _ = std::fs::create_dir_all(dir); }
+    let tmp = path.with_extension("json.tmp");
+    if std::fs::write(&tmp, json.to_string()).is_ok() { let _ = std::fs::rename(&tmp, &path); }
+}
+
+fn restore_window_state(app: &AppHandle, win: &tauri::WebviewWindow) {
+    let Some(v) = std::fs::read_to_string(window_state_path(app)).ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()) else { return };
+    let (w, h) = (v["width"].as_u64().unwrap_or(0) as u32, v["height"].as_u64().unwrap_or(0) as u32);
+    // Que quepa en el monitor actual (puede haber cambiado desde la última vez).
+    let (maxw, maxh) = win.current_monitor().ok().flatten()
+        .map(|m| (m.size().width, m.size().height)).unwrap_or((u32::MAX, u32::MAX));
+    if w >= 200 && h >= 200 {
+        let _ = win.set_size(tauri::PhysicalSize::new(w.min(maxw), h.min(maxh)));
+    }
+    if v["maximized"].as_bool().unwrap_or(false) {
+        let _ = win.maximize();
+    }
+}
+
+fn schedule_window_state_save(app: &AppHandle, win: &tauri::WebviewWindow) {
+    use std::sync::atomic::Ordering::SeqCst;
+    let my = WIN_SAVE_SEQ.fetch_add(1, SeqCst) + 1;
+    let (app, win) = (app.clone(), win.clone());
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+        if WIN_SAVE_SEQ.load(SeqCst) == my { save_window_state(&app, &win); }
+    });
+}
+
 pub fn run() {
     migrate_legacy_app_dirs();
     #[cfg(target_os = "linux")]
@@ -1411,6 +1469,7 @@ pub fn run() {
 
             if let Some(win) = app.get_webview_window("main") {
                 disable_webview_autofill(&win);
+                restore_window_state(app.handle(), &win);
                 if start_hidden {
                     tray::ensure_tray(app.handle());
                 } else {
@@ -1429,7 +1488,11 @@ pub fn run() {
                 let app_handle = app.handle().clone();
                 let win_for_event = win.clone();
                 win.on_window_event(move |event| {
+                    if let tauri::WindowEvent::Resized(_) = event {
+                        schedule_window_state_save(&app_handle, &win_for_event);
+                    }
                     if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                        save_window_state(&app_handle, &win_for_event);
                         let sync_active = syncthing::is_running();
                         let kdeconnect_active = kdeconnect::is_running();
                         let timer_active = tray::is_timer_active();
