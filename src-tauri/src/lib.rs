@@ -1510,6 +1510,7 @@ pub fn run() {
             downloader::dl_move_file,
             downloader::dl_rename_file,
             downloader::dl_delete_file,
+            downloader::dl_restore_file,
             downloader::dl_redownload_and_replace,
             downloader::dl_find_song_candidates,
             downloader::dl_search_suggestions,

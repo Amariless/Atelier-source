@@ -1301,3 +1301,24 @@ html .ex-search-wrap .ex-search-input { flex: 1; }
 html .ex-search-btn { width: 36px; padding: 0; justify-content: center; }
 html .ex-empty { background: color-mix(in srgb, var(--text-primary) 3%, var(--bg-surface)); border-color: var(--border); }
 html .ex-select { min-width: 150px; }
+
+/* Barra de "Deshacer" */
+#yd-undo-bar {
+    position: fixed; left: 50%; bottom: 44px; z-index: 9000;
+    transform: translate(-50%, 12px); opacity: 0; pointer-events: none;
+    display: flex; align-items: center; gap: 12px;
+    padding: 8px 8px 8px 14px; max-width: min(92vw, 520px);
+    background: var(--bg-surface); color: var(--text-primary);
+    border: 1px solid var(--border); border-radius: var(--radius-lg, 10px);
+    box-shadow: 0 6px 24px rgba(0,0,0,.35); font-size: .82rem;
+    transition: opacity .18s ease, transform .18s ease;
+}
+#yd-undo-bar.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+#yd-undo-bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#yd-undo-bar button {
+    flex: none; padding: 4px 12px; cursor: pointer; font: inherit;
+    color: var(--accent); background: transparent;
+    border: 1px solid var(--accent); border-radius: var(--radius, 6px);
+}
+#yd-undo-bar button:hover { background: var(--bg-hover); }
+@media (prefers-reduced-motion: reduce) { #yd-undo-bar { transition: none; } }

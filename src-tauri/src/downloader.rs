@@ -1911,13 +1911,67 @@ pub fn dl_move_file(file_path: String) -> Result<String, String> {
     }
 }
 
-#[tauri::command]
-pub fn dl_delete_file(file_path: String) -> Result<(), String> {
-    let path = PathBuf::from(&file_path);
-    if !path.exists() {
-        return Ok(());
+/// Papelera propia de Atelier: el archivo no se borra, se aparta en una carpeta
+/// de datos de la app para poder restaurarlo con "Deshacer". Funciona igual en
+/// Windows y Linux (la papelera del sistema no tiene API común sin dependencias)
+/// y se vacía sola de lo que lleve más de 7 días.
+fn app_trash_dir() -> PathBuf {
+    ytdlp_data_dir().join("papelera")
+}
+
+fn purge_old_trash(dir: &Path) {
+    let limit = std::time::Duration::from_secs(7 * 24 * 3600);
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    for e in rd.flatten() {
+        let old = e.metadata().and_then(|m| m.modified()).ok()
+            .and_then(|t| t.elapsed().ok()).map(|d| d > limit).unwrap_or(false);
+        if old { let _ = std::fs::remove_file(e.path()); }
     }
-    std::fs::remove_file(&path).map_err(|e| format!("No se pudo eliminar el archivo: {e}"))
+}
+
+fn move_file_any(src: &Path, dest: &Path) -> Result<(), String> {
+    if std::fs::rename(src, dest).is_ok() { return Ok(()); }
+    std::fs::copy(src, dest).map_err(|e| format!("No se pudo mover: {e}"))?;
+    std::fs::remove_file(src).map_err(|e| format!("No se pudo quitar el original: {e}"))
+}
+
+#[tauri::command]
+pub fn dl_delete_file(file_path: String) -> Result<String, String> {
+    let path = PathBuf::from(&file_path);
+    if !path.is_file() {
+        return Ok(String::new());
+    }
+    let dir = app_trash_dir();
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    purge_old_trash(&dir);
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("archivo");
+    let dest = dir.join(format!("{}-{}", temp_suffix(), name));
+    move_file_any(&path, &dest).map_err(|e| format!("No se pudo eliminar el archivo: {e}"))?;
+    Ok(dest.to_string_lossy().to_string())
+}
+
+/// Deshace `dl_delete_file`: devuelve el archivo a su sitio. Si el sitio ya
+/// está ocupado por otro archivo, el restaurado recibe un sufijo en vez de pisarlo.
+#[tauri::command]
+pub fn dl_restore_file(trash_path: String, original_path: String) -> Result<String, String> {
+    let src = PathBuf::from(&trash_path);
+    if !src.starts_with(app_trash_dir()) || !src.is_file() {
+        return Err("Ya no está en la papelera".into());
+    }
+    let orig = PathBuf::from(&original_path);
+    if let Some(parent) = orig.parent() { let _ = std::fs::create_dir_all(parent); }
+    let mut dest = orig.clone();
+    if dest.exists() {
+        let stem = orig.file_stem().and_then(|s| s.to_str()).unwrap_or("archivo").to_string();
+        let ext = orig.extension().and_then(|s| s.to_str()).map(|e| format!(".{e}")).unwrap_or_default();
+        let mut n = 1;
+        while dest.exists() {
+            dest = orig.with_file_name(format!("{stem} (restaurado {n}){ext}"));
+            n += 1;
+        }
+    }
+    move_file_any(&src, &dest)?;
+    Ok(dest.to_string_lossy().to_string())
 }
 
 // ══════════════════════════════════════════════════════════════════════════

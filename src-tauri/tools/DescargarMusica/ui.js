@@ -768,6 +768,32 @@ function wireSkeletonDismiss(card, idx) {
     };
 }
 
+// Barra de aviso con "Deshacer": reemplaza a los cuadros de confirmación.
+// El borrado real va a la papelera de Atelier, así que deshacer es restaurar.
+let _undoTimer = null;
+function showUndoBar(msg, onUndo, ms = 8000) {
+    let bar = document.getElementById("yd-undo-bar");
+    if (!bar) {
+        bar = document.createElement("div");
+        bar.id = "yd-undo-bar";
+        bar.setAttribute("role", "status");
+        document.body.appendChild(bar);
+    }
+    clearTimeout(_undoTimer);
+    bar.textContent = "";
+    const span = document.createElement("span");
+    span.textContent = msg;
+    bar.appendChild(span);
+    if (onUndo) {
+        const b = document.createElement("button");
+        b.textContent = "Deshacer";
+        b.onclick = () => { clearTimeout(_undoTimer); bar.classList.remove("show"); onUndo(); };
+        bar.appendChild(b);
+    }
+    requestAnimationFrame(() => bar.classList.add("show"));
+    _undoTimer = setTimeout(() => bar.classList.remove("show"), ms);
+}
+
 // Animación compartida de "vuela y desaparece hacia la izquierda": usada
 // tanto al eliminar una card con error/sin archivo como al descartar una
 // canción marcada como duplicada (mismo gesto visual en los dos casos).
@@ -877,13 +903,17 @@ function wireCardEvents(card, idx, entry) {
                 return;
             }
 
-            const ok = window.confirm("¿Eliminar este archivo descargado? No se puede deshacer.");
-            if (!ok) return;
-
             delBtn.disabled = true;
             flyOutAndRemoveCard(card, idx);
 
-            invoke("dl_delete_file", { filePath: fp }).catch(() => {
+            invoke("dl_delete_file", { filePath: fp }).then(trashPath => {
+                if (!trashPath) return;
+                const name = fp.split(/[\\/]/).pop();
+                showUndoBar(`Eliminado: ${name}`, () =>
+                    invoke("dl_restore_file", { trashPath, originalPath: fp })
+                        .then(() => showUndoBar("Archivo restaurado", null, 3000))
+                        .catch(() => showUndoBar("No se pudo restaurar (¿ya se vació la papelera?)", null, 4000)));
+            }).catch(() => {
                 const failCard = q(`yd-card-${idx}`);
                 if (failCard) {
                     const w = failCard.closest(".yd-fly-wrapper");

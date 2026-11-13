@@ -1030,7 +1030,7 @@ function renderDuplicatesView(body, songs) {
     body.querySelectorAll(".md-dup-del-btn").forEach(btn => {
         btn.onclick = async () => {
             const path = btn.dataset.path;
-            if (!confirm("¿Eliminar este archivo duplicado? No se puede deshacer.")) return;
+            if (!confirm("¿Eliminar este archivo duplicado? Se aparta en la papelera de Atelier y se borra solo a los 7 días.")) return;
             btn.disabled = true;
             try {
                 await invoke("dl_delete_file", { filePath: path });
