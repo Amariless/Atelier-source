@@ -44,7 +44,7 @@
     --bg-base:#080808;--bg-sidebar:#0c0c0c;--bg-surface:#131313;
     --bg-hover:#1c1c1c;--bg-active:#222;
     --accent:#f0a500;--accent-dim:#6b4800;
-    --text-primary:#d0ccc4;--text-secondary:#7a7570;--text-muted:#302e2a;
+    --text-primary:#d0ccc4;--text-secondary:#7c7772;--text-muted:#63615b;
     --border:#242018;--success:#4a8a2a;--error:#b02818;--warning:#f0a500;
     --radius:0px;--radius-lg:0px;
     --font:'IBM Plex Mono',monospace;--font-mono:'IBM Plex Mono',monospace;--theme-accent:#f0a500;
@@ -81,7 +81,7 @@
     --bg-base:#e4dcc8;--bg-sidebar:#d8d0b8;--bg-surface:#f0e8d0;
     --bg-hover:#e8d8b0;--bg-active:#dcc898;
     --accent:#b87000;--accent-dim:#8a5000;
-    --text-primary:#18100a;--text-secondary:#5a4828;--text-muted:#988060;
+    --text-primary:#18100a;--text-secondary:#5a4828;--text-muted:#8b7557;
     --border:#a09060;--success:#3a6010;--error:#982010;--warning:#b87000;
     --radius:0px;--radius-lg:0px;
     --font:'IBM Plex Mono',monospace;--font-mono:'IBM Plex Mono',monospace;--theme-accent:#b87000;
@@ -195,7 +195,7 @@
     --bg-base:#c8c8c8;--bg-sidebar:#bcbcbc;--bg-surface:#d8d8d8;
     --bg-hover:#0000cc;--bg-active:#000088;
     --accent:#0000cc;--accent-dim:#9090cc;
-    --text-primary:#000;--text-secondary:#333;--text-muted:#888;
+    --text-primary:#000;--text-secondary:#333;--text-muted:#6a6a6a;
     --border:#7a7a7a;--success:#005500;--error:#aa0000;--warning:#996600;
     --radius:0px;--radius-lg:3px;
     --font:system-ui,"Helvetica Neue",sans-serif;--font-mono:'IBM Plex Mono',monospace;--theme-accent:#0000cc;
@@ -231,7 +231,7 @@
     --bg-base:#2a2a2a;--bg-sidebar:#202020;--bg-surface:#343434;
     --bg-hover:rgba(255,255,255,.08);--bg-active:rgba(255,255,255,.15);
     --accent:#4a9ef8;--accent-dim:#1a4a80;
-    --text-primary:#f0f0f0;--text-secondary:#a0a0a0;--text-muted:#505050;
+    --text-primary:#f0f0f0;--text-secondary:#a0a0a0;--text-muted:#787878;
     --border:rgba(255,255,255,.1);--success:#48b848;--error:#d84040;--warning:#d89020;
     --radius:6px;--radius-lg:10px;
     --font:"Helvetica Neue","Segoe UI",sans-serif;--font-mono:'IBM Plex Mono',monospace;--theme-accent:#4a9ef8;
@@ -266,7 +266,7 @@
     --bg-base:#1c1c1e;--bg-sidebar:#161618;--bg-surface:#2c2c2e;
     --bg-hover:rgba(255,255,255,.07);--bg-active:rgba(255,255,255,.12);
     --accent:#0a84ff;--accent-dim:#003880;
-    --text-primary:#f5f5f7;--text-secondary:#8e8e93;--text-muted:#3a3a3c;
+    --text-primary:#f5f5f7;--text-secondary:#8e8e93;--text-muted:#6c6c6e;
     --border:rgba(255,255,255,.08);--success:#30d158;--error:#ff453a;--warning:#ff9f0a;
     --radius:8px;--radius-lg:14px;
     --font:"SF Pro Display","Helvetica Neue",system-ui,sans-serif;--font-mono:'IBM Plex Mono',monospace;--theme-accent:#0a84ff;
@@ -305,7 +305,7 @@
        #9999cc mantiene el mismo gris apagado (ahora con un tinte azulado
        coherente con el fondo, más fiel a una pantalla BIOS real) y sube
        a 4.92:1. */
-    --text-primary:#aaaaaa;--text-secondary:#9999cc;--text-muted:#333388;
+    --text-primary:#aaaaaa;--text-secondary:#9999cc;--text-muted:#7a7a9c;
     --border:#333388;--success:#00aa00;--error:#aa0000;--warning:#aaaa00;
     --radius:0px;--radius-lg:0px;
     --font:'IBM Plex Mono','Courier New',monospace;--font-mono:'IBM Plex Mono',monospace;--theme-accent:#aaaaaa;
@@ -339,7 +339,7 @@
     --bg-base:#000;--bg-sidebar:#000;--bg-surface:#0a0a0a;
     --bg-hover:#1a1a1a;--bg-active:#222;
     --accent:#aaaaaa;--accent-dim:#444;
-    --text-primary:#aaaaaa;--text-secondary:#666;--text-muted:#333;
+    --text-primary:#aaaaaa;--text-secondary:#757575;--text-muted:#5e5e5e;
     --border:#333;--success:#00aa00;--error:#aa0000;--warning:#aaaa00;
     --radius:0px;--radius-lg:0px;
     --font:'IBM Plex Mono','Courier New',monospace;--font-mono:'IBM Plex Mono',monospace;--theme-accent:#aaaaaa;
@@ -373,7 +373,7 @@
     --bg-base:#f0f0f0;--bg-sidebar:#e0e0e0;--bg-surface:#fff;
     --bg-hover:#0060c0;--bg-active:#004090;
     --accent:#0060c0;--accent-dim:#80b0e0;
-    --text-primary:#101010;--text-secondary:#404040;--text-muted:#a0a0a0;
+    --text-primary:#101010;--text-secondary:#404040;--text-muted:#858585;
     --border:#ccc;--success:#007700;--error:#cc0000;--warning:#996600;
     /* FIX (auditoría de skins -- "no representa lo que dice ser"): decía
        "UEFI moderno Dell/HP 2015+" pero era casi calcado de BIOS Negro --
@@ -413,7 +413,7 @@
     --bg-base:#020d02;--bg-sidebar:#010a01;--bg-surface:#041204;
     --bg-hover:#071a07;--bg-active:#0a2a0a;
     --accent:#33ff33;--accent-dim:#084808;
-    --text-primary:#33ff33;--text-secondary:#1a881a;--text-muted:#083808;
+    --text-primary:#33ff33;--text-secondary:#1b8c1b;--text-muted:#147214;
     --border:#082808;--success:#33ff33;--error:#ff3333;--warning:#ffcc00;
     --radius:0px;--radius-lg:0px;
     --font:'Share Tech Mono','VT323',monospace;--font-mono:'Share Tech Mono','VT323',monospace;--theme-accent:#33ff33;
@@ -450,7 +450,7 @@
 [data-theme="onebit"] {
     --bg-base:#000;--bg-sidebar:#000;--bg-surface:#000;
     --bg-hover:#fff;--bg-active:#fff;--accent:#fff;--accent-dim:#555;
-    --text-primary:#fff;--text-secondary:#aaa;--text-muted:#444;--border:#fff;
+    --text-primary:#fff;--text-secondary:#aaa;--text-muted:#5e5e5e;--border:#fff;
     --radius:0px;--radius-lg:0px;
     --font:'Press Start 2P',monospace;--font-mono:'Press Start 2P',monospace;--theme-accent:#fff;
     /* FIX (auditoría de skins -- "legibilidad"): Press Start 2P es una
@@ -487,7 +487,7 @@
 [data-theme="onebit-light"] {
     --bg-base:#fff;--bg-sidebar:#fff;--bg-surface:#fff;
     --bg-hover:#000;--bg-active:#000;--accent:#000;--accent-dim:#888;
-    --text-primary:#000;--text-secondary:#555;--text-muted:#aaa;--border:#000;
+    --text-primary:#000;--text-secondary:#555;--text-muted:#8f8f8f;--border:#000;
     --radius:0px;--radius-lg:0px;
     --font:'Press Start 2P',monospace;--font-mono:'Press Start 2P',monospace;--theme-accent:#000;
     --font-body:'IBM Plex Mono',monospace;
@@ -522,7 +522,7 @@
     /* FIX (auditoría de skins -- "contraste"): #4878a8 sobre #080c14 daba
        ≈3.8:1, por debajo del mínimo de 4.5:1 para texto normal -- mismo
        matiz, más luminosidad. */
-    --text-primary:#b0d8f8;--text-secondary:#7aa8d8;--text-muted:#243860;
+    --text-primary:#b0d8f8;--text-secondary:#7aa8d8;--text-muted:#4a6389;
     --border:#162840;--success:#00ff88;--error:#ff1850;--warning:#ffcc00;
     --radius:3px;--radius-lg:6px;
     --font:'Orbitron',sans-serif;--font-mono:'IBM Plex Mono',monospace;--theme-accent:#00e8ff;
@@ -566,7 +566,7 @@
     /* FIX (auditoría de skins -- "contraste"): #884878 sobre #140818 daba
        ≈2.9:1 -- mismo rosa, más luminosidad, para pasar el mínimo de
        4.5:1 en texto normal. */
-    --text-primary:#ffc8f8;--text-secondary:#c088a8;--text-muted:#402048;
+    --text-primary:#ffc8f8;--text-secondary:#c088a8;--text-muted:#7d5680;
     --border:#380830;--success:#88ff88;--error:#ff2860;--warning:#ffaa00;
     --radius:6px;--radius-lg:14px;
     --font:'Josefin Sans',sans-serif;--font-mono:'IBM Plex Mono',monospace;--theme-accent:#ff28cc;
@@ -610,7 +610,7 @@
     /* FIX (auditoría de skins -- "contraste"): #7050a0 sobre #0c0118 daba
        ≈2.5:1 -- mismo lila, más luminosidad, para pasar el mínimo de
        4.5:1 en texto normal. */
-    --text-primary:#e0c0ff;--text-secondary:#a888d0;--text-muted:#380858;
+    --text-primary:#e0c0ff;--text-secondary:#a888d0;--text-muted:#784e97;
     --border:#280650;--success:#05ffa1;--error:#ff2060;--warning:#fffb96;
     --radius:0px;--radius-lg:4px;
     --font:'Josefin Sans',sans-serif;--font-mono:'IBM Plex Mono',monospace;--theme-accent:#ff71ce;
@@ -651,7 +651,7 @@
     --bg-base:#0f380f;--bg-sidebar:#0f380f;--bg-surface:#306230;
     --bg-hover:#8bac0f;--bg-active:#9bbc0f;
     --accent:#9bbc0f;--accent-dim:#306230;
-    --text-primary:#9bbc0f;--text-secondary:#8bac0f;--text-muted:#306230;
+    --text-primary:#9bbc0f;--text-secondary:#8bac0f;--text-muted:#5f8a21;
     --border:#306230;--radius:0px;--radius-lg:0px;
     --font:'Press Start 2P',monospace;--font-mono:'Press Start 2P',monospace;--theme-accent:#9bbc0f;
     --font-body:'IBM Plex Mono',monospace;
@@ -684,7 +684,7 @@
     --bg-base:#1c1c84;--bg-sidebar:#000080;--bg-surface:#2c2cf4;
     --bg-hover:#fcfc00;--bg-active:#d00000;
     --accent:#fcfc00;--accent-dim:#848400;
-    --text-primary:#fcfcfc;--text-secondary:#a8a8a8;--text-muted:#606060;
+    --text-primary:#fcfcfc;--text-secondary:#a8a8a8;--text-muted:#7b7b7b;
     --border:#0000fc;--success:#00a800;--error:#d00000;--warning:#fcbc00;
     --radius:0px;--radius-lg:0px;
     --font:'Press Start 2P',monospace;--font-mono:'Press Start 2P',monospace;--theme-accent:#fcfc00;
@@ -723,7 +723,7 @@
     --bg-base:#080808;--bg-sidebar:#040404;--bg-surface:#101010;
     --bg-hover:#1a1a1a;--bg-active:#222;
     --accent:#c0c0c0;--accent-dim:#404040;
-    --text-primary:#c0c0c0;--text-secondary:#707070;--text-muted:#303030;
+    --text-primary:#c0c0c0;--text-secondary:#787878;--text-muted:#616161;
     --border:#282828;--success:#00b000;--error:#b00000;--warning:#b09000;
     --radius:0px;--radius-lg:0px;
     --font:'IBM Plex Mono',monospace;--font-mono:'IBM Plex Mono',monospace;--theme-accent:#c0c0c0;
@@ -764,7 +764,7 @@
     --bg-base:#aaaaaa;--bg-sidebar:#0055aa;--bg-surface:#cccccc;
     --bg-hover:#0055aa;--bg-active:#003388;
     --accent:#ff8800;--accent-dim:#884400;
-    --text-primary:#000;--text-secondary:#222;--text-muted:#666;
+    --text-primary:#000;--text-secondary:#222;--text-muted:#555555;
     --border:#000;--success:#00aa00;--error:#cc0000;--warning:#ff8800;
     --radius:0px;--radius-lg:0px;
     --font:'IBM Plex Mono',monospace;--font-mono:'IBM Plex Mono',monospace;--theme-accent:#ff8800;
