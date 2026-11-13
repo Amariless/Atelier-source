@@ -586,10 +586,31 @@ fn fs_mkdir(path: String) -> Result<(), String> {
     std::fs::create_dir_all(&path).map_err(|e| format!("No se pudo crear {path}: {e}"))
 }
 
+/// Carpetas que nunca se borran de forma recursiva desde la interfaz: raíces
+/// del sistema, la carpeta personal y sus carpetas de primer nivel (Música,
+/// Documentos...). Un borrado así solo puede ser un error.
+fn is_protected_dir(p: &std::path::Path) -> bool {
+    let canon = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    if canon.parent().is_none() || canon.components().count() < 3 {
+        return true;
+    }
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(std::path::PathBuf::from);
+    if let Some(h) = home {
+        let h = std::fs::canonicalize(&h).unwrap_or(h);
+        if canon == h || canon.parent() == Some(h.as_path()) {
+            return true;
+        }
+    }
+    false
+}
+
 #[tauri::command]
 fn fs_remove(path: String) -> Result<(), String> {
     let p = std::path::Path::new(&path);
     if p.is_dir() {
+        if is_protected_dir(p) {
+            return Err(format!("Por seguridad no se borra la carpeta {path}"));
+        }
         std::fs::remove_dir_all(p).map_err(|e| format!("No se pudo eliminar {path}: {e}"))
     } else {
         std::fs::remove_file(p).map_err(|e| format!("No se pudo eliminar {path}: {e}"))

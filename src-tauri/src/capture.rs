@@ -541,6 +541,109 @@ mod linux_capture {
             .unwrap_or(false)
     }
 
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    enum Grabber { Spectacle, GnomeScreenshot, Flameshot, GrimSlurp, Maim, Scrot, ImageMagick }
+
+    /// Elige la primera herramienta disponible, empezando por la que
+    /// corresponde a la sesión y al escritorio actuales.
+    async fn detect_grabber() -> Option<Grabber> {
+        let wayland = std::env::var("XDG_SESSION_TYPE").map(|v| v == "wayland").unwrap_or(false)
+            || std::env::var_os("WAYLAND_DISPLAY").is_some();
+        let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().to_lowercase();
+        let mut order: Vec<Grabber> = Vec::new();
+        if desktop.contains("kde") { order.push(Grabber::Spectacle); }
+        if desktop.contains("gnome") { order.push(Grabber::GnomeScreenshot); }
+        if wayland {
+            order.extend([Grabber::GrimSlurp, Grabber::Spectacle, Grabber::GnomeScreenshot, Grabber::Flameshot]);
+        } else {
+            order.extend([Grabber::Spectacle, Grabber::Maim, Grabber::Flameshot, Grabber::GnomeScreenshot, Grabber::Scrot, Grabber::ImageMagick]);
+        }
+        for g in order {
+            let ok = match g {
+                Grabber::Spectacle => which("spectacle").await,
+                Grabber::GnomeScreenshot => which("gnome-screenshot").await,
+                Grabber::Flameshot => which("flameshot").await,
+                Grabber::GrimSlurp => which("grim").await && which("slurp").await,
+                Grabber::Maim => which("maim").await,
+                Grabber::Scrot => which("scrot").await,
+                Grabber::ImageMagick => which("import").await,
+            };
+            if ok { return Some(g); }
+        }
+        None
+    }
+
+    async fn run_quiet(mut cmd: Command) -> bool {
+        cmd.stdout(Stdio::null()).stderr(Stdio::null()).stdin(Stdio::null());
+        cmd.status().await.map(|s| s.success()).unwrap_or(false)
+    }
+
+    /// Deja que el usuario elija una región y la guarda como PNG en `path`.
+    async fn grab_region_to_file(g: Grabber, path: &std::path::Path) -> bool {
+        match g {
+            Grabber::Spectacle => {
+                let mut c = Command::new("spectacle");
+                c.args(["-b", "-n", "-r", "-o"]).arg(path);
+                run_quiet(c).await
+            }
+            Grabber::GnomeScreenshot => {
+                let mut c = Command::new("gnome-screenshot");
+                c.args(["-a", "-f"]).arg(path);
+                run_quiet(c).await
+            }
+            Grabber::Maim => {
+                let mut c = Command::new("maim");
+                c.arg("-s").arg(path);
+                run_quiet(c).await
+            }
+            Grabber::Scrot => {
+                let mut c = Command::new("scrot");
+                c.args(["-s", "-o"]).arg(path);
+                run_quiet(c).await
+            }
+            Grabber::ImageMagick => {
+                let mut c = Command::new("import");
+                c.arg(path);
+                run_quiet(c).await
+            }
+            Grabber::Flameshot => {
+                // --raw escribe el PNG en la salida estándar al aceptar.
+                let out = Command::new("flameshot")
+                    .args(["gui", "--raw"])
+                    .stdin(Stdio::null())
+                    .stderr(Stdio::null())
+                    .output()
+                    .await;
+                match out {
+                    Ok(o) if o.status.success() && !o.stdout.is_empty() => std::fs::write(path, &o.stdout).is_ok(),
+                    _ => false,
+                }
+            }
+            Grabber::GrimSlurp => {
+                let region = Command::new("slurp")
+                    .stdin(Stdio::null())
+                    .stderr(Stdio::null())
+                    .output()
+                    .await;
+                let Ok(r) = region else { return false };
+                let geom = String::from_utf8_lossy(&r.stdout).trim().to_string();
+                if !r.status.success() || geom.is_empty() { return false; }
+                let mut c = Command::new("grim");
+                c.args(["-g", &geom]).arg(path);
+                run_quiet(c).await
+            }
+        }
+    }
+
+    fn copy_image_file_to_clipboard(app: &AppHandle, path: &std::path::Path) -> bool {
+        use tauri_plugin_clipboard_manager::ClipboardExt;
+        let Ok(img) = image::open(path) else { return false };
+        let rgba = img.to_rgba8();
+        let (w, h) = (rgba.width(), rgba.height());
+        let tauri_img = tauri::image::Image::new_owned(rgba.into_raw(), w, h);
+        app.clipboard().write_image(&tauri_img).is_ok()
+    }
+
     fn emit_result(app: &AppHandle, ok: bool, mode: &str, text: Option<String>, error: Option<String>) {
         let _ = app.emit(
             "sys-capture-result",
@@ -560,13 +663,13 @@ mod linux_capture {
         if !matches!(mode.as_str(), "screenshot" | "ocr" | "qr") {
             return Err(format!("Modo de captura desconocido: {mode}"));
         }
-        if !which("spectacle").await {
-            let err = "No se encontró \"spectacle\" -- instálalo con tu gestor de paquetes (ej. sudo pacman -S spectacle, sudo apt install kde-spectacle) para poder capturar pantalla".to_string();
+        let Some(grabber) = detect_grabber().await else {
+            let err = "No se encontró ninguna herramienta de captura. Instala una: spectacle (KDE), gnome-screenshot (GNOME), grim y slurp (Sway, Hyprland), flameshot, maim o scrot".to_string();
             emit_result(&app, false, &mode, None, Some(err.clone()));
             return Err(err);
-        }
+        };
 
-        if mode == "screenshot" {
+        if mode == "screenshot" && grabber == Grabber::Spectacle {
             // -c: copiar directo al portapapeles, sin pasar por archivo.
             let status = Command::new("spectacle")
                 .args(["-b", "-n", "-r", "-c"])
@@ -576,29 +679,26 @@ mod linux_capture {
                 .status()
                 .await;
             let ok = status.map(|s| s.success()).unwrap_or(false);
-            // NUEVO: si se canceló (Escape), no hay "error" real que mostrar
-            // -- mismo criterio que ya usa el frontend para Windows (ver
-            // wireCaptureResultListener: mode=="screenshot" sin error no
-            // alerta nada).
+            // Si se canceló (Escape) no hay "error" real que mostrar: mismo
+            // criterio que el frontend usa para Windows.
             emit_result(&app, ok, "screenshot", None, None);
             return Ok(());
         }
 
-        // ocr / qr -- necesitan el archivo de verdad, no solo el portapapeles
-        // (-o en vez de -c -- spectacle ignora -c si también se pasa -o).
+        // El resto de casos necesita el archivo de verdad: OCR y QR lo leen,
+        // y con las demás herramientas la captura se copia desde él.
         let tmp_path = super::temp_capture_path("alejo-cap");
-        let status = Command::new("spectacle")
-            .args(["-b", "-n", "-r", "-o"])
-            .arg(&tmp_path)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .stdin(Stdio::null())
-            .status()
-            .await;
-        let spawned_ok = status.map(|s| s.success()).unwrap_or(false);
+        let spawned_ok = grab_region_to_file(grabber, &tmp_path).await;
         if !spawned_ok || !tmp_path.exists() {
             let _ = std::fs::remove_file(&tmp_path);
             emit_result(&app, false, &mode, None, Some("Se canceló la selección".to_string()));
+            return Ok(());
+        }
+
+        if mode == "screenshot" {
+            let copied = copy_image_file_to_clipboard(&app, &tmp_path);
+            let _ = std::fs::remove_file(&tmp_path);
+            emit_result(&app, copied, "screenshot", None, if copied { None } else { Some("No se pudo copiar la captura al portapapeles".to_string()) });
             return Ok(());
         }
 
