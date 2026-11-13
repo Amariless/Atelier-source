@@ -431,6 +431,7 @@ registerRenderer("metadata", {
     <div class="md-field-row">
       <button class="md-run-btn" id="md-run-update" style="flex:1">Actualizar metadatos</button>
       <button class="md-btn-secondary" id="md-clear-cache" title="Borra el caché de búsquedas de esta carpeta: la próxima actualización vuelve a buscar todo desde cero, incluso lo que antes no se había encontrado">🗑 Limpiar caché</button>
+      <button class="md-btn-secondary hidden" id="md-undo-update">↶ Deshacer última actualización</button>
     </div>
     <div class="md-update-log" id="md-update-log"></div>
 
@@ -603,7 +604,22 @@ registerRenderer("metadata", {
     q("#md-folder-path").oninput = () => { q("#md-scan-path").value = q("#md-folder-path").value; updateRunBtn(); updateScanBtn(); };
     q("#md-scan-path").oninput   = () => { q("#md-folder-path").value = q("#md-scan-path").value; updateRunBtn(); updateScanBtn(); };
 
+    // Muestra "Deshacer última actualización" solo si hay copia de las etiquetas
+    // de esta carpeta (la guarda md_update_folder antes de tocar nada).
+    const refreshUndo = async () => {
+        const btn = q("#md-undo-update");
+        if (!btn) return;
+        const folder = q("#md-folder-path").value.trim();
+        let info = null;
+        if (folder) { try { info = await invoke("md_backup_info", { folder }); } catch (e) {} }
+        btn.classList.toggle("hidden", !info);
+        if (info) {
+            const d = new Date(info.created * 1000).toLocaleString();
+            btn.title = `Devuelve artista, álbum, título, género, año y pista de ${info.count} archivos a como estaban el ${d}. No cubre portadas ni letras.`;
+        }
+    };
     const updateRunBtn  = () => {
+        refreshUndo();
         q("#md-run-update").disabled = S.busy || !q("#md-folder-path").value.trim();
         const cc = q("#md-clear-cache"); if (cc) cc.disabled = S.busy || !q("#md-folder-path").value.trim();
     };
@@ -702,6 +718,21 @@ registerRenderer("metadata", {
         S.busy = false;
         q("#md-run-update").textContent = "Actualizar metadatos";
         updateRunBtn();
+    };
+
+    q("#md-undo-update").onclick = async () => {
+        if (S.busy) return;
+        const folder = q("#md-folder-path").value.trim();
+        if (!folder) return;
+        if (!confirm("¿Deshacer la última actualización de esta carpeta?\n\nSe devuelven artista, álbum, título, género, año y número de pista a como estaban antes. No se tocan portadas ni letras.")) return;
+        S.busy = true; updateRunBtn();
+        try {
+            const r = await invoke("md_undo_last_update", { folder });
+            logLine(`↶ Deshecho: ${r.restored} restaurado(s), ${r.unchanged} sin cambios${r.failed ? `, ${r.failed} con error` : ""}`, r.failed ? "error" : "success");
+        } catch (e) {
+            logLine(`✗ ${e.message || e}`, "error");
+        }
+        S.busy = false; updateRunBtn();
     };
 
     // NUEVO (actualizador #4): permite forzar que la próxima actualización

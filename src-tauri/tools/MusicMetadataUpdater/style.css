@@ -839,3 +839,4 @@ html .md-counter, html .md-stat-card { text-align: left; }
 .md-mm-k { display: inline-block; width: 72px; color: var(--text-muted); font-size: 10px; text-transform: uppercase; letter-spacing: .04em; }
 .md-mm-sel { flex: none; }
 .md-mm-foot { display: flex; gap: 8px; align-items: center; }
+.md-btn-secondary.hidden { display: none; }

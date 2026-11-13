@@ -1494,6 +1494,8 @@ pub fn run() {
             metadata::md_get_lyrics,
             metadata::md_rename_file,
             metadata::md_name_mismatches,
+            metadata::md_backup_info,
+            metadata::md_undo_last_update,
             metadata::md_apply_name_choice,
             metadata::md_update_single,
             metadata::md_analyze_spectrum,

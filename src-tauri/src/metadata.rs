@@ -3384,6 +3384,8 @@ pub async fn md_update_folder(
     let files = collect_audio_files(&folder_path).map_err(|e| format!("No se pudo leer la carpeta: {e}"))?;
     let total = files.len();
 
+    snapshot_tags(&folder_path, &files);
+
     let mut cache = Cache::new(&folder_path);
     cache.load().map_err(|e| e.to_string())?;
     let cache = Arc::new(Mutex::new(cache));
@@ -3446,6 +3448,117 @@ pub async fn md_update_folder(
     let final_counters = counters.lock().await.clone();
     emit_update(&app, serde_json::json!({"type": "done", "counters": final_counters}));
     Ok(final_counters)
+}
+
+
+// ══════════════════════════════════════════════════════════════════════════
+//  COPIA DE SEGURIDAD DE ETIQUETAS + "DESHACER ÚLTIMA ACTUALIZACIÓN"
+//  Antes de cada actualización de carpeta se guardan las etiquetas de texto
+//  (artista, álbum, título, género, año, pista) de todos sus archivos. Solo
+//  se conserva la última por carpeta. No cubre portadas ni letras (son
+//  datos grandes); la interfaz lo dice.
+// ══════════════════════════════════════════════════════════════════════════
+
+#[derive(Serialize, Deserialize, Clone)]
+struct TagSnap {
+    path: String,
+    artist: Option<String>,
+    album: Option<String>,
+    title: Option<String>,
+    genre: Option<String>,
+    year: Option<String>,
+    track: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct TagBackup {
+    created: u64,
+    files: Vec<TagSnap>,
+}
+
+#[derive(Serialize)]
+pub struct BackupInfo {
+    pub created: u64,
+    pub count: usize,
+}
+
+#[derive(Serialize)]
+pub struct UndoResult {
+    pub restored: usize,
+    pub unchanged: usize,
+    pub failed: usize,
+}
+
+fn backup_path_for(folder: &Path) -> PathBuf {
+    // FNV-1a: estable entre versiones de Rust (DefaultHasher no lo garantiza).
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in folder.to_string_lossy().bytes() {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    let base = dirs::data_dir().unwrap_or_else(std::env::temp_dir);
+    base.join("atelier").join("tag-backups").join(format!("{h:016x}.json"))
+}
+
+fn snapshot_tags(folder: &Path, files: &[PathBuf]) {
+    let snaps: Vec<TagSnap> = files.iter().map(|f| {
+        let t = read_song_tag(f);
+        TagSnap {
+            path: f.to_string_lossy().to_string(),
+            artist: t.artist, album: t.album, title: t.title,
+            genre: t.genre, year: t.year, track: t.track,
+        }
+    }).collect();
+    let created = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let bk = TagBackup { created, files: snaps };
+    let path = backup_path_for(folder);
+    if let Some(dir) = path.parent() { let _ = std::fs::create_dir_all(dir); }
+    if let Ok(json) = serde_json::to_string(&bk) {
+        let tmp = path.with_extension("json.tmp");
+        if std::fs::write(&tmp, json).is_ok() { let _ = std::fs::rename(&tmp, &path); }
+    }
+}
+
+fn load_backup(folder: &Path) -> Option<TagBackup> {
+    let s = std::fs::read_to_string(backup_path_for(folder)).ok()?;
+    serde_json::from_str(&s).ok()
+}
+
+#[tauri::command]
+pub fn md_backup_info(folder: String) -> Option<BackupInfo> {
+    load_backup(Path::new(&folder)).map(|b| BackupInfo { created: b.created, count: b.files.len() })
+}
+
+#[tauri::command]
+pub async fn md_undo_last_update(folder: String) -> Result<UndoResult, String> {
+    let folder_path = PathBuf::from(&folder);
+    let bk = load_backup(&folder_path).ok_or("No hay una actualización anterior que deshacer en esta carpeta")?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut res = UndoResult { restored: 0, unchanged: 0, failed: 0 };
+        for snap in &bk.files {
+            let p = Path::new(&snap.path);
+            if !p.is_file() { res.failed += 1; continue; }
+            let cur = read_song_tag(p);
+            let same = cur.artist == snap.artist && cur.album == snap.album && cur.title == snap.title
+                && cur.genre == snap.genre && cur.year == snap.year && cur.track == snap.track;
+            if same { res.unchanged += 1; continue; }
+            // Some("") vacía el campo: así también se deshace "se agregó un dato que no había".
+            let blank = |o: &Option<String>| Some(o.clone().unwrap_or_default());
+            let up = TagUpdates {
+                artist: blank(&snap.artist), title: blank(&snap.title), album: blank(&snap.album),
+                genre: blank(&snap.genre), year: blank(&snap.year), tracknumber: blank(&snap.track),
+                ..Default::default()
+            };
+            match write_song_tags(p, &up) { Ok(()) => res.restored += 1, Err(_) => res.failed += 1 }
+        }
+        if res.failed == 0 {
+            let _ = std::fs::remove_file(backup_path_for(&folder_path));
+        }
+        // Lo marcado como "completo" ya no es cierto: la próxima actualización revisa todo de nuevo.
+        let _ = std::fs::remove_file(folder_path.join(".alejo_metadata_cache").join("file_state.json"));
+        res
+    }).await.map_err(|e| e.to_string())
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -3987,3 +4100,42 @@ pub async fn md_analyze_spectrum(app: AppHandle, paths: Vec<String>) -> Result<V
 }
 
 
+
+#[cfg(test)]
+mod backup_tests {
+    use super::*;
+
+    fn make_mp3(path: &Path, title: &str) {
+        let st = std::process::Command::new("ffmpeg")
+            .args(["-v", "quiet", "-y", "-f", "lavfi", "-i", "anullsrc=r=22050:cl=mono", "-t", "10",
+                   "-metadata", &format!("title={title}"), "-metadata", "artist=Original"])
+            .arg(path).status();
+        assert!(st.map(|s| s.success()).unwrap_or(false), "ffmpeg no disponible");
+    }
+
+    // Necesita ffmpeg: se corre a mano con `cargo test backup_tests -- --ignored`.
+    #[test]
+    #[ignore]
+    fn undo_restores_previous_tags() {
+        let dir = std::env::temp_dir().join(format!("atelier-bk-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("a.mp3");
+        make_mp3(&f, "Cancion A");
+        snapshot_tags(&dir, &[f.clone()]);
+        assert_eq!(md_backup_info(dir.to_string_lossy().to_string()).unwrap().count, 1);
+
+        let up = TagUpdates { title: Some("Cambiado".into()), artist: Some("Otro".into()), genre: Some("Rock".into()), ..Default::default() };
+        write_song_tags(&f, &up).unwrap();
+        assert_eq!(read_song_tag(&f).title.as_deref(), Some("Cambiado"));
+
+        let r = tauri::async_runtime::block_on(md_undo_last_update(dir.to_string_lossy().to_string())).unwrap();
+        assert_eq!(r.restored, 1);
+        let t = read_song_tag(&f);
+        assert_eq!(t.title.as_deref(), Some("Cancion A"));
+        assert_eq!(t.artist.as_deref(), Some("Original"));
+        assert!(t.genre.is_none(), "el género agregado debía quedar vacío: {:?}", t.genre);
+        assert!(md_backup_info(dir.to_string_lossy().to_string()).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
