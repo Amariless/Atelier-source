@@ -76,6 +76,8 @@ const WIDGETS = {
     res:   { name: "Recursos",                   icon: "chip",     side: "r", hideIn: ["Sistema"] },
     phone: { name: "Teléfono",                   icon: "phone",    side: "r", hideIn: ["KdeConnect"] },
     notif: { name: "Avisos",                     icon: "bell",     side: "r", hideIn: [] },
+    disk:  { name: "Espacio en disco",           icon: "folder",   side: "r", hideIn: [] },
+    clock: { name: "Hora",                       icon: "clock",    side: "r", hideIn: [] },
     ver:   { name: "Versión",                    icon: "tag",      side: "r", hideIn: [] },
 };
 const WIDGET_IDS = Object.keys(WIDGETS);
@@ -157,6 +159,15 @@ function widgetView(id) {
             if (!d) return null;
             return { label: "CPU", value: `${Math.round(d.cpu)}%  ·  RAM ${Math.round(d.mem / d.memTotal * 100)}%` };
         }
+        case "disk": {
+            const ds = (data.res && data.res.disks || []).filter(k => k.total > 0);
+            if (!ds.length) return null;
+            const worst = ds.reduce((a, k) => (k.used / k.total > a.used / a.total ? k : a));
+            const pct = Math.round(worst.used / worst.total * 100);
+            return { label: "Disco", value: `${pct}% usado`, hot: pct >= 90 };
+        }
+        case "clock":
+            return { label: "", value: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) };
         case "phone": {
             const d = data.phone;
             if (!d || !d.devices) return null;
@@ -250,6 +261,16 @@ function popoverBody(id) {
             const gauge = (name, pct, extra) => `<div class="gauge"><span><span>${name}</span><b>${extra}</b></span><div class="prog"><i style="width:${Math.min(100, pct)}%"></i></div></div>`;
             const disk = (d.disks || []).slice(0, 3).map(k => gauge(esc(k.mount || k.name || "Disco"), k.used / k.total * 100, `${k.used.toFixed(0)} / ${k.total.toFixed(0)} GB`)).join("");
             return `<h6>Recursos</h6>${gauge("CPU", d.cpu, Math.round(d.cpu) + "%")}${gauge("RAM", d.mem / d.memTotal * 100, `${d.mem.toFixed(1)} / ${d.memTotal.toFixed(1)} GB`)}${disk}${open("Sistema", "Abrir Sistema")}`;
+        }
+        case "disk": {
+            const ds = (data.res && data.res.disks || []).filter(k => k.total > 0);
+            if (!ds.length) return "";
+            const gauge = (name, pct, extra) => `<div class="gauge"><span><span>${name}</span><b>${extra}</b></span><div class="prog"><i style="width:${Math.min(100, pct)}%"></i></div></div>`;
+            return `<h6>Espacio en disco</h6>${ds.slice(0, 5).map(k => gauge(esc(k.mount || k.name || "Disco"), k.used / k.total * 100, `${k.used.toFixed(0)} / ${k.total.toFixed(0)} GB`)).join("")}${open("Sistema", "Abrir Sistema")}`;
+        }
+        case "clock": {
+            const now = new Date();
+            return `<h6>${esc(now.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" }))}</h6><div class="big">${esc(now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }))}</div>${open("Reloj", "Abrir Reloj")}`;
         }
         case "phone": {
             const d = data.phone || { names: [] };
@@ -430,7 +451,9 @@ const POLL = { res: 3000, sync: 10000, phone: 12000 };
 const timers = {};
 function syncPollers() {
     for (const kind of Object.keys(POLL)) {
-        const wanted = cfg.on[kind] && !document.hidden && !WIDGETS[kind].hideIn.includes(activeToolId);
+        // "disk" vive de los mismos datos que "res": si está activo, el sondeo de recursos corre aunque "res" esté oculto.
+        const own = cfg.on[kind] && !WIDGETS[kind].hideIn.includes(activeToolId);
+        const wanted = (own || (kind === "res" && cfg.on.disk)) && !document.hidden;
         if (wanted && !timers[kind]) {
             pollOnce(kind);
             timers[kind] = setInterval(() => pollOnce(kind), POLL[kind]);
@@ -440,6 +463,7 @@ function syncPollers() {
     }
 }
 document.addEventListener("visibilitychange", () => { syncPollers(); if (!document.hidden) refreshClip(); });
+setInterval(() => { if (cfg.on.clock && !document.hidden) requestRender(); }, 20000);
 setInterval(() => { if (data.pomo) { if (data.pomo.end <= Date.now()) data.pomo = null; requestRender(); } }, 1000);
 
 // ════════════════════════════════════════════════════════
