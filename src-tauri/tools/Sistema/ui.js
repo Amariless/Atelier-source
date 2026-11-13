@@ -711,6 +711,93 @@ function renderDrivers() {
     });
 }
 
+// ── Actualizaciones en Linux ────────────────────────────────────────────
+// Detecta el gestor de la distro (sys_linux_updates_info), revisa cada
+// fuente en paralelo sin permisos (sys_linux_updates_check) y ejecuta las
+// marcadas en la terminal del usuario (sys_linux_updates_run).
+async function doCheckLinuxUpdates() {
+    const btn = q("sis-upd-check-btn");
+    const list = q("sis-upd-list");
+    if (S.checkingUpd) return;
+    S.checkingUpd = true;
+    btn.disabled = true;
+    btn.innerHTML = `${icon("refresh")} Revisando…`;
+    q("sis-upd-run-btn").classList.add("hidden");
+    let info;
+    try {
+        info = await invoke("sys_linux_updates_info");
+    } catch (e) {
+        list.innerHTML = `<div class="sis-empty">${escHtml(String(e.message || e))}</div>`;
+        S.checkingUpd = false;
+        btn.disabled = false;
+        btn.innerHTML = `${icon("system_update")} Revisar actualizaciones`;
+        return;
+    }
+    S.updInfo = info;
+    q("sis-upd-reboot").classList.toggle("hidden", !info.reboot_required);
+    const termTxt = info.terminal ? `Terminal: ${escHtml(info.terminal)}` : "No se encontró ninguna terminal, no se podrá actualizar desde aquí";
+    list.innerHTML = `<div class="sis-hint">${escHtml(info.distro)} · ${termTxt}</div>` + info.sources.map(src => `
+        <div class="sis-upd-item" data-upd="${escHtml(src.id)}">
+            <label class="sis-upd-head">
+                <input type="checkbox" data-upd-check ${src.default_on ? "checked" : ""} ${info.terminal ? "" : "disabled"}/>
+                <span class="sis-upd-title">${escHtml(src.label)}</span>
+                <span class="sis-badge" data-upd-badge>${src.run_only ? "Sin revisión previa" : "Revisando…"}</span>
+            </label>
+            <div class="sis-upd-detail">${escHtml(src.detail)}</div>
+            ${src.command.length < 90 ? `<div class="sis-upd-cmd"><code>${escHtml(src.command)}</code></div>` : ""}
+            <div data-upd-extra></div>
+        </div>`).join("");
+    q("sis-upd-run-btn").classList.toggle("hidden", !info.terminal);
+
+    await Promise.all(info.sources.filter(s => !s.run_only).map(async src => {
+        const item = list.querySelector(`[data-upd="${src.id}"]`);
+        if (!item) return;
+        const badge = item.querySelector("[data-upd-badge]");
+        const extra = item.querySelector("[data-upd-extra]");
+        const box = item.querySelector("[data-upd-check]");
+        try {
+            const r = await invoke("sys_linux_updates_check", { id: src.id });
+            const n = r.count;
+            if (r.status === "uptodate") {
+                badge.textContent = "Al día";
+                badge.classList.add("ok");
+                if (box) box.checked = false;
+            } else {
+                badge.textContent = n == null ? "Hay novedades" : (n === 1 ? "1 pendiente" : `${n} pendientes`);
+                badge.classList.add("warn");
+                if (box && src.default_on) box.checked = true;
+            }
+            let html = "";
+            if (r.items && r.items.length) {
+                html += `<details class="sis-upd-more"><summary>Ver lista</summary><div class="sis-upd-pkgs">${r.items.map(i => `<div>${escHtml(i)}</div>`).join("")}</div></details>`;
+            }
+            if (r.note) html += `<div class="sis-upd-note">${escHtml(r.note)}</div>`;
+            extra.innerHTML = html;
+        } catch (e) {
+            badge.textContent = "No se pudo revisar";
+            badge.classList.add("err");
+            extra.innerHTML = `<div class="sis-upd-note">${escHtml(String(e.message || e))}</div>`;
+        }
+    }));
+    S.checkingUpd = false;
+    btn.disabled = false;
+    btn.innerHTML = `${icon("refresh")} Volver a revisar`;
+}
+
+async function doRunLinuxUpdates() {
+    const ids = Array.from(document.querySelectorAll("#sis-upd-list [data-upd]"))
+        .filter(it => it.querySelector("[data-upd-check]")?.checked)
+        .map(it => it.dataset.upd);
+    if (!ids.length) { alert("Marca al menos una fuente para actualizar."); return; }
+    const hint = q("sis-upd-hint");
+    try {
+        const term = await invoke("sys_linux_updates_run", { ids });
+        hint.textContent = `Se abrió ${term}. Ahí te pide la contraseña y verás el avance. Cuando termine, pulsa "Volver a revisar".`;
+    } catch (e) {
+        alert("No se pudo abrir la terminal: " + (e.message || e));
+    }
+}
+
 // ── Info del sistema ─────────────────────────────────────────────────────
 async function doCopySpecs() {
     const btn = q("sis-copy-specs-btn");
@@ -1473,14 +1560,19 @@ registerRenderer("sistema", {
         </div>
       </div>
 
-      <!-- NUEVO: en Linux los drivers se actualizan junto con el resto del
-           sistema -- no hay "Windows Update" que buscar por separado, así
-           que en vez de la sección de arriba (oculta ahí, ver isWindows()
-           más abajo) se muestra este aviso corto señalando el camino real. -->
+      <!-- Linux: los drivers van junto con el resto del sistema, así que en
+           vez de la sección de Windows Update se muestra esta, que revisa y
+           ejecuta las actualizaciones con el gestor real de la distro. -->
       <div class="sis-section hidden" id="sis-section-drivers-linux">
-        <div class="sis-section-header">${icon("system_update")} Actualizaciones de drivers</div>
+        <div class="sis-section-header">${icon("system_update")} Actualizaciones</div>
         <div class="sis-section-body">
-          <div class="sis-hint">En Linux los drivers se actualizan junto con el resto del sistema, no por separado -- usa el actualizador de tu distro (ej. <code>sudo pacman -Syu</code> en Arch/CachyOS, <code>sudo apt upgrade</code> en Debian/Ubuntu, <code>sudo dnf upgrade</code> en Fedora).</div>
+          <div class="sis-hint" id="sis-upd-hint">Revisa lo pendiente en el sistema, las apps y el firmware. Revisar no pide contraseña; al actualizar se abre tu terminal y ahí se la pide sudo.</div>
+          <div class="sis-row">
+            <button type="button" class="sis-btn sis-btn-primary" id="sis-upd-check-btn">${icon("system_update")} Revisar actualizaciones</button>
+            <button type="button" class="sis-btn hidden" id="sis-upd-run-btn">${icon("system_update")} Actualizar lo marcado</button>
+          </div>
+          <div class="sis-upd-banner hidden" id="sis-upd-reboot">${icon("warning")} Hay que reiniciar para terminar una actualización anterior.</div>
+          <div class="sis-driver-list" id="sis-upd-list"></div>
         </div>
       </div>
 
@@ -1723,6 +1815,8 @@ registerRenderer("sistema", {
         // van a fallar.
         q("sis-section-drivers").classList.toggle("hidden", !isWindows());
         q("sis-section-drivers-linux").classList.toggle("hidden", isWindows());
+        q("sis-upd-check-btn").onclick = doCheckLinuxUpdates;
+        q("sis-upd-run-btn").onclick = doRunLinuxUpdates;
         q("sis-driver-search-btn").onclick = doSearchDrivers;
         q("sis-driver-winupdate-btn").onclick = () => invoke("sys_open_windows_update").catch(e => alert("No se pudo abrir Windows Update: " + (e.message || e)));
         q("sis-copy-specs-btn").onclick = doCopySpecs;

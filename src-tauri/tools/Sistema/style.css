@@ -500,3 +500,21 @@ html .sis-slider { accent-color: var(--accent); }
 /* Modal y avisos */
 html .sis-modal { border-radius: 14px; background: var(--bg-surface); border: 1px solid var(--border); box-shadow: 0 20px 50px rgba(0,0,0,.35); }
 html .sis-toast { border-radius: 12px; background: var(--bg-surface); border: 1px solid var(--border); box-shadow: 0 14px 34px rgba(0,0,0,.28); }
+
+/* ── Actualizaciones (Linux) ── */
+.sis-upd-item { padding: 9px 10px; background: var(--bg-hover); border-radius: var(--radius, 4px); font-size: .78rem; display: flex; flex-direction: column; gap: 4px; }
+.sis-upd-head { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.sis-upd-head input { width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; flex: none; }
+.sis-upd-title { font-weight: 600; flex: 1; min-width: 0; }
+.sis-upd-detail { font-size: .72rem; color: var(--text-muted); padding-left: 23px; }
+.sis-upd-cmd { padding-left: 23px; }
+.sis-upd-cmd code { font-size: .68rem; color: var(--text-muted); word-break: break-all; }
+.sis-upd-note { font-size: .7rem; color: var(--text-muted); padding-left: 23px; }
+.sis-upd-more { padding-left: 23px; font-size: .72rem; }
+.sis-upd-more summary { cursor: pointer; color: var(--text-secondary); }
+.sis-upd-pkgs { max-height: 180px; overflow: auto; margin-top: 4px; font-family: var(--font-mono, monospace); font-size: .68rem; display: flex; flex-direction: column; gap: 1px; }
+.sis-upd-banner { padding: 7px 10px; border-radius: var(--radius, 4px); background: var(--bg-hover); font-size: .76rem; display: flex; gap: 6px; align-items: center; border: 1px solid var(--accent); }
+.sis-badge.ok { color: var(--success, #3fb27f); }
+.sis-badge.warn { color: var(--accent); }
+.sis-badge.err { color: var(--danger, #e5484d); }
+#sis-upd-run-btn.hidden, .sis-upd-banner.hidden { display: none !important; }
