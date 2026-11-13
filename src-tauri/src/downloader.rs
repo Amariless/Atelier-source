@@ -519,6 +519,9 @@ pub(crate) async fn run_ytdlp(args: &[&str], timeout_secs: u64) -> Result<(i32, 
     cmd.stdout(Stdio::piped());
     cmd.stderr(Stdio::piped());
     cmd.stdin(Stdio::null());
+    // Si vence el tiempo de espera (o se cancela la búsqueda) el proceso
+    // muere con el futuro, en vez de quedarse huérfano consumiendo red.
+    cmd.kill_on_drop(true);
     // FIX (downloader #1): yt-dlp es Python por debajo. Sin forzar la
     // codificación, en Windows su salida estándar cae al codepage de la
     // consola heredado del proceso padre (casi nunca UTF-8) porque aquí no
@@ -582,6 +585,7 @@ async fn run_ytdlp_download_streaming(
     cmd.stdout(Stdio::piped());
     cmd.stderr(Stdio::piped());
     cmd.stdin(Stdio::null());
+    cmd.kill_on_drop(true);
     cmd.env("PYTHONIOENCODING", "utf-8");
     cmd.env("PYTHONUTF8", "1");
     #[cfg(windows)]
@@ -1327,7 +1331,7 @@ pub async fn dl_fetch_info(url: String, smart_search: Option<bool>) -> Result<se
         // Tope de tiempo: si otras fuentes tardan, se usa la URL original en
         // vez de dejar la tarjeta en "analizando" sin fin.
         let best = tokio::time::timeout(
-            Duration::from_secs(25),
+            Duration::from_secs(15),
             find_best_candidate(&artist_name, search_title, duration_secs, None),
         )
         .await

@@ -633,6 +633,92 @@ pub struct ExplorerSuggestion {
 }
 
 #[allow(clippy::too_many_arguments)]
+// ══════════════════════════════════════════════════════════════════════════
+//  ELECCIÓN DE SEMILLAS
+// ══════════════════════════════════════════════════════════════════════════
+// Antes las semillas salían de recorrer la lista de artistas en orden, de a 6:
+// con la misma biblioteca siempre se veía lo mismo. Ahora es un muestreo
+// ponderado sin repetición:
+//   * pesa más quien tiene más canciones (raíz cuadrada, para que unos pocos
+//     artistas enormes no se lleven todo),
+//   * un tercio de las semillas sale de los artistas con pocas canciones, que
+//     son justo los que menos se exploran,
+//   * lo usado hace poco pesa casi nada, así que cada lote cambia.
+
+static RECENT_SEEDS: Lazy<Mutex<std::collections::VecDeque<String>>> =
+    Lazy::new(|| Mutex::new(std::collections::VecDeque::new()));
+
+struct Rng(u64);
+impl Rng {
+    fn new(salt: u64) -> Self {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos() as u64)
+            .unwrap_or(0x9E37_79B9_7F4A_7C15);
+        Rng((nanos ^ salt.wrapping_mul(0x9E37_79B9_7F4A_7C15)) | 1)
+    }
+    fn next_f64(&mut self) -> f64 {
+        // xorshift64*
+        let mut x = self.0;
+        x ^= x >> 12;
+        x ^= x << 25;
+        x ^= x >> 27;
+        self.0 = x;
+        (x.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 11) as f64 / (1u64 << 53) as f64
+    }
+}
+
+fn weighted_take(pool: &mut Vec<(String, f64)>, k: usize, rng: &mut Rng) -> Vec<String> {
+    let mut out = Vec::new();
+    while out.len() < k && !pool.is_empty() {
+        let total: f64 = pool.iter().map(|(_, w)| *w).sum();
+        let mut roll = rng.next_f64() * total;
+        let mut idx = pool.len() - 1;
+        for (i, (_, w)) in pool.iter().enumerate() {
+            if roll < *w { idx = i; break; }
+            roll -= *w;
+        }
+        out.push(pool.remove(idx).0);
+    }
+    out
+}
+
+fn pick_seeds(eligible: &[(String, u32)], want: usize, salt: u64) -> Vec<String> {
+    let want = want.min(eligible.len());
+    if want == 0 { return Vec::new(); }
+    let recent: HashSet<String> = RECENT_SEEDS.lock().map(|r| r.iter().cloned().collect()).unwrap_or_default();
+    let mut rng = Rng::new(salt);
+
+    let mut counts: Vec<u32> = eligible.iter().map(|(_, c)| *c).collect();
+    counts.sort_unstable();
+    let median = counts[counts.len() / 2];
+
+    let weight = |name: &str, count: u32, flat: bool| -> f64 {
+        let base = if flat { 1.0 } else { (count.max(1) as f64).sqrt() };
+        if recent.contains(&normalize_compare(name)) { base * 0.08 } else { base }
+    };
+
+    let cold_n = if eligible.len() >= 6 { (want + 2) / 3 } else { 0 };
+    let mut cold_pool: Vec<(String, f64)> = eligible.iter()
+        .filter(|(_, c)| *c <= median)
+        .map(|(n, c)| (n.clone(), weight(n, *c, true)))
+        .collect();
+    let mut picked = weighted_take(&mut cold_pool, cold_n, &mut rng);
+
+    let mut main_pool: Vec<(String, f64)> = eligible.iter()
+        .filter(|(n, _)| !picked.contains(n))
+        .map(|(n, c)| (n.clone(), weight(n, *c, false)))
+        .collect();
+    picked.extend(weighted_take(&mut main_pool, want - picked.len(), &mut rng));
+
+    if let Ok(mut r) = RECENT_SEEDS.lock() {
+        for n in &picked { r.push_back(normalize_compare(n)); }
+        let cap = (eligible.len() / 2).clamp(12, 60);
+        while r.len() > cap { r.pop_front(); }
+    }
+    picked
+}
+
 #[tauri::command]
 pub async fn expl_get_recommendations(
     app: AppHandle,
@@ -839,21 +925,19 @@ pub async fn expl_get_recommendations(
     // arriba del archivo). El género ya no pasa por aquí (ver bloque de
     // arriba) -- si llegamos hasta este punto es porque no hay
     // genre_filter activo.
-    let eligible: Vec<String> = library_artists
+    let eligible: Vec<(String, u32)> = library_artists
         .iter()
         .filter(|(_name, count)| {
             if let Some(min) = min_seed_count { if *count < min { return false; } }
             if let Some(max) = max_seed_count { if *count > max { return false; } }
             true
         })
-        .map(|(name, _)| name.clone())
+        .cloned()
         .collect();
     if eligible.is_empty() {
         return Ok(Vec::new());
     }
-    let n = eligible.len();
-    let start = seed_offset % n;
-    let seeds: Vec<String> = eligible.iter().cloned().cycle().skip(start).take(6.min(n)).collect();
+    let seeds: Vec<String> = pick_seeds(&eligible, 6, seed_offset as u64);
 
     // NUEVO: si se está filtrando por "cuántas canciones tienes de este
     // artista", lo que se busca es específicamente MÁS canciones DE esos
@@ -1080,4 +1164,37 @@ pub async fn expl_get_library_facets(app: AppHandle, music_folder: Option<String
     genres.sort();
 
     Ok(LibraryFacets { artists: artist_facets, genres })
+}
+
+#[cfg(test)]
+mod seed_tests {
+    use super::*;
+
+    fn lib(n: usize) -> Vec<(String, u32)> {
+        (0..n).map(|i| (format!("Artista {i}"), (i as u32 % 9) + 1)).collect()
+    }
+
+    #[test]
+    fn semillas_sin_repetidos_y_cantidad_correcta() {
+        let l = lib(40);
+        let s = pick_seeds(&l, 6, 1);
+        assert_eq!(s.len(), 6);
+        let uniq: HashSet<_> = s.iter().collect();
+        assert_eq!(uniq.len(), 6);
+    }
+
+    #[test]
+    fn biblioteca_chica_devuelve_todo() {
+        assert_eq!(pick_seeds(&lib(3), 6, 1).len(), 3);
+        assert!(pick_seeds(&[], 6, 1).is_empty());
+    }
+
+    #[test]
+    fn lotes_seguidos_cambian() {
+        let l = lib(60);
+        let a: HashSet<_> = pick_seeds(&l, 6, 10).into_iter().collect();
+        let b: HashSet<_> = pick_seeds(&l, 6, 11).into_iter().collect();
+        // Lo usado hace poco pesa casi nada: casi nunca se repite el lote.
+        assert!(a.intersection(&b).count() <= 2);
+    }
 }
