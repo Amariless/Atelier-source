@@ -196,7 +196,8 @@ function widgetHtml(id, v) {
     else if (v.value) inner += `<b class="ctxt">${esc(v.value)}</b>`;
     if (v.update) inner += `<span class="dotk upd"></span>`;
     const title = w.name;
-    return `<${tag} class="${cls}" data-w="${id}" title="${esc(title)}">${inner}</${close}>`;
+    const aria = esc(v.value ? `${title}: ${v.value}` : title);
+    return `<${tag} class="${cls}" data-w="${id}" title="${esc(title)}" aria-label="${aria}">${inner}</${close}>`;
 }
 
 function renderBar() {
