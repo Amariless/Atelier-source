@@ -4140,6 +4140,7 @@ mod backup_tests {
         assert_eq!(t.artist.as_deref(), Some("Original"));
         assert!(t.genre.is_none(), "el género agregado debía quedar vacío: {:?}", t.genre);
         assert!(md_backup_info(dir.to_string_lossy().to_string()).is_none());
+        let _ = std::fs::remove_file(backup_path_for(&dir));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
