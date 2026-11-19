@@ -20,7 +20,7 @@
     padding-bottom: 4px;
 }
 .sc-left::-webkit-scrollbar { width: 4px; }
-.sc-left::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+.sc-left::-webkit-scrollbar-thumb { background: var(--border); border-radius: var(--radius-sm); }
 .sc-right {
     flex: 1;
     display: flex;
@@ -198,7 +198,7 @@
     background: none; border: none;
     color: var(--text-muted); cursor: pointer;
     font-size: .8rem; padding: 1px 5px;
-    border-radius: 3px; transition: color .1s;
+    border-radius: var(--radius-sm); transition: color .1s;
     flex-shrink: 0;
 }
 .sc-hist-restore:hover { color: var(--accent); }
@@ -212,7 +212,7 @@
     gap: 12px;
     color: var(--text-secondary);
 }
-.sc-empty-icon { font-size: 0; opacity: .2; width: 64px; height: 64px; border-radius: 18px; display: grid; place-items: center; background: color-mix(in srgb, var(--tool, var(--accent)) 14%, transparent); color: var(--tool, var(--accent)); border: 1px dashed color-mix(in srgb, var(--tool, var(--accent)) 45%, transparent); }
+.sc-empty-icon { font-size: 0; opacity: .2; width: 64px; height: 64px; border-radius: var(--radius-lg); display: grid; place-items: center; background: color-mix(in srgb, var(--tool, var(--accent)) 14%, transparent); color: var(--tool, var(--accent)); border: 1px dashed color-mix(in srgb, var(--tool, var(--accent)) 45%, transparent); }
 .sc-empty-txt { font-size: .82rem; }
 .sc-result {
     flex: 1;
@@ -287,7 +287,7 @@
     padding-bottom: 14px;
 }
 .sc-grid::-webkit-scrollbar { width: 3px; }
-.sc-grid::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+.sc-grid::-webkit-scrollbar-thumb { background: var(--border); border-radius: var(--radius-sm); }
 /* Cards */
 .sc-card {
     display: flex;
@@ -295,7 +295,7 @@
     gap: 12px;
     background: color-mix(in srgb, var(--text-primary) 3%, var(--bg-surface));
     border: 1px solid var(--border);
-    border-radius: calc(var(--radius) * 1.5);
+    border-radius: var(--radius-lg);
     padding: 12px 14px;
     transition: border-color .2s, background .2s;
     animation: sc-fadein .3s ease both;
@@ -331,7 +331,7 @@
     letter-spacing: .04em;
     color: var(--theme-accent, var(--accent));
     margin-bottom: 2px;
-    border-radius: calc(var(--radius) * 1.5);
+    border-radius: var(--radius-lg);
     background: color-mix(in srgb, var(--accent) 10%, var(--bg-surface));
     border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
     flex: none;
@@ -383,22 +383,8 @@
     align-items: center;
     opacity: 1;
 }
-.sc-copy-card, .sc-save-card, .sc-saved-up, .sc-saved-down, .sc-saved-del {
-    background: none;
-    border: none;
-    color: var(--text-muted);
-    cursor: pointer;
-    font-size: .85rem;
-    padding: 2px 5px;
-    border-radius: 4px;
-    transition: color .1s, background .1s;
-    flex-shrink: 0;
-}
-.sc-copy-card:hover, .sc-save-card:hover:not(:disabled) { color: var(--text-primary); background: var(--bg-active); }
-.sc-save-card:disabled { color: var(--success); cursor: default; opacity: .8; }
-.sc-saved-up:hover:not(:disabled), .sc-saved-down:hover:not(:disabled) { color: var(--text-primary); background: var(--bg-active); }
-.sc-saved-up:disabled, .sc-saved-down:disabled { opacity: .25; cursor: not-allowed; }
-.sc-saved-del:hover { color: var(--error); background: rgba(224,82,82,.1); }
+.sc-card-actions .ui-ib svg.ic { width: 21px; height: 21px; }
+.sc-save-card:disabled { color: var(--success); opacity: .9; }
 .sc-saved-empty {
     text-align: center;
     padding: 30px 20px;
@@ -450,7 +436,7 @@
     justify-content: center;
     width: 13px;
     height: 13px;
-    border-radius: 50%;
+    border-radius: var(--pill);
     border: 1px solid var(--text-muted);
     color: var(--text-muted);
     font-size: 9px;

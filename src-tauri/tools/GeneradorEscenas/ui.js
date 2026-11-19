@@ -232,13 +232,15 @@ registerRenderer("scene", (() => {
         return _saved.some(s => s.escena === sc.escena && s.estetica === sc.estetica);
     }
 
+    const ICN = name => window.AtelierIcons.svg(name);
+
     async function saveScene(sc, btn) {
         if (isSaved(sc)) return;
         const entry = { ...sc, id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, savedAt: Date.now() };
         _saved.unshift(entry);
         await persistSavedPrompts();
         updateSavedTabCount();
-        if (btn) { btn.textContent = "✓"; btn.disabled = true; btn.title = "Ya guardado"; }
+        if (btn) { btn.innerHTML = ICN("check"); btn.disabled = true; btn.title = "Ya guardado"; }
     }
 
     function renderScenes(data) {
@@ -279,8 +281,8 @@ registerRenderer("scene", (() => {
                     ${hexHtml}
                 </div>
                 <div class="sc-card-actions">
-                    <button class="sc-save-card" title="${alreadySaved ? "Ya guardado" : "Guardar este prompt"}" ${alreadySaved ? "disabled" : ""}>${alreadySaved ? "✓" : "💾"}</button>
-                    <button class="sc-copy-card" title="Copiar escena">⧉</button>
+                    <button class="ui-ib lg sc-save-card" title="${alreadySaved ? "Ya guardado" : "Guardar este prompt"}" ${alreadySaved ? "disabled" : ""}>${ICN(alreadySaved ? "check" : "save")}</button>
+                    <button class="ui-ib lg sc-copy-card" title="Copiar escena">${ICN("copy")}</button>
                 </div>`;
 
             card.querySelectorAll(".sc-hex-chip").forEach(chip => {
@@ -301,8 +303,8 @@ registerRenderer("scene", (() => {
                 e.stopPropagation();
                 window.AtelierClipboard.writeText(sceneCopyText(sc)).catch(() => {});
                 const b = card.querySelector(".sc-copy-card");
-                b.textContent = "✓";
-                setTimeout(() => { b.textContent = "⧉"; }, 1200);
+                b.innerHTML = ICN("check");
+                setTimeout(() => { b.innerHTML = ICN("copy"); }, 1200);
             };
 
             grid.appendChild(card);
@@ -381,7 +383,7 @@ registerRenderer("scene", (() => {
         if (label) label.textContent = `${_saved.length} prompt${_saved.length === 1 ? "" : "s"} guardado${_saved.length === 1 ? "" : "s"}`;
 
         if (!_saved.length) {
-            grid.innerHTML = `<div class="sc-saved-empty">Sin prompts guardados: usa el botón 💾 en cualquier escena generada para agregarla aquí.</div>`;
+            grid.innerHTML = `<div class="sc-saved-empty">Sin prompts guardados: usa el botón de guardar en cualquier escena generada para agregarla aquí.</div>`;
             const empty = $("sc-empty"), result = $("sc-result");
             if (empty) empty.style.display = "none";
             if (result) result.style.display = "flex";
@@ -411,10 +413,10 @@ registerRenderer("scene", (() => {
                     ${hexHtml}
                 </div>
                 <div class="sc-card-actions sc-card-actions--saved">
-                    <button class="sc-saved-up" title="Subir" ${i === 0 ? "disabled" : ""}>▲</button>
-                    <button class="sc-saved-down" title="Bajar" ${i === _saved.length - 1 ? "disabled" : ""}>▼</button>
-                    <button class="sc-copy-card" title="Copiar escena">⧉</button>
-                    <button class="sc-saved-del" title="Eliminar de guardados">✕</button>
+                    <button class="ui-ib lg sc-saved-up" title="Subir" ${i === 0 ? "disabled" : ""}>${ICN("up")}</button>
+                    <button class="ui-ib lg sc-saved-down" title="Bajar" ${i === _saved.length - 1 ? "disabled" : ""}>${ICN("dn")}</button>
+                    <button class="ui-ib lg sc-copy-card" title="Copiar escena">${ICN("copy")}</button>
+                    <button class="ui-ib lg dng sc-saved-del" title="Eliminar de guardados">${ICN("trash")}</button>
                 </div>`;
 
             card.querySelectorAll(".sc-hex-chip").forEach(chip => {
@@ -432,8 +434,8 @@ registerRenderer("scene", (() => {
                 e.stopPropagation();
                 window.AtelierClipboard.writeText(sceneCopyText(sc)).catch(() => {});
                 const b = card.querySelector(".sc-copy-card");
-                b.textContent = "✓";
-                setTimeout(() => { b.textContent = "⧉"; }, 1200);
+                b.innerHTML = ICN("check");
+                setTimeout(() => { b.innerHTML = ICN("copy"); }, 1200);
             };
 
             grid.appendChild(card);

@@ -32,12 +32,12 @@
     background: color-mix(in srgb, var(--text-primary) 3%, var(--bg-surface));
     border: 1px solid var(--border);
     flex-shrink: 0;
-    border-radius: calc(var(--radius) * 1.5);
+    border-radius: var(--radius-lg);
 }
 .sm-status-dot {
     width: 8px;
     height: 8px;
-    border-radius: 50%;
+    border-radius: var(--pill);
     background: var(--text-muted);
     transition: background .2s;
     flex: none;
@@ -115,7 +115,7 @@
     font-size: 11px;
     color: var(--text-secondary);
     border: 1px dashed color-mix(in srgb, var(--tool, var(--accent)) 45%, var(--border));
-    border-radius: calc(var(--radius) * 1.5);
+    border-radius: var(--radius-lg);
     background: color-mix(in srgb, var(--tool, var(--accent)) 7%, var(--bg-surface));
 }
 /* ── Filas (carpetas / dispositivos) ── */
@@ -129,7 +129,7 @@
     border-radius: 0;
 }
 .sm-row:last-child { border-bottom: none; }
-.sm-row-icon { font-size: 16px; width: 38px; text-align: center; height: 38px; border-radius: 10px; display: grid; place-items: center; background: color-mix(in srgb, var(--tool, var(--accent)) 16%, transparent); color: var(--tool, var(--accent)); flex: none; }
+.sm-row-icon { font-size: 16px; width: 38px; text-align: center; height: 38px; border-radius: var(--radius-lg); display: grid; place-items: center; background: color-mix(in srgb, var(--tool, var(--accent)) 16%, transparent); color: var(--tool, var(--accent)); flex: none; }
 /* Íconos reales (SVG de
    Material Symbols, bajados una sola vez a icons/ dentro del proyecto,
    ver ui.js/iconSvg()) en vez de caracteres emoji. currentColor hace que
@@ -142,7 +142,7 @@
 .sm-conn-dot {
     width: 8px;
     height: 8px;
-    border-radius: 50%;
+    border-radius: var(--pill);
     background: var(--text-muted);
     flex: none;
 }
@@ -182,13 +182,13 @@
 .sm-badge.paused { color: var(--text-muted,#666); }
 .sm-badge.off { color: var(--error,#e05252); border-color: var(--error,#e05252); }
 .sm-toggle {
-    width: 30px; height: 17px; border-radius: 10px;
+    width: 30px; height: 17px; border-radius: var(--radius-lg);
     background: var(--border,#333); position: relative; cursor: pointer;
     flex-shrink: 0; transition: background .15s;
 }
 .sm-toggle::after {
     content: ""; position: absolute; top: 2px; left: 2px;
-    width: 13px; height: 13px; border-radius: 50%;
+    width: 13px; height: 13px; border-radius: var(--pill);
     background: var(--text-secondary,#aaa); transition: left .15s, background .15s;
 }
 .sm-toggle.on { background: rgba(240,165,0,.3); }
@@ -200,7 +200,7 @@
     flex-direction: column;
     gap: 6px;
     border: 1px solid var(--border);
-    border-radius: calc(var(--radius) * 1.5);
+    border-radius: var(--radius-lg);
     background: color-mix(in srgb, var(--text-primary) 3%, var(--bg-surface));
 }
 .sm-share-hint {
@@ -224,7 +224,7 @@
 }
 .sm-share-toggle {
     position: relative; flex-shrink: 0;
-    width: 34px; height: 19px; border-radius: 999px;
+    width: 34px; height: 19px; border-radius: var(--pill);
     background: var(--bg-base,#0a0a0a); border: 1px solid var(--border,#333);
     cursor: pointer; transition: background .15s, border-color .15s;
 }
@@ -233,14 +233,14 @@
 }
 .sm-share-toggle-knob {
     position: absolute; top: 2px; left: 2px; width: 13px; height: 13px;
-    border-radius: 50%; background: var(--text-secondary,#ccc);
+    border-radius: var(--pill); background: var(--text-secondary,#ccc);
     transition: transform .18s cubic-bezier(.3,.9,.4,1.3), opacity .12s;
 }
 .sm-share-toggle[data-checked="1"] .sm-share-toggle-knob {
     transform: translateX(15px); background: var(--bg-base,#0a0a0a);
 }
 .sm-share-toggle-spinner {
-    position: absolute; inset: 0; border-radius: 999px;
+    position: absolute; inset: 0; border-radius: var(--pill);
     opacity: 0; pointer-events: none;
     background: radial-gradient(circle, transparent 55%, rgba(0,0,0,.25) 100%);
 }
@@ -277,7 +277,7 @@
     border: 1px solid var(--border);
     box-shadow: 0 14px 34px rgba(0,0,0,.25);
     max-width: 320px;
-    border-radius: 10px;
+    border-radius: var(--radius-lg);
 }
 .sm-icon-picker-opt {
     display: flex; align-items: center; gap: 7px;
@@ -319,7 +319,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: calc(var(--radius) * 1.5);
+    border-radius: var(--radius-lg);
     border: 1px solid var(--border);
 }
 .sm-qr-box svg { width: 100%; height: 100%; }
@@ -349,7 +349,7 @@
     flex-direction: column;
     gap: 6px;
     border: 1px solid var(--border);
-    border-radius: calc(var(--radius) * 1.5);
+    border-radius: var(--radius-lg);
     background: color-mix(in srgb, var(--text-primary) 3%, var(--bg-surface));
 }
 .sm-conflict-group:last-child { border-bottom: none; }
@@ -376,7 +376,7 @@
     padding: 18px;
     text-align: center;
     border: 1px dashed color-mix(in srgb, var(--tool, var(--accent)) 45%, var(--border));
-    border-radius: calc(var(--radius) * 1.5);
+    border-radius: var(--radius-lg);
     background: color-mix(in srgb, var(--tool, var(--accent)) 7%, var(--bg-surface));
     color: var(--text-secondary);
 }

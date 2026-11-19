@@ -29,12 +29,12 @@
     padding: 14px;
     background: color-mix(in srgb, var(--tool, var(--accent)) 7%, var(--bg-surface));
     border: 1px dashed color-mix(in srgb, var(--tool, var(--accent)) 45%, var(--border));
-    border-radius: calc(var(--radius) * 1.5);
+    border-radius: var(--radius-lg);
     text-align: center;
 }
 .kc-download-prompt p { font-size: .84rem; color: var(--text-secondary); line-height: 1.6; margin-bottom: 14px; }
 .kc-download-prompt .kc-row { justify-content: center; }
-.kc-cmd-wrap { margin: 0 0 14px; text-align: left; border: 1px dashed color-mix(in srgb, var(--tool, var(--accent)) 45%, var(--border)); border-radius: calc(var(--radius) * 1.5); background: color-mix(in srgb, var(--tool, var(--accent)) 7%, var(--bg-surface)); padding: 14px; }
+.kc-cmd-wrap { margin: 0 0 14px; text-align: left; border: 1px dashed color-mix(in srgb, var(--tool, var(--accent)) 45%, var(--border)); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--tool, var(--accent)) 7%, var(--bg-surface)); padding: 14px; }
 .kc-distro { color: var(--text-primary); margin-bottom: 6px; font: 700 13px var(--font-display); }
 .kc-cmd-row { display: flex; gap: 8px; align-items: stretch; }
 .kc-cmd {
@@ -75,13 +75,13 @@
     padding: 10px 12px;
     background: color-mix(in srgb, var(--text-primary) 3%, var(--bg-surface));
     border: 1px solid var(--border);
-    border-radius: calc(var(--radius) * 1.5);
+    border-radius: var(--radius-lg);
     flex-shrink: 0;
 }
 .kc-status-dot {
     width: 8px;
     height: 8px;
-    border-radius: 50%;
+    border-radius: var(--pill);
     flex-shrink: 0;
     background: var(--text-muted);
     transition: background .2s;
@@ -105,7 +105,7 @@
 .kc-device-icon.kc-icon,
 .kc-device-icon .kc-icon { width: 20px; height: 20px; vertical-align: middle; }
 .kc-hint--small { font-size: 12px; margin-top: -4px; color: var(--text-secondary); }
-.kc-lock-diag { color: var(--warning, #fbbf24); margin-top: -2px; border: 1px dashed color-mix(in srgb, var(--tool, var(--accent)) 45%, var(--border)); border-radius: calc(var(--radius) * 1.5); background: color-mix(in srgb, var(--tool, var(--accent)) 7%, var(--bg-surface)); padding: 14px; }
+.kc-lock-diag { color: var(--warning, #fbbf24); margin-top: -2px; border: 1px dashed color-mix(in srgb, var(--tool, var(--accent)) 45%, var(--border)); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--tool, var(--accent)) 7%, var(--bg-surface)); padding: 14px; }
 /* FIX (bug reportado -- "la caja del celular no tiene margin que la
    separe de la caja de 'Este equipo'"): #kc-body envuelve .kc-topbar y
    .kc-devices, pero nunca declaraba layout propio -- sin flex/gap, esos
@@ -123,7 +123,7 @@
     padding: 10px 12px;
     background: color-mix(in srgb, var(--text-primary) 3%, var(--bg-surface));
     border: 1px solid var(--border);
-    border-radius: calc(var(--radius) * 1.5);
+    border-radius: var(--radius-lg);
     flex-shrink: 0;
 }
 .kc-my-id-wrap { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
@@ -136,7 +136,7 @@
     color: var(--text-primary, #e0e0e0);
     font-family: var(--font, 'DM Sans', sans-serif);
     font-size: 12px; font-weight: 600; cursor: pointer;
-    white-space: nowrap; border-radius: var(--radius, 4px);
+    white-space: nowrap; border-radius: var(--radius, var(--radius-sm));
     transition: border-color .15s, color .15s, background .15s;
 }
 .kc-btn:hover:not(:disabled) { border-color: var(--accent-dim, var(--accent)); color: var(--accent); }
@@ -154,13 +154,13 @@
     color: var(--text-muted);
     line-height: 1.6;
     border: 1px dashed color-mix(in srgb, var(--tool, var(--accent)) 45%, var(--border));
-    border-radius: calc(var(--radius) * 1.5);
+    border-radius: var(--radius-lg);
     background: color-mix(in srgb, var(--tool, var(--accent)) 7%, var(--bg-surface));
 }
 .kc-device {
     background: color-mix(in srgb, var(--text-primary) 3%, var(--bg-surface));
     border: 1px solid var(--border);
-    border-radius: calc(var(--radius) * 1.5);
+    border-radius: var(--radius-lg);
     overflow: hidden;
 }
 .kc-device-header {
@@ -178,7 +178,7 @@
    plegar/desplegar para esos casos. */
 .kc-device-header--static { cursor: default; }
 .kc-device-header--static:hover { background: none; }
-.kc-device-icon { font-size: 1.3rem; flex-shrink: 0; opacity: .85; width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: color-mix(in srgb, var(--tool, var(--accent)) 16%, transparent); color: var(--tool, var(--accent)); }
+.kc-device-icon { font-size: 1.3rem; flex-shrink: 0; opacity: .85; width: 38px; height: 38px; border-radius: var(--radius-lg); display: grid; place-items: center; background: color-mix(in srgb, var(--tool, var(--accent)) 16%, transparent); color: var(--tool, var(--accent)); }
 .kc-device-main { flex: 1; min-width: 0; }
 .kc-device-name { color: var(--text-primary); font: 700 14px var(--font-display); letter-spacing: -.01em; }
 .kc-device-id { color: var(--text-secondary); word-break: break-all; font: 500 11px var(--font-mono); }
@@ -205,7 +205,7 @@
 .kc-input {
     flex: 1; min-width: 120px;
     background: var(--bg-base, #0a0a0a); border: 1px solid var(--border);
-    border-radius: var(--radius, 4px); color: var(--text-primary);
+    border-radius: var(--radius, var(--radius-sm)); color: var(--text-primary);
     font-family: var(--font); font-size: .82rem; padding: 7px 10px; outline: none;
 }
 .kc-input:focus { border-color: var(--accent-dim, var(--accent)); }
@@ -221,7 +221,7 @@
     color: var(--text-secondary);
     padding: 8px 2px;
     background: var(--bg-hover);
-    border-radius: var(--radius, 4px);
+    border-radius: var(--radius, var(--radius-sm));
     border-bottom: 1px solid var(--border);
 }
 .kc-notif-item--empty { color: var(--text-muted); font-style: italic; }

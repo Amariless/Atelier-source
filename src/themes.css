@@ -14,7 +14,8 @@
      --border
      --accent  --accent-fg              acento y el texto que va encima
      --success  --error  --warning
-     --radius  --radius-lg              forma de controles y de paneles
+     --radius-sm  --radius  --radius-lg  --pill
+                                        forma de detalles, controles, paneles y píldoras (buscador, barras, interruptores)
      --pad  --sheet-r  --sheet-sh       margen, radio y sombra de la hoja
      --dot  --board  --board-size       trama del tablero
      --ui-hl                            brillo superior de los botones
@@ -48,7 +49,7 @@
   --accent: #f0a500; --accent-fg: #0b0b0b;
   --text-primary: #e6e1d6; --text-secondary: #a39d90; --text-muted: #857f73;
   --border: #302e28; --success: #6aa84f; --error: #e5533d; --warning: #f0a500;
-  --radius: 2px; --radius-lg: 3px; --sheet-r: 2px; --pad: 8px;
+  --radius-sm: 1px; --radius: 2px; --radius-lg: 3px; --pill: 2px; --sheet-r: 2px; --pad: 8px;
   --font: var(--font-mono); --font-display: var(--font-mono);
   --dot: rgba(240,165,0,.09); --board-size: 24px 24px;
   --board: linear-gradient(var(--dot) 1px, transparent 1px), linear-gradient(90deg, var(--dot) 1px, transparent 1px);
@@ -60,7 +61,7 @@
   --accent: #8a5300; --accent-fg: #ffffff;
   --text-primary: #1a140a; --text-secondary: #51442a; --text-muted: #6f6246;
   --border: #b3a888; --success: #3a6010; --error: #a52a14; --warning: #8a5300;
-  --radius: 2px; --radius-lg: 3px; --sheet-r: 2px; --pad: 8px;
+  --radius-sm: 1px; --radius: 2px; --radius-lg: 3px; --pill: 2px; --sheet-r: 2px; --pad: 8px;
   --font: var(--font-mono); --font-display: var(--font-mono);
   --dot: rgba(138,83,0,.14); --board-size: 24px 24px;
   --board: linear-gradient(var(--dot) 1px, transparent 1px), linear-gradient(90deg, var(--dot) 1px, transparent 1px);
@@ -74,7 +75,7 @@
   --accent: #ffff55; --accent-fg: #0000aa;
   --text-primary: #ffffff; --text-secondary: #d2d2ff; --text-muted: #a6a6ee;
   --border: #7c7cf0; --success: #55ff55; --error: #ff7070; --warning: #ffff55;
-  --radius: 0px; --radius-lg: 0px; --sheet-r: 0px; --pad: 8px;
+  --radius-sm: 0px; --radius: 0px; --radius-lg: 0px; --pill: 0px; --sheet-r: 0px; --pad: 8px;
   --font: var(--font-mono); --font-display: var(--font-mono);
   --dot: rgba(255,255,255,.18); --board-size: 6px 6px;
   --board: radial-gradient(var(--dot) 1px, transparent 1px);
@@ -86,7 +87,7 @@
   --accent: #ffffff; --accent-fg: #000000;
   --text-primary: #d0d0d0; --text-secondary: #9a9a9a; --text-muted: #7c7c7c;
   --border: #444444; --success: #55ff55; --error: #ff5555; --warning: #ffff55;
-  --radius: 0px; --radius-lg: 0px; --sheet-r: 0px; --pad: 8px;
+  --radius-sm: 0px; --radius: 0px; --radius-lg: 0px; --pill: 0px; --sheet-r: 0px; --pad: 8px;
   --font: var(--font-mono); --font-display: var(--font-mono);
   --dot: rgba(255,255,255,.14); --board-size: 6px 6px;
   --board: radial-gradient(var(--dot) 1px, transparent 1px);
@@ -98,7 +99,7 @@
   --accent: #0050b0; --accent-fg: #ffffff;
   --text-primary: #101010; --text-secondary: #404040; --text-muted: #6a6a6a;
   --border: #9c9c9c; --success: #006a00; --error: #b30000; --warning: #7a5200;
-  --radius: 0px; --radius-lg: 0px; --sheet-r: 0px; --pad: 8px;
+  --radius-sm: 0px; --radius: 0px; --radius-lg: 0px; --pill: 0px; --sheet-r: 0px; --pad: 8px;
   --font: var(--font-mono); --font-display: var(--font-mono);
   --dot: rgba(0,0,0,.2); --board-size: 6px 6px;
   --board: radial-gradient(var(--dot) 1px, transparent 1px);
@@ -112,7 +113,7 @@
   --accent: #33ff33; --accent-fg: #021002;
   --text-primary: #33ff33; --text-secondary: #22b822; --text-muted: #1b9b1b;
   --border: #114011; --success: #33ff33; --error: #ff5050; --warning: #ffcc00;
-  --radius: 0px; --radius-lg: 0px; --sheet-r: 0px; --pad: 8px;
+  --radius-sm: 0px; --radius: 0px; --radius-lg: 0px; --pill: 0px; --sheet-r: 0px; --pad: 8px;
   --font: var(--font-mono); --font-display: var(--font-mono);
   --dot: rgba(51,255,51,.07); --board-size: 100% 3px;
   --board: repeating-linear-gradient(0deg, var(--dot) 0 1px, transparent 1px 3px);
@@ -124,7 +125,7 @@
   --accent: #ffb000; --accent-fg: #100800;
   --text-primary: #ffb000; --text-secondary: #cc8d00; --text-muted: #a87500;
   --border: #4a3000; --success: #a8e040; --error: #ff6040; --warning: #ffd000;
-  --radius: 0px; --radius-lg: 0px; --sheet-r: 0px; --pad: 8px;
+  --radius-sm: 0px; --radius: 0px; --radius-lg: 0px; --pill: 0px; --sheet-r: 0px; --pad: 8px;
   --font: var(--font-mono); --font-display: var(--font-mono);
   --dot: rgba(255,176,0,.07); --board-size: 100% 3px;
   --board: repeating-linear-gradient(0deg, var(--dot) 0 1px, transparent 1px 3px);
@@ -138,7 +139,7 @@
   --accent: #ffffff; --accent-fg: #000000;
   --text-primary: #ffffff; --text-secondary: #c2c2c2; --text-muted: #939393;
   --border: #6a6a6a; --success: #ffffff; --error: #ff8080; --warning: #ffe066;
-  --radius: 0px; --radius-lg: 0px; --sheet-r: 0px; --pad: 8px;
+  --radius-sm: 0px; --radius: 0px; --radius-lg: 0px; --pill: 0px; --sheet-r: 0px; --pad: 8px;
   --font: var(--font-mono); --font-display: var(--font-mono);
   --dot: rgba(255,255,255,.22); --board-size: 8px 8px;
   --sheet-sh: 0 0 0 1px #ffffff;
@@ -149,7 +150,7 @@
   --accent: #000000; --accent-fg: #ffffff;
   --text-primary: #000000; --text-secondary: #3f3f3f; --text-muted: #6e6e6e;
   --border: #8a8a8a; --success: #006600; --error: #b00000; --warning: #7a5200;
-  --radius: 0px; --radius-lg: 0px; --sheet-r: 0px; --pad: 8px;
+  --radius-sm: 0px; --radius: 0px; --radius-lg: 0px; --pill: 0px; --sheet-r: 0px; --pad: 8px;
   --font: var(--font-mono); --font-display: var(--font-mono);
   --dot: rgba(0,0,0,.28); --board-size: 8px 8px;
   --sheet-sh: 0 0 0 1px #000000; --ui-hl: rgba(255,255,255,.9);
@@ -162,7 +163,7 @@
   --accent: #9bbc0f; --accent-fg: #0f380f;
   --text-primary: #cfe36b; --text-secondary: #9bbc0f; --text-muted: #7f9f0d;
   --border: #306230; --success: #9bbc0f; --error: #e4d37a; --warning: #cfe36b;
-  --radius: 0px; --radius-lg: 0px; --sheet-r: 0px; --pad: 10px;
+  --radius-sm: 0px; --radius: 0px; --radius-lg: 0px; --pill: 0px; --sheet-r: 0px; --pad: 10px;
   --font: var(--font-mono); --font-display: var(--font-mono);
   --dot: #174517; --board-size: 8px 8px;
   --board: conic-gradient(var(--dot) 25%, transparent 0 50%, var(--dot) 0 75%, transparent 0);
@@ -176,7 +177,7 @@
   --accent: #00e8ff; --accent-fg: #00131a;
   --text-primary: #e4f6ff; --text-secondary: #8fb4d8; --text-muted: #7298be;
   --border: #1f3050; --success: #36f0a0; --error: #ff5d73; --warning: #ffd23f;
-  --radius: 10px; --radius-lg: 16px; --sheet-r: 18px; --pad: 10px;
+  --radius-sm: 6px; --radius: 10px; --radius-lg: 16px; --sheet-r: 18px; --pad: 10px;
   --font-display: 'Orbitron', var(--font);
   --dot: rgba(0,232,255,.1); --board-size: 28px 28px;
   --board: linear-gradient(var(--dot) 1px, transparent 1px), linear-gradient(90deg, var(--dot) 1px, transparent 1px);
@@ -188,7 +189,7 @@
   --accent: #ff48d4; --accent-fg: #16041a;
   --text-primary: #ffe8fb; --text-secondary: #d49ac8; --text-muted: #b87aac;
   --border: #4a2458; --success: #5cf0b0; --error: #ff6a7f; --warning: #ffd23f;
-  --radius: 10px; --radius-lg: 16px; --sheet-r: 18px; --pad: 10px;
+  --radius-sm: 6px; --radius: 10px; --radius-lg: 16px; --sheet-r: 18px; --pad: 10px;
   --font-display: 'Orbitron', var(--font);
   --dot: rgba(255,72,212,.1); --board-size: 28px 28px;
   --board: linear-gradient(var(--dot) 1px, transparent 1px), linear-gradient(90deg, var(--dot) 1px, transparent 1px);
@@ -202,7 +203,7 @@
   --accent: #ff71ce; --accent-fg: #1a0030;
   --text-primary: #f3e9ff; --text-secondary: #bfa3e6; --text-muted: #a086cc;
   --border: #3a1a72; --success: #05ffa1; --error: #ff6b8b; --warning: #fffb96;
-  --radius: 8px; --radius-lg: 14px; --sheet-r: 16px; --pad: 10px;
+  --radius-sm: 5px; --radius: 8px; --radius-lg: 14px; --sheet-r: 16px; --pad: 10px;
   --dot: rgba(1,205,254,.14); --board-size: 32px 32px;
   --board: linear-gradient(var(--dot) 1px, transparent 1px), linear-gradient(90deg, var(--dot) 1px, transparent 1px);
   --sheet-sh: 0 0 0 1px rgba(255,113,206,.3), 0 10px 34px rgba(255,113,206,.1);
