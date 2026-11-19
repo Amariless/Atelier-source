@@ -402,27 +402,6 @@ fn get_tool_ui(app: AppHandle, tool_id: String) -> String {
         }
     }
 
-    // Scripts de skins: .js sueltos directamente en Skin/
-    // Estructura esperada: tools/<tool>/Skin/<skin-name>.js
-    //                      tools/<tool>/Skin/<SkinName>/archivos/*.bmp
-    let skin_dir = dir.join("Skin");
-    if skin_dir.is_dir() {
-        let mut skin_scripts: Vec<std::path::PathBuf> = std::fs::read_dir(&skin_dir)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.is_file() && p.extension().map(|e| e == "js").unwrap_or(false))
-            .collect();
-        skin_scripts.sort();
-        for path in skin_scripts {
-            if let Ok(s) = std::fs::read_to_string(&path) {
-                out.push_str(&s);
-                out.push('\n');
-            }
-        }
-    }
-
     out
 }
 
@@ -591,7 +570,7 @@ fn read_audio_file(path: String) -> Result<String, String> {
 }
 
 // ══════════════════════════════════════════════════════
-//  VENTANA: controles y skin
+//  VENTANA: controles
 // ══════════════════════════════════════════════════════
 
 #[tauri::command]

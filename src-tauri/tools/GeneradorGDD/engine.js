@@ -8,11 +8,6 @@ const SECTION_EMOJI = {
 };
 const CUSTOM_EMOJI = "✦";
 
-function mkSub(titulo, contenido) {
-    contenido = contenido || "";
-    return { titulo, contenido, editado: false, _original: contenido, hijos: [] };
-}
-
 // Genera el documento final a partir de la estructura ya editada por el
 // usuario (S.seleccionadas). El contenido de cada subsección/hijo ya viene
 // resuelto: engine.js solo se encarga del formato final por flavor.

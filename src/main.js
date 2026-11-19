@@ -38,13 +38,7 @@ const toolOutput    = document.getElementById("tool-output");
     const dot   = document.getElementById("global-notif-dot");
     const panel = document.getElementById("global-notif-panel");
     const list  = document.getElementById("global-notif-list");
-    // FIX DE VERDAD: "position: fixed" solo escapa de verdad al viewport si
-    // NINGÚN ancestro tiene filter/backdrop-filter/transform/will-change/
-    // contain -- varios skins le ponen backdrop-filter a #app o #sidebar
-    // (windows7, leopard, macos-modern) para el efecto de vidrio esmerilado,
-    // lo que "atrapa" cualquier position:fixed adentro sin importar el
-    // z-index. Sacar el panel del DOM de la sidebar y colgarlo directo de
-    // <body> lo deja fuera del alcance de cualquier skin, actual o futuro.
+    // El panel cuelga de <body>: ningún ancestro con filtro o transformación puede recortarlo.
     if (panel && panel.parentElement !== document.body) {
         document.body.appendChild(panel);
     }
@@ -55,12 +49,7 @@ const toolOutput    = document.getElementById("tool-output");
     function esc(s) {
         return (s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     }
-    // FIX: el panel es hijo de #sidebar-header -- si se lo posiciona con
-    // "position: absolute" queda atrapado en el stacking context de la
-    // sidebar, y cualquier contenido de la herramienta activa con su
-    // propio z-index/position (dropdowns, menús, etc.) termina tapándolo.
-    // Con "position: fixed" respecto a toda la ventana, calculando aquí su
-    // ubicación a partir del puntito, siempre queda por encima de todo.
+    // El panel es "fixed" y se coloca aquí a partir del puntito, así que queda por encima de cualquier herramienta.
     function positionPanel() {
         if (!panel || !dot) return;
         const rect = dot.getBoundingClientRect();
@@ -222,7 +211,7 @@ const registerRenderer = (type, r) => RENDERERS[type] = r;
 const getRenderer      = (type)    => RENDERERS[type] || RENDERERS["none"];
 
 window._toolCtx = {
-    invoke, el, lbl, registerRenderer,
+    invoke, el, registerRenderer,
     get activeTool()    { return activeTool; },
     get toolOutput()    { return toolOutput; },
     get toolInputArea() { return toolInputArea; },
@@ -279,7 +268,7 @@ async function loadToolUi(tool) {
     if (!code || !code.trim()) return;
     try {
         const fn = new Function(
-            "ctx","registerRenderer","getRenderer","invoke","el","lbl",
+            "ctx","registerRenderer","getRenderer","invoke","el",
             "toolOutput","toolInputArea",
             code
         );
@@ -288,7 +277,7 @@ async function loadToolUi(tool) {
         // delegarle su render() a OTRO renderer ya registrado (ver
         // DescargarMusica/ui-shell.js) -- antes solo se exponía
         // registerRenderer (para dar de alta el propio), nunca el getter.
-        fn(window._toolCtx, registerRenderer, getRenderer, invoke, el, lbl,
+        fn(window._toolCtx, registerRenderer, getRenderer, invoke, el,
            toolOutput, toolInputArea);
         _loadedUiScripts.add(tool.id);
     } catch(e) { console.error(`Error ejecutando ui.js de ${tool.id}:`, e); }
@@ -509,8 +498,6 @@ document.getElementById("tabs-hide-btn")?.addEventListener("click", () => {
 
 // ── Helpers ────────────────────────────────────────────
 function el(tag,props={}){ const e=document.createElement(tag); Object.assign(e,props); return e; }
-function lbl(text){ return el("div",{className:"input-label",textContent:text}); }
-function _fmt(s){ const m=Math.floor(Math.abs(s)/60),sec=Math.abs(s)%60; return`${String(m).padStart(2,"0")}:${String(sec).padStart(2,"0")}`; }
 
 // ── Autocompletado deshabilitado globalmente ────────────
 // El webview recuerda lo último escrito en cada <input> y lo sugiere en un
