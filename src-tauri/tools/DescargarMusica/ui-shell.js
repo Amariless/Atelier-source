@@ -70,6 +70,7 @@ registerRenderer("musichub", {
 
         area.querySelectorAll(".mh-tab").forEach(t => {
             t.onclick = () => {
+                if (t.classList.contains("active")) return;
                 area.querySelectorAll(".mh-tab").forEach(x => x.classList.toggle("active", x === t));
                 if (t.dataset.tab === "explorer") mountExplorerIfNeeded();
                 dlPanel.style.display = t.dataset.tab === "downloader" ? "flex" : "none";

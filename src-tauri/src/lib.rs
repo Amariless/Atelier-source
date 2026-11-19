@@ -174,10 +174,8 @@ fn remove_tool_icon(app: AppHandle, tool_id: String) -> Result<(), String> {
 // "/usr/lib/atelier" -- la ruta que usaría un paquete .deb/.rpm de
 // verdad instalado por el gestor de paquetes del sistema, que aquí nunca
 // existió. Esa ruta no existe, tools_dir() apuntaba a
-// "/usr/lib/atelier/tools" (que tampoco existe) y list_tools() (junto
-// con get_themes_css -- de ahí los íconos de la barra de título rotos
-// también, es el mismo themes.css que vive en tools/Settings/) se
-// quedaban sin nada que leer, en silencio. En Windows el mismo
+// "/usr/lib/atelier/tools" (que tampoco existe) y list_tools() se
+// quedaba sin nada que leer, en silencio. En Windows el mismo
 // resource_dir() SIEMPRE devuelve la carpeta del propio .exe sin importar
 // cómo llegó ahí (por eso ahí "simplemente andaba") -- para tratar Linux
 // igual (portable, al lado del binario) se resuelve directo desde
@@ -428,20 +426,6 @@ fn get_tool_ui(app: AppHandle, tool_id: String) -> String {
     out
 }
 
-/// Lee themes.css desde la carpeta Settings.
-/// Los iconos SVG ya están pre-computados como data URIs en el CSS.
-#[tauri::command]
-fn get_themes_css(app: AppHandle) -> String {
-    let dir = tools_dir(&app);
-    for name in ["Settings", "settings"] {
-        let path = dir.join(name).join("themes.css");
-        if path.exists() {
-            return std::fs::read_to_string(path).unwrap_or_default();
-        }
-    }
-    String::new()
-}
-
 #[tauri::command]
 fn get_tools_dir(app: AppHandle) -> String {
     let path = tools_dir(&app);
@@ -528,44 +512,6 @@ fn fs_read_dir(path: String) -> Result<Vec<DirEntryInfo>, String> {
 #[tauri::command]
 fn fs_read_file(path: String) -> Result<Vec<u8>, String> {
     std::fs::read(&path).map_err(|e| format!("No se pudo leer {path}: {e}"))
-}
-
-#[derive(Serialize)]
-struct FileRangeResult {
-    #[serde(rename = "dataB64")]
-    data_b64: String,
-    #[serde(rename = "fileSize")]
-    file_size: u64,
-}
-
-#[tauri::command]
-fn fs_read_file_range(path: String, offset: u64, length: u64) -> Result<FileRangeResult, String> {
-    use std::io::{Read, Seek, SeekFrom};
-    use base64::Engine as _;
-
-    let mut file = std::fs::File::open(&path)
-        .map_err(|e| format!("No se pudo abrir {path}: {e}"))?;
-    let file_size = file
-        .metadata()
-        .map_err(|e| format!("No se pudo leer metadata de {path}: {e}"))?
-        .len();
-
-    if offset >= file_size {
-        return Ok(FileRangeResult { data_b64: String::new(), file_size });
-    }
-
-    file.seek(SeekFrom::Start(offset))
-        .map_err(|e| format!("No se pudo posicionar en {path}: {e}"))?;
-
-    let remaining = file_size - offset;
-    let to_read = if length == 0 { remaining } else { length.min(remaining) };
-
-    let mut buf = vec![0u8; to_read as usize];
-    file.read_exact(&mut buf)
-        .map_err(|e| format!("No se pudo leer rango de {path}: {e}"))?;
-
-    let data_b64 = base64::engine::general_purpose::STANDARD.encode(&buf);
-    Ok(FileRangeResult { data_b64, file_size })
 }
 
 #[tauri::command]
@@ -828,18 +774,6 @@ async fn install_update(app: AppHandle) -> Result<(), String> {
 // ══════════════════════════════════════════════════════
 //  ABRIR
 // ══════════════════════════════════════════════════════
-
-// FIX (compatibilidad Linux): antes invocaba "explorer" directo -- ese
-// binario ni existe en Linux (el explorador de archivos del sistema varía
-// por distro/entorno de escritorio: Nautilus, Dolphin, Thunar, etc.). El
-// crate "open" (ya usado aquí abajo para open_url) ya sabe resolver el
-// abridor correcto por SO para una carpeta -- xdg-open en Linux, explorer
-// en Windows, Finder en macOS -- sin tener que elegir un binario a mano.
-#[tauri::command]
-fn open_tools_folder(app: AppHandle) -> Result<(), String> {
-    let path = tools_dir(&app);
-    open::that(path).map_err(|e| e.to_string())
-}
 
 #[tauri::command]
 fn open_url(url: String) -> Result<(), String> {
@@ -1559,7 +1493,6 @@ pub fn run() {
             get_user_data_dir,
             get_graphics_mode,
             set_graphics_mode,
-            get_themes_css,
             // íconos personalizados por herramienta
             get_tool_icon_overrides,
             set_tool_icon,
@@ -1569,7 +1502,6 @@ pub fn run() {
             read_audio_file,
             fs_read_dir,
             fs_read_file,
-            fs_read_file_range,
             fs_write_file,
             fs_exists,
             fs_mkdir,
@@ -1635,7 +1567,6 @@ pub fn run() {
             syncthing::st_remove_device,
             syncthing::st_share_folder,
             syncthing::st_connections,
-            syncthing::st_my_id_qr,
             syncthing::st_qr_svg,
             syncthing::st_device_id_offline,
             syncthing::st_get_folder_icons,
@@ -1748,7 +1679,6 @@ pub fn run() {
             set_window_bounds,
             get_monitor_size,
             // misc
-            open_tools_folder,
             check_update,
             install_update,
         ])

@@ -20,12 +20,8 @@ let _appVersion = "";
 const toolList      = document.getElementById("tool-list");
 const welcome       = document.getElementById("welcome");
 const toolView      = document.getElementById("tool-view");
-const toolIcon      = document.getElementById("tool-icon");
-const toolName      = document.getElementById("tool-name");
-const toolDesc      = document.getElementById("tool-desc");
 const toolInputArea = document.getElementById("tool-input-area");
 const toolOutput    = document.getElementById("tool-output");
-const styleOverride = document.getElementById("tool-style-override");
 
 // ════════════════════════════════════════════════════════
 //  NOTIFICACIONES GLOBALES (junto al título "tools" del sidebar)
@@ -219,188 +215,6 @@ window.ensureToolMounted = async function ensureToolMounted(toolId) {
 };
 
 // ════════════════════════════════════════════════════════
-//  SKIN MANAGER
-// ════════════════════════════════════════════════════════
-const SkinManager = (() => {
-    const SKINS = {};
-    let _active   = false;
-    let _skinName = null;
-    let _container= null;
-    let _rafId    = null;
-    let _islands  = [];
-    let _lastIgnore = null;
-    let _curX = -1, _curY = -1;
-
-    // Registrar un skin para un tema
-    function register(themeName, skinDef) {
-        SKINS[themeName] = skinDef;
-        SKINS_WITH_SKIN.add(themeName);
-    }
-
-    async function activate(themeName) {
-        if (_active) deactivate();
-        const skin = SKINS[themeName];
-        if (!skin) return;
-
-        _active   = true;
-        _skinName = themeName;
-
-        // Ocultar UI normal, fondo transparente
-        document.getElementById("app").style.display = "none";
-        document.body.style.background = "transparent";
-
-        // Contenedor del skin
-        _container = document.createElement("div");
-        _container.id = "skin-root";
-        _container.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:9000;";
-        document.body.appendChild(_container);
-
-        // Inyectar CSS del skin: anula cualquier tema activo
-        const skinStyleEl = document.createElement("style");
-        skinStyleEl.id = "skin-global-style";
-        skinStyleEl.textContent = `
-            html, body { background: transparent !important; }
-            #app        { display: none !important; }
-            .skin-island { isolation: isolate; }
-        ` + (skin.css || "");
-        document.head.appendChild(skinStyleEl);
-
-        // Expandir ventana
-        const w = skin.windowWidth  || screen.width;
-        const h = skin.windowHeight || screen.height;
-        await invoke("set_window_bounds", { x: 0, y: 0, width: w, height: h });
-
-        // Crear islas
-        _islands = [];
-        for (const def of (skin.islands || [])) {
-            _islands.push(_createIsland(def));
-        }
-
-        // Iniciar loop de cursor
-        _startCursorLoop();
-    }
-
-    function deactivate() {
-        if (!_active) return;
-        _active   = false;
-        _skinName = null;
-        document.getElementById("app").style.display = "";
-        document.body.style.background = "";
-        document.getElementById("skin-global-style")?.remove();
-        if (_container) { _container.remove(); _container = null; }
-        _islands = [];
-        if (_rafId) { cancelAnimationFrame(_rafId); _rafId = null; }
-        invoke("set_ignore_cursor_events", { ignore: false }).catch(() => {});
-        invoke("set_window_bounds", { x: 100, y: 100, width: 900, height: 620 }).catch(() => {});
-        _lastIgnore = null;
-    }
-
-    function isActive()    { return _active; }
-    function currentSkin() { return _skinName; }
-
-    function _createIsland(def) {
-        const el = document.createElement("div");
-        el.className = "skin-island skin-island--" + def.id;
-        el.style.cssText = [
-            "position:absolute",
-            `left:${def.x}px`,
-            `top:${def.y}px`,
-            `width:${def.width}px`,
-            `height:${def.height}px`,
-            "pointer-events:all",
-            "user-select:none"
-        ].join(";");
-
-        if (typeof def.render === "function") def.render(el);
-        _container.appendChild(el);
-
-        const state = {
-            id: def.id, el,
-            x: def.x, y: def.y,
-            w: def.width, h: def.height,
-            draggable: def.draggable !== false,
-            dragging: false, offX: 0, offY: 0,
-        };
-
-        // Drag handle: data-drag-handle en el HTML del render, o toda la isla
-        if (state.draggable) {
-            const handle = el.querySelector("[data-drag-handle]") || el;
-            handle.addEventListener("mousedown", e => {
-                if (e.button !== 0) return;
-                state.dragging = true;
-                state.offX = e.clientX - state.x;
-                state.offY = e.clientY - state.y;
-                e.preventDefault();
-            });
-        }
-
-        return state;
-    }
-
-    // Mouse global para drag
-    document.addEventListener("mousemove", e => {
-        _curX = e.clientX;
-        _curY = e.clientY;
-        if (!_active) return;
-        for (const island of _islands) {
-            if (!island.dragging) continue;
-            island.x = e.clientX - island.offX;
-            island.y = e.clientY - island.offY;
-            island.el.style.left = island.x + "px";
-            island.el.style.top  = island.y + "px";
-        }
-    }, { passive: true });
-
-    document.addEventListener("mouseup", () => {
-        for (const island of _islands) island.dragging = false;
-    });
-
-    // Loop: alternar ignore cursor según si hay elemento real bajo el cursor
-    function _startCursorLoop() {
-        const tick = () => {
-            if (!_active) return;
-            const under = document.elementFromPoint(_curX, _curY);
-            const empty = !under
-                || under === document.documentElement
-                || under === document.body
-                || under.id === "skin-root";
-
-            if (empty !== _lastIgnore) {
-                _lastIgnore = empty;
-                invoke("set_ignore_cursor_events", { ignore: empty }).catch(() => {});
-            }
-            _rafId = requestAnimationFrame(tick);
-        };
-        _rafId = requestAnimationFrame(tick);
-    }
-
-    // Ajustar ventana al bounding box actual de las islas
-    async function fitWindowToIslands(pad = 40) {
-        if (!_islands.length) return;
-        const x1 = Math.min(..._islands.map(i => i.x))       - pad;
-        const y1 = Math.min(..._islands.map(i => i.y))       - pad;
-        const x2 = Math.max(..._islands.map(i => i.x + i.w)) + pad;
-        const y2 = Math.max(..._islands.map(i => i.y + i.h)) + pad;
-        for (const island of _islands) {
-            island.x -= x1; island.y -= y1;
-            island.el.style.left = island.x + "px";
-            island.el.style.top  = island.y + "px";
-        }
-        await invoke("set_window_bounds", {
-            x: Math.round(x1), y: Math.round(y1),
-            width: Math.round(x2 - x1), height: Math.round(y2 - y1)
-        });
-    }
-
-    return { register, activate, deactivate, isActive, currentSkin, fitWindowToIslands };
-})();
-
-window.SkinManager = SkinManager;
-
-// Temas con skin registrado (se puebla al llamar SkinManager.register)
-const SKINS_WITH_SKIN = new Set();
-
-// ════════════════════════════════════════════════════════
 //  SISTEMA DE RENDERERS
 // ════════════════════════════════════════════════════════
 const RENDERERS = {};
@@ -419,35 +233,36 @@ window._toolCtx = {
 registerRenderer("none", { render() {} });
 
 // ════════════════════════════════════════════════════════
-//  CARGA DINÁMICA DE style.css POR HERRAMIENTA
+//  CSS POR HERRAMIENTA
 // ════════════════════════════════════════════════════════
-// FIX (bug reportado -- "se demora un momento el cargar el css de
-// algunas herramientas al abrirlas al inicio"): selectTool() hacía
-// `await invoke("get_tool_style", ...)` CADA VEZ que se abría una
-// herramienta -- un viaje de ida y vuelta por IPC a Rust que lee el
-// archivo del disco de nuevo, y ese await bloqueaba a render() (nada
-// nuevo aparecía en pantalla hasta que terminaba). Justo al arrancar la
-// app, con el disco todavía "frío" y compitiendo con la carga en
-// paralelo de TODOS los ui.js (ver loadToolUi más abajo), ese primer
-// viaje se sentía. Mismo remedio que ya usa _loadedUiScripts para el
-// JS: precargar el CSS de TODAS las herramientas en paralelo al
-// arrancar (mientras el usuario todavía está mirando la pantalla de
-// bienvenida, sin bloquear nada) y cachearlo -- así selectTool() casi
-// nunca tiene que esperar de verdad. Se cachea para toda la vida del
-// proceso a propósito: "Compilar y actualizar" relanza la app entera
-// (ver update_helper.sh), así que un CSS editado se ve solo con eso, no
-// hace falta invalidar nada aquí.
-const _toolStyleCache = new Map(); // tool.id -> CSS (string)
-async function loadToolStyle(tool) {
-    if (!tool.has_style) return;
-    if (_toolStyleCache.has(tool.id)) return;
-    try {
-        const css = await invoke("get_tool_style", { toolId: tool.id });
-        _toolStyleCache.set(tool.id, css || "");
-    } catch (e) {
-        console.error(`Error cargando el CSS de ${tool.id}:`, e);
-        _toolStyleCache.set(tool.id, "");
+// El style.css de cada herramienta se lee y se analiza una sola vez, al
+// arrancar y en paralelo, en su propio <style>. Cambiar de herramienta solo
+// activa su hoja y desactiva las demás: no hay nada que volver a leer ni a
+// analizar al abrirla. Como el CSS de una herramienta no está acotado, las
+// hojas inactivas se mantienen apagadas para que no se pisen entre sí.
+const _toolStyles = new Map(); // tool.id -> Promise<HTMLStyleElement>
+
+function loadToolStyle(tool) {
+    if (!tool.has_style) return Promise.resolve(null);
+    if (!_toolStyles.has(tool.id)) {
+        _toolStyles.set(tool.id, (async () => {
+            let css = "";
+            try { css = await invoke("get_tool_style", { toolId: tool.id }); }
+            catch (e) { console.error(`Error cargando el CSS de ${tool.id}:`, e); }
+            const style = document.createElement("style");
+            style.dataset.tool = tool.id;
+            style.textContent = css || "";
+            document.head.appendChild(style);
+            style.sheet.disabled = tool.id !== activeTool?.id;
+            return style;
+        })());
     }
+    return _toolStyles.get(tool.id);
+}
+
+async function activateToolStyle(tool) {
+    await loadToolStyle(tool);
+    for (const [id, pending] of _toolStyles) (await pending).sheet.disabled = id !== tool.id;
 }
 
 // ════════════════════════════════════════════════════════
@@ -466,7 +281,6 @@ async function loadToolUi(tool) {
         const fn = new Function(
             "ctx","registerRenderer","getRenderer","invoke","el","lbl",
             "toolOutput","toolInputArea",
-            "SkinManager",
             code
         );
         // NUEVO (general #1, fusión Audio Downloader + Explorador de
@@ -475,8 +289,7 @@ async function loadToolUi(tool) {
         // DescargarMusica/ui-shell.js) -- antes solo se exponía
         // registerRenderer (para dar de alta el propio), nunca el getter.
         fn(window._toolCtx, registerRenderer, getRenderer, invoke, el, lbl,
-           toolOutput, toolInputArea,
-           SkinManager);
+           toolOutput, toolInputArea);
         _loadedUiScripts.add(tool.id);
     } catch(e) { console.error(`Error ejecutando ui.js de ${tool.id}:`, e); }
 }
@@ -485,68 +298,6 @@ async function loadToolUi(tool) {
 //  CORE
 // ════════════════════════════════════════════════════════
 async function init() {
-    // Themes CSS
-    try {
-        const themesCSS = await invoke("get_themes_css");
-        if (themesCSS) {
-            const styleEl = document.getElementById("themes-style");
-            if (styleEl) styleEl.textContent = themesCSS;
-        }
-    } catch(e) { console.warn("No se pudo cargar themes.css:", e); }
-
-    // Aplicar tema y escuchar cambios futuros
-    // Rediseño Atelier: una sola vez se pasa al tema nuevo (claro u oscuro según
-    // el sistema). Después se respeta lo que se elija en Configuración.
-    try {
-        if (localStorage.getItem("atelier-design") !== "1") {
-            localStorage.setItem("atelier-design", "1");
-            localStorage.setItem("atelier-theme", _defaultThemeId());
-        }
-    } catch (e) { /* sin almacenamiento */ }
-    _applyTheme(localStorage.getItem("atelier-theme") || _defaultThemeId());
-    window.addEventListener("storage", e => {
-        if (e.key === "atelier-theme") _applyTheme(e.newValue || _defaultThemeId());
-    });
-
-    // NUEVO (Apariencia): tamaño general de la interfaz -- a diferencia de
-    // solo agrandar la fuente (que en esta app usa clamp()/rem y ya se
-    // adapta un poco solo al viewport), esto escala TODO (íconos, padding,
-    // botones) parejo. "zoom" es propiedad de Chromium -- WebView2 lo es,
-    // así que funciona sin tener que convertir cada medida px del CSS a
-    // unidades relativas.
-    _applyUiScale(localStorage.getItem("atelier-ui-scale") || "100");
-    window.addEventListener("storage", e => {
-        if (e.key === "atelier-ui-scale") _applyUiScale(e.newValue || "100");
-    });
-
-    // NUEVO (Apariencia): color de acento propio, pisa el del tema activo
-    // sin cambiar el resto de sus colores -- inline style en <html> le
-    // gana a la regla [data-theme="x"]{--accent:...} del stylesheet de
-    // temas sin importar cuál esté activa, así que sigue funcionando
-    // aunque el usuario cambie de tema después.
-    _applyAccentOverride(localStorage.getItem("atelier-accent-override") || "");
-    window.addEventListener("storage", e => {
-        if (e.key === "atelier-accent-override") _applyAccentOverride(e.newValue || "");
-    });
-
-    // Animaciones: "auto" sigue al sistema (prefers-reduced-motion), "reduce"
-    // las acorta siempre y "full" las deja siempre. Ver [data-motion] en styles.css.
-    const _applyMotion = v => {
-        if (v === "reduce" || v === "full") document.documentElement.setAttribute("data-motion", v);
-        else document.documentElement.removeAttribute("data-motion");
-    };
-    _applyMotion(localStorage.getItem("atelier-motion") || "auto");
-    window.addEventListener("storage", e => {
-        if (e.key === "atelier-motion") _applyMotion(e.newValue || "auto");
-    });
-
-    // NUEVO (Apariencia): posición del panel lateral (izquierda/derecha/
-    // arriba/abajo) -- ver reglas [data-sidebar-pos=...] en styles.css.
-    _applySidebarPosition(localStorage.getItem("atelier-sidebar-pos") || "left");
-    window.addEventListener("storage", e => {
-        if (e.key === "atelier-sidebar-pos") _applySidebarPosition(e.newValue || "left");
-    });
-
     tools = await invoke("list_tools");
     // NUEVO (general #3): ícono propio subido por el usuario (ver
     // set_tool_icon/remove_tool_icon en lib.rs, y el panel "Apariencia" de
@@ -587,57 +338,6 @@ async function init() {
     await restoreSession();
 }
 
-function _applyUiScale(pct) {
-    const p = parseInt(pct, 10);
-    document.documentElement.style.zoom = (p && p > 0 ? p : 100) + "%";
-}
-
-function _applyAccentOverride(color) {
-    if (color) {
-        document.documentElement.style.setProperty("--accent", color);
-        document.documentElement.style.setProperty("--theme-accent", color);
-    } else {
-        document.documentElement.style.removeProperty("--accent");
-        document.documentElement.style.removeProperty("--theme-accent");
-    }
-}
-
-// NUEVO (Apariencia): mueve el panel lateral a izquierda/derecha/arriba/
-// abajo -- el trabajo real lo hacen las reglas [data-sidebar-pos=...] en
-// styles.css (incluida la reconversión de la lista de herramientas en
-// pestañas horizontales cuando está arriba/abajo); aquí solo se pone el
-// atributo.
-function _applySidebarPosition(pos) {
-    const validPositions = ["left", "right", "top", "bottom"];
-    const resolved = validPositions.includes(pos) ? pos : "left";
-    const app = document.getElementById("app");
-    if (app) app.setAttribute("data-sidebar-pos", resolved);
-    // FIX (bug reportado -- "arriba/abajo, la barra para moverme entre
-    // herramientas se sale de la pestaña y no se puede usar porque el
-    // mouse se pone en modo redimensionar"): #app-resize-zones vive FUERA
-    // de #app (hermano anterior en el body, ver index.html), así que un
-    // selector basado en #app[data-sidebar-pos=...] no puede alcanzarlo --
-    // se repite el mismo atributo aquí, en <html>, que sí es ancestro común
-    // de los dos (mismo lugar donde ya vive data-theme).
-    document.documentElement.setAttribute("data-sidebar-pos", resolved);
-}
-
-function _defaultThemeId() {
-    return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "atelier-dark" : "atelier-light";
-}
-function _applyTheme(theme) {
-    document.documentElement.setAttribute("data-theme", theme);
-
-    // Si ya hay un skin activo del mismo tema, no hacer nada
-    if (SkinManager.isActive() && SkinManager.currentSkin() === theme) return;
-
-    // Desactivar skin anterior si lo hay
-    if (SkinManager.isActive()) SkinManager.deactivate();
-
-    // Activar skin si este tema lo tiene registrado
-    if (SKINS_WITH_SKIN.has(theme)) SkinManager.activate(theme);
-}
-
 function renderSidebar() {
     toolList.innerHTML="";
     if(!tools.length){
@@ -665,7 +365,7 @@ function renderSidebar() {
             const meta = shell.meta(tool);
             const item = el("div", { className: "tool-item" }); item.dataset.id = tool.id;
             item.setAttribute("role", "button"); item.tabIndex = 0;
-            item.style.setProperty("--tool", meta.color);
+            item.style.setProperty("--tool-color", meta.color);
             item.title = tool.name; item.dataset.tip = tool.name;
             const iconHtml = tool.icon_image
                 ? `<img class="tool-item-icon-img" src="${tool.icon_image}" alt="">`
@@ -695,15 +395,7 @@ window.AlejoRefreshToolIcons = async function() {
         renderSidebar();
         if (activeTool) {
             const cur = tools.find(t => t.id === activeTool.id);
-            if (cur) {
-                activeTool.custom_icon = cur.custom_icon;
-                activeTool.icon_image  = cur.icon_image;
-                if (activeTool.icon_image) {
-                    toolIcon.innerHTML = `<img src="${activeTool.icon_image}" alt="" style="width:1em;height:1em;object-fit:contain;vertical-align:-0.15em;">`;
-                } else {
-                    toolIcon.textContent = activeTool.icon;
-                }
-            }
+            if (cur) { activeTool = cur; applyToolChrome(cur); }
         }
     } catch (e) { console.error("AlejoRefreshToolIcons:", e); }
 };
@@ -726,19 +418,8 @@ async function selectTool(tool) {
     document.querySelectorAll(".tool-item").forEach(e=>e.classList.toggle("active",e.dataset.id===tool.id));
     welcome.classList.add("hidden"); toolView.classList.remove("hidden");
 
-    if (tool.icon_image) {
-        toolIcon.innerHTML = `<img src="${tool.icon_image}" alt="" style="width:1em;height:1em;object-fit:contain;vertical-align:-0.15em;">`;
-    } else {
-        toolIcon.textContent = tool.icon;
-    }
-    toolName.textContent=tool.name; toolDesc.textContent=tool.description;
     applyToolChrome(tool);
-    if (tool.has_style) {
-        await loadToolStyle(tool); // no-op si ya se precargó al arrancar -- ver init()
-        styleOverride.textContent = _toolStyleCache.get(tool.id) || "";
-    } else {
-        styleOverride.textContent = "";
-    }
+    await activateToolStyle(tool);
 
     hideAllPersistentContainersExcept(tool.persistent ? tool.id : null);
 
@@ -772,12 +453,12 @@ async function selectTool(tool) {
 // color de la herramienta tiñe el riel, la línea superior y los acentos.
 function applyToolChrome(tool) {
     const meta = window.AtelierShell.meta(tool);
-    document.documentElement.style.setProperty("--tool", meta.color);
+    document.documentElement.style.setProperty("--tool-color", meta.color);
     const title = document.getElementById("titlebar-title");
     if (title) title.textContent = tool.name;
     const badge = document.getElementById("tb-badge");
     if (badge) {
-        badge.style.setProperty("--tool", meta.color);
+        badge.style.setProperty("--tool-color", meta.color);
         badge.innerHTML = tool.icon_image
             ? `<img src="${tool.icon_image}" alt="">`
             : (window.AtelierShell.icons[meta.icon] || "");
@@ -812,17 +493,11 @@ async function restoreSession() {
     else saveSession();
 }
 
-// NUEVO (pedido del usuario -- "el botón para esconder las pestañas
-// debería estar arriba junto al que esconde la barra izquierda"): este
-// botón genérico del header vive aquí (main.js, compartido por todas las
-// herramientas) pero solo tiene sentido para Documentos de Diseño (la
-// única con una tira de pestañas propia) -- se muestra/oculta según si
-// la herramienta activa en este momento tiene ese elemento en su DOM.
+// El botón de plegar las pestañas solo tiene sentido mientras Preproducción
+// (la única herramienta con una tira de pestañas propia) está a la vista.
 function updateTabsHideBtnVisibility() {
-    const btn = document.getElementById("tabs-hide-btn");
-    if (!btn) return;
     const tabsRoot = document.getElementById("gdd-tabs-root");
-    btn.classList.toggle("hidden", !tabsRoot);
+    document.getElementById("tabs-hide-btn")?.classList.toggle("hidden", !(tabsRoot && tabsRoot.getClientRects().length));
 }
 document.getElementById("tabs-hide-btn")?.addEventListener("click", () => {
     const tabsRoot = document.getElementById("gdd-tabs-root");
@@ -941,34 +616,6 @@ function applyFullscreenVisual(isFullscreen) {
     _isFullscreen = !!isFullscreen;
     document.body.classList.toggle("fs-active", _isFullscreen);
 }
-
-// FIX: este botón NO es de pantalla completa -- es solo para ocultar la
-// barra lateral de herramientas y ganar espacio horizontal. Pantalla
-// completa de verdad es un tema aparte, con F11 (o Escape para salir).
-document.getElementById("immersive-btn")?.addEventListener("click", () => {
-    document.getElementById("sidebar")?.classList.toggle("collapsed");
-});
-
-// NUEVO (pedido del usuario -- "un botón al lado del que esconde la barra
-// lateral que también esconda el panel de arriba (nombre/descripción) Y la
-// tira de pestañas propia de la herramienta si tiene una (como GDD/Reloj)
-// -- que quede una tira fina con menos opacidad que se expande al pasar el
-// mouse"): a diferencia de #tabs-hide-btn (específico de Documentos de
-// Diseño, colapsa SOLO su tira de pestañas), este es genérico -- vive para
-// TODAS las herramientas por igual. Cualquier herramienta que tenga su
-// propia tira de pestañas arriba del todo simplemente le agrega la clase
-// compartida "tool-top-tabs" (ver .gdd-doctabs-row en GeneradorGDD/ui.js y
-// .pomo-tabs en Reloj/ui.js) -- el CSS de aquí (styles.css) se encarga del
-// resto sin que main.js tenga que saber nada de la herramienta activa.
-document.getElementById("top-hide-btn")?.addEventListener("click", () => {
-    document.getElementById("tool-view")?.classList.toggle("top-collapsed");
-});
-
-// ── Botones fijos ──────────────────────────────────────
-document.getElementById("open-tools-folder")?.addEventListener("click", async () => {
-    try { await invoke("open_tools_folder"); }
-    catch(e) { alert("Error abriendo carpeta: " + e); }
-});
 
 // FIX (auditoría de diseño -- set de íconos propio): antes cada estado
 // pisaba el textContent del botón con un glifo suelto (…, ✓, ✗, ⟳), cada
@@ -1090,17 +737,9 @@ setTimeout(() => checkForUpdate(false), 8000);
 setInterval(() => checkForUpdate(false), 6 * 60 * 60 * 1000);
 
 // ── Titlebar ───────────────────────────────────────────
-// Reemplazar el texto de los botones por spans vacíos para que los temas pongan iconos con CSS
-const minBtn = document.getElementById("tb-min");
-const maxBtn = document.getElementById("tb-max");
-const closeBtn = document.getElementById("tb-close");
-if (minBtn) { minBtn.innerHTML = '<span class="icon"></span>'; }
-if (maxBtn) { maxBtn.innerHTML = '<span class="icon"></span>'; }
-if (closeBtn) { closeBtn.innerHTML = '<span class="icon"></span>'; }
-
-minBtn?.addEventListener("click",   () => invoke("minimize_window"));
-maxBtn?.addEventListener("click", () => invoke("maximize_window"));
-closeBtn?.addEventListener("click", () => invoke("close_window"));
+document.getElementById("tb-min")?.addEventListener("click", () => invoke("minimize_window"));
+document.getElementById("tb-max")?.addEventListener("click", () => invoke("maximize_window"));
+document.getElementById("tb-close")?.addEventListener("click", () => invoke("close_window"));
 
 document.getElementById("titlebar")?.addEventListener("mousedown", e => {
     if (e.target.closest("#titlebar-btns, #tb-actions, #rail-toggle, .tb-nodrag")) return;

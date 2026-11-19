@@ -576,6 +576,7 @@ registerRenderer("metadata", {
     });
 
     qa(".md-tab").forEach(t => t.onclick = () => {
+        if (t.classList.contains("active")) return;
         qa(".md-tab").forEach(x => x.classList.toggle("active", x===t));
         q("#md-panel-update").classList.toggle("hidden", t.dataset.tab!=="update");
         q("#md-panel-scan").classList.toggle("hidden",   t.dataset.tab!=="scan");
@@ -800,6 +801,7 @@ registerRenderer("metadata", {
     };
 
     qa(".md-dtab").forEach(t => t.onclick = () => {
+        if (t.classList.contains("active")) return;
         qa(".md-dtab").forEach(x => x.classList.toggle("active", x===t));
         S.detailView = t.dataset.view;
         if (S.scanData) renderDetail(S.detailView);

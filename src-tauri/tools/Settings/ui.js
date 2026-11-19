@@ -18,152 +18,32 @@
     // ═══════════════════════════════════════════════════════
     //  TEMAS (idéntico a antes)
     // ═══════════════════════════════════════════════════════
-    function applyTheme(id) {
-        document.documentElement.setAttribute("data-theme", id);
-        localStorage.setItem("atelier-theme", id);
-        window.dispatchEvent(new StorageEvent("storage", {
-            key: "atelier-theme", newValue: id
-        }));
-    }
-    function loadSavedTheme() {
-        return localStorage.getItem("atelier-theme") || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "atelier-dark" : "atelier-light");
-    }
-    function getAllThemeIds() {
-        const themes = new Set();
-        try {
-            for (const sheet of document.styleSheets) {
-                try {
-                    const rules = sheet.cssRules || sheet.rules;
-                    if (!rules) continue;
-                    for (const rule of rules) {
-                        if (rule.type !== CSSRule.STYLE_RULE) continue;
-                        const selector = rule.selectorText;
-                        if (selector && selector.includes('[data-theme="')) {
-                            const match = selector.match(/\[data-theme="([^"]+)"/);
-                            if (match && match[1]) themes.add(match[1]);
-                        }
-                    }
-                } catch (e) { /* ignorar CORS */ }
-            }
-        } catch (e) { console.error(e); }
-        if (themes.size === 0) {
-            const styleEl = document.getElementById('themes-style');
-            if (styleEl && styleEl.textContent) {
-                const regex = /\[data-theme="([^"]+)"\]/g;
-                let m;
-                while ((m = regex.exec(styleEl.textContent)) !== null) themes.add(m[1]);
-            }
-        }
-        return Array.from(themes);
-    }
-    function groupThemes(themeIds) {
-        const groups = new Map();
-        for (const id of themeIds) {
-            const lastDash = id.lastIndexOf('-');
-            let base, variant;
-            if (lastDash > 0 && lastDash < id.length - 1) {
-                base = id.substring(0, lastDash);
-                variant = id.substring(lastDash + 1);
-            } else { base = id; variant = 'default'; }
-            let displayVariant = variant;
-            if (variant === 'default') displayVariant = 'Oscuro';
-            else if (variant === 'light') displayVariant = 'Claro';
-            else if (variant === 'dark') displayVariant = 'Oscuro';
-            else if (variant === 'alt') displayVariant = 'Alternativo';
-            else displayVariant = variant.charAt(0).toUpperCase() + variant.slice(1);
-            if (!groups.has(base)) groups.set(base, { baseName: base, variants: [] });
-            groups.get(base).variants.push({ id, name: displayVariant });
-        }
-        for (const group of groups.values()) {
-            group.variants.sort((a,b) => {
-                const order = { 'Claro': 1, 'Oscuro': 2, 'Alternativo': 3 };
-                return (order[a.name]||99) - (order[b.name]||99);
-            });
-        }
-        const arr = Array.from(groups.values());
-        arr.sort((a, b) => (b.baseName === 'atelier') - (a.baseName === 'atelier'));
-        return arr;
-    }
+    const applyTheme = id => window.AtelierPrefs.set("atelier-theme", id);
+    const loadSavedTheme = () => window.AtelierThemes.resolve(window.AtelierPrefs.get("atelier-theme"));
+    // Colores con los que se dibuja la miniatura de un tema: se leen de un
+    // elemento temporal que lleva ese data-theme, así salen de themes.css.
     function getThemeColors(themeId) {
-        const temp = document.createElement('div');
-        temp.style.display = 'none';
-        temp.setAttribute('data-theme', themeId);
-        // El acento de los temas Atelier sigue a --tool (color de la herramienta abierta); la vista previa usa el acento propio del tema.
-        temp.style.setProperty('--tool', '#ff6a4d');
-        document.body.appendChild(temp);
-        const computed = getComputedStyle(temp);
-        const bgBase      = computed.getPropertyValue('--bg-base').trim()      || '#1a1a1a';
-        const bgSurface   = computed.getPropertyValue('--bg-surface').trim()   || '#2a2a2a';
-        const accent      = computed.getPropertyValue('--accent').trim()       || '#e0e0e0';
-        const textPrimary = computed.getPropertyValue('--text-primary').trim()|| '#ffffff';
-        const border       = computed.getPropertyValue('--border').trim()      || '#333333';
-        document.body.removeChild(temp);
-        return { bgBase, bgSurface, accent, textPrimary, border };
-    }
-    function formatBaseName(base) {
-        return base.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
-            .replace(/Oscur O/g, 'Oscuro').replace(/Y2k/, 'Y2K').replace(/Onebit/, '1-Bit');
+        const probe = document.createElement("div");
+        probe.hidden = true;
+        probe.setAttribute("data-theme", themeId);
+        probe.style.setProperty("--tool-color", "#ff6a4d"); // los temas Atelier toman el acento de la herramienta
+        document.body.appendChild(probe);
+        const css = getComputedStyle(probe);
+        const get = name => css.getPropertyValue(name).trim();
+        const colors = { base: get("--bg-base"), surface: get("--bg-surface"), accent: get("--accent"), text: get("--text-primary"), border: get("--border") };
+        probe.remove();
+        return colors;
     }
 
     // ═══════════════════════════════════════════════════════
-    //  APARIENCIA -- tamaño de la interfaz y color de acento
-    //  (mismo patrón que applyTheme: guarda en localStorage + un
-    //  StorageEvent sintético, porque el evento "storage" nativo del
-    //  navegador NO se dispara en la MISMA ventana que hizo el cambio --
-    //  main.js lo escucha para mantenerse al día en vivo sin recargar.
-    //  document.documentElement aquí es el <html> real de TODA la app --
-    //  Configuración corre en el mismo documento que el resto, no en un
-    //  iframe -- así que tocarlo de aquí ya alcanza para que se vea al
-    //  toque en cualquier herramienta, sin esperar a nada más.)
+    //  APARIENCIA: se guarda con AtelierPrefs (prefs.js) y appearance.js lo
+    //  aplica a toda la app al instante.
     // ═══════════════════════════════════════════════════════
-    const UI_SCALE_KEY = "atelier-ui-scale";
-    function applyUiScale(pct) {
-        localStorage.setItem(UI_SCALE_KEY, String(pct));
-        document.documentElement.style.zoom = pct + "%";
-        window.dispatchEvent(new StorageEvent("storage", { key: UI_SCALE_KEY, newValue: String(pct) }));
-    }
-    function loadSavedUiScale() {
-        return localStorage.getItem(UI_SCALE_KEY) || "100";
-    }
-
-    const ACCENT_KEY = "atelier-accent-override";
-    function applyAccentOverride(color) {
-        if (color) {
-            localStorage.setItem(ACCENT_KEY, color);
-            document.documentElement.style.setProperty("--accent", color);
-            document.documentElement.style.setProperty("--theme-accent", color);
-        } else {
-            localStorage.removeItem(ACCENT_KEY);
-            document.documentElement.style.removeProperty("--accent");
-            document.documentElement.style.removeProperty("--theme-accent");
-        }
-        window.dispatchEvent(new StorageEvent("storage", { key: ACCENT_KEY, newValue: color || "" }));
-    }
-    function loadSavedAccentOverride() {
-        return localStorage.getItem(ACCENT_KEY) || "";
-    }
-
-    // NUEVO (Apariencia): posición del panel lateral -- mismo patrón que
-    // ACCENT_KEY/UI_SCALE_KEY de arriba (localStorage + StorageEvent
-    // manual para que main.js, que corre en el mismo documento, se entere
-    // sin tener que recargar nada). El trabajo visual real (incluida la
-    // reconversión en pestañas horizontales para arriba/abajo) vive en
-    // styles.css, ver [data-sidebar-pos=...].
-    const MOTION_KEY = "atelier-motion";
-    function applyMotion(v) {
-        try { localStorage.setItem(MOTION_KEY, v); } catch (e) {}
-        window.dispatchEvent(new StorageEvent("storage", { key: MOTION_KEY, newValue: v }));
-    }
-    const SIDEBAR_POS_KEY = "atelier-sidebar-pos";
-    function applySidebarPosition(pos) {
-        localStorage.setItem(SIDEBAR_POS_KEY, pos);
-        const app = document.getElementById("app");
-        if (app) app.setAttribute("data-sidebar-pos", pos);
-        window.dispatchEvent(new StorageEvent("storage", { key: SIDEBAR_POS_KEY, newValue: pos }));
-    }
-    function loadSavedSidebarPosition() {
-        return localStorage.getItem(SIDEBAR_POS_KEY) || "left";
-    }
+    const PREFS = window.AtelierPrefs;
+    const applyUiScale = pct => PREFS.set("atelier-ui-scale", pct);
+    const applyAccentOverride = color => PREFS.set("atelier-accent-override", color || "");
+    const applyMotion = mode => PREFS.set("atelier-motion", mode);
+    const applySidebarPosition = pos => PREFS.set("atelier-sidebar-pos", pos);
 
     // NUEVO: control numérico estilo Blender -- una caja que a la vez es
     // slider (arrastrar horizontal cambia el valor, en vivo) y campo de
@@ -492,8 +372,7 @@
     };
     async function isCustomized(sectionId) {
         if (sectionId === "temas") {
-            const saved = localStorage.getItem("atelier-theme");
-            return !!saved && saved !== "industrial";
+            return loadSavedTheme() !== window.AtelierThemes.defaultId();
         }
         if (sectionId === "apariencia") {
             try {
@@ -818,126 +697,62 @@
 
     // ── Temas ──
     function renderTemasView() {
-        const allThemes = getAllThemeIds();
-        const groups = groupThemes(allThemes);
-        const currentTheme = loadSavedTheme();
-
-        let groupsHtml = '';
-        for (const group of groups) {
-            const groupName = formatBaseName(group.baseName);
-            const variants  = group.variants;
-            const allColors = variants.map(v => getThemeColors(v.id));
-            const tbColors  = allColors[0];
-            const isAnyActive = variants.some(v => v.id === currentTheme);
-            const n = variants.length;
-
-            let interiorCols = '';
-            for (let i = 0; i < n; i++) {
-                const variant = variants[i];
-                const c = allColors[i];
-                const isLast = i === n - 1;
-                const sepBorder = !isLast ? 'border-right:1px solid rgba(0,0,0,0.20);' : '';
-                interiorCols += `
-                    <div class="variant-column" data-theme-id="${variant.id}"
-                         style="flex:1; min-width:0; cursor:pointer; ${sepBorder} display:flex; flex-direction:column; padding:5px; background:${c.bgBase}; box-sizing:border-box;">
-                        <div style="display:flex; gap:3px; flex:1; align-items:stretch;">
-                            <div style="width:28%; background:${c.bgSurface}; border-radius:2px; padding:3px; display:flex; flex-direction:column; justify-content:center; gap:2px;">
-                                <div style="height:3px; background:${c.accent};"></div>
-                                <div style="height:2px; background:${c.textPrimary}; opacity:0.4;"></div>
-                                <div style="height:2px; background:${c.textPrimary}; opacity:0.25; width:70%;"></div>
-                            </div>
-                            <div style="flex:1; background:${c.bgBase}; border-radius:2px; padding:3px; display:flex; flex-direction:column; justify-content:center; gap:2px;">
-                                <div style="height:3px; background:${c.accent}; width:50%;"></div>
-                                <div style="height:2px; background:${c.textPrimary}; opacity:0.35; width:80%;"></div>
-                                <div style="height:2px; background:${c.textPrimary}; opacity:0.2; width:60%;"></div>
-                            </div>
-                        </div>
-                    </div>`;
-            }
-
-            let labelsRow = '';
-            for (let i = 0; i < n; i++) {
-                const variant = variants[i];
-                const c = allColors[i];
-                const isActive = variant.id === currentTheme;
-                const isFirst = i === 0, isLast = i === n - 1;
-                const br = isFirst && isLast ? '0 0 8px 8px' : isFirst ? '0 0 0 8px' : isLast ? '0 0 8px 0' : '0';
-                labelsRow += `
-                    <div data-theme-id="${variant.id}" style="flex:1; text-align:center; padding:4px 2px;
-                            background:${c.bgSurface}; border-top:1px solid ${c.border};
-                            border-radius:${br}; font-size:9px; font-weight:600; color:${c.textPrimary}; cursor:pointer;
-                            ${isActive ? 'outline:2px solid var(--accent); outline-offset:-2px;' : ''}">
-                        ${variant.name}
-                    </div>`;
-            }
-
-            groupsHtml += `
-                <div class="theme-group-card" data-group="${group.baseName}"
-                     style="${isAnyActive ? 'box-shadow:0 0 0 2px var(--accent);' : ''}">
-                    <div class="theme-group-name">${groupName}</div>
-                    <div style="border:1px solid var(--border); border-radius:0 0 8px 8px; overflow:hidden;">
-                        <div style="background:${tbColors.bgSurface}; padding:4px 6px;
-                                    display:flex; justify-content:space-between; align-items:center;
-                                    border-bottom:1px solid ${tbColors.border};">
-                            <span style="color:${tbColors.textPrimary}; font-size:7px; font-weight:500; opacity:0.7;">atelier</span>
-                            <div style="display:flex; gap:2px;">
-                                <div style="width:5px; height:5px; background:${tbColors.accent}; opacity:0.6;"></div>
-                                <div style="width:5px; height:5px; background:${tbColors.accent}; opacity:0.6;"></div>
-                                <div style="width:5px; height:5px; background:${tbColors.accent}; opacity:0.6;"></div>
-                            </div>
-                        </div>
-                        <div class="theme-variants-row" style="display:flex; height:56px;">${interiorCols}</div>
-                        <div style="display:flex;">${labelsRow}</div>
-                    </div>
-                </div>`;
-        }
+        const current = loadSavedTheme();
+        const tile = t => {
+            const c = getThemeColors(t.id);
+            const vars = `--t-base:${c.base};--t-surface:${c.surface};--t-accent:${c.accent};--t-text:${c.text};--t-border:${c.border}`;
+            return `
+                <button type="button" class="theme-tile" data-theme-id="${t.id}" aria-pressed="${t.id === current}" style="${vars}">
+                    <span class="theme-tile-preview" aria-hidden="true"><i class="tt-rail"></i><i class="tt-sheet"><b></b><b></b></i></span>
+                    <span class="theme-tile-label">${t.label}</span>
+                </button>`;
+        };
+        const cards = window.AtelierThemes.families.map(f => `
+            <section class="theme-card">
+                <h3 class="theme-card-name">${f.name}</h3>
+                <div class="theme-tiles">${f.themes.map(tile).join("")}</div>
+            </section>`).join("");
 
         _area.innerHTML = `
             <div class="stg-subview">
                 ${backHeader("temas", "Temas")}
-                <div class="themes-groups-container">${groupsHtml || '<div class="stg-empty">No se encontraron temas.</div>'}</div>
+                <div class="themes-groups-container">${cards}</div>
                 <div class="stg-footer" style="margin-top:14px;">
                     <button type="button" class="stg-btn" id="stg-th-reset">Restablecer al tema predeterminado</button>
                 </div>
             </div>`;
         wireBack();
-        document.getElementById("stg-th-reset").onclick = () => {
-            if (!confirm('¿Volver al tema predeterminado ("Industrial")?')) return;
-            applyTheme("industrial");
-            renderTemasView();
-        };
 
-        const container = _area.querySelector('.themes-groups-container');
-        if (container) {
-            container.addEventListener('click', (e) => {
-                const target = e.target.closest('[data-theme-id]');
-                if (!target) return;
-                const themeId = target.dataset.themeId;
-                if (!themeId) return;
-                applyTheme(themeId);
-                const groupCard = target.closest('.theme-group-card');
-                if (groupCard) {
-                    groupCard.querySelectorAll('[data-theme-id]').forEach(el => {
-                        el.style.outline = 'none'; el.style.outlineOffset = '';
-                    });
-                    groupCard.querySelectorAll(`[data-theme-id="${themeId}"]`).forEach(el => {
-                        el.style.outline = '2px solid var(--accent)'; el.style.outlineOffset = '-2px';
-                    });
-                    container.querySelectorAll('.theme-group-card').forEach(card => { card.style.boxShadow = ''; });
-                    groupCard.style.boxShadow = '0 0 0 2px var(--accent)';
-                }
-            });
-        }
+        const container = _area.querySelector(".themes-groups-container");
+        const select = id => {
+            if (id === loadSavedTheme()) return;
+            applyTheme(id);
+            container.querySelectorAll(".theme-tile").forEach(t => t.setAttribute("aria-pressed", String(t.dataset.themeId === id)));
+        };
+        container.addEventListener("click", e => {
+            const tileEl = e.target.closest(".theme-tile");
+            if (tileEl) select(tileEl.dataset.themeId);
+        });
+        document.getElementById("stg-th-reset").onclick = () => select(window.AtelierThemes.defaultId());
+    }
+
+    // Grupo de botones excluyentes: elegir el que ya está activo no hace nada.
+    function wireSegmented(groupSelector, dataKey, onPick) {
+        const buttons = [..._area.querySelectorAll(`${groupSelector} [data-${dataKey}]`)];
+        buttons.forEach(btn => btn.addEventListener("click", () => {
+            if (btn.classList.contains("active")) return;
+            onPick(btn.dataset[dataKey]);
+            buttons.forEach(b => b.classList.toggle("active", b === btn));
+        }));
     }
 
     async function renderAparienciaView() {
         _area.innerHTML = `<div class="stg-subview">${backHeader("apariencia", "Apariencia")}<div class="stg-loading">Cargando…</div></div>`;
-        const curScale = loadSavedUiScale();
-        const curAccent = loadSavedAccentOverride();
-        const curSidebarPos = loadSavedSidebarPosition();
-        let curMotion = "auto";
-        try { curMotion = localStorage.getItem("atelier-motion") || "auto"; } catch (e) {}
-        const SIDEBAR_POS_LABELS = { left: "Izquierda", right: "Derecha", top: "Arriba", bottom: "Abajo" };
+        const curScale = PREFS.get("atelier-ui-scale", "100");
+        const curAccent = PREFS.get("atelier-accent-override", "");
+        const curSidebarPos = PREFS.get("atelier-sidebar-pos", "left");
+        const curMotion = PREFS.get("atelier-motion", "auto");
+        const SIDEBAR_POS_LABELS = { left: "Izquierda", right: "Derecha" };
         _area.innerHTML = `
             <div class="stg-subview stg-subview-wide">
                 ${backHeader("apariencia", "Apariencia")}
@@ -955,7 +770,7 @@
                     <div class="stg-field">
                         <label class="stg-label">Color de acento</label>
                         <div class="stg-row">
-                            <input type="color" class="stg-color-inp" id="stg-ap-accent" value="${escAttr(curAccent || "#f0a500")}">
+                            <input type="color" class="stg-color-inp" id="stg-ap-accent" value="${escAttr(curAccent || "#ff6a4d")}">
                             <button type="button" class="stg-btn" id="stg-ap-accent-reset" ${curAccent ? "" : "disabled"}>Restablecer acento</button>
                         </div>
                         <span class="stg-vocab-hint">Pisa el color de acento del tema activo, sin cambiar el resto de sus colores. Los colores base de cada tema siguen viviendo en "Temas".</span>
@@ -966,11 +781,11 @@
                     <div class="stg-field">
                         <label class="stg-label">Posición del panel lateral</label>
                         <div class="stg-row" id="stg-ap-sidebar-pos">
-                            ${["left", "top", "bottom", "right"].map(pos => `
+                            ${["left", "right"].map(pos => `
                                 <button type="button" class="stg-btn stg-btn-toggle${pos === curSidebarPos ? " active" : ""}" data-pos="${pos}">${SIDEBAR_POS_LABELS[pos]}</button>
                             `).join("")}
                         </div>
-                        <span class="stg-vocab-hint">Arriba o abajo, la lista de herramientas pasa a ser una tira de pestañas horizontal en vez de cajas apiladas.</span>
+                        <span class="stg-vocab-hint">Lado de la ventana donde va el riel de herramientas.</span>
                     </div>
                 </div>
 
@@ -1008,22 +823,12 @@
             document.getElementById("stg-ap-accent-reset").disabled = false;
         };
         document.getElementById("stg-ap-accent-reset").onclick = function () {
-            applyAccentOverride(null);
-            document.getElementById("stg-ap-accent").value = "#f0a500";
+            applyAccentOverride("");
+            document.getElementById("stg-ap-accent").value = "#ff6a4d";
             this.disabled = true;
         };
-        document.querySelectorAll("#stg-ap-motion [data-motion]").forEach(btn => {
-            btn.onclick = () => {
-                applyMotion(btn.dataset.motion);
-                document.querySelectorAll("#stg-ap-motion [data-motion]").forEach(b => b.classList.toggle("active", b === btn));
-            };
-        });
-        document.querySelectorAll("#stg-ap-sidebar-pos [data-pos]").forEach(btn => {
-            btn.onclick = () => {
-                applySidebarPosition(btn.dataset.pos);
-                document.querySelectorAll("#stg-ap-sidebar-pos [data-pos]").forEach(b => b.classList.toggle("active", b === btn));
-            };
-        });
+        wireSegmented("#stg-ap-motion", "motion", applyMotion);
+        wireSegmented("#stg-ap-sidebar-pos", "pos", applySidebarPosition);
     }
 
     // ── Audio Downloader ──
@@ -1672,12 +1477,4 @@
         onOutput() {},
         onDone() {}
     });
-
-    window._applyThemeOnLoad = () => {
-        const saved = loadSavedTheme();
-        const all   = getAllThemeIds();
-        const themeToApply = all.includes(saved) ? saved : (all.includes("industrial") ? "industrial" : all[0]);
-        if (themeToApply) applyTheme(themeToApply);
-    };
-    window._applyThemeOnLoad();
 })();

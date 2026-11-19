@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const files = ["src-tauri/tools/Settings/themes.css", "src/atelier.css"];
+const files = ["src/themes.css"];
 
 const lum = h => {
   h = h.replace("#", "");
@@ -27,7 +27,14 @@ const checks = [
   ["error", "bg-base", 3], ["success", "bg-base", 3],
 ];
 
+// Cada tema del catálogo (themes.js) debe tener su bloque en themes.css y al revés.
+const registry = readFileSync(join(root, "src/themes.js"), "utf8");
+const declared = new Set([...registry.matchAll(/\["([a-z0-9-]+)", "[^"]+", "(?:light|dark)"\]/g)].map(m => m[1]));
+const defined = new Set([...readFileSync(join(root, files[0]), "utf8").matchAll(/^\[data-theme="([\w-]+)"\]/gm)].map(m => m[1]));
 let bad = 0, total = 0, skipped = 0;
+for (const id of declared) if (!defined.has(id)) { bad++; console.log(`${id.padEnd(22)} está en themes.js pero no en themes.css`); }
+for (const id of defined) if (!declared.has(id)) { bad++; console.log(`${id.padEnd(22)} está en themes.css pero no en themes.js`); }
+
 for (const f of files) {
   const css = readFileSync(join(root, f), "utf8");
   const re = /\[data-theme="([\w-]+)"\]\s*\{([^}]*)\}/g;

@@ -1,0 +1,112 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   Kit de componentes compartidos: botón, botón de ícono, campo, pestañas,
+   interruptor, chip, progreso, tarjeta y fila de ajuste.
+   Solo usa las variables del tema (themes.css). ui-kit.js decide qué
+   elementos de cada herramienta los adoptan.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* ── Kit de componentes ─────────────────────────────────────────────────── */
+/* Íconos: mismo trazo en toda la app. */
+html svg.ic { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+html svg.ic path { vector-effect: non-scaling-stroke; }
+html svg.ic.in { width: 15px; height: 15px; vertical-align: -3px; margin: 0 2px; display: inline-block; }
+.btn svg.ic, .ui-btn svg.ic, .wg svg.ic { width: 16px; height: 16px; }
+
+/* Botón */
+html .ui-btn {
+  height: 36px; padding: 0 16px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none;
+  font: inherit; font-size: 12.5px; font-weight: 500; color: var(--text-primary); white-space: nowrap; cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--text-primary) 15%, transparent); border-radius: calc(var(--radius) + 2px);
+  background: linear-gradient(var(--bg-surface), color-mix(in srgb, var(--text-primary) 5%, var(--bg-surface)));
+  box-shadow: inset 0 1px 0 var(--ui-hl), 0 1px 2px rgba(0,0,0,.1);
+  transition: transform .08s, box-shadow .15s, border-color .15s, background .15s;
+}
+html .ui-btn:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  background: linear-gradient(color-mix(in srgb, var(--accent) 8%, var(--bg-surface)), color-mix(in srgb, var(--accent) 14%, var(--bg-surface)));
+}
+html .ui-btn:active:not(:disabled) { transform: translateY(1px); box-shadow: none; }
+html .ui-btn:disabled { opacity: .5; cursor: default; }
+html .ui-btn.pri {
+  color: var(--accent-fg, #0c0f14); font-weight: 700; border-color: color-mix(in srgb, var(--accent) 65%, #000);
+  background: linear-gradient(color-mix(in srgb, var(--accent) 80%, #fff), var(--accent));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.4);
+}
+html .ui-btn.pri:hover:not(:disabled) { filter: brightness(1.06); background: linear-gradient(color-mix(in srgb, var(--accent) 80%, #fff), var(--accent)); }
+html .ui-btn.sm { height: 28px; padding: 0 11px; border-radius: var(--radius); }
+html .ui-btn.dng { color: var(--error); }
+html .ui-btn.dng:hover:not(:disabled) { border-color: var(--error); background: color-mix(in srgb, var(--error) 12%, var(--bg-surface)); }
+html .ui-btn.tg.on { background: color-mix(in srgb, var(--accent) 16%, var(--bg-surface)); border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+html .ui-btn.tg.on svg { color: var(--accent); }
+
+/* Botón de ícono */
+html .ui-ib {
+  width: 28px; height: 28px; display: inline-grid; place-items: center; padding: 0; flex: none; position: relative;
+  border: none; background: transparent; color: var(--text-secondary); border-radius: var(--radius); cursor: pointer;
+  font: inherit; line-height: 1; transition: background .12s, color .12s;
+}
+html .ui-ib:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-primary); }
+html .ui-ib:disabled { opacity: .4; cursor: default; }
+html .ui-ib.on { background: var(--accent); color: var(--accent-fg, #0c0f14); }
+html .ui-ib.dng:hover:not(:disabled) { color: var(--error); }
+html .ui-ib.lg { width: 34px; height: 34px; }
+
+/* Campo */
+html .ui-inp {
+  height: 36px; min-width: 0; padding: 0 11px; display: flex; align-items: center; gap: 8px; flex: 1;
+  font: inherit; font-size: 12.5px; color: var(--text-primary); background: var(--bg-base);
+  border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); box-shadow: inset 0 1px 2px rgba(0,0,0,.08);
+  -webkit-user-select: text; user-select: text;
+}
+html .ui-inp input { flex: 1; min-width: 0; height: 100%; background: none; border: none; outline: none; color: inherit; font: inherit; padding: 0; -webkit-user-select: text; user-select: text; }
+html .ui-inp input::placeholder { color: var(--text-secondary); }
+html .ui-inp svg.ic { color: var(--text-secondary); width: 16px; height: 16px; }
+html .ui-inp:focus-within { border-color: var(--accent); box-shadow: none; }
+html input.ui-inp, html textarea.ui-inp { display: block; }
+html textarea.ui-inp { height: auto; padding: 9px 11px; line-height: 1.45; resize: vertical; }
+html select.ui-inp { flex: none; width: auto; padding-right: 26px; cursor: pointer; appearance: none; -webkit-appearance: none;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'><path d='M2.5 4.5l3.5 3.5 3.5-3.5' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+  background-repeat: no-repeat; background-position: right 9px center; background-size: 11px; }
+
+/* Pestañas subrayadas */
+html .ui-tabs { display: flex; gap: 18px; border-bottom: 1px solid var(--border); flex: none; }
+html .ui-tab {
+  padding: 6px 0 8px; background: none; border: none; border-bottom: 3px solid transparent; margin-bottom: -1px; border-radius: 0;
+  font: inherit; font-size: 12.5px; font-weight: 500; color: var(--text-secondary); cursor: pointer; text-transform: none; letter-spacing: 0;
+  display: inline-flex; align-items: center; gap: 0; flex: none; height: auto;
+}
+html .ui-tab:hover { color: var(--text-primary); }
+html .ui-tab.active, html .ui-tab[aria-selected="true"] { color: var(--text-primary); font-weight: 700; border-bottom-color: var(--accent); }
+html .ui-tab em {
+  font-style: normal; margin-left: 7px; font: 600 10px var(--font-mono); padding: 1px 6px; border-radius: var(--pill);
+  background: color-mix(in srgb, var(--accent) 25%, transparent); color: var(--text-primary);
+}
+
+/* Interruptor */
+html .ui-sw { width: 36px; height: 20px; border-radius: var(--pill); background: var(--border); position: relative; flex: none; cursor: pointer; border: none; padding: 0; transition: background .15s; }
+html .ui-sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--bg-surface); transition: transform .15s, background .15s; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+html .ui-sw[aria-checked="true"], html .ui-sw.on { background: var(--accent); }
+html .ui-sw[aria-checked="true"]::after, html .ui-sw.on::after { transform: translateX(16px); background: var(--accent-fg, #0c0f14); }
+
+/* Chip, barra de progreso, tarjeta, fila de ajuste */
+html .ui-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; padding: 2px 9px; border-radius: var(--pill); background: var(--bg-hover); color: var(--text-secondary); white-space: nowrap; font-weight: 500; }
+html .ui-chip.ok { color: var(--success); }
+html .ui-chip.warn { color: var(--warning); }
+html .ui-chip.err { color: var(--error); }
+html .ui-chip.ac { background: color-mix(in srgb, var(--accent) 28%, transparent); color: var(--text-primary); font-weight: 700; }
+html .ui-prog { height: 6px; border-radius: var(--pill); background: color-mix(in srgb, var(--text-primary) 13%, transparent); overflow: hidden; }
+html .ui-prog > i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #fff)); transition: width .25s; }
+html .ui-card { border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.5); background: color-mix(in srgb, var(--text-primary) 3%, var(--bg-surface)); min-width: 0; }
+html .ui-card.run { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); background: linear-gradient(100deg, color-mix(in srgb, var(--accent) 15%, var(--bg-surface)), var(--bg-surface) 68%); }
+html .ui-card.wait { border-style: dashed; background: transparent; }
+html .ui-setrow { display: flex; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+html .ui-setrow .tx { flex: 1; min-width: 0; }
+html .ui-setrow .tx b { display: block; font-weight: 700; }
+html .ui-setrow .tx small { color: var(--text-secondary); font-size: .96em; }
+html .ui-eyebrow { font: 500 10px var(--font-mono); letter-spacing: .09em; text-transform: uppercase; color: var(--text-secondary); }
+html .ui-h { font-family: var(--font-display); font-weight: 800; letter-spacing: -.015em; }
+
+/* Foco visible */
+html .ui-btn:focus-visible, html .ui-ib:focus-visible, .wg:focus-visible, .tb-ib:focus-visible, #sidebar .tool-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) { html .ui-btn, html .ui-sw::after, html .ui-prog > i { transition: none; } }

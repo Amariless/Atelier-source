@@ -806,7 +806,8 @@ const RelojRenderer = {
 
     // ── tabs ────────────────────────────────────────────────
     qAll(".pomo-tab").forEach(tab => {
-        tab.onclick = () => r._switchMode(tab.dataset.mode);
+        // Elegir el modo que ya está activo no hace nada: cambiar de modo reinicia el temporizador.
+        tab.onclick = () => { if (tab.dataset.mode !== _mode) r._switchMode(tab.dataset.mode); };
     });
 
     // ── cfg inputs ──────────────────────────────────────────

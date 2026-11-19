@@ -1952,7 +1952,7 @@ registerRenderer("gdd", (() => {
     }
     function wireDocTabs() {
         document.querySelectorAll(".gdd-doctab").forEach(btn => {
-            btn.onclick = () => activateDocTab(btn.dataset.doc);
+            btn.onclick = () => { if (!btn.classList.contains("active")) activateDocTab(btn.dataset.doc); };
         });
         // Disponible para cualquier documento (openCombinedModal vive
         // afuera de este IIFE, en GDD_DOCS.utils) -- "saltar a la pestaña

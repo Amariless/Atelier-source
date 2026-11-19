@@ -554,6 +554,7 @@ function renderColorMode() {
 }
 
 async function setColorMode(mode) {
+    if (mode === S.colorMode) return;
     const prev = S.colorMode;
     S.colorMode = mode;
     renderColorMode();

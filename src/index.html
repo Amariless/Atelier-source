@@ -5,8 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Atelier</title>
   <link rel="stylesheet" href="styles.css" />
-  <link rel="stylesheet" href="atelier.css" />
-  <style id="themes-style"></style>
+  <link rel="stylesheet" href="themes.css" />
+  <link rel="stylesheet" href="ui-kit.css" />
+  <script src="prefs.js"></script>
+  <script src="themes.js"></script>
+  <script src="appearance.js"></script>
 </head>
 <body>
 <!-- NUEVO (bug reportado -- "no aparece el cursor de cambiar tamaño al
@@ -43,12 +46,11 @@
       </div>
     </div>
     <button id="tabs-hide-btn" class="tb-ib hidden" title="Ocultar o mostrar las pestañas del documento" aria-label="Ocultar o mostrar las pestañas del documento"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
-    <button id="immersive-btn" class="tb-ib" title="Ocultar o mostrar el riel de herramientas" aria-label="Ocultar o mostrar el riel de herramientas"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M5 9h2M5 12h2"/></svg></button>
   </div>
   <div id="titlebar-btns">
-    <button id="tb-min" data-no-glyph   title="Minimizar" aria-label="Minimizar">─</button>
-    <button id="tb-max" data-no-glyph   title="Maximizar" aria-label="Maximizar">□</button>
-    <button id="tb-close" data-no-glyph title="Cerrar" aria-label="Cerrar">✕</button>
+    <button id="tb-min" class="tb-ib" title="Minimizar" aria-label="Minimizar"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
+    <button id="tb-max" class="tb-ib" title="Maximizar" aria-label="Maximizar"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg></button>
+    <button id="tb-close" class="tb-ib" title="Cerrar" aria-label="Cerrar"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
   </div>
 </div>
 
@@ -63,13 +65,6 @@
         <p>Selecciona una herramienta</p>
       </div>
       <div id="tool-view" class="hidden">
-        <header id="tool-header" hidden>
-          <span id="tool-icon"></span>
-          <div>
-            <h1 id="tool-name"></h1>
-            <p id="tool-desc"></p>
-          </div>
-        </header>
         <div id="tool-input-area"></div>
         <div id="tool-output"></div>
       </div>
@@ -82,7 +77,6 @@
       <div id="palette-list"></div>
     </div>
   </div>
-  <style id="tool-style-override"></style>
   <script src="icons.js"></script>
   <script src="ui-kit.js"></script>
   <script src="shell.js"></script>

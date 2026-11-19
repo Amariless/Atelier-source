@@ -1,7 +1,7 @@
 // Registro del kit de componentes: cada herramienta declara qué clases propias
 // son botones, campos, pestañas, etc., y aquí se les suman las clases del kit
 // (.ui-btn, .ui-inp, .ui-tab...) en cuanto aparecen en pantalla. El aspecto
-// vive en atelier.css; esto solo decide quién lo usa.
+// vive en ui-kit.css; esto solo decide quién lo usa.
 (function () {
     // [selector, clases que se añaden]
     const ADOPT = [

@@ -53,10 +53,7 @@ function applyRail(open) {
     lsSet("atelier-rail", open ? "open" : "mini");
 }
 applyRail(lsGet("atelier-rail", "mini") === "open");
-document.getElementById("rail-toggle")?.addEventListener("click", () => {
-    if (sidebar.classList.contains("collapsed")) { sidebar.classList.remove("collapsed"); return; }
-    applyRail(sidebar.classList.contains("rail-mini"));
-});
+document.getElementById("rail-toggle")?.addEventListener("click", () => applyRail(sidebar.classList.contains("rail-mini")));
 
 // ════════════════════════════════════════════════════════
 //  ESTADO DE LA BARRA INFERIOR
@@ -510,7 +507,6 @@ function paletteEntries() {
         return { group: "Herramientas", name: t.name, hint: t.description || "", color: m.color, icon: m.icon, run: () => bridge.select(t.id) };
     });
     const actions = [
-        { group: "Acciones", name: "Mostrar u ocultar el riel", icon: "menu", run: () => document.getElementById("immersive-btn")?.click() },
         { group: "Acciones", name: "Expandir o contraer el riel", icon: "menu", run: () => document.getElementById("rail-toggle")?.click() },
         { group: "Acciones", name: "Personalizar la barra inferior", icon: "tune", run: () => { const b = bar.querySelector('[data-w="cust"]'); if (b) togglePopover("cust", b); } },
         { group: "Acciones", name: "Buscar actualizaciones", icon: "sync", run: () => bridge.checkUpdate() },

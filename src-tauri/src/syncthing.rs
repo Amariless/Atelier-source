@@ -680,16 +680,6 @@ fn qr_svg(text: &str) -> Result<String, String> {
     Ok(svg)
 }
 
-#[tauri::command]
-pub async fn st_my_id_qr() -> Result<String, String> {
-    let sys = st_get("/rest/system/status").await?;
-    let my_id = sys
-        .get("myID")
-        .and_then(|v| v.as_str())
-        .ok_or("No se pudo leer el ID de este dispositivo")?;
-    qr_svg(my_id)
-}
-
 /// QR de un ID ya conocido (por ejemplo el guardado de la última vez),
 /// sin necesidad de que Syncthing esté encendido.
 #[tauri::command]
