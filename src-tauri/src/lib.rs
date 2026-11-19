@@ -1525,9 +1525,7 @@ pub fn run() {
             explorer::expl_get_library_facets,
             explorer::expl_blacklist_song,
             // letras sincronizadas (LRCLIB / NetEase)
-            lyrics::get_synced_lyrics,
             // syncthing (panel de sincronización de carpetas)
-            syncthing::st_binary_installed,
             syncthing::st_ensure_binary,
             syncthing::st_start,
             syncthing::st_stop,

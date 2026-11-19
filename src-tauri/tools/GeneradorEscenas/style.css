@@ -1,41 +1,38 @@
 /* Scene Generator */
-
 .sc-root {
     display: flex;
     height: 100%;
     overflow: hidden;
+    gap: 0;
+    background: transparent;
 }
-
 /* Panel izquierdo */
 .sc-left {
-    width: 260px;
-    min-width: 220px;
+    width: 280px;
+    min-width: 240px;
     flex-shrink: 0;
     display: flex;
     flex-direction: column;
     border-right: 1px solid var(--border);
-    /* FIX: el panel entero scrollea como una sola columna: cantidad,
-       densidad, checks, botón de generar e historial (con cada entrada
-       nueva que se agregue) quedan todos dentro del mismo scroll, así que
-       nunca hace falta agrandar la ventana para llegar al botón o ver el
-       historial completo. */
     overflow-y: auto;
     overflow-x: hidden;
+    background: transparent;
+    padding-bottom: 4px;
 }
 .sc-left::-webkit-scrollbar { width: 4px; }
 .sc-left::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
-
 .sc-right {
     flex: 1;
     display: flex;
     flex-direction: column;
     overflow: hidden;
     min-width: 0;
+    padding: 14px 16px 0;
+    gap: 12px;
 }
-
 /* Bloques de control */
 .sc-ctrl-block {
-    padding: 12px 14px 10px;
+    padding: 14px 16px 12px;
     border-bottom: 1px solid var(--border);
     flex-shrink: 0;
 }
@@ -47,15 +44,13 @@
     flex-direction: column;
     min-height: 120px;
 }
-
 .sc-ctrl-label {
-    font-size: .64rem;
-    font-weight: 700;
-    letter-spacing: .12em;
-    color: var(--text-muted);
-    margin-bottom: 8px;
+    letter-spacing: .09em;
+    color: var(--text-secondary);
+    margin-bottom: 9px;
+    font: 500 10px var(--font-mono);
+    text-transform: uppercase;
 }
-
 /* Inputs */
 .sc-input {
     background: var(--bg-surface);
@@ -72,7 +67,6 @@
     user-select: text;
 }
 .sc-input:focus { border-color: var(--accent-dim); }
-
 .sc-select {
     background: var(--bg-surface);
     border: 1px solid var(--border);
@@ -87,12 +81,12 @@
     box-sizing: border-box;
 }
 .sc-select option { background: var(--bg-surface); }
-
 /* Cantidad rápida */
 .sc-count-row {
     display: flex;
-    gap: 5px;
+    gap: 6px;
     align-items: center;
+    flex-wrap: wrap;
 }
 .sc-count-btn {
     background: var(--bg-surface);
@@ -105,23 +99,22 @@
     cursor: pointer;
     transition: all .15s;
     flex-shrink: 0;
+    justify-content: flex-start;
 }
-.sc-count-btn:hover  { color: var(--text-primary); border-color: var(--accent-dim); }
-.sc-count-btn.active { background: var(--accent-dim); color: var(--text-primary); border-color: var(--accent); }
-
-/* NUEVO: selector de modo (Escenas / Personajes-Criaturas-Props) y su
+.sc-count-btn:hover { color: var(--text-primary); border-color: var(--accent-dim); }
+.sc-count-btn.active { background: color-mix(in srgb, var(--accent) 16%, var(--bg-surface)); color: var(--text-primary); border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); font-weight: 700; }
+/* Selector de modo (Escenas / Personajes-Criaturas-Props) y su
    sub-selector de tipo de sujeto -- mismo estilo de "chip" que ya usan
    los botones de cantidad, pero ocupando el ancho completo. */
 .sc-modo-row, .sc-tiposujeto-row { flex-wrap: wrap; margin-bottom: 6px; }
 .sc-modo-btn, .sc-tiposujeto-btn { flex: 1 1 auto; text-align: center; }
-.sc-tiposujeto-row { margin-top: 4px; }
+.sc-tiposujeto-row { margin-top: 4px; gap: 6px; flex-wrap: wrap; }
 .sc-count-custom {
-    width: 52px !important;
+    width: 64px;
     padding: 4px 6px;
     text-align: center;
     flex-shrink: 0;
 }
-
 /* Densidad */
 .sc-density-row {
     display: flex;
@@ -129,8 +122,8 @@
     gap: 8px;
 }
 .sc-density-lbl {
-    font-size: .7rem;
-    color: var(--text-muted);
+    font-size: 11.5px;
+    color: var(--text-secondary);
     white-space: nowrap;
     flex-shrink: 0;
 }
@@ -139,7 +132,6 @@
     accent-color: var(--accent);
     cursor: pointer;
 }
-
 /* Checkboxes */
 .sc-checks {
     display: flex;
@@ -149,19 +141,18 @@
 .sc-check {
     display: flex;
     align-items: center;
-    gap: 7px;
-    font-size: .8rem;
-    color: var(--text-secondary);
+    gap: 8px;
+    font-size: 12.5px;
+    color: var(--text-primary);
     cursor: pointer;
     user-select: none;
 }
 .sc-check input { accent-color: var(--accent); cursor: pointer; }
 .sc-check span { transition: color .1s; }
 .sc-check:hover span { color: var(--text-primary); }
-/* NUEVO: sub-opción de "Paleta de color" (tamaño aleatorio) -- levemente
+/* Sub-opción de "Paleta de color" (tamaño aleatorio) -- levemente
    indentada para que se lea como dependiente de la de arriba. */
 .sc-check--sub { margin-left: 20px; font-size: .74rem; color: var(--text-muted); margin-top: -2px; }
-
 /* Botón generar */
 .sc-gen-btn {
     margin: 10px 14px;
@@ -176,12 +167,12 @@
     cursor: pointer;
     transition: opacity .15s, transform .1s;
     flex-shrink: 0;
-    width: calc(100% - 28px);
+    width: 100%;
+    justify-content: center;
 }
-.sc-gen-btn:hover   { opacity: .85; }
-.sc-gen-btn:active  { transform: scale(.98); }
+.sc-gen-btn:hover { opacity: .85; }
+.sc-gen-btn:active { transform: scale(.98); }
 .sc-gen-btn:disabled { opacity: .35; cursor: not-allowed; transform: none; }
-
 /* Historial: sin scroll propio: crece con su contenido y queda incluido
    en el scroll único de .sc-left junto con el resto de las opciones. */
 .sc-history {
@@ -190,19 +181,19 @@
     gap: 3px;
     padding: 2px 0;
 }
-
 .sc-hist-empty { font-size: .73rem; color: var(--text-muted); font-style: italic; }
 .sc-hist-row {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 4px 6px;
+    padding: 7px 0;
     border-radius: var(--radius);
     transition: background .1s;
+    border-bottom: 1px solid var(--border);
 }
 .sc-hist-row:hover { background: var(--bg-hover); }
-.sc-hist-time  { font-size: .72rem; color: var(--text-muted); flex-shrink: 0; font-variant-numeric: tabular-nums; }
-.sc-hist-label { flex: 1; font-size: .76rem; color: var(--text-secondary); }
+.sc-hist-time { font-size: .72rem; color: var(--text-muted); flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.sc-hist-label { flex: 1; color: var(--text-secondary); font: 500 10px var(--font-mono); letter-spacing: .09em; text-transform: uppercase; margin-bottom: 9px; }
 .sc-hist-restore {
     background: none; border: none;
     color: var(--text-muted); cursor: pointer;
@@ -211,7 +202,6 @@
     flex-shrink: 0;
 }
 .sc-hist-restore:hover { color: var(--accent); }
-
 /* Panel derecho */
 .sc-empty {
     flex: 1;
@@ -219,12 +209,11 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 10px;
-    color: var(--text-muted);
+    gap: 12px;
+    color: var(--text-secondary);
 }
-.sc-empty-icon { font-size: 2.8rem; opacity: .2; }
-.sc-empty-txt  { font-size: .82rem; }
-
+.sc-empty-icon { font-size: 0; opacity: .2; width: 64px; height: 64px; border-radius: 18px; display: grid; place-items: center; background: color-mix(in srgb, var(--tool, var(--accent)) 14%, transparent); color: var(--tool, var(--accent)); border: 1px dashed color-mix(in srgb, var(--tool, var(--accent)) 45%, transparent); }
+.sc-empty-txt { font-size: .82rem; }
 .sc-result {
     flex: 1;
     display: flex;
@@ -232,29 +221,29 @@
     overflow: hidden;
     min-height: 0;
 }
-
 .sc-toolbar {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    padding: 10px 18px;
-    border-bottom: 1px solid var(--border);
+    gap: 8px;
+    padding: 0;
     flex-shrink: 0;
+    border: none;
+    background: none;
 }
 .sc-toolbar-label {
-    font-size: .7rem;
-    font-weight: 700;
-    letter-spacing: .1em;
+    letter-spacing: .09em;
     text-transform: uppercase;
-    color: var(--text-muted);
+    color: var(--text-secondary);
     flex: 1;
     text-align: center;
+    font: 500 10px var(--font-mono);
+    margin-bottom: 9px;
 }
-/* NUEVO: tabs Generadas/Guardados en el toolbar de resultados */
+/* Tabs Generadas/Guardados en el toolbar de resultados */
 .sc-view-tabs {
     display: flex;
-    gap: 4px;
+    gap: 18px;
     flex-shrink: 0;
 }
 .sc-view-tab {
@@ -271,7 +260,7 @@
     white-space: nowrap;
 }
 .sc-view-tab:hover { color: var(--text-primary); }
-.sc-view-tab.active { background: var(--accent-dim); color: var(--accent); border-color: var(--accent-dim); }
+.sc-view-tab.active { background: color-mix(in srgb, var(--accent) 16%, var(--bg-surface)); color: var(--text-primary); border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); font-weight: 700; }
 .sc-copy-all-btn.hidden { display: none; }
 .sc-copy-all-btn {
     background: var(--bg-surface);
@@ -286,7 +275,6 @@
     transition: all .15s;
 }
 .sc-copy-all-btn:hover { color: var(--text-primary); border-color: var(--accent-dim); background: var(--bg-hover); }
-
 /* Grid de escenas */
 .sc-grid {
     flex: 1;
@@ -296,44 +284,43 @@
     flex-direction: column;
     gap: 10px;
     min-height: 0;
+    padding-bottom: 14px;
 }
 .sc-grid::-webkit-scrollbar { width: 3px; }
 .sc-grid::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
-
 /* Cards */
 .sc-card {
     display: flex;
     align-items: flex-start;
     gap: 12px;
-    background: var(--bg-surface);
+    background: color-mix(in srgb, var(--text-primary) 3%, var(--bg-surface));
     border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
+    border-radius: calc(var(--radius) * 1.5);
     padding: 12px 14px;
     transition: border-color .2s, background .2s;
     animation: sc-fadein .3s ease both;
     cursor: default;
+    box-shadow: none;
+    overflow: visible;
+    flex: none;
+    min-height: min-content;
 }
 .sc-card:hover { border-color: var(--accent-dim); background: var(--bg-hover); }
-
 @keyframes sc-fadein {
     from { opacity: 0; transform: translateY(6px); }
     to   { opacity: 1; transform: translateY(0); }
 }
-
 .sc-card-num {
-    font-size: .72rem;
-    font-weight: 700;
     color: var(--accent);
     opacity: .6;
     flex-shrink: 0;
     padding-top: 2px;
     font-variant-numeric: tabular-nums;
     letter-spacing: .05em;
+    font: 700 11px var(--font-mono);
 }
-
 .sc-card-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
-
-/* NUEVO: banner de la estética: separado del prompt, con más énfasis que
+/* Banner de la estética: separado del prompt, con más énfasis que
    los demás tags secundarios (paleta/hora/enfoque/etc). */
 .sc-estetica-banner {
     display: flex;
@@ -343,19 +330,22 @@
     font-weight: 700;
     letter-spacing: .04em;
     color: var(--theme-accent, var(--accent));
-    padding-bottom: 7px;
     margin-bottom: 2px;
-    border-bottom: 1px dashed var(--border);
+    border-radius: calc(var(--radius) * 1.5);
+    background: color-mix(in srgb, var(--accent) 10%, var(--bg-surface));
+    border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
+    flex: none;
+    width: fit-content;
+    max-width: 100%;
+    padding: 4px 10px;
 }
 .sc-estetica-banner-icon { font-size: .92rem; }
-
 .sc-card-title {
-    font-size: clamp(13px, 1.05vw, 15px);
-    font-weight: 500;
     color: var(--text-primary);
-    line-height: 1.45;
+    font: 700 14px var(--font-display);
+    letter-spacing: -.01em;
+    overflow-wrap: anywhere;
 }
-
 .sc-tags {
     display: flex;
     flex-wrap: wrap;
@@ -367,23 +357,22 @@
     gap: 4px;
     background: var(--bg-hover);
     border: 1px solid var(--border);
-    border-radius: 20px;
+    border-radius: var(--pill);
     padding: 2px 9px;
-    font-size: .7rem;
-    color: var(--text-muted);
+    font-size: 11.5px;
+    color: var(--text-secondary);
     transition: color .15s;
 }
 .sc-tag-icon { font-size: .75rem; }
 .sc-card:hover .sc-tag { color: var(--text-secondary); }
-
-/* NUEVO: contenedor de acciones de la card (guardar + copiar): mismo
+/* Contenedor de acciones de la card (guardar + copiar): mismo
    comportamiento hover-para-revelar que tenía antes el botón de copiar
    solo. En las cards de "Guardados" (.sc-card-actions--saved) quedan
    siempre visibles, ya que ahí SON el contenido principal de la fila. */
 .sc-card-actions {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 4px;
     flex-shrink: 0;
     opacity: 0;
     transition: opacity .15s;
@@ -394,7 +383,6 @@
     align-items: center;
     opacity: 1;
 }
-
 .sc-copy-card, .sc-save-card, .sc-saved-up, .sc-saved-down, .sc-saved-del {
     background: none;
     border: none;
@@ -411,14 +399,12 @@
 .sc-saved-up:hover:not(:disabled), .sc-saved-down:hover:not(:disabled) { color: var(--text-primary); background: var(--bg-active); }
 .sc-saved-up:disabled, .sc-saved-down:disabled { opacity: .25; cursor: not-allowed; }
 .sc-saved-del:hover { color: var(--error); background: rgba(224,82,82,.1); }
-
 .sc-saved-empty {
     text-align: center;
     padding: 30px 20px;
     color: var(--text-muted);
     font-size: .85rem;
 }
-
 .sc-lugar-hint {
     font-size: .68rem;
     color: var(--accent);
@@ -435,8 +421,8 @@
 .sc-hex-chip {
     width: 22px;
     height: 22px;
-    border-radius: 50%;
-    border: 2px solid var(--border);
+    border-radius: var(--pill);
+    border: 1px solid var(--border);
     cursor: pointer;
     padding: 0;
     transition: transform .15s, border-color .15s;
@@ -449,7 +435,6 @@
     border-color: var(--success);
     box-shadow: 0 0 0 2px var(--success);
 }
-
 /* ── NUEVO: tooltip de ayuda (usado en "Fuerza de la estética") ──
    Ícono "?" con un pequeño globo explicativo al pasar el mouse por encima. */
 .sc-info-tooltip-wrap {
@@ -502,53 +487,15 @@
 /* ═══════════════════════════════════════════════════════════════════════
    Rediseño Atelier: Escenas
    ═══════════════════════════════════════════════════════════════════════ */
-html .sc-root { gap: 0; background: transparent; }
-html .sc-left { width: 280px; min-width: 240px; border-right: 1px solid var(--border); background: transparent; }
-html .sc-ctrl-block { padding: 14px 16px 12px; border-bottom: 1px solid var(--border); }
-html .sc-ctrl-label, html .sc-toolbar-label, html .sc-hist-label { font: 500 10px var(--font-mono); letter-spacing: .09em; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 9px; }
-html .sc-right { padding: 14px 16px 0; gap: 12px; }
-html .sc-toolbar { gap: 8px; border: none; padding: 0; background: none; }
-html .sc-view-tabs { gap: 18px; }
-html .sc-modo-row, html .sc-count-row, html .sc-tiposujeto-row { gap: 6px; flex-wrap: wrap; }
-html .sc-modo-btn, html .sc-count-btn { justify-content: flex-start; }
-html .sc-modo-btn.active, html .sc-count-btn.active, html .sc-view-tab.active {
+.sc-modo-row { gap: 6px; flex-wrap: wrap; }
+.sc-modo-btn { justify-content: flex-start; }
+.sc-modo-btn.active {
     background: color-mix(in srgb, var(--accent) 16%, var(--bg-surface)); border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); color: var(--text-primary); font-weight: 700;
 }
-html .sc-view-tab.ui-btn { height: 28px; }
-html .sc-count-custom { width: 64px; text-align: center; }
-html .sc-slider, html .sc-check input { accent-color: var(--accent); }
-html .sc-density-lbl { font-size: 11.5px; color: var(--text-secondary); }
-html .sc-check { font-size: 12.5px; gap: 8px; color: var(--text-primary); }
-html .sc-check .ic.in { color: var(--text-secondary); }
-html .sc-tag { border-radius: var(--pill); background: var(--bg-hover); color: var(--text-secondary); padding: 2px 9px; font-size: 11.5px; }
-html .sc-hex-chip { border-radius: var(--pill); border: 1px solid var(--border); }
-html .sc-gen-btn { width: 100%; justify-content: center; }
-html .sc-estetica-banner { border-radius: calc(var(--radius) * 1.5); background: color-mix(in srgb, var(--accent) 10%, var(--bg-surface)); border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border)); }
-
+.sc-view-tab.ui-btn { height: 28px; }
+.sc-check .ic.in { color: var(--text-secondary); }
 /* Resultados */
-html .sc-empty { color: var(--text-secondary); gap: 12px; }
-html .sc-empty-icon {
-    width: 64px; height: 64px; border-radius: 18px; display: grid; place-items: center; font-size: 0;
-    background: color-mix(in srgb, var(--tool, var(--accent)) 14%, transparent); color: var(--tool, var(--accent));
-    border: 1px dashed color-mix(in srgb, var(--tool, var(--accent)) 45%, transparent);
-}
-html .sc-empty-icon svg.ic { width: 28px; height: 28px; }
-html .sc-grid { gap: 10px; }
-html .sc-card {
-    border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.5); background: color-mix(in srgb, var(--text-primary) 3%, var(--bg-surface));
-    box-shadow: none; overflow: hidden;
-}
-html .sc-card-num { font: 700 11px var(--font-mono); color: var(--accent); }
-html .sc-card-title { font: 700 14px var(--font-display); letter-spacing: -.01em; color: var(--text-primary); }
-html .sc-card-actions { gap: 4px; }
-html .sc-hist-row { border-bottom: 1px solid var(--border); padding: 7px 0; }
-
+.sc-empty-icon svg.ic { width: 28px; height: 28px; }
 /* Corrige el recorte con muchas escenas: las tarjetas conservan su alto y el botón queda fijo abajo */
-html .sc-grid { overflow-y: auto; padding-bottom: 14px; }
-html .sc-card { flex: none; overflow: visible; min-height: min-content; }
-html .sc-card-body { min-width: 0; }
-html .sc-card-title { overflow-wrap: anywhere; }
-html .sc-estetica-banner { flex: none; width: fit-content; max-width: 100%; padding: 4px 10px; }
 .sc-gen-wrap { position: sticky; bottom: 0; z-index: 2; padding: 12px 16px; background: var(--bg-surface); border-top: 1px solid var(--border); flex: none; margin-top: auto; }
-html .sc-gen-btn.ui-btn.pri { width: 100%; margin: 0; height: 38px; }
-html .sc-left { padding-bottom: 4px; }
+.sc-gen-btn.ui-btn.pri { width: 100%; margin: 0; height: 38px; }

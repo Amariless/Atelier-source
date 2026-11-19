@@ -3,15 +3,13 @@
 // Cambios de esta revisión:
 // - Marca de advertencia: se cambió el emoji ⚠️ por un "!" en ASCII, rojo
 //   (punto 4), tanto en la columna de bitrate reportado como en la de
-//   estimado real.
-// - Pestaña "Tamaño" reescrita por completo:
+//   estimado real. - Pestaña "Tamaño" reescrita por completo:
 //     · Encabezados de columna ordenables (clic = alterna asc/desc, con
 //       flecha ▲/▼ indicando la columna y dirección activas): punto 6.
 //     · Clic derecho en un encabezado (excepto "Archivo") abre un mini
 //       menú para filtrar por "menores a" / "mayores a" un valor: punto 7.
 //     · Selección múltiple por checkbox + botón "Redescargar seleccionadas"
-//      : punto 9/10.
-//     · Cola de redescargas con límite de concurrencia (2 a la vez): las
+//      : punto 9/10.     · Cola de redescargas con límite de concurrencia (2 a la vez): las
 //       canciones en cola mientras el límite está ocupado muestran "En
 //       cola…" en gris; al empezar a descargar se reemplaza por una barra
 //       de progreso: puntos 8 y 10.
@@ -66,7 +64,7 @@ const S = {
     busy:       false,
     toolId:     null,
     redownloadQuality: DEFAULT_REDOWNLOAD_QUALITY,
-    // NUEVO: qué campos están habilitados en Settings > Metadata Editor
+    // Qué campos están habilitados en Settings > Metadata Editor
     // (config.json, misma fuente que ya usa el backend -- ver
     // read_enabled_fields en metadata.rs) -- filtra qué checks se ofrecen
     // en "Forzar re-búsqueda para" (ver renderForceFieldsDropdown). artist/
@@ -85,7 +83,7 @@ const S = {
     redownloadQueue: [],                   // paths esperando turno
     redownloadState: {},                   // path -> { status, ... }
     redownloadActiveCount: 0,
-    // NUEVO (metadata #5): URL (y bitrate real ya sondeado) elegidos a mano
+    // URL (y bitrate real ya sondeado) elegidos a mano
     // en el menú de candidatas de re-descarga (ver openSongPicker) para el
     // próximo path que entre a la cola -- runRedownload los consume y los
     // borra. Separado de redownloadQueue/State para no tocar la forma de
@@ -97,7 +95,7 @@ const S = {
 function q(sel)    { return document.querySelector(sel); }
 function qa(sel)   { return document.querySelectorAll(sel); }
 
-// FIX (auditoría -- rendimiento): mismo helper que ya usan Sistema/ui.js y
+// Mismo helper que ya usan Sistema/ui.js y
 // DescargarMusica/ui-explorer.js -- aquí faltaba, así que el buscador del
 // escáner (ver #md-scan-search más abajo) reconstruía toda la lista de
 // canciones (potencialmente 900+) en CADA tecla, no solo cuando el usuario
@@ -110,7 +108,7 @@ function debounce(fn, ms) {
     };
 }
 
-// NUEVO (notificaciones -- whitelist punto 3): saber si el usuario está
+// Saber si el usuario está
 // mirando esta herramienta Y su pestaña "Actualizar" ahora mismo, para no
 // avisarle de algo que ya tiene delante. `ctx` (window._toolCtx) es un
 // parámetro que main.js le inyecta a todo ui.js -- ver loadToolUi.
@@ -124,9 +122,18 @@ function ce(t,c,x) { const e=document.createElement(t); if(c) e.className=c; if(
 function escapeHtml(v) { return String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
 
 // ── Nombre de archivo y etiquetas que no coinciden ──────────────────────
-// Lista con una decisión por archivo (usar el nombre, usar las etiquetas o
-// dejarlo como está) y botones para aplicar una a todos. Nada se modifica
-// hasta confirmar. Devuelve true si se debe seguir con la actualización.
+// Una decisión por archivo (usar el nombre, usar las etiquetas o dejarlo)
+// con un selector segmentado, y uno igual arriba que la aplica a todos.
+// Nada se modifica hasta confirmar. Devuelve el resumen de lo aplicado,
+// o null si se cancela.
+const MM_CHOICES = [["name", "Nombre"], ["tag", "Etiquetas"], ["skip", "Omitir"]];
+
+function mmSegmented(name, value) {
+    return `<div class="ui-seg" role="radiogroup">${MM_CHOICES.map(([v, label]) => `
+        <label><input type="radio" name="${name}" value="${v}"${v === value ? " checked" : ""}><span>${label}</span></label>`).join("")}
+    </div>`;
+}
+
 function resolveNameMismatches(eng, items) {
     return new Promise(resolve => {
         const bg = ce("div", "md-modal-bg");
@@ -136,47 +143,42 @@ function resolveNameMismatches(eng, items) {
                     <div><span class="md-mm-k">Nombre</span>${escapeHtml(m.name_artist)} - ${escapeHtml(m.name_title)}</div>
                     <div><span class="md-mm-k">Etiquetas</span>${escapeHtml(m.tag_artist || "(vacío)")} - ${escapeHtml(m.tag_title || "(vacío)")}</div>
                 </div>
-                <select class="md-mm-sel">
-                    <option value="name">Usar el nombre</option>
-                    <option value="tag">Usar las etiquetas</option>
-                    <option value="skip">Dejar como está</option>
-                </select>
+                ${mmSegmented("mm-" + i, "name")}
             </div>`).join("");
         bg.innerHTML = `
             <div class="md-modal md-mm-modal">
                 <div class="md-modal-header"><span>${items.length} ${items.length === 1 ? "archivo no coincide" : "archivos no coinciden"} con sus etiquetas</span></div>
-                <div class="md-mm-hint">El nombre del archivo y las etiquetas dicen cosas distintas. "Usar el nombre" corrige las etiquetas; "Usar las etiquetas" renombra el archivo.</div>
+                <div class="md-mm-hint">El nombre del archivo y las etiquetas dicen cosas distintas. "Nombre" corrige las etiquetas; "Etiquetas" renombra el archivo; "Omitir" no toca nada.</div>
+                <div class="md-mm-bulk"><span>Todos</span>${mmSegmented("mm-all", "")}</div>
                 <div class="md-modal-body md-mm-list">${rows}</div>
                 <div class="md-modal-footer md-mm-foot">
-                    <button type="button" class="md-btn-secondary" data-all="name">Todos: usar el nombre</button>
-                    <button type="button" class="md-btn-secondary" data-all="tag">Todos: usar las etiquetas</button>
-                    <span style="flex:1"></span>
-                    <button type="button" class="md-btn-secondary" data-act="cancel">Cancelar</button>
-                    <button type="button" class="md-run-btn" data-act="apply">Aplicar y actualizar</button>
+                    <button type="button" class="ui-btn sm md-btn-secondary" data-act="cancel">Cancelar</button>
+                    <button type="button" class="ui-btn pri md-run-btn" data-act="apply">Aplicar y actualizar</button>
                 </div>
             </div>`;
         document.body.appendChild(bg);
         const close = (v) => { bg.remove(); resolve(v); };
-        bg.querySelectorAll("[data-all]").forEach(b => b.onclick = () => bg.querySelectorAll(".md-mm-sel").forEach(sel => sel.value = b.dataset.all));
-        bg.querySelector('[data-act="cancel"]').onclick = () => close(false);
+        bg.querySelectorAll('input[name="mm-all"]').forEach(inp => inp.onchange = () => {
+            bg.querySelectorAll(`.md-mm-row input[value="${inp.value}"]`).forEach(r => { r.checked = true; });
+        });
+        bg.querySelector('[data-act="cancel"]').onclick = () => close(null);
         bg.querySelector('[data-act="apply"]').onclick = async () => {
             const btn = bg.querySelector('[data-act="apply"]');
             btn.disabled = true; btn.textContent = "Aplicando…";
-            let failed = 0;
+            const done = { name: 0, tag: 0, failed: 0 };
             for (const row of bg.querySelectorAll(".md-mm-row")) {
-                const choice = row.querySelector(".md-mm-sel").value;
+                const choice = row.querySelector("input:checked").value;
                 if (choice === "skip") continue;
-                try { await eng.applyNameChoice(items[+row.dataset.i].path, choice); }
-                catch (e) { failed++; }
+                try { await eng.applyNameChoice(items[+row.dataset.i].path, choice); done[choice]++; }
+                catch (e) { done.failed++; }
             }
-            if (failed) alert(`${failed} ${failed === 1 ? "archivo no se pudo" : "archivos no se pudieron"} resolver. Se sigue con el resto.`);
-            close(true);
+            close(done);
         };
     });
 }
 function escAttrJs(s) { return (s||"").replace(/&/g,"&amp;").replace(/"/g,"&quot;"); }
 
-// NUEVO (general #1 -- alejarse de los emoji): mismo mecanismo que ya usa
+// Mismo mecanismo que ya usa
 // ExploradorCanciones -- íconos SVG reales (Material Symbols, Apache 2.0)
 // bajados a mano a tools/_shared_icons/, leídos una vez y cacheados.
 const _iconCache = {};
@@ -256,7 +258,7 @@ function fmtSize(kb) {
     return kb + " KB";
 }
 
-// FIX (escáner #2): antes "solo faltantes" solo distinguía "falta ALGO" sin
+// Antes "solo faltantes" solo distinguía "falta ALGO" sin
 // importar qué campo estuviera elegido en el selector: ahora, si hay un
 // campo específico elegido, se filtra por ESE campo puntual. "genre" usa el
 // mismo criterio que las estadísticas del backend (canónico o crudo, lo que
@@ -278,7 +280,7 @@ function isFieldMissing(song, field) {
     }
 }
 
-// NUEVO: deshacer el último cambio por canción: antes de cualquier
+// Deshacer el último cambio por canción: antes de cualquier
 // escritura de tags (edición manual, elegir género, o la re-búsqueda
 // automática del asterisco) se guarda una foto de artista/título/álbum/
 // género/año tal como estaban, para poder revertirlos con un clic si el
@@ -312,7 +314,7 @@ async function undoSong(path) {
     }
 }
 
-// NUEVO: definición de los checks de "Forzar re-búsqueda para" -- artist/
+// Definición de los checks de "Forzar re-búsqueda para" -- artist/
 // title siempre se ofrecen (no son un campo de config.json, se completan
 // desde el nombre de archivo); el resto se filtra por S.enabledFields
 // (ver populateForceFieldsDropdown).
@@ -375,25 +377,25 @@ registerRenderer("metadata", {
     area.innerHTML = `
 <div class="md-root">
 
-  <div class="md-tabs">
-    <button class="md-tab active" data-tab="update">Actualizar</button>
-    <button class="md-tab"        data-tab="scan">Escanear</button>
+  <div class="ui-tabs md-tabs">
+    <button class="ui-tab md-tab active" data-tab="update">Actualizar</button>
+    <button class="ui-tab md-tab"        data-tab="scan">Escanear</button>
   </div>
 
   <div class="md-panel" id="md-panel-update">
 
     <div class="md-field-row">
-      <input class="md-path-inp" id="md-folder-path" type="text" placeholder="Ruta de la carpeta…">
-      <button class="md-btn-secondary" id="md-pick-folder">Elegir</button>
+      <input class="ui-inp md-path-inp" id="md-folder-path" type="text" placeholder="Ruta de la carpeta…">
+      <button class="ui-btn sm md-btn-secondary" id="md-pick-folder">Elegir</button>
     </div>
 
     <div class="md-options-row">
       <div class="md-opt-group">
         <span class="md-label">Velocidad</span>
-        <div class="md-chips" id="md-speed-chips">
-          <button class="md-chip"        data-w="3"  title="3 en paralelo: más lento, menos errores 429">Seguro</button>
-          <button class="md-chip active" data-w="6"  title="6 en paralelo: equilibrio">Normal</button>
-          <button class="md-chip"        data-w="10" title="10 en paralelo: más rápido">Rápido</button>
+        <div class="ui-seg" id="md-speed-chips">
+          <button data-w="3"  title="3 en paralelo: más lento, menos errores 429">Seguro</button>
+          <button active data-w="6"  title="6 en paralelo: equilibrio">Normal</button>
+          <button data-w="10" title="10 en paralelo: más rápido">Rápido</button>
         </div>
       </div>
     </div>
@@ -411,7 +413,7 @@ registerRenderer("metadata", {
          que desactivaste en Settings ni aparece aquí para forzarlo. -->
     <div class="md-options-row" id="md-force-row" style="align-items:center;">
       <div class="md-force-dropdown" id="md-force-dropdown">
-        <button type="button" class="md-btn-secondary" id="md-force-toggle">Forzar re-búsqueda para… <span id="md-force-count"></span></button>
+        <button type="button" class="ui-btn sm md-btn-secondary" id="md-force-toggle">Forzar re-búsqueda para… <span id="md-force-count"></span></button>
         <div class="md-force-panel hidden" id="md-force-panel"></div>
       </div>
     </div>
@@ -429,9 +431,9 @@ registerRenderer("metadata", {
     </div>
 
     <div class="md-field-row">
-      <button class="md-run-btn" id="md-run-update" style="flex:1">Actualizar metadatos</button>
-      <button class="md-btn-secondary" id="md-clear-cache" title="Borra el caché de búsquedas de esta carpeta: la próxima actualización vuelve a buscar todo desde cero, incluso lo que antes no se había encontrado">🗑 Limpiar caché</button>
-      <button class="md-btn-secondary hidden" id="md-undo-update">↶ Deshacer última actualización</button>
+      <button class="ui-btn pri md-run-btn" id="md-run-update">Actualizar metadatos</button>
+      <button class="ui-btn sm md-btn-secondary" id="md-clear-cache" title="Borra el caché de búsquedas de esta carpeta: la próxima actualización vuelve a buscar todo desde cero, incluso lo que antes no se había encontrado">🗑 Limpiar caché</button>
+      <button class="ui-btn sm md-btn-secondary hidden" id="md-undo-update">↶ Deshacer última actualización</button>
     </div>
     <div class="md-update-log" id="md-update-log"></div>
 
@@ -440,13 +442,13 @@ registerRenderer("metadata", {
   <div class="md-panel hidden" id="md-panel-scan">
 
     <div class="md-field-row">
-      <input class="md-path-inp" id="md-scan-path" type="text" placeholder="Ruta de la carpeta…">
-      <button class="md-btn-secondary" id="md-pick-scan">Elegir</button>
+      <input class="ui-inp md-path-inp" id="md-scan-path" type="text" placeholder="Ruta de la carpeta…">
+      <button class="ui-btn sm md-btn-secondary" id="md-pick-scan">Elegir</button>
     </div>
 
     <div class="md-scan-toolbar">
-      <input class="md-search-inp" id="md-scan-search" type="text" placeholder="Filtrar canciones, artistas, álbumes…">
-      <select class="md-filter-sel" id="md-filter-field">
+      <input class="ui-inp md-search-inp" id="md-scan-search" type="text" placeholder="Filtrar canciones, artistas, álbumes…">
+      <select class="ui-inp md-filter-sel" id="md-filter-field">
         <option value="all">Todo</option>
         <option value="artist">Artista</option>
         <option value="title">Título</option>
@@ -460,7 +462,7 @@ registerRenderer("metadata", {
       <label class="md-check-label">
         <input type="checkbox" id="md-missing-only"> Solo faltantes
       </label>
-      <button class="md-btn-secondary" id="md-run-scan">Escanear</button>
+      <button class="ui-btn sm md-btn-secondary" id="md-run-scan">Escanear</button>
     </div>
 
     <div class="md-progress-wrap hidden" id="md-scan-progress-wrap">
@@ -470,14 +472,14 @@ registerRenderer("metadata", {
 
     <div class="md-scan-results hidden" id="md-scan-results">
       <div class="md-stat-cards" id="md-stat-cards"></div>
-      <div class="md-detail-tabs">
-        <button class="md-dtab active" data-view="songs">Canciones</button>
-        <button class="md-dtab"        data-view="genre">Géneros</button>
-        <button class="md-dtab"        data-view="year">Años</button>
-        <button class="md-dtab"        data-view="album">Álbumes</button>
-        <button class="md-dtab"        data-view="artist">Artistas</button>
-        <button class="md-dtab"        data-view="size">Tamaño</button>
-        <button class="md-dtab"        data-view="duplicates">Duplicados</button>
+      <div class="ui-tabs md-detail-tabs">
+        <button class="ui-tab md-dtab active" data-view="songs">Canciones</button>
+        <button class="ui-tab md-dtab"        data-view="genre">Géneros</button>
+        <button class="ui-tab md-dtab"        data-view="year">Años</button>
+        <button class="ui-tab md-dtab"        data-view="album">Álbumes</button>
+        <button class="ui-tab md-dtab"        data-view="artist">Artistas</button>
+        <button class="ui-tab md-dtab"        data-view="size">Tamaño</button>
+        <button class="ui-tab md-dtab"        data-view="duplicates">Duplicados</button>
       </div>
       <div class="md-detail-body" id="md-detail-body"></div>
     </div>
@@ -498,7 +500,7 @@ registerRenderer("metadata", {
     </div>
     <div class="md-modal-footer">
       <span class="md-modal-hint">Clic derecho para buscar la letra</span>
-      <button class="md-run-btn" id="md-lyrics-save" style="padding:8px 20px">Guardar</button>
+      <button class="ui-btn pri md-run-btn" id="md-lyrics-save" style="padding:8px 20px">Guardar</button>
     </div>
   </div>
 </div>
@@ -518,9 +520,9 @@ registerRenderer("metadata", {
     <div class="md-modal-footer">
       <span class="md-modal-hint">JPG, PNG o WebP · mínimo recomendado 500×500 · Ctrl+V para pegar</span>
       <input type="file" id="md-cover-file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" style="display:none">
-      <button class="md-btn-secondary" id="md-cover-paste">Pegar imagen</button>
-      <button class="md-btn-secondary" id="md-cover-load-file">Cargar imagen</button>
-      <button class="md-run-btn" id="md-cover-save" style="padding:8px 20px" disabled>Guardar portada</button>
+      <button class="ui-btn sm md-btn-secondary" id="md-cover-paste">Pegar imagen</button>
+      <button class="ui-btn sm md-btn-secondary" id="md-cover-load-file">Cargar imagen</button>
+      <button class="ui-btn pri md-run-btn" id="md-cover-save" style="padding:8px 20px" disabled>Guardar portada</button>
     </div>
   </div>
 </div>
@@ -552,7 +554,7 @@ registerRenderer("metadata", {
       <button class="md-modal-close" id="md-genre-modal-close">✕</button>
     </div>
     <div class="md-modal-search-wrap">
-      <input class="md-search-inp" id="md-genre-search" type="text" placeholder="🔍 Buscar género…" autocomplete="off">
+      <input class="ui-inp md-search-inp" id="md-genre-search" type="text" placeholder="🔍 Buscar género…" autocomplete="off">
     </div>
     <div class="md-modal-body" id="md-genre-modal-body"></div>
   </div>
@@ -561,7 +563,7 @@ registerRenderer("metadata", {
 
     populateForceFieldsDropdown();
     wireForceFieldsDropdown();
-    // FIX: DEFAULT_FOLDER_FALLBACK ya no es un literal fijo -- se resuelve
+    // DEFAULT_FOLDER_FALLBACK ya no es un literal fijo -- se resuelve
     // de verdad (ver resolveDefaultFolderFallback/loadMetadataConfig) --
     // así que los campos ya no se pueden completar de forma sincrónica aquí
     // como antes. Se dejan vacíos un instante (loading) hasta que
@@ -583,9 +585,9 @@ registerRenderer("metadata", {
     });
 
     let workersVal = 6;
-    qa("#md-speed-chips .md-chip").forEach(c => c.onclick = () => {
+    qa("#md-speed-chips button").forEach(c => c.onclick = () => {
         workersVal = parseInt(c.dataset.w);
-        qa("#md-speed-chips .md-chip").forEach(x => x.classList.toggle("active", x===c));
+        qa("#md-speed-chips button").forEach(x => x.classList.toggle("active", x===c));
     });
 
     const pickFolder = async () => {
@@ -627,7 +629,7 @@ registerRenderer("metadata", {
     const updateScanBtn = () => { q("#md-run-scan").disabled   = S.busy || !q("#md-scan-path").value.trim(); };
     updateRunBtn(); updateScanBtn();
 
-    // FIX (auditoría -- rendimiento): el texto del filtro se guarda al toque
+    // El texto del filtro se guarda al toque
     // (barato), pero el render (reconstruye toda la lista visible, puede
     // ser 900+ canciones) se debounce -- ya no se repite en cada tecla,
     // solo ~250ms después de que el usuario deja de escribir.
@@ -674,17 +676,27 @@ registerRenderer("metadata", {
 
         // Antes de tocar nada: si algún archivo se renombró (o sus etiquetas
         // cambiaron) por fuera, se pregunta qué manda en cada caso.
+        let mismatchSummary = null;
         try {
             const mism = await eng.nameMismatches(folder);
             if (mism.length) {
-                const go = await resolveNameMismatches(eng, mism);
-                if (!go) return;
+                mismatchSummary = await resolveNameMismatches(eng, mism);
+                if (!mismatchSummary) return;
             }
         } catch (e) { /* si la comprobación falla, se sigue con la actualización normal */ }
 
         S.busy = true;
         q("#md-update-log").innerHTML = "";
-        // FIX (actualizador #1): reiniciar los contadores a 0 en cada
+        if (mismatchSummary) {
+            // Nombres y etiquetas cambiaron: el escaneo anterior ya no vale.
+            S.scanData = null;
+            q("#md-scan-results").classList.add("hidden");
+            const { name, tag, failed } = mismatchSummary;
+            if (name) logLine(`Etiquetas corregidas según el nombre: ${name}`, "success");
+            if (tag) logLine(`Archivos renombrados según las etiquetas: ${tag}`, "success");
+            if (failed) logLine(`No se pudieron resolver: ${failed}`, "error");
+        }
+        // Reiniciar los contadores a 0 en cada
         // corrida: antes se quedaban con el valor de la corrida anterior y
         // solo se corregían al terminar (el evento "done" final sí escribe
         // el total correcto, pero mientras tanto se veía la suma de la
@@ -704,7 +716,7 @@ registerRenderer("metadata", {
             updateErr = e;
         }
 
-        // NUEVO (notificaciones -- whitelist punto 3): solo avisa si el
+        // Solo avisa si el
         // usuario no está mirando esta misma pestaña ahora mismo -- si ya
         // está aquí, el log y los contadores de arriba ya se lo muestran.
         if (!isOnActualizarTab()) {
@@ -736,7 +748,7 @@ registerRenderer("metadata", {
         S.busy = false; updateRunBtn();
     };
 
-    // NUEVO (actualizador #4): permite forzar que la próxima actualización
+    // Permite forzar que la próxima actualización
     // vuelva a buscar TODO desde cero, incluso los campos que el caché ya
     // había marcado como "no encontrado" antes: ese estado quedaba
     // pegado para siempre sin esto (ver punto 5 del escáner).
@@ -809,7 +821,7 @@ registerRenderer("metadata", {
 
     q("#md-modal-close").onclick   = () => q("#md-lyrics-modal").classList.add("hidden");
     q("#md-lyrics-save").onclick   = () => saveLyrics();
-    // NUEVO (reconstrucción completa): clic derecho en la caja de letra
+    // Clic derecho en la caja de letra
     // usa el mismo buscador con verificación real que el resto de la app
     // (ver openLyricsSearch) en vez de mandar a una búsqueda de Google sin
     // garantía de que el resultado sea siquiera esta canción.
@@ -818,7 +830,7 @@ registerRenderer("metadata", {
         const song = S.scanData?.songs.find(s => s.path === _lyricsPath);
         openLyricsSearch(song);
     };
-    // NUEVO (escáner #1): numeración de renglones a la izquierda de la
+    // Numeración de renglones a la izquierda de la
     // caja de letra, con el renglón donde está el cursor resaltado --
     // "input" cubre lo que se escribe/pega, "click"/"keyup" cubren mover
     // el cursor con el mouse o las flechas (que no disparan "input"), y
@@ -838,7 +850,7 @@ registerRenderer("metadata", {
         if (!this.files.length) return;
         loadImageBlobIntoCoverEditor(this.files[0]);
     };
-    // NUEVO (metadata #1): pegar una imagen copiada (ej. clic derecho en un
+    // Pegar una imagen copiada (ej. clic derecho en un
     // resultado de Google Imágenes -> Copiar imagen) directo con Ctrl+V --
     // son los bytes reales que el navegador tenga en el portapapeles, sin
     // pasar por guardar-a-disco-y-volver-a-cargar (que igual no perdería
@@ -910,8 +922,7 @@ function onEngineEvent(msg, helpers) {
             incCounter("cnt-updated");
             return;
         }
-        // NUEVO (letra sincronizada -- LRCLIB/NetEase en lyrics/): un
-        // aviso de "esta fuente parece rota" no es un error de la canción
+        // Un aviso de "esta fuente parece rota" no es un error de la canción
         // en sí (el resto de los campos se actualiza igual) -- se muestra
         // aparte, sin contar como error ni interrumpir nada.
         case "warning":
@@ -920,7 +931,7 @@ function onEngineEvent(msg, helpers) {
         case "skip":
             incCounter("cnt-skipped");
             return;
-        // NUEVO (actualizador #3): antes esto se mezclaba en "skip": ahora
+        // Antes esto se mezclaba en "skip": ahora
         // se distingue claramente una canción que SÍ se buscó en línea
         // pero no dio resultados, de una que ni siquiera necesitaba
         // búsqueda.
@@ -1000,7 +1011,7 @@ function renderDetail(view) {
     else renderDistView(body, songs, stats, view, fText, fMiss);
 }
 
-// NUEVO: detector de duplicados: agrupa canciones por artista+título
+// Detector de duplicados: agrupa canciones por artista+título
 // normalizado (sin acentos/mayúsculas/puntuación) y muestra los grupos con
 // más de un archivo, ordenados de mejor a peor bitrate reportado, con la
 // mejor copia marcada y un botón para borrar las demás.
@@ -1053,7 +1064,7 @@ function renderDuplicatesView(body, songs) {
             row.innerHTML = `
                 <span class="md-dup-file" title="${escAttrJs(s.path)}">${escAttrJs(s.file)}</span>
                 <span class="md-dup-meta">${s.bitrate_kbps ? s.bitrate_kbps+" kbps" : "-"} · ${s.size_kb!=null ? fmtSize(s.size_kb) : "-"}</span>
-                ${i===0 ? '<span class="md-dup-tag">mejor calidad</span>' : `<button class="md-dup-del-btn" data-path="${escAttrJs(s.path)}" title="Eliminar este archivo">🗑 Eliminar</button>`}
+                ${i===0 ? '<span class="md-dup-tag">mejor calidad</span>' : `<button class="ui-btn sm md-dup-del-btn" data-path="${escAttrJs(s.path)}" title="Eliminar este archivo">🗑 Eliminar</button>`}
             `;
             wrap.appendChild(row);
         });
@@ -1158,7 +1169,7 @@ function renderArtistView(body, songs, stats, fText, fMiss) {
 
 function renderSongs(body, songs, fText, fField, fMiss) {
     let filtered = songs;
-    // FIX (escáner #2): ahora "solo faltantes" respeta el campo elegido en
+    // Ahora "solo faltantes" respeta el campo elegido en
     // el selector en vez de siempre exigir que falte "cualquier cosa".
     if (fMiss) filtered = filtered.filter(s => isFieldMissing(s, fField));
     if (fText && fField !== "lyrics" && fField !== "cover") {
@@ -1199,19 +1210,19 @@ function renderSongs(body, songs, fText, fField, fMiss) {
         };
 
         const coverBtn = song.has_cover
-            ? `<span class="md-cover-btn md-tag-ok" data-path="${song.path}" title="Ver / cambiar portada" style="cursor:pointer">✓</span>`
-            : `<span class="md-cover-btn md-tag-no" data-path="${song.path}" title="Añadir portada" style="cursor:pointer">✗</span>`;
+            ? `<span class="ui-btn sm md-cover-btn md-tag-ok" data-path="${song.path}" title="Ver / cambiar portada" style="cursor:pointer">✓</span>`
+            : `<span class="ui-btn sm md-cover-btn md-tag-no" data-path="${song.path}" title="Añadir portada" style="cursor:pointer">✗</span>`;
         const lyricsBtn = song.has_lyrics
             ? `<span class="md-lyrics-btn md-tag-ok" data-path="${song.path}" title="Ver / editar letra" style="cursor:pointer">✓</span>`
             : `<span class="md-lyrics-btn md-tag-no" data-path="${song.path}" title="Añadir letra" style="cursor:pointer">✗</span>`;
 
         const researchStar = `<span class="md-research-star" data-path="${song.path}" title="Re-buscar y sobreescribir todos los metadatos de esta canción">*</span>`;
         const undoBtn = S_UNDO.has(song.path)
-            ? `<span class="md-undo-btn" data-path="${song.path}" title="Deshacer el último cambio en artista/título/álbum/género/año">↩</span>`
+            ? `<span class="ui-btn sm md-undo-btn" data-path="${song.path}" title="Deshacer el último cambio en artista/título/álbum/género/año">↩</span>`
             : "";
         const filenameSpan = `<span class="md-filename-editable" data-path="${song.path}" title="Clic para renombrar el archivo">${song.file}</span>`;
 
-        // NUEVO (escáner #4): el género ya no se edita como texto libre -
+        // El género ya no se edita como texto libre -
         // ahora que hay una whitelist, se elige de un picker con buscador
         // para no volver a escribir algo que la whitelist no reconozca.
         const genreCell = song.genre
@@ -1234,7 +1245,7 @@ function renderSongs(body, songs, fText, fField, fMiss) {
     body.appendChild(table);
 
     body.querySelectorAll(".md-editable").forEach(el => {
-        // NUEVO (punto 5): el clic normal se retrasa un toque -- si en ese
+        // El clic normal se retrasa un toque -- si en ese
         // lapso llega un SEGUNDO clic (osea, es en realidad un doble clic),
         // se cancela la edición inline y se fuerza la búsqueda en Google en
         // su lugar. Un clic normal y corriente no nota el retraso.
@@ -1246,7 +1257,7 @@ function renderSongs(body, songs, fText, fField, fMiss) {
             }, 220);
         };
     });
-    // NUEVO (reconstrucción completa): clic derecho en artista/título/álbum/
+    // Clic derecho en artista/título/álbum/
     // año -- tenga o no tenga valor puesto ya -- resuelve una página real
     // (ver openMetadataSearch) en vez de abrir siempre el mismo sitio fijo.
     // Doble clic (punto 5) se salta esa cadena y va directo a Google.
@@ -1282,7 +1293,7 @@ function renderSongs(body, songs, fText, fField, fMiss) {
     });
     body.querySelectorAll(".md-lyrics-btn").forEach(el => {
         el.onclick = e => { e.stopPropagation(); openLyricsModal(el.dataset.path); };
-        // NUEVO: clic derecho en el check/cruz de letra -- tenga o no tenga
+        // Clic derecho en el check/cruz de letra -- tenga o no tenga
         // letra ya guardada -- abre la mejor página de letra encontrada,
         // igual que el resto de los metadatos (ver openLyricsSearch).
         el.oncontextmenu = e => {
@@ -1300,7 +1311,7 @@ function renderSongs(body, songs, fText, fField, fMiss) {
     });
     body.querySelectorAll(".md-cover-btn").forEach(el => {
         el.onclick = e => { e.stopPropagation(); openCoverModal(el.dataset.path); };
-        // NUEVO (punto 3): clic derecho en la portada busca en varias
+        // Clic derecho en la portada busca en varias
         // fuentes A LA VEZ y muestra las que encontró para elegir, en vez
         // de resolver una sola de antemano (ver openCoverPicker).
         el.oncontextmenu = e => {
@@ -1330,7 +1341,7 @@ function renderSongs(body, songs, fText, fField, fMiss) {
 function startInlineEdit(el, field, path) {
     if (el.querySelector("input")) return;
     const original = el.textContent === "✗" ? "" : el.textContent;
-    const inp = ce("input","md-inline-inp");
+    const inp = ce("input","ui-inp md-inline-inp");
     inp.value = original;
     inp.style.width = Math.max(el.offsetWidth, 80) + "px";
     el.innerHTML = "";
@@ -1357,7 +1368,7 @@ function startInlineEdit(el, field, path) {
     };
 }
 
-// FIX (punto 5): "a veces al hacer clic para renombrar, el texto
+// "a veces al hacer clic para renombrar, el texto
 // desaparece" -- pasaba cuando se empezaba a editar una fila MIENTRAS el
 // guardado (async, por el await a renameFile) de una edición anterior
 // todavía no había terminado. Ese guardado viejo, al resolver, llamaba a
@@ -1376,9 +1387,9 @@ function startFilenameEdit(el, path) {
     if (!song) return;
     const myGen = ++_editGeneration;
     const stem = song.file.replace(/\.[^.]+$/, "");
-    const inp = ce("input", "md-inline-inp");
+    const inp = ce("input", "ui-inp md-inline-inp");
     inp.value = stem;
-    // FIX (punto 2, ronda nueva): el <td class="md-cell-file"> recorta con
+    // El <td class="md-cell-file"> recorta con
     // overflow:hidden a 220px -- el.offsetWidth mide el ancho NATURAL (sin
     // recortar) del span, que para casi cualquier "Artista - Título" real
     // supera esos 220px. El input terminaba más ancho que la celda que lo
@@ -1430,7 +1441,7 @@ function startFilenameEdit(el, path) {
     inp.onblur = save;
     inp.onkeydown = e => {
         if (e.key === "Enter") { e.preventDefault(); inp.blur(); }
-        // FIX extra: Escape debía cancelar del todo, pero el blur que
+        // Extra: Escape debía cancelar del todo, pero el blur que
         // dispara el redibujado de abajo seguía llamando a save() con lo
         // que hubiera tecleado -- terminaba renombrando igual pese a
         // "cancelar". Sacarle el onblur antes de redibujar corta eso.
@@ -1458,7 +1469,7 @@ async function doResearchSingle(path, starEl) {
     }
 }
 
-// NUEVO (escáner #1): numeración de renglones -- un <textarea> no expone
+// Numeración de renglones -- un <textarea> no expone
 // "en qué línea visual está esto" de forma nativa, así que se arma a mano:
 // un número por cada '\n' del texto (no cuenta el ajuste de línea visual
 // dentro de un mismo renglón largo, igual que cualquier editor simple de
@@ -1553,7 +1564,7 @@ async function saveCover() {
     } catch(e) { alert(`No se pudo guardar la portada: ${e.message || e}`); }
 }
 
-// NUEVO (metadata #1): un Blob/File (de "Cargar imagen" o de pegar) se
+// Un Blob/File (de "Cargar imagen" o de pegar) se
 // carga tal cual a base64 -- son los bytes reales del archivo/portapapeles,
 // sin volver a codificar/comprimir la imagen en ningún paso, así que no
 // pierde calidad por pasar por aquí.
@@ -1610,7 +1621,7 @@ async function openCoverPicker(song) {
     }
 
     if (!candidates.length) {
-        // FIX (metadata #1): antes esto caía en openMetadataSearch, que
+        // Antes esto caía en openMetadataSearch, que
         // termina en Wikipedia (o Discogs) -- páginas de INFORMACIÓN, no
         // de imágenes, así que nunca daba una portada real para elegir a
         // mano. Ahora abre Google Imágenes directamente, y la portada
@@ -1632,7 +1643,7 @@ function showCoverPicker(song, candidates) {
     if (t) t.textContent = `Elegir portada: ${song.title || song.file}`;
     const body = q("#md-cover-picker-body");
     if (!body) return;
-    // NUEVO (punto 4): usa el data: URI que ya mandó Rust (imagen ya
+    // Usa el data: URI que ya mandó Rust (imagen ya
     // descargada) en vez de que el <img> vuelva a pedirle la imagen al
     // dominio externo -- más rápido y no depende de que el navegador
     // embebido pueda hacer esa carga cross-origin sin problemas. Si por
@@ -1647,7 +1658,7 @@ function showCoverPicker(song, candidates) {
     }).join("");
     body.querySelectorAll(".md-cover-candidate").forEach((el, i) => {
         el.onclick = () => {
-            // FIX (bug mayor): un clic ANTES de que se cumpliera el tiempo
+            // Un clic ANTES de que se cumpliera el tiempo
             // de espera dejaba el setTimeout todavía pendiente (solo se
             // cancelaba en mouseleave, no en clic) -- ese timer disparaba
             // solo unos segundos después, mostrando el overlay de zoom
@@ -1662,7 +1673,7 @@ function showCoverPicker(song, candidates) {
             q("#md-cover-picker-modal").classList.add("hidden");
             loadCoverCandidateIntoEditor(song, candidates[Number(el.dataset.idx)]);
         };
-        // NUEVO (punto 2): 1 segundo de mouse encima (antes 2) agranda la
+        // 1 segundo de mouse encima (antes 2) agranda la
         // portada para verla mejor -- overlay pegado a <body>, fuera de
         // cualquier contenedor con scroll/overflow que lo recorte. Sacar
         // el mouse la cierra al toque; la miniatura sigue siendo
@@ -1679,7 +1690,7 @@ function showCoverPicker(song, candidates) {
     q("#md-cover-picker-modal").classList.remove("hidden");
 }
 
-// FIX (metadata #2, bug mayor recurrente): a pesar de cancelar el timer de
+// A pesar de cancelar el timer de
 // hover en cada lugar conocido (clic en candidata, mouseleave, botón
 // cerrar), seguía pasando que este overlay -- portado a <body> a propósito
 // para no quedar recortado por el modal chico -- quedaba visible al
@@ -1902,12 +1913,12 @@ async function openLyricsSearch(song) {
     }
 }
 
-// NUEVO (punto 5): doble clic en un campo FUERZA la búsqueda de Google, sin
+// Doble clic en un campo FUERZA la búsqueda de Google, sin
 // pasar por MusicBrainz/Wikipedia/Discogs/Genius/Letras.com primero --
 // clic derecho sigue siendo "la mejor fuente verificada", doble clic es
 // "quiero Google directo, sea lo que sea que haya en las otras fuentes".
 //
-// FIX (Escáner: mejores resultados de Google): esto mandaba las palabras
+// Esto mandaba las palabras
 // clave en español ("letra", "álbum", etc.) -- Google (sobre todo Google
 // Imágenes e Inglés-first sites como Genius) da resultados sensiblemente
 // mejores con términos en inglés. Se tradujo aquí Y en el respaldo final del
@@ -1923,8 +1934,7 @@ function fieldKeywordEn(field) {
         default: return "artist";
     }
 }
-// NUEVO (Escáner: doble/triple clic -> páginas alternativas): antes doble
-// clic siempre forzaba Google directo, saltándose la cadena de fuentes
+// Antes doble clic siempre forzaba Google directo, saltándose la cadena de fuentes
 // verificadas por completo. Ahora doble clic busca TODAS las alternativas
 // reales (MusicBrainz/Wikipedia/Discogs/Google, ver find_metadata_page_all
 // -- Google ya viene incluido siempre ahí) y las abre TODAS DE UNA, cada
@@ -1985,7 +1995,7 @@ function openGoogleForced(song, field) {
     invoke("open_mini_browser", { url, title: `Google: ${artist || title}` }).catch(() => {});
 }
 
-// NUEVO (metadata #1): respaldo final para portada -- Google Imágenes en
+// Respaldo final para portada -- Google Imágenes en
 // vez de una búsqueda de texto normal, para que lo que aparezca sea
 // directamente elegible a mano (clic derecho -> copiar imagen -> Ctrl+V en
 // el modal de portada, ver wireCoverPaste).
@@ -2067,10 +2077,10 @@ function openSizeFilterMenu(col, x, y) {
     const current = S.sizeFilters[col.key];
     menu.innerHTML = `
         <div class="md-ctx-title">Filtrar: ${col.label}</div>
-        <input type="number" class="md-ctx-input" id="md-ctx-value" placeholder="valor en ${col.unit}" value="${current ? current.value : ''}">
-        <button type="button" class="md-ctx-btn" data-op="lt">Mostrar menores a</button>
-        <button type="button" class="md-ctx-btn" data-op="gt">Mostrar mayores a</button>
-        <button type="button" class="md-ctx-btn md-ctx-clear" data-op="clear">Quitar filtro</button>`;
+        <input type="number" class="ui-inp md-ctx-input" id="md-ctx-value" placeholder="valor en ${col.unit}" value="${current ? current.value : ''}">
+        <button type="button" class="ui-btn sm md-ctx-btn" data-op="lt">Mostrar menores a</button>
+        <button type="button" class="ui-btn sm md-ctx-btn" data-op="gt">Mostrar mayores a</button>
+        <button type="button" class="ui-btn sm md-ctx-btn md-ctx-clear" data-op="clear">Quitar filtro</button>`;
     document.body.appendChild(menu);
 
     // Evitar que se salga de la pantalla por la derecha/abajo
@@ -2107,7 +2117,7 @@ function queueRedownload(paths, chosenUrl, chosenAbr) {
         if (st && (st.status === "queued" || st.status === "downloading")) return;
         S.redownloadState[path] = { status: "queued" };
         S.redownloadQueue.push(path);
-        // NUEVO (metadata #5): si viene de elegir una candidata a mano en
+        // Si viene de elegir una candidata a mano en
         // el menú (ver openSongPicker), esa URL (y su bitrate real ya
         // sondeado) viajan aquí para que runRedownload los use tal cual en
         // vez de volver a buscar/rankear -- y de paso, no vuelva a sondear
@@ -2155,16 +2165,16 @@ async function runRedownload(path) {
     try {
         const result = await invoke("dl_redownload_and_replace", {
             oldPath: path, artist: song.artist, title: song.title, quality: S.redownloadQuality,
-            // NUEVO (metadata #1): si se conoce la duración original, el
+            // Si se conoce la duración original, el
             // backend descarta candidatos cuya duración no se parezca en
             // nada: esto es lo que evita terminar con un clip de un
             // minuto que no tiene nada que ver con la canción real.
             durationSecs: (typeof song.duration_secs === "number") ? song.duration_secs : null,
-            // NUEVO (metadata #5): si el usuario eligió una fuente puntual
+            // Si el usuario eligió una fuente puntual
             // en el menú de candidatas, se usa esa exacta -- si no, null
             // (comportamiento de siempre: el backend busca y rankea).
             chosenUrl,
-            // NUEVO (metadata #4, ronda nueva): el bitrate real que ya se le
+            // El bitrate real que ya se le
             // mostró al usuario para esa fuente -- evita que el backend la
             // vuelva a sondear por su cuenta (ver dl_redownload_and_replace).
             chosenAbr,
@@ -2173,7 +2183,7 @@ async function runRedownload(path) {
 
         let updated = null;
         let updateError = null;
-        // FIX (escáner #5): antes el catch descartaba el error en silencio,
+        // Antes el catch descartaba el error en silencio,
         // así que si la re-búsqueda de metadatos fallaba (timeout, límite
         // de alguna API, etc.) el archivo quedaba con lo poco que trajera
         // el propio yt-dlp de fábrica, y el usuario nunca se enteraba de
@@ -2192,7 +2202,7 @@ async function runRedownload(path) {
             if (specResults && specResults[0]) S.spectrumResults[newPath] = specResults[0];
         } catch(_) {}
 
-        // FIX (metadata #3, ronda nueva): el aviso de "no se encontró una
+        // El aviso de "no se encontró una
         // fuente de Xkbps" ya no tiene sentido -- ahora el usuario elige la
         // fuente a mano viendo su calidad real ANTES de reemplazar (ver
         // openSongPicker), así que un aviso posterior explicando lo mismo
@@ -2201,7 +2211,7 @@ async function runRedownload(path) {
         // porque no es algo que el usuario ya supiera de antemano.
         let warning = null;
 
-        // NUEVO (metadata #4, ronda nueva): red de seguridad -- si el
+        // Red de seguridad -- si el
         // usuario eligió una fuente que mostraba un bitrate real de X kbps
         // pero el archivo que quedó en disco (medido con lo que ya usa esta
         // pestaña: análisis de espectro si corrió bien, si no el bitrate
@@ -2278,7 +2288,7 @@ async function toggleSongPreview(idx) {
         streamUrl = await invoke("dl_get_stream_url", { url: candidate.url });
     } catch(e) {
         btn.disabled = false;
-        // NUEVO (notificaciones -- ronda de curado): esto no es "buscar"
+        // Esto no es "buscar"
         // (whitelist punto 4), es una preview que falló -- no entra en la
         // lista curada de notificaciones del panel lateral. Se avisa en el
         // botón mismo (mismo lugar donde se clickeó) en vez de un toast.
@@ -2329,13 +2339,13 @@ async function toggleSongPreview(idx) {
         fill.style.width = `${(_songPreviewAudio.currentTime / _songPreviewAudio.duration) * 100}%`;
     });
     _songPreviewAudio.addEventListener("ended", () => { if (_songPreviewIdx === idx) stopSongPreview(); });
-    // NUEVO: un error DESPUÉS de que play() ya había arrancado (el stream
+    // Un error DESPUÉS de que play() ya había arrancado (el stream
     // corta a mitad, la URL firmada vence) antes quedaba sin manejar aquí.
     _songPreviewAudio.addEventListener("error", () => { if (_songPreviewIdx === idx) stopSongPreview(); });
     _songPreviewAudio.play().catch(() => { if (_songPreviewIdx === idx) stopSongPreview(); });
 }
 
-// NUEVO (metadata #5, ronda nueva): tanto el botón individual como
+// Tanto el botón individual como
 // "Redescargar seleccionadas" usan este mismo picker -- para varias
 // canciones, se resuelve una promesa por cada una (ver closeSongPicker) así
 // startRedownloadSequence puede esperar la decisión del usuario antes de
@@ -2359,7 +2369,7 @@ async function openSongPicker(song, btn) {
         alert("Falta artista o título: corrige el nombre del archivo primero.");
         return "invalid";
     }
-    // FIX (metadata #2, ronda nueva): la búsqueda de candidatas puede
+    // La búsqueda de candidatas puede
     // tardar varios segundos (yt-dlp resolviendo varias fuentes en
     // paralelo) y antes el único indicio de que algo pasaba era la
     // notificación global -- fácil de no ver, y el botón se quedaba quieto,
@@ -2396,13 +2406,13 @@ function showSongPicker(song, candidates) {
     if (!body) return Promise.resolve("invalid");
     body.innerHTML = candidates.map((c, i) => `
         <div class="md-song-candidate" data-idx="${i}">
-          <button class="md-song-play-btn" data-idx="${i}" title="Escuchar">▶</button>
+          <button class="ui-ib md-song-play-btn" data-idx="${i}" title="Escuchar">▶</button>
           <div class="md-song-cand-info">
             <div class="md-song-cand-title" title="${escAttr(c.label)}">${escAttr(c.label)}</div>
             <div class="md-song-cand-meta">${escAttr(c.source)} · ${fmtDur(c.duration_secs)} · ${c.abr ? c.abr + " kbps (real)" : "calidad desconocida"}</div>
             <div class="md-song-progress-track" data-idx="${i}"><div class="md-song-progress-fill" data-idx="${i}"></div></div>
           </div>
-          <button class="md-song-replace-btn" data-idx="${i}" title="Reemplazar con esta fuente" data-icon="sync"></button>
+          <button class="ui-ib md-song-replace-btn" data-idx="${i}" title="Reemplazar con esta fuente" data-icon="sync"></button>
         </div>`).join("");
     body.querySelectorAll(".md-song-play-btn").forEach(btn => {
         btn.onclick = () => toggleSongPreview(Number(btn.dataset.idx));
@@ -2420,7 +2430,7 @@ function showSongPicker(song, candidates) {
     return new Promise(resolve => { _songPickerResolve = resolve; });
 }
 
-// NUEVO (metadata #5, ronda nueva): "Redescargar seleccionadas" mostraba
+// "Redescargar seleccionadas" mostraba
 // antes el mismo picker automático (sin elegir fuente) para cada canción a
 // la vez, en cola. Ahora muestra el menú de candidatas UNA canción a la
 // vez, en orden -- recién pasa a la siguiente cuando el usuario elige una
@@ -2472,7 +2482,7 @@ function renderRedownloadSection(body) {
             <td>${song.size_kb!=null ? fmtSize(song.size_kb) : "-"}</td>
             <td>${song.bitrate_kbps ? song.bitrate_kbps+" kbps" : "-"}</td>
             <td>${spec ? spec.estimated_bitrate_kbps+" kbps" : "-"}</td>
-            <td>${(st.status==="done"||st.status==="error") ? `<button class="md-btn-secondary md-redl-dismiss" data-path="${origPath}">✕</button>` : ""}</td>`;
+            <td>${(st.status==="done"||st.status==="error") ? `<button class="ui-btn sm md-btn-secondary md-redl-dismiss" data-path="${origPath}">✕</button>` : ""}</td>`;
         tbody.appendChild(tr);
     });
 
@@ -2504,21 +2514,21 @@ function renderSizeView(body, songs, fText) {
 
     const toolbar = ce("div", "md-size-toolbar");
     toolbar.innerHTML = `
-        <button class="md-btn-secondary" id="md-analyze-spectrum">Analizar espectro de audio</button>
+        <button class="ui-btn sm md-btn-secondary" id="md-analyze-spectrum">Analizar espectro de audio</button>
         <label class="md-check-label">
             <input type="checkbox" id="md-only-irregular" ${S.sizeOnlyIrregular ? "checked" : ""}>
             Solo bitrate irregular
         </label>
         <div class="md-qf-group">
-            <select class="md-filter-sel" id="md-qf-col">
+            <select class="ui-inp md-filter-sel" id="md-qf-col">
                 ${SIZE_COLUMNS.filter(c => c.filterable).map(c => `<option value="${c.key}">${c.label}</option>`).join("")}
             </select>
             <span class="md-qf-lt">&lt;</span>
-            <input type="number" class="md-search-inp" id="md-qf-value" style="max-width:90px" placeholder="valor">
-            <button class="md-btn-secondary" id="md-qf-apply">Filtrar</button>
-            <button class="md-btn-secondary" id="md-qf-clear" title="Quitar filtros de columna">✕</button>
+            <input type="number" class="ui-inp md-search-inp" id="md-qf-value" style="max-width:90px" placeholder="valor">
+            <button class="ui-btn sm md-btn-secondary" id="md-qf-apply">Filtrar</button>
+            <button class="ui-btn sm md-btn-secondary" id="md-qf-clear" title="Quitar filtros de columna">✕</button>
         </div>
-        <button class="md-btn-secondary" id="md-redownload-selected" disabled>Redescargar seleccionadas (0)</button>
+        <button class="ui-btn sm md-btn-secondary" id="md-redownload-selected" disabled>Redescargar seleccionadas (0)</button>
         <span class="md-size-hint">Compara el bitrate reportado contra el contenido real del audio: puede tardar; se ejecuta solo al pulsar este botón.</span>
         <div class="md-progress-wrap hidden" id="md-spectrum-progress-wrap">
           <div class="md-progress-bar"><div class="md-progress-fill" id="md-spectrum-fill"></div></div>
@@ -2528,7 +2538,7 @@ function renderSizeView(body, songs, fText) {
 
     renderRedownloadSection(body);
 
-    // NUEVO (escáner #7): filtro rápido "solo bitrate irregular": cubre
+    // Filtro rápido "solo bitrate irregular": cubre
     // tanto el flag calculado al escanear (bitrate reportado fuera de los
     // valores estándar) como el mismatch del análisis de espectro si ya
     // se corrió.
@@ -2616,8 +2626,8 @@ function renderSizeView(body, songs, fText) {
             const showRedownload = suspicious || (song.bitrate_kbps && song.bitrate_kbps < target * 0.7);
             const tdAction = ce("td");
             if (showRedownload) {
-                const btn = ce("button", "md-btn-secondary md-redownload-btn", "↓ Redescargar");
-                // NUEVO (metadata #5): en vez de encolar a ciegas la primera
+                const btn = ce("button", "ui-btn sm md-btn-secondary md-redownload-btn", "↓ Redescargar");
+                // En vez de encolar a ciegas la primera
                 // fuente que el backend rankee, abre el mismo tipo de menú
                 // que ya existe para portadas -- varias candidatas con
                 // duración/calidad real/sitio de origen, reproducibles antes
@@ -2642,13 +2652,13 @@ function renderSizeView(body, songs, fText) {
     };
     updateRedownloadSelectedBtn();
 
-    // NUEVO (escáner #7): checkbox "solo bitrate irregular"
+    // Checkbox "solo bitrate irregular"
     q("#md-only-irregular").onchange = function () {
         S.sizeOnlyIrregular = this.checked;
         renderDetail("size");
     };
 
-    // NUEVO (escáner #7): filtro genérico "columna < valor" con botón -
+    // Filtro genérico "columna < valor" con botón -
     // reutiliza el mismo S.sizeFilters que ya usaba el menú de clic
     // derecho en los encabezados, solo que ahora también es accesible como
     // control visible en la barra en vez de estar escondido.

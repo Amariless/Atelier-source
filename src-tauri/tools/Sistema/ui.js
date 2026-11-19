@@ -9,7 +9,7 @@
 
 (function () {
 
-// NUEVO: varias secciones de esta herramienta (drivers, "reabrir como
+// Varias secciones de esta herramienta (drivers, "reabrir como
 // administrador") son específicas de Windows -- no hay forma de detectarlo
 // desde un comando Tauri dedicado sin agregar uno solo para esto, así que
 // se usa el mismo criterio que ya usa KdeConnect/ui.js (navigator.platform/
@@ -61,7 +61,6 @@ const S = {
     selectedProgram: null,
     leftovers: null,
     hotkey: "Ctrl+Alt+S",
-    // NUEVO (pedido del usuario -- "ordena las opciones en pestañas"):
     // pestaña activa del panel principal -- se guarda en localStorage
     // para que la próxima vez que se abra esta herramienta arranque
     // donde el usuario la dejó, salvo que la bandeja pida una puntual
@@ -117,8 +116,8 @@ function confirmModal(message) {
             <div class="sis-modal">
                 <div class="sis-modal-msg">${escHtml(message)}</div>
                 <div class="sis-modal-actions">
-                    <button type="button" class="sis-btn" data-act="cancel">Cancelar</button>
-                    <button type="button" class="sis-btn sis-btn-primary" data-act="ok">Continuar</button>
+                    <button type="button" class="ui-btn sm sis-btn" data-act="cancel">Cancelar</button>
+                    <button type="button" class="ui-btn pri sm sis-btn sis-btn-primary" data-act="ok">Continuar</button>
                 </div>
             </div>`;
         document.body.appendChild(overlay);
@@ -198,7 +197,7 @@ function renderTabBar() {
     const wrap = q("sis-tabs");
     if (!wrap) return;
     wrap.innerHTML = TABS.map(t => `
-        <button type="button" class="sis-tab-btn${S.activeTab === t.id ? " active" : ""}" data-tab-btn="${t.id}">
+        <button type="button" class="ui-tab sis-tab-btn${S.activeTab === t.id ? " active" : ""}" data-tab-btn="${t.id}">
             ${icon(t.icon)}<span>${t.label}</span>
         </button>`).join("");
     wrap.querySelectorAll("[data-tab-btn]").forEach(btn => {
@@ -218,8 +217,7 @@ function switchTab(tabId) {
     });
 }
 
-// NUEVO ("Administrador de tareas" desde la bandeja): consulta (PULL, no
-// evento) si tray.rs dejó pedida una pestaña puntual -- ver
+// Consulta (PULL, no evento) si tray.rs dejó pedida una pestaña puntual -- ver
 // sys_take_pending_tab/PENDING_SISTEMA_TAB en systool.rs para el porqué
 // de este mecanismo en vez de un segundo evento Tauri. Se llama en los
 // tres momentos en que Sistema puede volver a quedar a la vista (ver los
@@ -364,8 +362,8 @@ function renderSnapshot(snap) {
                 const label = (d.mount || d.name || "?").replace(/\\+$/, "");
                 return `
                 <div class="sis-disk-row">
-                    <div class="sis-disk-name">${escHtml(label)}</div>
-                    <div class="sis-disk-bar-wrap"><div class="sis-bar"><div class="sis-bar-fill ${pctClass(pct)}" style="width:${Math.min(100, pct)}%"></div></div></div>
+                    <div class="sis-disk-name" title="${escHtml(label)}">${escHtml(label)}</div>
+                    <div class="sis-bar"><div class="sis-bar-fill ${pctClass(pct)}" style="width:${Math.min(100, pct)}%"></div></div>
                     <div class="sis-disk-nums">${fmtGb(d.used_gb)} / ${fmtGb(d.total_gb)}</div>
                 </div>`;
             }).join("")
@@ -429,8 +427,7 @@ function renderMonitors() {
         const slider = row.querySelector("[data-slider]");
         const pctLabel = row.querySelector("[data-pctlabel]");
         if (!slider) return;
-        // FIX (bug reportado -- "el brillo da saltos de la nada"): DDC/CI
-        // habla por un canal I2C físico -- mandarle un pedido por CADA
+        // DDC/CI habla por un canal I2C físico -- mandarle un pedido por CADA
         // pixel de arrastre (lo que hacía esto antes, "en vivo") lo
         // satura y lo hace fallar/saltar. Ahora TODOS los sliders se
         // debouncean -- el panel interno (WMI) un poco más relajado (cada
@@ -451,7 +448,7 @@ function renderMonitors() {
     });
 }
 
-// NUEVO (pedido del usuario -- botón de pánico): deshace filtro de color,
+// Deshace filtro de color,
 // "mantener despierta", pantallas suspendidas y cualquier captura en
 // curso -- sin tener que cerrar y reabrir Atelier.
 async function doRevertAll() {
@@ -470,9 +467,9 @@ async function doRevertAll() {
     if (btn) { btn.disabled = false; btn.innerHTML = `${icon("close")} Revertir todo`; }
 }
 
-// NUEVO: chequea una sola vez al abrir la herramienta -- si no está
+// Chequea una sola vez al abrir la herramienta -- si no está
 // elevada, muestra la franja con el botón para reabrir como admin.
-// NUEVO: "reabrir como administrador" es un mecanismo de Windows (UAC) que
+// "reabrir como administrador" es un mecanismo de Windows (UAC) que
 // no tiene sentido en Linux -- relanzar TODA la interfaz gráfica como root
 // vía pkexec es mala práctica ahí (rompe temas/XDG_RUNTIME_DIR, riesgo de
 // seguridad innecesario) y de todos modos lo único que dependía de esto
@@ -540,12 +537,11 @@ async function loadColorMode() {
 }
 
 function renderColorMode() {
+    // El filtro de color usa la API de lupa de Windows; en Linux no se ofrece.
     const wrap = q("sis-color-modes");
     if (!wrap) return;
-    // El filtro de color usa la API de lupa de Windows; en Linux no existe equivalente universal.
-    if (!isWindows()) { wrap.classList.add("hidden"); wrap.previousElementSibling?.classList.add("hidden"); return; }
     wrap.innerHTML = COLOR_MODES.map(m => `
-        <button type="button" class="sis-btn sis-btn-toggle${S.colorMode === m.id ? " active" : ""}" data-mode="${m.id}">
+        <button type="button" class="ui-btn sm sis-btn sis-btn-toggle${S.colorMode === m.id ? " active" : ""}" data-mode="${m.id}">
             ${icon(m.icon)} ${m.label}
         </button>`).join("");
     wrap.querySelectorAll("[data-mode]").forEach(btn => {
@@ -575,7 +571,7 @@ async function loadKeepAwake() {
 }
 
 // ── Apagar el equipo en X tiempo ─────────────────────────────────────────
-// NUEVO (pedido del usuario). shutdownTargetTs es la hora (epoch ms) contra
+// shutdownTargetTs es la hora (epoch ms) contra
 // la que se calcula el contador visual en cada tick -- así el número
 // mostrado siempre es exacto sin importar cuánto haya durado el último
 // setInterval (los timers del navegador se atrasan solos con la pestaña
@@ -593,7 +589,7 @@ function renderShutdownPresets() {
     const wrap = q("sis-shutdown-presets");
     if (!wrap) return;
     wrap.innerHTML = SHUTDOWN_PRESETS.map(m =>
-        `<button type="button" class="sis-btn sis-btn-toggle" data-min="${m}">${shutdownPresetLabel(m)}</button>`
+        `<button type="button" class="ui-btn sm sis-btn sis-btn-toggle" data-min="${m}">${shutdownPresetLabel(m)}</button>`
     ).join("");
     wrap.querySelectorAll("[data-min]").forEach(btn => {
         btn.onclick = () => startShutdownTimer(parseInt(btn.dataset.min, 10));
@@ -689,7 +685,7 @@ function renderDrivers() {
                 <div class="sis-driver-title">${icon("warning")} ${escHtml(d.title)}</div>
                 ${d.description ? `<div class="sis-driver-desc">${escHtml(d.description)}</div>` : ""}
             </div>
-            <button type="button" class="sis-btn sis-btn-primary sis-btn-small" data-install>${icon("system_update")} Instalar</button>
+            <button type="button" class="ui-btn pri sm sis-btn sis-btn-primary sis-btn-small" data-install>${icon("system_update")} Instalar</button>
         </div>`).join("");
 
     list.querySelectorAll("[data-install]").forEach(btn => {
@@ -818,7 +814,7 @@ async function doCopySpecs() {
 }
 
 // ── Procesos ──────────────────────────────────────────────────────────────
-// NUEVO: lista tipo administrador de tareas -- refresco liviano cada 2.5s
+// Lista tipo administrador de tareas -- refresco liviano cada 2.5s
 // mientras la sección esté visible, con un filtro heurístico (no es un
 // antivirus) que marca procesos que se hacen pasar por algo oficial (ver
 // check_suspicious en systool.rs) para que el usuario mire más de cerca.
@@ -838,7 +834,6 @@ async function refreshProcesses() {
     let procs = [];
     try { procs = await invoke("sys_list_processes"); } catch (e) { return; }
     S.processes = procs;
-    // NUEVO (pedido del usuario -- panel visual de disco en tiempo real):
     // no hay un contador de "disco total del sistema" del lado del
     // backend (sysinfo no lo expone) -- se aproxima sumando el KB/s de
     // CADA proceso, que ya se pedía de todos modos para la columna de
@@ -911,7 +906,6 @@ function renderProcessHeader() {
     });
 }
 
-// NUEVO (pedido del usuario -- "añádele los iconos a cada proceso"):
 // mismo mecanismo "pista + caché compartida" que ya usaba Desinstalación
 // profunda (_programIconCache, ver renderInstalledPrograms) -- p.path si
 // se pudo resolver (más preciso), si no p.name como respaldo. Reusar la
@@ -967,7 +961,7 @@ function procCellHtml(p, col) {
     }
 }
 
-// NUEVO (pedido del usuario -- click-to-sort): compara dos procesos por
+// Compara dos procesos por
 // la columna/sentido activos -- texto se compara como texto, todo lo
 // demás como número (GPU/Disco sin dato -- undefined/null -- se tratan
 // como -1, así quedan siempre al final sea cual sea el sentido).
@@ -1019,9 +1013,9 @@ function renderProcesses() {
         <div class="sis-proc-row${p.suspicious ? " sis-proc-row--sus" : ""}" data-pid="${p.pid}">
             ${S.procColumns.map(col => procCellHtml(p, col)).join("")}
             <div class="sis-proc-actions">
-                ${p.suspicious ? `<button type="button" class="sis-btn sis-btn-small" data-verifypid="${p.pid}" title="Buscar el hash de este archivo en VirusTotal">${icon("bug_report")}</button>` : ""}
-                <button type="button" class="sis-btn sis-btn-small" data-locatepid="${p.pid}" title="Abrir la carpeta que lo contiene">${icon("apps")}</button>
-                <button type="button" class="sis-btn sis-btn-danger sis-btn-small" data-killpid="${p.pid}">Terminar</button>
+                ${p.suspicious ? `<button type="button" class="ui-btn sm sis-btn sis-btn-small" data-verifypid="${p.pid}" title="Buscar el hash de este archivo en VirusTotal">${icon("bug_report")}</button>` : ""}
+                <button type="button" class="ui-btn sm sis-btn sis-btn-small" data-locatepid="${p.pid}" title="Abrir la carpeta que lo contiene">${icon("apps")}</button>
+                <button type="button" class="ui-btn sm dng sis-btn sis-btn-danger sis-btn-small" data-killpid="${p.pid}">Terminar</button>
             </div>
         </div>`).join("");
 
@@ -1090,8 +1084,7 @@ async function doCleanTemp() {
     if (S.cleaningTemp) return;
     if (!(await confirmModal("¿Borrar los archivos temporales? Los que estén en uso por otro programa se saltean solos."))) return;
     S.cleaningTemp = true;
-    // NUEVO (pedido del usuario -- "dale animaciones"): el ícono gira
-    // mientras limpia (misma clase que ya usa el spinner de refresh de
+    // El ícono gira mientras limpia (misma clase que ya usa el spinner de refresh de
     // otras secciones) en vez de quedarse estático con solo el texto
     // cambiando.
     if (btn) { btn.disabled = true; btn.classList.add("sis-btn--busy"); btn.innerHTML = `${icon("cleaning_services")} Limpiando…`; }
@@ -1125,7 +1118,7 @@ function renderStartupApps() {
     // caché compartida con Desinstalación/Procesos (_programIconCache).
     wrap.innerHTML = S.startupApps.map(a => `
         <div class="sis-startup-row">
-            <button type="button" class="sis-toggle-btn" data-toggle-id="${escHtml(a.id)}" title="${a.enabled ? "Deshabilitar" : "Habilitar"}">
+            <button type="button" class="ui-btn sm sis-toggle-btn" data-toggle-id="${escHtml(a.id)}" title="${a.enabled ? "Deshabilitar" : "Habilitar"}">
                 ${icon(a.enabled ? "toggle_on" : "toggle_off")}
             </button>
             <span class="sis-startup-icon" data-proc-icon="${escHtml(a.icon_source || a.name)}">${icon("apps")}</span>
@@ -1174,7 +1167,7 @@ async function doHealthCheck() {
 // scroll suave hasta esa sección y la resalta un instante para que quede
 // claro adónde saltó.
 function jumpToSection(sectionId) {
-    // NUEVO (pestañas): "sectionId" (recursos/impulsar/procesos) coincide
+    // "sectionId" (recursos/impulsar/procesos) coincide
     // 1 a 1 con el id de la pestaña que contiene esa sección -- primero
     // hay que cambiar a esa pestaña (si no, el panel está oculto y
     // scrollIntoView no tiene ningún efecto visible), y RECIÉN AHÍ medir
@@ -1245,7 +1238,7 @@ function renderInstalledPrograms() {
                 <div class="sis-uninstall-name">${escHtml(p.name)}</div>
                 <div class="sis-uninstall-sub">${escHtml(p.publisher || "")}${p.version ? " · " + escHtml(p.version) : ""}</div>
             </div>
-            <button type="button" class="sis-btn sis-btn-danger sis-btn-small" data-uninstall-i="${i}" ${p.uninstall_string ? "" : "disabled"}>${icon("delete")} Desinstalar</button>
+            <button type="button" class="ui-btn sm dng sis-btn sis-btn-danger sis-btn-small" data-uninstall-i="${i}" ${p.uninstall_string ? "" : "disabled"}>${icon("delete")} Desinstalar</button>
         </div>`).join("");
 
     // Los íconos se piden DESPUÉS de pintar la lista (no antes) -- así la
@@ -1271,7 +1264,7 @@ function renderInstalledPrograms() {
         btn.onclick = async () => {
             const p = S.installedPrograms[parseInt(btn.dataset.uninstallI, 10)];
             if (!p || !p.uninstall_string) return;
-            // NUEVO: en Linux esto no abre un instalador propio con sus
+            // En Linux esto no abre un instalador propio con sus
             // pasos (no existe tal cosa para un paquete de pacman) -- se
             // desinstala DIRECTO aquí mismo (pkexec pide la contraseña), así
             // que el aviso de confirmación tiene que ser honesto sobre eso
@@ -1333,7 +1326,7 @@ function renderLeftovers() {
         S.leftovers.map((path, i) => `
         <div class="sis-leftover-row">
             <div class="sis-leftover-path">${escHtml(path)}</div>
-            <button type="button" class="sis-btn sis-btn-danger sis-btn-small" data-leftover-i="${i}">${icon("delete_sweep")} Borrar</button>
+            <button type="button" class="ui-btn sm dng sis-btn sis-btn-danger sis-btn-small" data-leftover-i="${i}">${icon("delete_sweep")} Borrar</button>
         </div>`).join("");
     wrap.querySelectorAll("[data-leftover-i]").forEach(btn => {
         btn.onclick = async () => {
@@ -1446,7 +1439,7 @@ function startRecordingHotkey() {
     document.addEventListener("keydown", onKeyDown, true);
 }
 
-// NUEVO: el resultado de OCR/QR llega por evento (ver la nota en
+// El resultado de OCR/QR llega por evento (ver la nota en
 // cap_finish_region_capture, capture.rs) -- la ventanita de selección ya
 // se cerró para cuando esto llega, así que se escucha aquí, en la
 // herramienta Sistema (que sigue montada).
@@ -1454,7 +1447,7 @@ let _captureListenerWired = false;
 function wireCaptureResultListener() {
     if (_captureListenerWired) return;
     _captureListenerWired = true;
-    // NUEVO: "listen" no viene entre los parámetros fijos que main.js le
+    // "listen" no viene entre los parámetros fijos que main.js le
     // inyecta a cada ui.js (a diferencia de "invoke") -- se toma directo
     // de window.__TAURI__, mismo patrón que usan otras herramientas para
     // convertFileSrc.
@@ -1495,8 +1488,8 @@ registerRenderer("sistema", {
   <div class="sis-panel">
 
     <div class="sis-revert-bar">
-      <span class="sis-hint">Si algo de aquí abajo queda a medias (filtro de color trabado, pantalla que no vuelve a la normalidad…):</span>
-      <button type="button" class="sis-btn sis-btn-danger" id="sis-revert-btn">${icon("close")} Revertir todo</button>
+      <span class="sis-hint">Si algo de aquí abajo queda a medias (${isWindows() ? "filtro de color trabado, " : ""}pantalla que no vuelve a la normalidad…):</span>
+      <button type="button" class="ui-btn sm dng sis-btn sis-btn-danger" id="sis-revert-btn">${icon("close")} Revertir todo</button>
     </div>
 
     <!-- NUEVO (pedido del usuario -- "actualizar drivers" y "verificar
@@ -1508,7 +1501,7 @@ registerRenderer("sistema", {
          vez. -->
     <div class="sis-elevate-bar hidden" id="sis-elevate-bar">
       <span class="sis-hint">${icon("warning")} Atelier no está corriendo como administrador -- "Instalar" (drivers) y verificar algunos procesos protegidos no van a funcionar hasta que lo esté.</span>
-      <button type="button" class="sis-btn" id="sis-elevate-btn">Reabrir como administrador</button>
+      <button type="button" class="ui-btn sm sis-btn" id="sis-elevate-btn">Reabrir como administrador</button>
     </div>
 
     <!-- NUEVO (pedido del usuario -- "hay tantas opciones en la
@@ -1516,7 +1509,7 @@ registerRenderer("sistema", {
          de tareas, apariencia y demás"): selector de pestañas + un panel
          por pestaña (ver TABS/switchTab más arriba) -- las secciones de
          aquí abajo son las mismas de siempre, solo agrupadas. -->
-    <div class="sis-tabs" id="sis-tabs"></div>
+    <div class="ui-tabs sis-tabs" id="sis-tabs"></div>
 
     <div class="sis-tab-panel" data-tab-panel="recursos">
       <div class="sis-section" id="sis-section-recursos">
@@ -1554,8 +1547,8 @@ registerRenderer("sistema", {
         <div class="sis-section-body">
           <div class="sis-hint">Busca de verdad contra Windows Update (lo mismo que "Actualizaciones opcionales" en Configuración) -- "Instalar" necesita permisos de administrador; si Atelier no corre elevado, usa "Abrir Windows Update" como alternativa (Windows pide el permiso él mismo).</div>
           <div class="sis-row">
-            <button type="button" class="sis-btn sis-btn-primary" id="sis-driver-search-btn">${icon("system_update")} Buscar actualizaciones</button>
-            <button type="button" class="sis-btn" id="sis-driver-winupdate-btn">${icon("link")} Abrir Windows Update</button>
+            <button type="button" class="ui-btn pri sm sis-btn sis-btn-primary" id="sis-driver-search-btn">${icon("system_update")} Buscar actualizaciones</button>
+            <button type="button" class="ui-btn sm sis-btn" id="sis-driver-winupdate-btn">${icon("link")} Abrir Windows Update</button>
           </div>
           <div class="sis-driver-list" id="sis-driver-list"></div>
         </div>
@@ -1569,8 +1562,8 @@ registerRenderer("sistema", {
         <div class="sis-section-body">
           <div class="sis-hint" id="sis-upd-hint">Revisa lo pendiente en el sistema, las apps y el firmware. Revisar no pide contraseña; al actualizar se abre tu terminal y ahí se la pide sudo.</div>
           <div class="sis-row">
-            <button type="button" class="sis-btn sis-btn-primary" id="sis-upd-check-btn">${icon("system_update")} Revisar actualizaciones</button>
-            <button type="button" class="sis-btn hidden" id="sis-upd-run-btn">${icon("system_update")} Actualizar lo marcado</button>
+            <button type="button" class="ui-btn pri sm sis-btn sis-btn-primary" id="sis-upd-check-btn">${icon("system_update")} Revisar actualizaciones</button>
+            <button type="button" class="ui-btn sm sis-btn hidden" id="sis-upd-run-btn">${icon("system_update")} Actualizar lo marcado</button>
           </div>
           <div class="sis-upd-banner hidden" id="sis-upd-reboot">${icon("warning")} Hay que reiniciar para terminar una actualización anterior.</div>
           <div class="sis-driver-list" id="sis-upd-list"></div>
@@ -1581,7 +1574,7 @@ registerRenderer("sistema", {
         <div class="sis-section-header">${icon("content_copy")} Info del sistema</div>
         <div class="sis-section-body">
           <div class="sis-row">
-            <button type="button" class="sis-btn" id="sis-copy-specs-btn">${icon("content_copy")} Copiar info del sistema</button>
+            <button type="button" class="ui-btn sm sis-btn" id="sis-copy-specs-btn">${icon("content_copy")} Copiar info del sistema</button>
           </div>
           <div class="sis-specs-box" id="sis-specs-box">Toca "Copiar info del sistema" para verla aquí.</div>
         </div>
@@ -1597,11 +1590,11 @@ registerRenderer("sistema", {
                mezclen con los procesos con los que uno sí suele
                trabajar"): sub-selector -- ver p.is_system (systool.rs). -->
           <div class="sis-segmented" id="sis-proc-subtabs">
-            <button type="button" class="sis-btn sis-btn-toggle active" id="sis-procsub-user" data-procsub="user">Mis procesos</button>
-            <button type="button" class="sis-btn sis-btn-toggle" id="sis-procsub-system" data-procsub="system">Procesos del sistema</button>
+            <button type="button" class="ui-btn sm sis-btn sis-btn-toggle active" id="sis-procsub-user" data-procsub="user">Mis procesos</button>
+            <button type="button" class="ui-btn sm sis-btn sis-btn-toggle" id="sis-procsub-system" data-procsub="system">Procesos del sistema</button>
           </div>
           <div class="sis-row">
-            <input type="text" class="sis-input" id="sis-proc-filter" placeholder="Filtrar por nombre…" style="flex:1;">
+            <input type="text" class="ui-inp sis-input" id="sis-proc-filter" placeholder="Filtrar por nombre…" style="flex:1;">
             <label class="sis-check" style="white-space:nowrap;">
               <input type="checkbox" id="sis-proc-sus-only">
               <span>Solo sospechosos</span>
@@ -1627,10 +1620,11 @@ registerRenderer("sistema", {
         <div class="sis-section-body">
           <div class="sis-hint">Pone todas las pantallas en negro hasta que hagas clic o toques una tecla -- ningún clic accidental le llega a lo que tengas abierto debajo.</div>
           <div class="sis-row">
-            <button type="button" class="sis-btn sis-btn-primary" id="sis-suspend-btn">${icon("visibility_off")} Suspender pantallas</button>
+            <button type="button" class="ui-btn pri sm sis-btn sis-btn-primary" id="sis-suspend-btn">${icon("visibility_off")} Suspender pantallas</button>
           </div>
-          <div class="sis-hint" style="margin-top:6px;">Filtro de color de pantalla (se apaga solo al cerrar Atelier):</div>
-          <div class="sis-segmented" id="sis-color-modes"></div>
+          ${isWindows() ? `
+          <div class="sis-hint">Filtro de color de pantalla (se apaga solo al cerrar Atelier):</div>
+          <div class="sis-segmented" id="sis-color-modes"></div>` : ""}
           <!-- NUEVO (pedido del usuario -- "arreglar píxeles muertos"): abre
                una ventanita aparte, sin bordes y siempre encima (ver
                sys_open_dead_pixel_fixer, systool.rs), con ruido de colores
@@ -1641,7 +1635,7 @@ registerRenderer("sistema", {
                bajar). Ver deadpixel.html para el detalle. -->
           <div class="sis-hint" style="margin-top:6px;">Ruido de colores para intentar destrabar un píxel muerto/pegado:</div>
           <div class="sis-row">
-            <button type="button" class="sis-btn" id="sis-deadpixel-btn">${icon("monitor")} Arreglar píxeles muertos</button>
+            <button type="button" class="ui-btn sm sis-btn" id="sis-deadpixel-btn">${icon("monitor")} Arreglar píxeles muertos</button>
           </div>
         </div>
       </div>
@@ -1673,15 +1667,15 @@ registerRenderer("sistema", {
           <div id="sis-shutdown-idle">
             <div class="sis-segmented" id="sis-shutdown-presets"></div>
             <div class="sis-row" style="margin-top:8px;">
-              <input type="number" min="1" step="1" class="sis-input" id="sis-shutdown-custom" placeholder="Minutos" style="max-width:110px;">
-              <button type="button" class="sis-btn sis-btn-primary" id="sis-shutdown-start-btn">${icon("power_settings_new")} Programar apagado</button>
+              <input type="number" min="1" step="1" class="ui-inp sis-input" id="sis-shutdown-custom" placeholder="Minutos" style="max-width:110px;">
+              <button type="button" class="ui-btn pri sm sis-btn sis-btn-primary" id="sis-shutdown-start-btn">${icon("power_settings_new")} Programar apagado</button>
             </div>
           </div>
 
           <div id="sis-shutdown-active" class="hidden">
             <div class="sis-shutdown-countdown" id="sis-shutdown-countdown">--:--</div>
             <div class="sis-row">
-              <button type="button" class="sis-btn sis-btn-danger" id="sis-shutdown-cancel-btn">${icon("stop_circle")} Cancelar apagado</button>
+              <button type="button" class="ui-btn sm dng sis-btn sis-btn-danger" id="sis-shutdown-cancel-btn">${icon("stop_circle")} Cancelar apagado</button>
             </div>
           </div>
         </div>
@@ -1698,7 +1692,7 @@ registerRenderer("sistema", {
               <span class="sis-hint" id="sis-temp-info">Calculando…</span>
             </div>
             <div class="sis-row">
-              <button type="button" class="sis-btn sis-btn-primary" id="sis-clean-temp-btn">${icon("cleaning_services")} Limpiar temporales</button>
+              <button type="button" class="ui-btn pri sm sis-btn sis-btn-primary" id="sis-clean-temp-btn">${icon("cleaning_services")} Limpiar temporales</button>
             </div>
           </div>
           <div class="sis-field">
@@ -1726,7 +1720,7 @@ registerRenderer("sistema", {
         <div class="sis-section-header">${icon("health_and_safety")} Chequeo de salud</div>
         <div class="sis-section-body">
           <div class="sis-row">
-            <button type="button" class="sis-btn sis-btn-primary" id="sis-health-btn">${icon("health_and_safety")} Revisar todo</button>
+            <button type="button" class="ui-btn pri sm sis-btn sis-btn-primary" id="sis-health-btn">${icon("health_and_safety")} Revisar todo</button>
           </div>
           <div class="sis-health-list" id="sis-health-list"></div>
         </div>
@@ -1757,9 +1751,9 @@ registerRenderer("sistema", {
                (elegir de una lista + botón "Copiar") quedó redundante, era
                una segunda forma de hacer lo mismo pero más lenta. Se sacó. -->
           <div class="sis-row">
-            <button type="button" class="sis-btn sis-btn-primary" id="sis-cap-screenshot-btn" data-capbtn>${icon("photo_camera")} Capturar pantalla</button>
-            <button type="button" class="sis-btn" id="sis-cap-ocr-btn" data-capbtn>${icon("text_fields")} Escanear texto (OCR)</button>
-            <button type="button" class="sis-btn" id="sis-cap-qr-btn" data-capbtn>${icon("qr_code_scanner")} Escanear código QR</button>
+            <button type="button" class="ui-btn pri sm sis-btn sis-btn-primary" id="sis-cap-screenshot-btn" data-capbtn>${icon("photo_camera")} Capturar pantalla</button>
+            <button type="button" class="ui-btn sm sis-btn" id="sis-cap-ocr-btn" data-capbtn>${icon("text_fields")} Escanear texto (OCR)</button>
+            <button type="button" class="ui-btn sm sis-btn" id="sis-cap-qr-btn" data-capbtn>${icon("qr_code_scanner")} Escanear código QR</button>
           </div>
           <div class="sis-hint">Cada botón abre la misma superposición oscura, con un selector arriba para elegir entre región (arrastrar) o ventana (pasar el mouse y hacer clic).</div>
           <span class="sis-hint" id="sis-capture-status"></span>
@@ -1768,7 +1762,7 @@ registerRenderer("sistema", {
           <div class="sis-field">
             <label class="sis-label">${icon("keyboard")} Atajo global para "Capturar región"</label>
             <div class="sis-row">
-              <button type="button" class="sis-btn" id="sis-hotkey-record-btn">${icon("keyboard")} <span id="sis-hotkey-current">Ctrl+Alt+S</span></button>
+              <button type="button" class="ui-btn sm sis-btn" id="sis-hotkey-record-btn">${icon("keyboard")} <span id="sis-hotkey-current">Ctrl+Alt+S</span></button>
               <span class="sis-hint" id="sis-hotkey-msg"></span>
             </div>
             <div class="sis-hint">Funciona aunque Atelier no tenga el foco. Toca el botón y presiona la combinación que quieras usar (con al menos una tecla modificadora -- Ctrl, Alt, Shift o Super).</div>
@@ -1780,7 +1774,7 @@ registerRenderer("sistema", {
   </div>
 </div>`;
 
-        // NUEVO (pestañas): arranca en la última pestaña que el usuario
+        // Arranca en la última pestaña que el usuario
         // dejó abierta (localStorage).
         let initialTab = "recursos";
         try {
@@ -1790,8 +1784,7 @@ registerRenderer("sistema", {
         S.activeTab = initialTab;
         renderTabBar();
         switchTab(initialTab);
-        // NUEVO ("Administrador de tareas" desde la bandeja): Sistema es
-        // una herramienta "persistente" -- este render() corre UNA sola
+        // Sistema es una herramienta "persistente" -- este render() corre UNA sola
         // vez por sesión, después de eso mostrar el panel de vuelta pasa
         // por onShow() (ver más abajo), o directamente por NADA si ya
         // estaba a la vista cuando se clickeó la bandeja (main.js corta
@@ -1810,7 +1803,7 @@ registerRenderer("sistema", {
         q("sis-deadpixel-btn").onclick = () => {
             invoke("sys_open_dead_pixel_fixer").catch(e => alert("No se pudo abrir la ventana de píxeles muertos: " + (e.message || e)));
         };
-        // NUEVO: la sección de drivers de Windows Update no aplica en
+        // La sección de drivers de Windows Update no aplica en
         // Linux (ver sys_search_driver_updates, systool.rs) -- se muestra
         // el aviso corto en su lugar en vez de dejar botones que siempre
         // van a fallar.
@@ -1854,7 +1847,7 @@ registerRenderer("sistema", {
         startPolling();
         startProcessPolling();
         loadMonitors();
-        loadColorMode();
+        if (isWindows()) loadColorMode();
         loadKeepAwake();
         renderDrivers();
         refreshTempInfo();

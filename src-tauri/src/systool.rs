@@ -128,7 +128,9 @@ pub async fn sys_snapshot() -> Result<SysSnapshot, String> {
     const GB: f64 = 1024.0 * 1024.0 * 1024.0;
     let disks: Vec<DiskInfo> = disks_list
         .iter()
-        .filter(|d| d.total_space() > 0)
+        // Los montajes de solo lectura de AppImage/Snap (squashfs) siempre están al 100 %
+        // y no son discos del usuario.
+        .filter(|d| d.total_space() > 0 && d.file_system().to_string_lossy() != "squashfs")
         .map(|d| {
             let total = d.total_space() as f64 / GB;
             let avail = d.available_space() as f64 / GB;

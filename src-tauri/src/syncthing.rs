@@ -374,11 +374,6 @@ async fn download_and_extract_syncthing(dest_dir: &Path) -> Result<PathBuf, Stri
 }
 
 #[tauri::command]
-pub async fn st_binary_installed(app: AppHandle) -> bool {
-    syncthing_exe_path(&app).is_some()
-}
-
-#[tauri::command]
 pub async fn st_ensure_binary(app: AppHandle) -> Result<(), String> {
     if syncthing_exe_path(&app).is_some() {
         return Ok(());

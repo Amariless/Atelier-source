@@ -1,12 +1,10 @@
 /* GDD Generator */
-
-/* NUEVO: íconos SVG reales (ver GDD_DOCS.utils.icon en ui.js) -- toman el
+/* Íconos SVG reales (ver GDD_DOCS.utils.icon en ui.js) -- toman el
    color de texto del elemento que los contiene (currentColor), así se ven
    bien en cualquier tema sin tener que mantener una versión por tema. */
 .gdd-icon { display: inline-flex; align-items: center; justify-content: center; width: 1em; height: 1em; flex-shrink: 0; }
 .gdd-icon svg { width: 100%; height: 100%; fill: currentColor; }
-
-/* NUEVO: campo de texto "rico" (contenteditable) compartido -- permite
+/* Campo de texto "rico" (contenteditable) compartido -- permite
    Enter para pasar a un segundo renglón (a diferencia de un <input>) y
    soporta listas: escribir "- " o "1. " al principio de un renglón las
    convierte en una lista con viñeta/numerada de verdad (ver wireRichField
@@ -20,8 +18,7 @@
 .gdd-rich:empty:before { content: attr(data-placeholder); color: var(--text-muted); pointer-events: none; }
 .gdd-rich ul, .gdd-rich ol { margin: 2px 0 2px 1.15em; padding: 0; }
 .gdd-rich li { margin: 1px 0; }
-
-/* NUEVO: notificaciones flotantes compartidas (ver GDD_DOCS.utils.toast
+/* Notificaciones flotantes compartidas (ver GDD_DOCS.utils.toast
    en ui.js) -- pedido del usuario para avisar cuándo/dónde se guardó una
    descarga, pensado para reusarse en cualquier herramienta de este grupo. */
 .gdd-toast-stack {
@@ -29,53 +26,77 @@
     display: flex; flex-direction: column; gap: 8px; pointer-events: none;
 }
 .gdd-toast {
-    pointer-events: auto; max-width: 340px; padding: 10px 14px; border-radius: var(--radius-lg, 10px);
-    background: var(--bg-surface); border: 1px solid var(--border); color: var(--text-primary);
-    font-size: .8rem; box-shadow: 0 8px 24px rgba(0,0,0,.35);
-    opacity: 0; transform: translateY(8px); transition: opacity .2s, transform .2s;
+    pointer-events: auto;
+    max-width: 340px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    color: var(--text-primary);
+    font-size: .8rem;
+    box-shadow: 0 14px 34px rgba(0,0,0,.28);
+    opacity: 0;
+    transform: translateY(8px);
+    transition: opacity .2s, transform .2s;
 }
 .gdd-toast.show { opacity: 1; transform: translateY(0); }
 .gdd-toast--download { border-left: 3px solid var(--accent); }
 .gdd-toast--warn { border-left: 3px solid #f59e0b; }
-
 /* ══════════════════════════════════════════════════════════════════════
    NUEVO (pedido del usuario -- pestañas de más documentos de diseño):
    barra de pestañas de nivel superior (Documento de Diseño / Guion /
    Guion Literario / Diseño Sonoro / Storyboard) + los 5 paneles que
    contiene, uno visible a la vez.
    ══════════════════════════════════════════════════════════════════════ */
-.gdd-tabs-root { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; }
+.gdd-tabs-root { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; padding: 0; background: transparent; }
 /* FIX (bug reportado -- "las pestañas se ven extrañas, con un espacio
    arriba y a la izquierda al principio"): el padding de arriba (6px) y de
    la izquierda (8px) dejaban un margen visible antes de la primera
    pestaña y antes del borde superior del panel -- quitado del todo, la
    tira de pestañas ahora queda al ras contra el borde del panel como el
    resto de la app (ver .stg-nav en Configuración, mismo criterio). */
-.gdd-doctabs-row { display: flex; align-items: stretch; flex-shrink: 0; background: var(--bg-surface); border-bottom: 1px solid var(--border); }
+.gdd-doctabs-row { display: flex; align-items: stretch; flex-shrink: 0; background: none; border-bottom: 1px solid var(--border); margin: 0 16px; padding-top: 12px; }
 .gdd-doctabs {
-    display: flex; gap: 2px; flex-shrink: 0; flex: 1; min-width: 0; overflow-x: auto;
-    padding: 0; margin: 0; background: var(--bg-surface);
+    display: flex;
+    gap: 18px;
+    flex: 1;
+    min-width: 0;
+    overflow-x: auto;
+    padding: 0;
+    margin: 0;
+    background: none;
+    overflow: visible;
+    border: none;
 }
-/* NUEVO: ícono para ocultar/mostrar la tira de pestañas -- ahora vive en
+/* Ícono para ocultar/mostrar la tira de pestañas -- ahora vive en
    el header genérico de la app (#tabs-hide-btn, junto al que oculta el
    panel lateral), ver main.js. Aquí solo queda la regla que de verdad
    oculta la tira cuando ese botón le agrega "tabs-collapsed". */
 .gdd-tabs-root.tabs-collapsed .gdd-doctabs { display: none; }
 .gdd-doctab {
-    margin: 0; padding: 10px 14px; border: none; background: transparent; color: var(--text-muted);
-    font-size: .82rem; font-weight: 600; cursor: pointer; white-space: nowrap;
+    margin: 0;
+    padding: 6px 0 8px;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
     border-radius: 0;
     border-bottom: 2px solid transparent;
     transition: background .12s, color .12s;
-    display: inline-flex; align-items: center; gap: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin-bottom: -1px;
 }
-.gdd-doctab .gdd-icon { width: 15px; height: 15px; }
-.gdd-doctab:hover { background: var(--bg-hover); color: var(--text-primary); }
-.gdd-doctab.active { color: var(--accent); border-bottom-color: var(--accent); }
-.gdd-doc-panel { display: none; flex: 1; min-height: 0; overflow: hidden; }
+.gdd-doctab .gdd-icon { width: 16px; height: 16px; display: inline-grid; place-items: center; }
+.gdd-doctab:hover { background: none; color: var(--text-primary); }
+.gdd-doctab.active { color: var(--text-primary); font-weight: 700; border-bottom: 3px solid var(--accent); }
+.gdd-doc-panel { display: none; flex: 1; min-height: 0; overflow: hidden; padding: 0; }
 .gdd-doc-panel.active { display: flex; flex-direction: column; }
 .gdd-doc-error { padding: 40px; text-align: center; color: var(--text-muted); font-size: .9rem; }
-
 .gdd-root {
     display: flex;
     flex-direction: row;
@@ -93,7 +114,6 @@
     padding-left: max(4vw, 28px);
     padding-right: max(4vw, 28px);
 }
-
 /* Panel izquierdo */
 .gdd-left {
     width: min(360px, 38vw);
@@ -105,8 +125,8 @@
     border-right: 1px solid var(--border);
     overflow: hidden;
     min-height: 0;
+    background: transparent;
 }
-
 .gdd-left-scroll {
     flex: 1;
     min-height: 0;
@@ -114,10 +134,11 @@
     overflow-x: hidden;
     display: flex;
     flex-direction: column;
+    padding: 14px 16px;
+    gap: 12px;
 }
 .gdd-left-scroll::-webkit-scrollbar { width: 4px; }
 .gdd-left-scroll::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
-
 .gdd-config-inline {
     flex-shrink: 0;
     border-bottom: 1px solid var(--border);
@@ -128,36 +149,38 @@
 }
 .gdd-config-group { display: flex; flex-direction: column; gap: 8px; }
 .gdd-config-group-title {
-    font-size: .66rem;
-    font-weight: 600;
-    letter-spacing: .08em;
+    letter-spacing: .09em;
     text-transform: uppercase;
-    color: var(--text-muted);
+    color: var(--text-secondary);
     padding-bottom: 2px;
+    font: 500 10px var(--font-mono);
 }
-
 .gdd-plantilla-row { display: flex; gap: 6px; align-items: stretch; }
 .gdd-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
 .gdd-chip {
     font-size: .68rem; padding: 3px 9px; border-radius: 20px; background: var(--bg-hover);
     border: 1px solid var(--border); color: var(--text-secondary); white-space: nowrap;
 }
-.gdd-tpl-select { flex: 1; min-width: 0; }
+.gdd-tpl-select { flex: 1; min-width: 0; padding-right: 26px; }
 .gdd-sq-btn {
     flex-shrink: 0;
     padding: 0;
-    width: 32px;
+    width: 36px;
     display: flex;
     align-items: center;
     justify-content: center;
+    height: 36px;
+    border-radius: calc(var(--radius) + 2px);
 }
 .gdd-tpl-delete-btn { color: var(--error); }
 .gdd-tpl-delete-btn:hover { border-color: var(--error); background: rgba(248,113,113,.1); }
-
-.gdd-section-block { border-bottom: 1px solid var(--border); flex-shrink: 0; padding: 10px 0 0; }
+.gdd-section-block { flex-shrink: 0; padding: 10px 0 0; border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.5); background: color-mix(in srgb, var(--text-primary) 3%, var(--bg-surface)); box-shadow: none; }
 .gdd-block-title {
-    font-size: .68rem; font-weight: 700; letter-spacing: .12em;
-    text-transform: uppercase; color: var(--text-muted);
+    font-size: .68rem;
+    font-weight: 700;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--text-primary);
 }
 .gdd-block-title-row {
     display: flex; align-items: center; gap: 8px; justify-content: space-between;
@@ -168,9 +191,8 @@
     text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .gdd-block-actions { display: flex; gap: 5px; flex-shrink: 0; }
-
-.gdd-left-footer { flex-shrink: 0; display: flex; border-top: 1px solid var(--border); }
-/* FIX: antes esta regla usaba el selector de clase ".gdd-clear-btn", con la
+.gdd-left-footer { flex-shrink: 0; display: flex; border-top: 1px solid var(--border); background: none; padding: 10px 12px; gap: 6px; flex-wrap: wrap; }
+/* Antes esta regla usaba el selector de clase ".gdd-clear-btn", con la
    MISMA especificidad que ".gdd-mini-btn" (definida más abajo): al empatar,
    ganaba la que apareciera después en el archivo (.gdd-mini-btn), así que
    "Vaciar todo" terminaba con el look de píldora genérica (fondo, bordes
@@ -185,70 +207,115 @@
 #gdd-clear-btn:hover { color: var(--error); background: rgba(248,113,113,.08); }
 #gdd-projects-btn:hover { color: var(--text-primary); background: var(--bg-hover); }
 .gdd-generate-btn {
-    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-    margin: 0; padding: 11px 16px; background: var(--accent); color: #0c0c0c; border: none;
-    border-radius: 0; font-family: var(--font); font-size: .82rem; font-weight: 600;
-    cursor: pointer; transition: opacity .15s, transform .1s; flex: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    margin: 0;
+    padding: 11px 16px;
+    background: var(--accent);
+    color: #0c0c0c;
+    border: none;
+    border-radius: 0;
+    font-family: var(--font);
+    font-size: .82rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity .15s, transform .1s;
+    flex: 1;
+    width: 100%;
 }
 .gdd-generate-btn:hover { opacity: .85; }
 .gdd-generate-btn:active { transform: scale(.98); }
 .gdd-generate-btn:disabled { opacity: .35; cursor: not-allowed; transform: none; }
-
-.gdd-field { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+.gdd-field { display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 0; }
 .gdd-field-row { display: flex; gap: 8px; margin-bottom: 8px; }
 .gdd-field-row:last-child { margin-bottom: 0; }
 .gdd-field-row--2 { gap: 6px; }
 .gdd-label {
-    font-size: .66rem; font-weight: 600; letter-spacing: .08em;
-    text-transform: uppercase; color: var(--text-muted);
+    letter-spacing: .09em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+    font: 500 10px var(--font-mono);
 }
 .gdd-input {
-    background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius);
-    color: var(--text-primary); font-family: var(--font); font-size: .82rem; padding: 6px 9px;
-    outline: none; transition: border-color .15s; width: 100%; box-sizing: border-box; user-select: text;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text-primary);
+    font-family: var(--font);
+    font-size: .82rem;
+    padding: 0 11px;
+    outline: none;
+    transition: border-color .15s;
+    width: 100%;
+    box-sizing: border-box;
+    user-select: text;
+    height: 36px;
 }
 .gdd-input:focus { border-color: var(--accent-dim); }
 .gdd-select {
-    background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius);
-    color: var(--text-primary); font-family: var(--font); font-size: .82rem; padding: 6px 8px;
-    outline: none; cursor: pointer; width: 100%; box-sizing: border-box;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text-primary);
+    font-family: var(--font);
+    font-size: .82rem;
+    padding: 6px 8px;
+    outline: none;
+    cursor: pointer;
+    width: 100%;
+    box-sizing: border-box;
+    padding-right: 26px;
 }
 .gdd-select option, .gdd-select optgroup { background: var(--bg-surface); }
-
 .gdd-sec-list { display: flex; flex-direction: column; gap: 4px; padding: 0 16px 14px; }
-
 .gdd-sec-item {
-    background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius);
-    overflow: hidden; flex-shrink: 0; transition: opacity .15s, border-color .15s;
+    background: color-mix(in srgb, var(--text-primary) 3%, var(--bg-surface));
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) * 1.5);
+    overflow: hidden;
+    flex-shrink: 0;
+    transition: opacity .15s, border-color .15s;
     position: relative;
+    box-shadow: none;
 }
 .gdd-sec-item.dragging { opacity: .35; }
 .gdd-sec-item.drag-over-line::before {
     content: ""; position: absolute; left: 0; right: 0; top: -3px; height: 2px;
     background: var(--accent); border-radius: 2px;
 }
-.gdd-sec-header { display: flex; align-items: center; gap: 6px; padding: 6px 8px; cursor: pointer; }
+.gdd-sec-header { display: flex; align-items: center; gap: 8px; padding: 6px 8px; cursor: pointer; }
 .gdd-sec-drag { color: var(--text-muted); font-size: .9rem; cursor: grab; flex-shrink: 0; }
 .gdd-sec-drag:active { cursor: grabbing; }
 .gdd-sec-name {
-    flex: 1; font-size: .8rem; color: var(--text-primary); font-weight: 500; min-width: 0;
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    flex: 1;
+    font-size: .8rem;
+    color: var(--text-primary);
+    font-weight: 700;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
-
 .gdd-sec-badge {
-    flex-shrink: 0; font-size: .62rem; font-weight: 700; padding: 1px 6px; border-radius: 20px;
-    background: var(--bg-hover); color: var(--text-muted); border: 1px solid var(--border);
+    flex-shrink: 0;
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 1px 8px;
+    border-radius: var(--pill);
+    background: var(--bg-hover);
+    color: var(--text-muted);
+    border: 1px solid var(--border);
 }
 .gdd-sec-badge.partial { color: var(--warning); border-color: var(--warning); background: rgba(251,191,36,.08); }
-.gdd-sec-badge.filled  { color: var(--success); border-color: var(--success); background: rgba(74,222,128,.08); }
-
+.gdd-sec-badge.filled { color: var(--success); border-color: var(--success); background: rgba(74,222,128,.08); }
 .gdd-sec-dup, .gdd-sec-remove {
     background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: .8rem;
     padding: 2px 5px; border-radius: 4px; transition: color .1s, background .1s; flex-shrink: 0;
 }
 .gdd-sec-dup:hover { color: var(--text-primary); background: var(--bg-hover); }
 .gdd-sec-remove:hover { color: var(--error); background: rgba(248,113,113,.1); }
-
 .gdd-sec-subs {
     border-top: 1px solid var(--border); padding: 8px 10px; background: var(--bg-base);
     display: flex; flex-direction: column; gap: 6px;
@@ -263,11 +330,9 @@
     padding: 1px 4px; border-radius: 3px; transition: color .1s; flex-shrink: 0;
 }
 .gdd-sub-remove:hover { color: var(--error); }
-
 .gdd-sub-add-row { display: flex; gap: 5px; align-items: center; margin-top: 4px; flex-wrap: wrap; }
-.gdd-sub-select { flex: 1; font-size: .76rem; padding: 4px 6px; min-width: 0; }
-.gdd-sub-input  { flex: 1; font-size: .76rem; padding: 4px 7px; min-width: 80px; }
-
+.gdd-sub-select { flex: 1; font-size: .76rem; padding: 4px 6px; min-width: 0; padding-right: 26px; }
+.gdd-sub-input { flex: 1; font-size: .76rem; padding: 0 11px; min-width: 80px; height: 36px; }
 /* FIX (bug reportado -- "en los botones de las otras pestañas el texto
    está desalineado al ícono"): un <span class="gdd-icon"> (inline-flex,
    con su propia caja) no comparte automáticamente la línea base de un
@@ -284,11 +349,9 @@
 .gdd-mini-btn:disabled { opacity: .35; cursor: not-allowed; }
 .gdd-placeholder-sm--warn { color: var(--warning); font-style: normal; }
 .gdd-placeholder-sm { font-size: .75rem; color: var(--text-muted); font-style: italic; padding: 4px 0; }
-
 /* Panel derecho */
-.gdd-right { flex: 1; display: flex; flex-direction: column; overflow: hidden; min-width: 0; position: relative; }
-
-/* NUEVO: buscador dentro del documento (Ctrl+F / F3) */
+.gdd-right { flex: 1; display: flex; flex-direction: column; overflow: hidden; min-width: 0; position: relative; background: transparent; }
+/* Buscador dentro del documento (Ctrl+F / F3) */
 .gdd-search-bar {
     position: absolute; top: 10px; right: 16px; z-index: 20;
     display: flex; align-items: center; gap: 4px;
@@ -297,9 +360,16 @@
 }
 .gdd-search-bar.hidden { display: none; }
 .gdd-search-input {
-    background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius);
-    color: var(--text-primary); font-family: var(--font); font-size: .78rem; padding: 5px 8px;
-    outline: none; width: 190px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text-primary);
+    font-family: var(--font);
+    font-size: .78rem;
+    padding: 0 11px;
+    outline: none;
+    width: 190px;
+    height: 36px;
 }
 .gdd-search-input:focus { border-color: var(--accent-dim, var(--accent)); }
 .gdd-search-count {
@@ -312,7 +382,6 @@
 }
 .gdd-search-nav:hover, .gdd-search-close:hover { color: var(--text-primary); background: var(--bg-hover); }
 .gdd-search-close { font-size: .75rem; }
-
 /* ══════════════════════════════════════════════════════════════
    NUEVO: Exportar a PDF: reutiliza el diálogo de impresión nativo
    ("Guardar como PDF" como impresora) en vez de armar un generador de PDF
@@ -324,32 +393,39 @@
    oscuro.
 ══════════════════════════════════════════════════════════════ */
 @media print {
-    #titlebar, #sidebar,
+#titlebar, #sidebar,
     .gdd-left, .gdd-result-toolbar, .gdd-search-bar, .gdd-progress-bar-wrap,
     .gdd-pv-add-row, .gdd-pv-add-hijo, .gdd-pv-hijo-remove, .gdd-pv-img-add,
     .gdd-pv-img-remove, .gdd-pv-content-edit, .gdd-result-empty {
         display: none !important;
     }
-    #content, #tool-view, #tool-view > *, .gdd-root, .gdd-right,
+#content, #tool-view, #tool-view > *, .gdd-root, .gdd-right,
     .gdd-result-wrap, .gdd-result-preview, .gdd-pv-inner {
         display: block !important; overflow: visible !important;
         height: auto !important; max-height: none !important;
         position: static !important; width: auto !important; margin: 0 !important; padding: 0 !important;
     }
-    .gdd-result-preview {
+.gdd-result-preview {
         --text-primary: #111; --text-secondary: #333; --text-muted: #666;
         --border: #ccc; --bg-surface: #f4f4f4; --bg-hover: #eee; --bg-active: #e6e6e6;
         --theme-accent: #333; --accent: #333; --success: #2a8a4d; --error: #b3261e;
         background: #fff !important; color: #111 !important; padding: 0 20px !important;
     }
-    .gdd-pv-inner { max-width: 100% !important; }
-    .gdd-pv-section, .gdd-pv-sub { break-inside: avoid; }
-    .gdd-pv-img { max-height: 480px; }
-    [contenteditable="true"] { cursor: default !important; }
+.gdd-pv-inner { max-width: 100% !important; }
+.gdd-pv-section, .gdd-pv-sub { break-inside: avoid; }
+.gdd-pv-img { max-height: 480px; }
+[contenteditable="true"] { cursor: default !important; }
 }
 .gdd-result-empty {
-    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: 10px; color: var(--text-muted); text-align: center; padding: 0 30px;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    color: var(--text-secondary);
+    text-align: center;
+    padding: 0 30px;
 }
 /* FIX (bug reportado -- "el botón de Empezar del diseño sonoro queda
    super alargado verticalmente"): .gdd-generate-btn trae "flex: 1" para
@@ -359,23 +435,36 @@
    ALTO sobrante, y como es el único hijo flexible se come toda la altura
    libre del panel entero, aplastando el centrado vertical. */
 .gdd-result-empty .gdd-generate-btn { flex: 0 0 auto; }
-.gdd-empty-icon { font-size: 2.5rem; opacity: .25; }
-.gdd-empty-text { font-size: .82rem; }
-
+.gdd-empty-icon { font-size: 2.5rem; opacity: 1; width: 64px; height: 64px; border-radius: 18px; display: grid; place-items: center; background: color-mix(in srgb, var(--tool, var(--accent)) 14%, transparent); color: var(--tool, var(--accent)); border: 1px dashed color-mix(in srgb, var(--tool, var(--accent)) 45%, transparent); }
+.gdd-empty-text { font-size: .82rem; color: var(--text-secondary); }
 .gdd-result-wrap { flex: 1; display: flex; flex-direction: column; overflow: hidden; min-height: 0; }
 .gdd-result-toolbar {
-    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-    padding: 8px 16px; border-bottom: 1px solid var(--border); flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    background: none;
 }
-/* NUEVO: progreso visible del documento */
+/* Progreso visible del documento */
 .gdd-progress-bar-wrap {
-    position: relative; height: 18px; flex-shrink: 0;
-    background: var(--bg-surface); border-bottom: 1px solid var(--border);
+    position: relative;
+    height: 6px;
+    flex-shrink: 0;
+    background: color-mix(in srgb, var(--text-primary) 13%, transparent);
+    border-bottom: 1px solid var(--border);
     overflow: hidden;
+    border-radius: var(--pill);
 }
 .gdd-progress-bar-fill {
-    height: 100%; width: 0%; background: var(--theme-accent, var(--accent));
-    opacity: .35; transition: width .3s ease;
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #fff));
+    opacity: .35;
+    transition: width .3s ease;
+    border-radius: inherit;
 }
 .gdd-progress-bar-wrap.gdd-progress-bar--done .gdd-progress-bar-fill { background: var(--success); opacity: .4; }
 .gdd-progress-bar-pct {
@@ -384,8 +473,14 @@
     color: var(--text-secondary); letter-spacing: .02em; pointer-events: none;
 }
 .gdd-toggle-group {
-    display: flex; background: var(--bg-surface); border: 1px solid var(--border);
-    border-radius: var(--radius); overflow: hidden; flex-shrink: 0;
+    display: flex;
+    background: var(--bg-hover);
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) + 2px);
+    overflow: hidden;
+    flex-shrink: 0;
+    gap: 2px;
+    padding: 3px;
 }
 .gdd-toggle-btn {
     background: none; border: none; color: var(--text-secondary); font-family: var(--font);
@@ -395,7 +490,6 @@
 .gdd-toggle-btn:last-child { border-right: none; }
 .gdd-toggle-btn:hover { color: var(--text-primary); background: var(--bg-hover); }
 .gdd-toggle-btn.active { background: var(--accent); color: #0c0c0c; }
-
 .gdd-copy-btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 5px;
     background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius);
@@ -404,7 +498,6 @@
 }
 .gdd-copy-btn:hover { color: var(--text-primary); border-color: var(--accent-dim); background: var(--bg-hover); }
 .gdd-copy-btn.copied { color: var(--success); border-color: var(--success); background: rgba(74,222,128,.08); }
-
 .gdd-result-area {
     flex: 1; background: var(--bg-base); border: none; outline: none; resize: none;
     color: var(--text-secondary); font-family: var(--font-mono); font-size: clamp(11px, .85vw, 13px);
@@ -412,13 +505,11 @@
 }
 .gdd-result-area::-webkit-scrollbar { width: 3px; }
 .gdd-result-area::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
-
 /* ── Editor en vivo ── */
 .gdd-result-preview { flex: 1; overflow-y: auto; min-height: 0; padding: 0; user-select: text; }
 .gdd-result-preview::-webkit-scrollbar { width: 3px; }
 .gdd-result-preview::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
 .gdd-pv-inner { padding: 20px 26px 60px; }
-
 .gdd-result-preview h1 {
     font-size: 1.4rem; font-weight: 700; color: var(--text-primary); margin: 0 0 6px;
     padding-bottom: 10px; border-bottom: 2px solid var(--theme-accent, var(--accent));
@@ -444,22 +535,19 @@
 .gdd-result-preview .gdd-pv-checklist { list-style: none; padding-left: 0; }
 .gdd-result-preview .gdd-pv-checklist li { display: flex; align-items: flex-start; gap: 6px; }
 .gdd-result-preview .gdd-pv-checklist li.checked { color: var(--success); text-decoration: line-through; opacity: .7; }
-
 .gdd-result-preview .gdd-pv-table { width: 100%; border-collapse: collapse; margin: 4px 0 14px; font-size: .78rem; }
 .gdd-result-preview .gdd-pv-table th { background: var(--bg-hover); color: var(--text-primary); text-align: left; padding: 6px 9px; border: 1px solid var(--border); font-weight: 700; }
 .gdd-result-preview .gdd-pv-table td { padding: 6px 9px; border: 1px solid var(--border); color: var(--text-secondary); }
-
 .gdd-result-preview .gdd-pv-callout {
     border-left: 3px solid var(--theme-accent, var(--accent)); background: var(--bg-surface);
     border-radius: 0 var(--radius) var(--radius) 0; padding: 8px 12px; margin: 0 0 12px;
 }
 .gdd-result-preview .gdd-pv-callout p { margin: 0; color: var(--text-secondary); font-size: .8rem; }
-.gdd-result-preview .gdd-pv-callout--info    { border-left-color: #60a5fa; }
+.gdd-result-preview .gdd-pv-callout--info { border-left-color: #60a5fa; }
 .gdd-result-preview .gdd-pv-callout--warning { border-left-color: var(--warning); }
-.gdd-result-preview .gdd-pv-callout--abstract{ border-left-color: var(--theme-accent, var(--accent)); }
-.gdd-result-preview .gdd-pv-callout--note    { border-left-color: var(--theme-accent, var(--accent)); }
-.gdd-result-preview .gdd-pv-callout--plain   { border-left-color: var(--border); background: transparent; padding-left: 10px; }
-
+.gdd-result-preview .gdd-pv-callout--abstract { border-left-color: var(--theme-accent, var(--accent)); }
+.gdd-result-preview .gdd-pv-callout--note { border-left-color: var(--theme-accent, var(--accent)); }
+.gdd-result-preview .gdd-pv-callout--plain { border-left-color: var(--border); background: transparent; padding-left: 10px; }
 /* Elementos editables */
 .gdd-result-preview [contenteditable="true"] {
     outline: none; border-radius: 4px; padding: 0 2px; margin: 0 -2px;
@@ -468,8 +556,7 @@
 .gdd-result-preview [contenteditable="true"]:hover { background: var(--bg-hover); }
 .gdd-result-preview [contenteditable="true"]:focus { background: var(--bg-surface); box-shadow: 0 0 0 1px var(--accent-dim); }
 .gdd-pv-emoji { margin-right: 2px; }
-
-.gdd-pv-section { scroll-margin-top: 10px; }
+.gdd-pv-section { scroll-margin-top: 10px; border-bottom: 1px solid var(--border); }
 .gdd-pv-sub { scroll-margin-top: 10px; }
 .gdd-pv-sub.gdd-pv-flash, .gdd-pv-section.gdd-pv-flash {
     animation: gdd-flash 0.9s ease-out;
@@ -479,7 +566,6 @@
     0%   { background: rgba(255, 210, 60, .28); }
     100% { background: transparent; }
 }
-
 .gdd-pv-content-wrap { margin-bottom: 10px; }
 .gdd-pv-content-display {
     cursor: text; border-radius: var(--radius); padding: 6px 8px; margin: 0 -8px;
@@ -489,7 +575,7 @@
 .gdd-pv-content-display:hover { background: var(--bg-hover); border-color: var(--border); }
 .gdd-pv-content-display > *:last-child { margin-bottom: 0; }
 .gdd-pv-placeholder { color: var(--text-muted); font-style: italic; font-size: .8rem; }
-/* NUEVO: pista de ejemplo del catálogo (p. ej. "¿Cómo se debe sentir jugar
+/* Pista de ejemplo del catálogo (p. ej. "¿Cómo se debe sentir jugar
    esto?"): se ve atenuada y con una etiqueta aclaratoria para que quede
    claro que NO es contenido real todavía; desaparece sola apenas se
    escribe algo encima, sin que haya que borrarla a mano. */
@@ -507,7 +593,6 @@
     font-family: var(--font-mono); font-size: .78rem; line-height: 1.6; outline: none;
     resize: none; overflow: hidden; min-height: 44px;
 }
-
 /* ── Cajas especiales editables: checklists y tablas ── */
 .gdd-pv-checklist-edit { display: flex; flex-direction: column; gap: 3px; margin-bottom: 10px; }
 .gdd-pv-cb-row { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: var(--radius); }
@@ -519,7 +604,6 @@
 }
 .gdd-pv-cb-text:hover { background: var(--bg-hover); }
 .gdd-pv-cb-text:focus { background: var(--bg-surface); box-shadow: 0 0 0 1px var(--accent-dim); color: var(--text-primary); }
-
 .gdd-pv-table-wrap { margin-bottom: 10px; }
 .gdd-pv-table-edit { width: 100%; border-collapse: collapse; font-size: .78rem; }
 .gdd-pv-table-edit th, .gdd-pv-table-edit td { border: 1px solid var(--border); padding: 6px 9px; outline: none; transition: background .12s; cursor: text; }
@@ -527,14 +611,12 @@
 .gdd-pv-table-edit td { color: var(--text-secondary); }
 .gdd-pv-table-edit th:hover, .gdd-pv-table-edit td:hover { background: var(--bg-hover); }
 .gdd-pv-table-edit td:focus, .gdd-pv-table-edit th:focus { background: var(--bg-surface); color: var(--text-primary); box-shadow: inset 0 0 0 1px var(--accent-dim); }
-
 .gdd-pv-add-row {
     background: none; border: 1px dashed var(--border); color: var(--text-muted); border-radius: var(--radius);
     font-family: var(--font); font-size: .7rem; padding: 3px 10px; cursor: pointer; margin-top: 4px; transition: all .12s;
 }
 .gdd-pv-add-row:hover { color: var(--text-primary); border-color: var(--accent-dim); background: var(--bg-hover); }
-
-/* NUEVO: imágenes de referencia adjuntadas + botón para agregarlas */
+/* Imágenes de referencia adjuntadas + botón para agregarlas */
 .gdd-pv-img {
     display: block; max-width: 100%; max-height: 360px; height: auto;
     border-radius: var(--radius); border: 1px solid var(--border);
@@ -545,8 +627,7 @@
     font-family: var(--font); font-size: .7rem; padding: 3px 10px; cursor: pointer; margin: 4px 0 14px; transition: all .12s;
 }
 .gdd-pv-img-add:hover { color: var(--text-primary); border-color: var(--accent-dim); background: var(--bg-hover); }
-
-/* NUEVO: contenido con imágenes intercaladas: cada imagen es su propio
+/* Contenido con imágenes intercaladas: cada imagen es su propio
    bloque (no editable como texto) y cada tramo de texto se edita aparte,
    así hacer clic en una imagen ya no abre un textarea gigante con el
    base64 adentro. */
@@ -559,11 +640,9 @@
 }
 .gdd-pv-img-remove:hover { opacity: 1; color: var(--error, #e05252); }
 .gdd-pv-block-text .gdd-pv-content-display { min-height: 0; }
-
 /* Estado (Milestones/Roadmap): casilla clicable en vez de escribir el emoji a mano */
 .gdd-pv-estado-cell { cursor: pointer; text-align: center; user-select: none; transition: background .12s; }
 .gdd-pv-estado-cell:hover { background: var(--bg-hover); }
-
 .gdd-pv-hijo { margin: 6px 0 12px 18px; padding-left: 12px; border-left: 2px solid var(--border); }
 .gdd-pv-hijo-hdr { display: flex; align-items: center; gap: 6px; }
 .gdd-pv-hijo-remove {
@@ -577,31 +656,28 @@
     font-family: var(--font); font-size: .7rem; padding: 3px 10px; cursor: pointer; margin: 0 0 14px 18px; transition: all .12s;
 }
 .gdd-pv-add-hijo:hover { color: var(--text-primary); border-color: var(--accent-dim); background: var(--bg-hover); }
-
 /* Modales */
-.gdd-modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; z-index: 100; }
-.gdd-modal { background: var(--bg-sidebar); border: 1px solid var(--border); border-radius: var(--radius-lg); width: 420px; max-height: 70vh; display: flex; flex-direction: column; overflow: hidden; }
-.gdd-modal-header { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--border); font-size: .85rem; font-weight: 600; flex-shrink: 0; }
+.gdd-modal-overlay { position: fixed; inset: 0; background: rgba(8,10,14,.45); display: flex; align-items: center; justify-content: center; z-index: 100; }
+.gdd-modal { background: var(--bg-surface); border: 1px solid var(--border); border-radius: 14px; width: 420px; max-height: 70vh; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 20px 50px rgba(0,0,0,.35); }
+.gdd-modal-header { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--border); flex-shrink: 0; font: 800 15px var(--font-display); letter-spacing: -.01em; }
 .gdd-modal-close { background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: .9rem; padding: 2px 6px; border-radius: 4px; transition: color .1s; }
 .gdd-modal-close:hover { color: var(--text-primary); }
 .gdd-modal-search-wrap { padding: 10px 16px 0; flex-shrink: 0; }
 .gdd-modal-body { padding: 14px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0; }
 .gdd-modal-body::-webkit-scrollbar { width: 3px; }
 .gdd-modal-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
-
 .gdd-std-row { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--bg-surface); transition: background .1s; flex-shrink: 0; }
 .gdd-std-row:hover { background: var(--bg-hover); }
 .gdd-std-row.already { opacity: .45; }
 .gdd-std-info { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 .gdd-std-name { font-size: .82rem; font-weight: 600; color: var(--text-primary); flex: 1; min-width: 0; }
-
-/* NUEVO: modal de "Proyectos combinados" -- pedido del usuario ("añade la
+/* Modal de "Proyectos combinados" -- pedido del usuario ("añade la
    opción de convertir un proyecto en uno 'general' que incluya 2 o más
    herramientas... comparten personajes/escenarios... permite elegir si
    agregar un documento independiente al proyecto"). Compartido entre las
    4 herramientas (guion/guion-literario/diseño-sonoro/storyboard) -- ver
    GDD_DOCS.utils.openCombinedModal en ui.js. */
-.gdd-combo-modal { width: 560px; max-height: 78vh; }
+.gdd-combo-modal { width: 560px; max-height: 78vh; border-radius: 14px; background: var(--bg-surface); border: 1px solid var(--border); box-shadow: 0 20px 50px rgba(0,0,0,.35); }
 .gdd-combo-current { font-size: .78rem; color: var(--text-secondary); background: var(--bg-hover); border-radius: var(--radius); padding: 8px 10px; }
 .gdd-combo-new-row { display: flex; gap: 8px; flex-shrink: 0; }
 .gdd-combo-new-row input { flex: 1; min-width: 0; }
@@ -622,14 +698,12 @@
 .gdd-combo-slot-empty { flex: 1; min-width: 0; font-style: italic; font-size: .72rem; opacity: .8; }
 .gn-sync-btn { display: block; width: 100%; margin: 8px 0; text-align: center; }
 .gdd-std-desc { font-size: .72rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
 .gdd-custom-subs {
     background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius);
     color: var(--text-primary); font-family: var(--font); font-size: .82rem; padding: 7px 9px;
     outline: none; resize: vertical; min-height: 90px; width: 100%; box-sizing: border-box;
     margin-top: 4px; user-select: text;
 }
-
 /* ══════════════════════════════════════════════════════════════════════
    NUEVO (pedido del usuario -- pestañas de más documentos de diseño):
    layout compartido por Guion / Guion Literario / Diseño Sonoro -- mismo
@@ -655,11 +729,19 @@
 .gn-container { flex: 1; min-height: 0; flex-direction: column; overflow: hidden; }
 .gn-root { display: flex; flex-direction: row; flex: 1; min-height: 0; overflow: hidden; }
 .gn-left {
-    width: min(300px, 34vw); min-width: 220px; max-width: 340px; flex-shrink: 0;
-    display: flex; flex-direction: column; border-right: 1px solid var(--border); overflow: hidden; min-height: 0;
+    width: min(300px, 34vw);
+    min-width: 220px;
+    max-width: 340px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--border);
+    overflow: hidden;
+    min-height: 0;
     position: relative;
+    background: transparent;
 }
-/* NUEVO (pedido del usuario -- paneles redimensionables): tirador angosto
+/* Tirador angosto
    agregado por GDD_DOCS.utils.makeResizable -- invisible en reposo, se
    marca con el color de acento al pasar el mouse/arrastrar para que quede
    claro que ahí se puede estirar el panel. */
@@ -675,16 +757,24 @@
    "parpadea" a la flecha normal apenas el mouse se adelanta un poco más
    rápido que el redibujado del ancho). */
 body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-select: none !important; }
-.gn-left-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; }
+.gn-left-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px; gap: 12px; }
 /* NUEVO (bug reportado -- "el panel izquierdo con título/autor se va
    acumulando en cada pestaña"): reemplaza la caja editable que tenía cada
    documento por esta etiqueta de solo lectura -- el título/autor real se
    edita una sola vez, en "Documento de Diseño". */
 .gn-proyecto-label {
-    font-size: .74rem; color: var(--text-muted); padding: 6px 8px; margin-bottom: 10px;
-    background: var(--bg-hover); border-radius: var(--radius, 6px);
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    color: var(--text-secondary);
+    padding: 6px 8px;
+    margin-bottom: 10px;
+    background: var(--bg-hover);
+    border-radius: var(--radius, 6px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     cursor: default;
+    font: 500 10px var(--font-mono);
+    letter-spacing: .09em;
+    text-transform: uppercase;
 }
 /* NUEVO (pedido del usuario -- "las herramientas de preproducción no
    están bien conectadas"): cartelito que aparece solo, adentro de
@@ -709,7 +799,7 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
    tiene overflow:hidden) directamente los recortaba -- el de "Guardar"
    quedaba invisible más allá del borde. Con flex-wrap pasan a una
    segunda fila en vez de recortarse. */
-.gn-left-footer { flex-shrink: 0; display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--border); }
+.gn-left-footer { flex-shrink: 0; display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--border); background: none; }
 .gn-left-footer > button { flex: 1 1 auto; min-width: 0; }
 /* NUEVO (pedido del usuario -- "haz que sean más fáciles de leer con 3
    botones (eliminar / mis [herramienta] / guardar), y que dentro de
@@ -721,10 +811,19 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 .gn-save-menu-wrap { position: relative; flex: 1 1 auto; min-width: 0; }
 .gn-save-menu-wrap .gdd-generate-btn { width: 100%; }
 .gn-save-menu {
-    position: absolute; bottom: calc(100% + 6px); left: 0; right: 0; z-index: 30;
-    display: flex; flex-direction: column; gap: 2px; padding: 5px;
-    background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-lg, 10px);
-    box-shadow: 0 8px 24px rgba(0,0,0,.35);
+    position: absolute;
+    bottom: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 5px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: 0 20px 50px rgba(0,0,0,.35);
 }
 .gn-save-menu.hidden { display: none; }
 .gn-save-menu button {
@@ -733,13 +832,23 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
     color: var(--text-secondary); font-family: var(--font); font-size: .78rem; cursor: pointer;
 }
 .gn-save-menu button:hover { background: var(--bg-hover); color: var(--text-primary); }
-.gn-right { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; padding: 14px; gap: 10px; }
+.gn-right { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; padding: 14px; gap: 10px; background: transparent; }
 .gn-esc-list-title { display: flex; align-items: center; justify-content: space-between; font-size: .78rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; margin: 14px 0 8px; }
 .gn-esc-list { display: flex; flex-direction: column; gap: 3px; }
 .gn-esc-item {
-    display: flex; align-items: center; justify-content: space-between; gap: 6px;
-    padding: 7px 9px; border-radius: var(--radius); cursor: pointer; font-size: .8rem; color: var(--text-secondary);
-    transition: background .1s, color .1s; border-left: 3px solid transparent;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 7px 9px;
+    border-radius: calc(var(--radius) * 1.5);
+    cursor: pointer;
+    font-size: .8rem;
+    color: var(--text-secondary);
+    transition: background .1s, color .1s;
+    border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--text-primary) 3%, var(--bg-surface));
+    box-shadow: none;
 }
 .gn-esc-item-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
 .gn-esc-item:hover { background: var(--bg-hover); color: var(--text-primary); }
@@ -749,17 +858,22 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 .gn-esc-del { background: none; border: none; color: var(--text-muted); cursor: pointer; padding: 2px 4px; opacity: .6; flex-shrink: 0; }
 .gn-esc-del:hover { opacity: 1; color: var(--warning, #f87171); }
 .gn-esc-del .gdd-icon, .gn-bloque-del .gdd-icon { width: 12px; height: 12px; }
-.gn-export-bar { flex-shrink: 0; flex-wrap: wrap; }
-
-/* NUEVO: alternar Escenas/Personajes + roster de personajes + metadata de
+.gn-export-bar { flex-shrink: 0; flex-wrap: wrap; gap: 8px; border-bottom: 1px solid var(--border); background: none; padding: 10px 16px; }
+/* Alternar Escenas/Personajes + roster de personajes + metadata de
    escena (estado/color/notas) + estimación de páginas/minutos -- pedido
    del usuario ("mira las funciones avanzadas que tienen herramientas como
    Story Architect"). */
 .gn-view-toggle { margin-bottom: 10px; width: 100%; }
 .gn-view-toggle .gdd-toggle-btn { flex: 1; }
 .gn-esc-badge {
-    flex-shrink: 0; font-size: .6rem; font-weight: 700; letter-spacing: .03em; padding: 2px 5px; border-radius: 4px;
-    background: var(--bg-hover); color: var(--text-muted);
+    flex-shrink: 0;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: .03em;
+    padding: 1px 8px;
+    border-radius: var(--pill);
+    background: var(--bg-hover);
+    color: var(--text-muted);
 }
 .gn-esc-badge--revision { background: color-mix(in srgb, #f59e0b 25%, transparent); color: #f59e0b; }
 .gn-esc-badge--final { background: color-mix(in srgb, #22c55e 25%, transparent); color: #22c55e; }
@@ -775,16 +889,15 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
     background: var(--bg-surface); border: 1px dashed var(--border); border-radius: var(--radius);
     color: var(--text-secondary); font-family: var(--font); font-size: .78rem; font-style: italic; padding: 7px 9px; outline: none;
 }
-.gn-stats { font-size: .7rem; color: var(--text-muted); white-space: nowrap; }
+.gn-stats { color: var(--text-secondary); white-space: nowrap; font: 500 11px var(--font-mono); }
 .gn-personajes-list { display: flex; flex-direction: column; gap: 8px; }
-.gn-personaje-card { padding: 8px; border-radius: var(--radius); background: var(--bg-surface); border: 1px solid var(--border); }
+.gn-personaje-card { padding: 8px; border-radius: calc(var(--radius) * 1.5); background: color-mix(in srgb, var(--text-primary) 3%, var(--bg-surface)); border: 1px solid var(--border); box-shadow: none; }
 .gn-personaje-card-head { display: flex; gap: 6px; margin-bottom: 6px; }
 .gn-personaje-card-head input { font-weight: 700; }
 .gn-personaje-desc {
     width: 100%; box-sizing: border-box; min-height: 44px; resize: vertical;
     background: transparent; border: none; outline: none; color: var(--text-secondary); font-family: var(--font); font-size: .78rem;
 }
-
 /* ── Guion (escenas/bloques) ── */
 .gn-esc-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; gap: 10px; }
 .gn-bloques { display: flex; flex-direction: column; gap: 8px; }
@@ -793,7 +906,7 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 .gn-bloque-dlg-head { display: flex; gap: 6px; margin-bottom: 6px; }
 .gn-bloque-dlg-head .gn-personaje { flex: 0 0 40%; font-weight: 700; text-transform: uppercase; font-size: .76rem; }
 .gn-bloque-dlg-head .gn-acotacion { flex: 1; font-size: .74rem; font-style: italic; }
-/* NUEVO: bloque de "Elección" (rama de diálogo estilo Twine/ink) --
+/* Bloque de "Elección" (rama de diálogo estilo Twine/ink) --
    pedido del usuario ("guion parece muy cuadriculada... se supone que es
    guion general"), para guiones de juego con decisiones del jugador. */
 .gn-bloque--eleccion { border-left: 3px solid #a855f7; }
@@ -803,10 +916,10 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
     color: #a855f7; background: color-mix(in srgb, #a855f7 18%, transparent); border-radius: 4px; padding: 2px 6px;
 }
 .gn-eleccion-destino { flex: 1; font-size: .74rem; font-style: italic; }
-/* NUEVO: alternar entre formato de cine y formato libre. */
+/* Alternar entre formato de cine y formato libre. */
 .gn-formato-toggle { margin: 8px 0 12px; width: 100%; }
 .gn-formato-toggle .gdd-toggle-btn { flex: 1; }
-/* NUEVO: popup obligatorio de elegir formato al crear la primera escena
+/* Popup obligatorio de elegir formato al crear la primera escena
    (pedido del usuario -- "esto se define al crear el proyecto"). */
 .gn-formato-modal { width: 460px; }
 .gn-formato-modal-hint { font-size: .76rem; color: var(--text-muted); margin: 0 0 12px; }
@@ -826,7 +939,6 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 .gn-bloque-del { position: absolute; top: 6px; right: 6px; background: none; border: none; color: var(--text-muted); cursor: pointer; opacity: .5; }
 .gn-bloque-del:hover { opacity: 1; color: var(--warning, #f87171); }
 .gn-add-row { display: flex; gap: 8px; flex-shrink: 0; }
-
 /* ── Guion Literario (prosa) ── */
 .gl-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 .gl-cap-title { font-weight: 700; font-size: .95rem; }
@@ -842,7 +954,6 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
     color: var(--text-secondary); font-family: var(--font); font-size: .78rem; font-style: italic; padding: 7px 9px; outline: none;
 }
 .gl-progress-row { flex-shrink: 0; }
-
 /* NUEVO (pedido del usuario -- "el botón de modo enfoque no debería
    moverse cuando se usa, antes debería volverse semitransparente y solo
    verse bien al acercar el mouse"): flotante en posición FIJA, afuera del
@@ -866,7 +977,6 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
     font-size: 1.05rem; line-height: 1.9; padding: 8px 4px; background: transparent; border: none;
 }
 .gn-root.gl-foco .gdd-field-row--2 { justify-content: flex-end; }
-
 .gl-lectura-overlay {
     position: fixed; inset: 0; z-index: 500; background: var(--bg-base); display: flex; flex-direction: column;
 }
@@ -879,8 +989,7 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 .gl-lectura-cap { max-width: 700px; margin: 0 auto 48px; }
 .gl-lectura-cap h2 { font-size: 1.3rem; margin: 0 0 16px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
 .gl-lectura-cap p { font-size: 1.02rem; line-height: 1.85; color: var(--text-primary); white-space: pre-wrap; }
-
-/* NUEVO: fichas de personajes ricas (imagen + secciones a elección) +
+/* Fichas de personajes ricas (imagen + secciones a elección) +
    mapa de relaciones -- pedido del usuario ("mejora el apartado de
    personajes... como en Story Architect"). */
 .gn-right { position: relative; }
@@ -909,10 +1018,9 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 .gl-rel-add-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .gl-rel-add-row select, .gl-rel-add-row input { flex: 1 1 120px; min-width: 0; }
 .gl-rel-list { display: flex; flex-direction: column; gap: 4px; }
-
 /* ── Diseño Sonoro (categorías + tabla de cues estilo planilla) ── */
 .ds-cue-count { font-size: .68rem; color: var(--text-muted); }
-.ds-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+.ds-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; overflow: hidden; border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.5); background: color-mix(in srgb, var(--text-primary) 3%, var(--bg-surface)); box-shadow: none; }
 .ds-right { overflow: hidden; }
 .ds-editor-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; flex-shrink: 0; }
 .ds-cat-title { font-weight: 700; font-size: .95rem; flex: 1; min-width: 160px; }
@@ -921,7 +1029,6 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 .ds-cues-hint { flex: 1; min-width: 160px; font-size: .68rem; font-weight: 400; text-transform: none; letter-spacing: 0; opacity: .75; }
 .ds-rich-label { display: flex; flex-direction: column; gap: 3px; font-size: .68rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: .03em; flex-shrink: 0; }
 .ds-cat-notas { min-height: 44px; }
-
 /* NUEVO (pedido del usuario -- "hazlo más estilo Excel para que cada
    sonido solo ocupe una línea, con el título arriba y que siempre se vea
    aunque se haga scroll"): tabla real con encabezado sticky, una fila
@@ -940,7 +1047,7 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 .ds-th-add, .ds-th-del, .ds-td-add, .ds-td-del { width: 26px; }
 .ds-row:hover { background: var(--bg-hover); }
 .ds-td-add { position: relative; }
-/* FIX (pedido del usuario -- "el botón de X choca con la caja de paneo"):
+/*
    cada campo ahora vive en su propia celda de tabla -- ya no hay dos
    elementos peleando por el mismo espacio horizontal. El borrar-fila
    también se movió a su propia columna fija al final. */
@@ -978,7 +1085,6 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 }
 .ds-cell-select-multi { min-height: 30px; }
 .ds-cell-select:focus, .ds-cell-select-multi:focus { background: var(--bg-hover); }
-
 /* NUEVO (pedido del usuario -- "permite añadir/eliminar subcategorías a
    cada una... elegir el tipo de input que reciben"): panel para armar los
    campos de esta categoría/lista a medida, en vez de columnas fijas. */
@@ -992,7 +1098,6 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
     background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius);
     color: var(--text-primary); font-family: var(--font); font-size: .78rem; padding: 6px 8px; outline: none;
 }
-
 /* ══════════════════════════════════════════════════════════════════════
    NUEVO: Storyboard -- lista de paneles con miniatura + editor de dibujo
    por capas (pinceles, goma, relleno, lazo, formas, rueda de colores,
@@ -1014,25 +1119,33 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 .sb-panel-item-txt { flex: 1; min-width: 0; font-size: .74rem; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sb-right { gap: 10px; position: relative; padding-right: 14px; }
 .sb-tool-group { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.sb-tool-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
+.sb-tool-grid { display: grid; grid-template-columns: repeat(auto-fill, 36px); gap: 2px; margin-bottom: 8px; }
 /* FIX (pedido del usuario -- "haz más grande el icono de cada botón, no
    se pueden leer bien"): botones de 30px con ícono de 16px pasan a 38px
    con ícono de 21px. */
 .sb-tool-btn {
-    width: 100%; height: 38px; display: flex; align-items: center; justify-content: center;
-    background: var(--bg-hover); border: 1px solid var(--border); border-radius: var(--radius);
-    cursor: pointer; padding: 0; color: var(--text-primary);
+    width: 36px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: none;
+    border-radius: var(--radius);
+    cursor: pointer;
+    padding: 0;
+    color: var(--text-secondary);
+    position: relative;
 }
-.sb-tool-btn .gdd-icon { width: 21px; height: 21px; }
+.sb-tool-btn .gdd-icon { width: 18px; height: 18px; }
 .gdd-mini-btn .gdd-icon, .sb-zoom-btn .gdd-icon, .sb-dock-mini-btn .gdd-icon { width: 16px; height: 16px; }
-.sb-tool-btn.active { border-color: var(--accent); background: var(--accent-dim, var(--bg-active)); }
-
+.sb-tool-btn.active { background: var(--accent); color: var(--accent-fg, #0c0f14); border: none; }
 /* NUEVO (pedido del usuario -- "reemplaza los 3 botones de formas por uno
    que despliegue las opciones al mantenerlo presionado"): rect/ellipse/
    line comparten UNA celda de la grilla -- el botón grande repite la
    última forma usada, la flechita chiquita en la esquina abre el popover
    con las 3 para elegir otra. */
-.sb-shape-flyout-wrap { position: relative; height: 38px; }
+.sb-shape-flyout-wrap { position: relative; height: 36px; width: 36px; }
 .sb-shape-main-btn { width: 100%; height: 100%; }
 .sb-shape-caret {
     position: absolute; right: 1px; bottom: 1px; width: 14px; height: 14px; padding: 0;
@@ -1081,7 +1194,7 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 .sb-wheel-pop.hidden { display: none; }
 .sb-wheel-canvas-wrap { position: relative; }
 .sb-wheel-pop canvas { border-radius: 50%; cursor: crosshair; display: block; }
-/* NUEVO: marcador del punto exacto elegido en la rueda de colores. */
+/* Marcador del punto exacto elegido en la rueda de colores. */
 .sb-wheel-marker {
     position: absolute; top: 0; left: 0; width: 12px; height: 12px; margin: -6px 0 0 -6px;
     border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1.5px rgba(0,0,0,.6), 0 1px 4px rgba(0,0,0,.4);
@@ -1093,9 +1206,19 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 .sb-canvas-wrap { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: repeating-conic-gradient(#00000010 0% 25%, transparent 0% 50%) 50% / 16px 16px; border-radius: var(--radius-lg, 10px); overflow: hidden; }
 .sb-canvas-wrap canvas { max-width: 100%; max-height: 100%; width: auto; height: auto; aspect-ratio: 16/9; cursor: crosshair; background: #fff; box-shadow: 0 2px 12px rgba(0,0,0,.3); touch-action: none; }
 .sb-zoom-bar {
-    position: absolute; bottom: 8px; right: 8px; z-index: 5; display: flex; align-items: center; gap: 4px;
-    background: color-mix(in srgb, var(--bg-surface) 88%, transparent); border: 1px solid var(--border);
-    border-radius: var(--radius-lg, 10px); padding: 3px 4px; box-shadow: 0 2px 10px rgba(0,0,0,.25);
+    position: absolute;
+    bottom: 8px;
+    right: 8px;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) + 2px);
+    padding: 3px 4px;
+    box-shadow: 0 4px 14px rgba(0,0,0,.18);
+    color: var(--text-secondary);
 }
 .sb-zoom-btn {
     width: 24px; height: 24px; display: flex; align-items: center; justify-content: center;
@@ -1103,8 +1226,8 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 }
 .sb-zoom-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
 #sb-zoom-label { min-width: 40px; text-align: center; font-size: .72rem; color: var(--text-muted); user-select: none; }
-.sb-zoom-hint { position: absolute; bottom: 8px; left: 8px; z-index: 5; font-size: .68rem; color: var(--text-muted); background: color-mix(in srgb, var(--bg-surface) 80%, transparent); border: 1px solid var(--border); border-radius: var(--radius); padding: 3px 7px; pointer-events: none; opacity: .85; }
-/* NUEVO: fila compacta de metadata (escena/plano/duración) + Acción/Voz
+.sb-zoom-hint { position: absolute; bottom: 8px; left: 8px; z-index: 5; font-size: .68rem; color: var(--text-secondary); background: color-mix(in srgb, var(--bg-surface) 80%, transparent); border: 1px solid var(--border); border-radius: var(--radius); padding: 3px 7px; pointer-events: none; opacity: .85; }
+/* Fila compacta de metadata (escena/plano/duración) + Acción/Voz
    off como campos separados -- pedido del usuario ("añade la posibilidad
    de poner el # de la escena, plano y demás cosas... como acción,
    voiceover, etc"). */
@@ -1122,8 +1245,7 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
     background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius);
     color: var(--text-primary); font-family: var(--font); font-size: .82rem; padding: 8px 10px; outline: none;
 }
-
-/* NUEVO: panel lateral derecho fijo (pero ocultable) con herramientas,
+/* Panel lateral derecho fijo (pero ocultable) con herramientas,
    color y capas -- pedido del usuario ("un panel lateral derecho
    permanente donde se pongan este tipo de cosas + capas + paleta"). */
 .sb-dock {
@@ -1152,7 +1274,6 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
     cursor: pointer; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center;
 }
 .sb-dock-mini-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
-
 /* Paleta guardada estilo Aseprite. */
 .sb-res-row { margin-bottom: 6px; }
 .sb-res-custom-row { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
@@ -1165,7 +1286,6 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 .sb-palette-swatch:hover { transform: scale(1.12); }
 .sb-palette-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 12px; }
 .sb-palette-actions .gdd-mini-btn { flex: 1 1 auto; font-size: .68rem; padding: 4px 6px; }
-
 /* Variaciones de luz/sombra a partir del color actual. */
 .sb-shades-btn { width: 100%; }
 .sb-shades-pop {
@@ -1176,7 +1296,6 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 .sb-shades-pop.hidden { display: none; }
 .sb-shade-swatch { width: 26px; height: 26px; border-radius: 5px; border: 1px solid var(--border); padding: 0; cursor: pointer; }
 .sb-shade-swatch:hover { transform: scale(1.1); }
-
 /* Panel de capas. */
 .sb-layer-list { display: flex; flex-direction: column; gap: 4px; }
 .sb-layer-row {
@@ -1211,16 +1330,14 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 .sb-layer-detail { flex-basis: 100%; display: flex; align-items: center; gap: 8px; margin-top: 4px; padding-top: 6px; border-top: 1px dashed var(--border); }
 .sb-layer-detail .sb-size-label { flex: 1; }
 .sb-layer-detail select { flex-shrink: 0; font-size: .7rem; padding: 3px 4px; }
-
-/* NUEVO: previsualización del tamaño del pincel al mantener F apretado. */
+/* Previsualización del tamaño del pincel al mantener F apretado. */
 .sb-resize-preview {
     position: fixed; z-index: 200; border: 2px solid #fff; border-radius: 50%;
     box-shadow: 0 0 0 1.5px rgba(0,0,0,.7); transform: translate(-50%, -50%); pointer-events: none;
     background: rgba(255,255,255,.15);
 }
 .sb-resize-preview.hidden { display: none; }
-
-/* NUEVO: reproducción del storyboard como animación (inspirado en
+/* Reproducción del storyboard como animación (inspirado en
    Storyboarder) -- overlay a pantalla completa dentro del panel de la
    herramienta, con controles de transporte y una barra de progreso por
    panel según su "duracion" en segundos. */
@@ -1259,67 +1376,18 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 /* ═══════════════════════════════════════════════════════════════════════
    Rediseño Atelier: Preproducción y Storyboard
    ═══════════════════════════════════════════════════════════════════════ */
-html .gdd-tabs-root { padding: 0; background: transparent; }
-html .gdd-doctabs-row { background: none; border-bottom: 1px solid var(--border); margin: 0 16px; padding-top: 12px; }
-html .gdd-doctabs { background: none; gap: 18px; overflow: visible; border: none; }
-html .gdd-doctab { padding: 6px 0 8px; margin-bottom: -1px; font-size: 12.5px; font-weight: 500; gap: 7px; }
-html .gdd-doctab.active { color: var(--text-primary); font-weight: 700; border-bottom: 3px solid var(--accent); }
-html .gdd-doctab .gdd-icon { width: 16px; height: 16px; display: inline-grid; place-items: center; }
-html .gdd-doctab:hover { background: none; }
-html .gdd-doc-panel { padding: 0; }
-
 /* Paneles izquierdo y derecho */
-html .gdd-left, html .gn-left { background: transparent; border-right: 1px solid var(--border); }
-html .gdd-left-scroll, html .gn-left-scroll { padding: 14px 16px; gap: 12px; }
-html .gdd-left-footer, html .gn-left-footer { border-top: 1px solid var(--border); background: none; padding: 10px 12px; gap: 6px; }
-html .gdd-right, html .gn-right { background: transparent; }
-html .gdd-label, html .gn-proyecto-label, html .gdd-config-group-title { font: 500 10px var(--font-mono); letter-spacing: .09em; text-transform: uppercase; color: var(--text-secondary); }
-html .gdd-field { gap: 5px; }
-html .gdd-input, html .gdd-sub-input, html .gdd-search-input { height: 36px; padding: 0 11px; }
-html textarea.gdd-input { height: auto; padding: 9px 11px; }
-html .gdd-select, html .gdd-tpl-select, html .gdd-sub-select { padding-right: 26px; }
-html .gdd-toggle-group { gap: 2px; padding: 3px; background: var(--bg-hover); border-radius: calc(var(--radius) + 2px); }
-html .gdd-toggle-btn.ui-btn { border: none; background: none; box-shadow: none; height: 26px; color: var(--text-secondary); font-weight: 500; }
-html .gdd-toggle-btn.ui-btn:hover { background: none; color: var(--text-primary); }
-html .gdd-toggle-btn.active.ui-btn { background: var(--bg-surface); color: var(--text-primary); font-weight: 700; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
-html .gdd-sq-btn { width: 36px; height: 36px; border-radius: calc(var(--radius) + 2px); }
-html .gdd-generate-btn { width: 100%; }
-
+textarea.gdd-input { height: auto; padding: 9px 11px; }
+.gdd-toggle-btn.ui-btn { border: none; background: none; box-shadow: none; height: 26px; color: var(--text-secondary); font-weight: 500; }
+.gdd-toggle-btn.ui-btn:hover { background: none; color: var(--text-primary); }
+.gdd-toggle-btn.active.ui-btn { background: var(--bg-surface); color: var(--text-primary); font-weight: 700; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
 /* Secciones y vista previa */
-html .gdd-sec-item, html .gdd-section-block, html .gn-esc-item, html .gn-personaje-card, html .ds-editor {
-    border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.5); background: color-mix(in srgb, var(--text-primary) 3%, var(--bg-surface)); box-shadow: none;
-}
-html .gdd-sec-header { gap: 8px; }
-html .gdd-sec-name, html .gdd-block-title { font-weight: 700; color: var(--text-primary); }
-html .gdd-sec-badge, html .gn-esc-badge { border-radius: var(--pill); padding: 1px 8px; font-size: 10.5px; font-weight: 600; }
-html .gdd-result-toolbar, html .gn-export-bar { gap: 8px; border-bottom: 1px solid var(--border); background: none; padding: 10px 16px; }
-html .gn-stats { font: 500 11px var(--font-mono); color: var(--text-secondary); }
-html .gdd-result-empty, html .gdd-empty-text { color: var(--text-secondary); }
-html .gdd-empty-icon { width: 64px; height: 64px; border-radius: 18px; display: grid; place-items: center; background: color-mix(in srgb, var(--tool, var(--accent)) 14%, transparent); color: var(--tool, var(--accent)); border: 1px dashed color-mix(in srgb, var(--tool, var(--accent)) 45%, transparent); opacity: 1; }
-html .gdd-pv-section { border-bottom: 1px solid var(--border); }
-html .ds-table th { font: 500 10px var(--font-mono); letter-spacing: .07em; text-transform: uppercase; color: var(--text-secondary); background: none; border-bottom: 1px solid var(--border); }
-html .ds-table td { border-bottom: 1px solid var(--border); }
-
+.ds-table th { font: 500 10px var(--font-mono); letter-spacing: .07em; text-transform: uppercase; color: var(--text-secondary); background: none; border-bottom: 1px solid var(--border); }
+.ds-table td { border-bottom: 1px solid var(--border); }
 /* Ventanas y avisos */
-html .gdd-modal-overlay { background: rgba(8,10,14,.45); }
-html .gdd-modal, html .gn-save-menu, html .gdd-combo-modal { border-radius: 14px; background: var(--bg-surface); border: 1px solid var(--border); box-shadow: 0 20px 50px rgba(0,0,0,.35); }
-html .gdd-modal-header { font: 800 15px var(--font-display); letter-spacing: -.01em; border-bottom: 1px solid var(--border); }
-html .gdd-toast { border-radius: 12px; background: var(--bg-surface); border: 1px solid var(--border); box-shadow: 0 14px 34px rgba(0,0,0,.28); }
-html .gdd-progress-bar-wrap { height: 6px; border-radius: var(--pill); background: color-mix(in srgb, var(--text-primary) 13%, transparent); overflow: hidden; }
-html .gdd-progress-bar-fill { border-radius: inherit; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #fff)); }
-
 /* Storyboard: barra de herramientas compacta y pies de panel que no se cortan */
-html .sb-tool-grid { grid-template-columns: repeat(auto-fill, 36px); gap: 2px; margin-bottom: 8px; }
-html .sb-tool-btn { width: 36px; height: 36px; border: none; background: transparent; border-radius: var(--radius); color: var(--text-secondary); position: relative; }
-html .sb-tool-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
-html .sb-tool-btn.active { background: var(--accent); color: var(--accent-fg, #0c0f14); border: none; }
-html .sb-tool-btn .gdd-icon { width: 18px; height: 18px; }
-html .sb-shape-flyout-wrap { height: 36px; width: 36px; }
-html .gdd-left-footer, html .gn-left-footer { flex-wrap: wrap; }
-html .gdd-left-footer .gdd-generate-btn, html .gn-left-footer .gdd-generate-btn { width: auto; flex: 1 1 auto; }
-html .sb-zoom-bar, html .sb-zoom-hint { color: var(--text-secondary); }
-html .sb-zoom-bar { background: var(--bg-surface); border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); box-shadow: 0 4px 14px rgba(0,0,0,.18); }
-
+.sb-tool-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+.gdd-left-footer .gdd-generate-btn, .gn-left-footer .gdd-generate-btn { width: auto; flex: 1 1 auto; }
 /* Storyboard: texto sobre el lienzo y sección de ajustes */
 .sb-text-input { position: absolute; z-index: 30; min-width: 180px; height: 30px; padding: 0 10px; border-radius: var(--radius); border: 1px solid var(--accent); background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: 13px; outline: none; }
 .sb-dock-section [data-adj] { width: 100%; }

@@ -36,7 +36,7 @@
         paneles: [],
         activaIdx: 0,
         archivoActual: null,
-        // NUEVO: varias paletas NOMBRADAS (no solo una lista corrida) --
+        // Varias paletas NOMBRADAS (no solo una lista corrida) --
         // se pueden crear a mano, importar desde texto (busca "#hex") o
         // desde una imagen (colores dominantes), y se guardan con el
         // proyecto.
@@ -57,7 +57,7 @@
     let panning = false, panStartX = 0, panStartY = 0, panOrigOX = 0, panOrigOY = 0;
     let spaceHeld = false, altHeld = false;
 
-    // NUEVO: redimensionar el pincel sosteniendo F -- moviendo el mouse
+    // Redimensionar el pincel sosteniendo F -- moviendo el mouse
     // cambia el tamaño (con un círculo de previsualización alrededor del
     // cursor), clic izquierdo o F de nuevo confirma, clic derecho cancela.
     const resizeBrush = { active: false, startX: 0, startSize: 14 };
@@ -72,11 +72,10 @@
     const SHAPE_TOOLS = ["rect", "ellipse", "line"];
     let lastShapeTool = "rect";
 
-    // NUEVO: capas por panel -- cada capa es un <canvas> en memoria (no en
+    // Capas por panel -- cada capa es un <canvas> en memoria (no en
     // el DOM), compuestas sobre el <canvas> visible en cada cambio.
     let layerCanvases = [];
 
-    // NUEVO (pedido del usuario -- "permite configurarlas desde config"):
     // los atajos por defecto son estos -- se sobreescriben con lo que haya
     // en GeneradorGDD/config.json (storyboard_shortcuts, editable desde
     // Settings > Documentos de Diseño) al montar la herramienta.
@@ -133,7 +132,7 @@
     function nuevoPanel() {
         return { layers: [nuevaCapa("Capa 1")], activeLayer: 0, escena: "", plano: "", accion: "", vozOff: "", duracion: 2 };
     }
-    // NUEVO: migración de paneles guardados con el modelo viejo (un solo
+    // Migración de paneles guardados con el modelo viejo (un solo
     // "imagen" plano, sin capas, con "caption" genérico) al modelo nuevo.
     function migratePanel(p) {
         if (!p.layers || !p.layers.length) {
@@ -451,7 +450,7 @@
         else if (thumb && p && p.layers[0] && p.layers[0].imagen) thumb.src = p.layers[0].imagen;
     }
 
-    // NUEVO: cursor real de gotero (Alt sostenido) en vez de dejar el de
+    // Cursor real de gotero (Alt sostenido) en vez de dejar el de
     // dibujo puesto -- mismo criterio que cualquier programa de dibujo.
     const EYEDROP_CURSOR = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 26 26"><path d="M18 2l6 6-3.2 3.2-6-6z" fill="#fff" stroke="#000" stroke-width="1.6" stroke-linejoin="round"/><path d="M15 7.8L4 18.8v4.2h4.2L19.2 12" fill="#fff" stroke="#000" stroke-width="1.6" stroke-linejoin="round"/><circle cx="6.4" cy="21.6" r="1.4" fill="#000"/></svg>')}") 4 22, crosshair`;
     function updateCanvasCursor(cnv) {
@@ -1010,7 +1009,7 @@
         });
     }
 
-    // NUEVO: variaciones de luz/sombra -- no solo más claro/oscuro del
+    // Variaciones de luz/sombra -- no solo más claro/oscuro del
     // mismo color, sino rotando el matiz hacia cálido en las luces y
     // hacia frío en las sombras (la técnica pictórica estándar).
     function generateShades(hex) {
@@ -1180,7 +1179,7 @@
         root.querySelectorAll("[data-tool]").forEach(b => b.classList.toggle("active", b.dataset.tool === kind));
         updateShapeFlyoutButton();
     }
-    // NUEVO: el botón principal del flyout de formas no tiene data-tool (no
+    // El botón principal del flyout de formas no tiene data-tool (no
     // participa del toggle genérico de arriba -- su ícono/estado dependen
     // de CUÁL forma fue la última usada, no de un id fijo) -- se actualiza
     // aquí aparte, sin pasar por un render() completo (evitaría redibujar
@@ -1269,7 +1268,7 @@
         const ov = document.createElement("div");
         ov.className = "sb-anim-overlay"; ov.id = "sb-anim-overlay";
         ov.innerHTML = `
-            <button type="button" class="gdd-mini-btn" id="sb-anim-close" title="Cerrar reproducción">${U.icon("close")} Cerrar</button>
+            <button type="button" class="ui-btn sm gdd-mini-btn" id="sb-anim-close" title="Cerrar reproducción">${U.icon("close")} Cerrar</button>
             <div class="sb-anim-stage"><img id="sb-anim-img" alt=""/></div>
             <div class="sb-anim-caption" id="sb-anim-caption"></div>
             <div class="sb-anim-progress"><div class="sb-anim-bar">${S.paneles.map((pp, i) => `<div class="sb-anim-bar-seg" data-idx="${i}"><i></i></div>`).join("")}</div></div>
@@ -1402,7 +1401,7 @@
         modal.style.display = "flex"; body.innerHTML = "Cargando…";
         const nombres = await listarGuardados();
         body.innerHTML = nombres.length
-            ? nombres.map(n => `<div class="gdd-std-row"><span class="gdd-std-name">${U.esc(n)}</span><button type="button" class="gdd-mini-btn" data-open="${U.escAttr(n)}">Abrir</button><button type="button" class="gdd-mini-btn gdd-tpl-delete-btn" data-del="${U.escAttr(n)}">${U.icon("delete")}</button></div>`).join("")
+            ? nombres.map(n => `<div class="gdd-std-row"><span class="gdd-std-name">${U.esc(n)}</span><button type="button" class="ui-btn sm gdd-mini-btn" data-open="${U.escAttr(n)}">Abrir</button><button type="button" class="ui-btn sm gdd-mini-btn gdd-tpl-delete-btn" data-del="${U.escAttr(n)}">${U.icon("delete")}</button></div>`).join("")
             : `<div class="gdd-placeholder-sm">Todavía no guardaste ningún storyboard.</div>`;
         body.querySelectorAll("[data-open]").forEach(b => b.onclick = () => { cargarDisco(b.dataset.open); modal.style.display = "none"; });
         body.querySelectorAll("[data-del]").forEach(b => b.onclick = () => eliminarDisco(b.dataset.del));
@@ -1449,7 +1448,7 @@
               <div class="gn-left">
                 <div class="gn-left-scroll">
                   <div class="gn-proyecto-label" id="sb-proyecto-label" title="Se edita desde la pestaña &quot;Documento de Diseño&quot;">${U.icon("folder")} ${proyectoTxt}</div>
-                  <div class="gn-esc-list-title">Paneles <button type="button" class="gdd-mini-btn" id="sb-add-panel">${U.icon("add")} Panel</button></div>
+                  <div class="gn-esc-list-title">Paneles <button type="button" class="ui-btn sm gdd-mini-btn" id="sb-add-panel">${U.icon("add")} Panel</button></div>
                   <div class="sb-panel-list" id="sb-panel-list">
                     ${S.paneles.map((pp, i) => `
                         <div class="sb-panel-item${i === S.activaIdx ? " active" : ""}" data-idx="${i}" draggable="true">
@@ -1460,12 +1459,12 @@
                   </div>
                 </div>
                 <div class="gn-left-footer">
-                  <button type="button" class="gdd-mini-btn" id="sb-play-btn" title="Reproducir como animación">${U.icon("play_circle")} Reproducir</button>
-                  <button type="button" class="gdd-mini-btn" id="sb-new-btn" title="Storyboard nuevo (no borra ningún archivo ya guardado)">${U.icon("add")}</button>
-                  <button type="button" class="gdd-mini-btn gn-footer-del" id="sb-delete-btn" title="Eliminar este storyboard">${U.icon("delete")}</button>
-                  <button type="button" class="gdd-mini-btn" id="sb-projects-btn">${U.icon("folder")} Mis storyboards</button>
+                  <button type="button" class="ui-btn sm gdd-mini-btn" id="sb-play-btn" title="Reproducir como animación">${U.icon("play_circle")} Reproducir</button>
+                  <button type="button" class="ui-btn sm gdd-mini-btn" id="sb-new-btn" title="Storyboard nuevo (no borra ningún archivo ya guardado)">${U.icon("add")}</button>
+                  <button type="button" class="ui-btn sm gdd-mini-btn gn-footer-del" id="sb-delete-btn" title="Eliminar este storyboard">${U.icon("delete")}</button>
+                  <button type="button" class="ui-btn sm gdd-mini-btn" id="sb-projects-btn">${U.icon("folder")} Mis storyboards</button>
                   <div class="gn-save-menu-wrap">
-                    <button type="button" class="gdd-generate-btn" id="sb-save-btn">${U.icon("save")} Guardar ${U.icon("expand_more")}</button>
+                    <button type="button" class="ui-btn pri gdd-generate-btn" id="sb-save-btn">${U.icon("save")} Guardar ${U.icon("expand_more")}</button>
                     <div class="gn-save-menu hidden" id="sb-save-menu">
                       <button type="button" data-saveact="proyecto">${U.icon("save")} Guardar como proyecto</button>
                       <button type="button" data-saveact="hoja">${U.icon("download")} Hoja de contacto (PNG)</button>
@@ -1482,16 +1481,16 @@
                   <canvas id="sb-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW}/${CH}"></canvas>
                   <div class="sb-zoom-hint">Scroll: zoom · Click medio / Ctrl o Espacio+clic: mover · Alt+clic: gotero · F: tamaño de pincel</div>
                   <div class="sb-zoom-bar">
-                    <button type="button" class="sb-zoom-btn" id="sb-zoom-out" title="Alejar">−</button>
+                    <button type="button" class="ui-ib sb-zoom-btn" id="sb-zoom-out" title="Alejar">−</button>
                     <span id="sb-zoom-label">${Math.round(view.scale * 100)}%</span>
-                    <button type="button" class="sb-zoom-btn" id="sb-zoom-in" title="Acercar">+</button>
-                    <button type="button" class="sb-zoom-btn" id="sb-zoom-reset" title="Ajustar a pantalla">${U.icon("fit_screen")}</button>
+                    <button type="button" class="ui-ib sb-zoom-btn" id="sb-zoom-in" title="Acercar">+</button>
+                    <button type="button" class="ui-ib sb-zoom-btn" id="sb-zoom-reset" title="Ajustar a pantalla">${U.icon("fit_screen")}</button>
                   </div>
                 </div>
                 <div class="sb-fields-grid">
-                  <div class="gdd-field"><label class="gdd-label">Escena #</label><input class="gdd-input" id="sb-escena" value="${U.escAttr(p.escena)}" placeholder="1"/></div>
-                  <div class="gdd-field"><label class="gdd-label">Plano #</label><input class="gdd-input" id="sb-plano" value="${U.escAttr(p.plano)}" placeholder="3A"/></div>
-                  <div class="gdd-field sb-dur-field"><label class="gdd-label">Duración (s)</label><input class="gdd-input sb-no-spin" type="number" id="sb-panel-dur" min="0.2" step="0.1" value="${panelDuracion(p)}"/></div>
+                  <div class="gdd-field"><label class="gdd-label">Escena #</label><input class="ui-inp gdd-input" id="sb-escena" value="${U.escAttr(p.escena)}" placeholder="1"/></div>
+                  <div class="gdd-field"><label class="gdd-label">Plano #</label><input class="ui-inp gdd-input" id="sb-plano" value="${U.escAttr(p.plano)}" placeholder="3A"/></div>
+                  <div class="gdd-field sb-dur-field"><label class="gdd-label">Duración (s)</label><input class="ui-inp gdd-input sb-no-spin" type="number" id="sb-panel-dur" min="0.2" step="0.1" value="${panelDuracion(p)}"/></div>
                 </div>
                 <textarea class="sb-caption" id="sb-accion" placeholder="Acción / qué pasa en este plano…">${U.esc(p.accion)}</textarea>
                 <textarea class="sb-caption" id="sb-vozoff" placeholder="Voz off / diálogo…">${U.esc(p.vozOff)}</textarea>
@@ -1505,9 +1504,9 @@
               </div>
             </div>
             <div class="gdd-result-toolbar gn-export-bar">
-                <button type="button" class="gdd-mini-btn" id="sb-dl-sheet">${U.icon("download")} Hoja de contacto (PNG)</button>
-                <button type="button" class="gdd-mini-btn" id="sb-dl-md">${U.icon("download")} Markdown (Notion/Obsidian)</button>
-                <button type="button" class="gdd-mini-btn" id="sb-dl-panel">${U.icon("download")} Este panel (PNG)</button>
+                <button type="button" class="ui-btn sm gdd-mini-btn" id="sb-dl-sheet">${U.icon("download")} Hoja de contacto (PNG)</button>
+                <button type="button" class="ui-btn sm gdd-mini-btn" id="sb-dl-md">${U.icon("download")} Markdown (Notion/Obsidian)</button>
+                <button type="button" class="ui-btn sm gdd-mini-btn" id="sb-dl-panel">${U.icon("download")} Este panel (PNG)</button>
             </div>
             <div class="gdd-modal-overlay" id="sb-modal-guardados" style="display:none">
               <div class="gdd-modal">
@@ -1542,21 +1541,21 @@
               </div>
               <label class="sb-size-label">Tamaño <input type="range" id="sb-size" min="2" max="120" value="${tool.size}"/></label>
               <div class="sb-tool-group">
-                <button type="button" class="gdd-mini-btn" id="sb-undo-btn" title="Deshacer (Ctrl+Z)">${U.icon("undo")} Deshacer</button>
-                <button type="button" class="gdd-mini-btn" id="sb-clear-btn" title="Vaciar la capa activa">${U.icon("delete_sweep")} Vaciar capa</button>
+                <button type="button" class="ui-btn sm gdd-mini-btn" id="sb-undo-btn" title="Deshacer (Ctrl+Z)">${U.icon("undo")} Deshacer</button>
+                <button type="button" class="ui-btn sm gdd-mini-btn" id="sb-clear-btn" title="Vaciar la capa activa">${U.icon("delete_sweep")} Vaciar capa</button>
               </div>
             </section>
             <section class="sb-dock-section">
               <div class="sb-dock-title">Selección</div>
               <div class="sb-tool-group">
-                <button type="button" class="gdd-mini-btn" id="sb-sel-copy" title="Copiar (Ctrl+C)">${U.icon("content_copy")} Copiar</button>
-                <button type="button" class="gdd-mini-btn" id="sb-sel-cut" title="Cortar (Ctrl+X)">${U.icon("content_cut")} Cortar</button>
-                <button type="button" class="gdd-mini-btn" id="sb-sel-paste" title="Pegar (Ctrl+V)">${U.icon("content_paste")} Pegar</button>
+                <button type="button" class="ui-btn sm gdd-mini-btn" id="sb-sel-copy" title="Copiar (Ctrl+C)">${U.icon("content_copy")} Copiar</button>
+                <button type="button" class="ui-btn sm gdd-mini-btn" id="sb-sel-cut" title="Cortar (Ctrl+X)">${U.icon("content_cut")} Cortar</button>
+                <button type="button" class="ui-btn sm gdd-mini-btn" id="sb-sel-paste" title="Pegar (Ctrl+V)">${U.icon("content_paste")} Pegar</button>
               </div>
               <div class="sb-tool-group">
-                <button type="button" class="gdd-mini-btn" id="sb-sel-all" title="Seleccionar todo (Ctrl+A)">Todo</button>
-                <button type="button" class="gdd-mini-btn" id="sb-sel-invert" title="Invertir la selección">Invertir</button>
-                <button type="button" class="gdd-mini-btn" id="sb-sel-none" title="Quitar la selección (Ctrl+D o Esc)">Quitar</button>
+                <button type="button" class="ui-btn sm gdd-mini-btn" id="sb-sel-all" title="Seleccionar todo (Ctrl+A)">Todo</button>
+                <button type="button" class="ui-btn sm gdd-mini-btn" id="sb-sel-invert" title="Invertir la selección">Invertir</button>
+                <button type="button" class="ui-btn sm gdd-mini-btn" id="sb-sel-none" title="Quitar la selección (Ctrl+D o Esc)">Quitar</button>
               </div>
               <label class="sb-size-label">Tolerancia de la varita <input type="range" id="sb-tol" min="0" max="100" value="${tool.tol}"/></label>
             </section>
@@ -1564,12 +1563,12 @@
               <div class="sb-dock-title">Ajustes de imagen</div>
               ${[["brillo", "Brillo"], ["contraste", "Contraste"], ["saturacion", "Saturación"], ["tono", "Tono"]].map(([k, l]) => `<label class="sb-size-label">${l} <input type="range" data-adj="${k}" min="${k === "tono" ? -180 : -100}" max="${k === "tono" ? 180 : 100}" value="${adjVals[k]}"/></label>`).join("")}
               <div class="sb-tool-group">
-                <button type="button" class="gdd-mini-btn" id="sb-adj-apply" title="Aplicar los ajustes a la capa (o a la selección)">${U.icon("check")} Aplicar</button>
-                <button type="button" class="gdd-mini-btn" id="sb-adj-reset" title="Descartar la vista previa">Restablecer</button>
+                <button type="button" class="ui-btn sm gdd-mini-btn" id="sb-adj-apply" title="Aplicar los ajustes a la capa (o a la selección)">${U.icon("check")} Aplicar</button>
+                <button type="button" class="ui-btn sm gdd-mini-btn" id="sb-adj-reset" title="Descartar la vista previa">Restablecer</button>
               </div>
               <div class="sb-tool-group">
-                <button type="button" class="gdd-mini-btn" id="sb-adj-invert">Invertir colores</button>
-                <button type="button" class="gdd-mini-btn" id="sb-adj-gray">Grises</button>
+                <button type="button" class="ui-btn sm gdd-mini-btn" id="sb-adj-invert">Invertir colores</button>
+                <button type="button" class="ui-btn sm gdd-mini-btn" id="sb-adj-gray">Grises</button>
               </div>
             </section>
             <!-- NUEVO (pedido del usuario -- "la resolución debería vivir en
@@ -1580,17 +1579,17 @@
             <section class="sb-dock-section">
               <div class="sb-dock-title">Resolución del panel</div>
               <div class="sb-res-row">
-                <select class="gdd-select" id="sb-res-preset">
+                <select class="ui-inp gdd-select" id="sb-res-preset">
                     ${RES_PRESETS.map(([id, w, h, label]) => `<option value="${id}"${CW === w && CH === h ? " selected" : ""}>${label}</option>`).join("")}
                     <option value="custom"${!RES_PRESETS.some(([, w, h]) => w === CW && h === CH) ? " selected" : ""}>Personalizada…</option>
                 </select>
               </div>
               ${!RES_PRESETS.some(([, w, h]) => w === CW && h === CH) ? `
               <div class="sb-res-custom-row">
-                <input type="number" class="gdd-input" id="sb-res-w" min="32" max="2000" value="${CW}" placeholder="Ancho"/>
+                <input type="number" class="ui-inp gdd-input" id="sb-res-w" min="32" max="2000" value="${CW}" placeholder="Ancho"/>
                 <span>×</span>
-                <input type="number" class="gdd-input" id="sb-res-h" min="32" max="2000" value="${CH}" placeholder="Alto"/>
-                <button type="button" class="sb-dock-mini-btn" id="sb-res-apply" title="Aplicar">${U.icon("check")}</button>
+                <input type="number" class="ui-inp gdd-input" id="sb-res-h" min="32" max="2000" value="${CH}" placeholder="Alto"/>
+                <button type="button" class="ui-ib sb-dock-mini-btn" id="sb-res-apply" title="Aplicar">${U.icon("check")}</button>
               </div>` : ""}
             </section>
             <section class="sb-dock-section">
@@ -1598,8 +1597,8 @@
               <div class="sb-tool-group">
                 <span class="sb-color-current" id="sb-color-current" style="background:${tool.color}" title="Color actual"></span>
                 <input type="color" id="sb-color-hex" value="${tool.color}"/>
-                <button type="button" class="gdd-mini-btn" id="sb-eyedrop-btn" title="Elegir color de cualquier parte de la pantalla (o Alt+clic sobre el dibujo)">${U.icon("colorize")}</button>
-                <button type="button" class="gdd-mini-btn" id="sb-wheel-toggle" title="Rueda de colores">${U.icon("palette")}</button>
+                <button type="button" class="ui-btn sm gdd-mini-btn" id="sb-eyedrop-btn" title="Elegir color de cualquier parte de la pantalla (o Alt+clic sobre el dibujo)">${U.icon("colorize")}</button>
+                <button type="button" class="ui-btn sm gdd-mini-btn" id="sb-wheel-toggle" title="Rueda de colores">${U.icon("palette")}</button>
               </div>
               <div class="sb-wheel-pop hidden" id="sb-wheel-pop">
                 <div class="sb-wheel-canvas-wrap"><canvas id="sb-wheel" width="120" height="120"></canvas><div class="sb-wheel-marker" id="sb-wheel-marker"></div></div>
@@ -1611,26 +1610,26 @@
               </div>
               <div class="sb-dock-subtitle">Paleta guardada</div>
               <div class="sb-palette-select-row">
-                <select class="gdd-select" id="sb-palette-select">
+                <select class="ui-inp gdd-select" id="sb-palette-select">
                     ${S.paletas.map((pl, i) => `<option value="${i}"${i === S.paletaActivaIdx ? " selected" : ""}>${U.esc(pl.nombre)} (${pl.colores.length})</option>`).join("")}
                 </select>
-                <button type="button" class="sb-dock-mini-btn" id="sb-palette-new" title="Nueva paleta">${U.icon("add")}</button>
-                <button type="button" class="sb-dock-mini-btn" id="sb-palette-del" title="Eliminar esta paleta" ${S.paletas.length <= 1 ? "disabled" : ""}>${U.icon("close")}</button>
+                <button type="button" class="ui-ib sb-dock-mini-btn" id="sb-palette-new" title="Nueva paleta">${U.icon("add")}</button>
+                <button type="button" class="ui-ib sb-dock-mini-btn" id="sb-palette-del" title="Eliminar esta paleta" ${S.paletas.length <= 1 ? "disabled" : ""}>${U.icon("close")}</button>
               </div>
               <div class="sb-palette-list" id="sb-palette-list">
                 ${(S.paletas[S.paletaActivaIdx] ? S.paletas[S.paletaActivaIdx].colores : []).map((hx, i) => `<button type="button" class="sb-palette-swatch" data-pal="${i}" style="background:${hx}" title="${hx.toUpperCase()} -- clic para elegir, clic derecho para borrar"></button>`).join("") || `<div class="gdd-placeholder-sm">Sin colores en esta paleta.</div>`}
               </div>
               <div class="sb-palette-actions">
-                <button type="button" class="gdd-mini-btn" id="sb-palette-add" title="Guardar el color actual en esta paleta">${U.icon("add")} Color actual</button>
-                <button type="button" class="gdd-mini-btn" id="sb-palette-import-text" title="Pegar texto con colores en formato #hex">${U.icon("content_copy")} Desde texto</button>
-                <button type="button" class="gdd-mini-btn" id="sb-palette-import-img" title="Sacar los colores dominantes de una imagen">${U.icon("image")} Desde imagen</button>
+                <button type="button" class="ui-btn sm gdd-mini-btn" id="sb-palette-add" title="Guardar el color actual en esta paleta">${U.icon("add")} Color actual</button>
+                <button type="button" class="ui-btn sm gdd-mini-btn" id="sb-palette-import-text" title="Pegar texto con colores en formato #hex">${U.icon("content_copy")} Desde texto</button>
+                <button type="button" class="ui-btn sm gdd-mini-btn" id="sb-palette-import-img" title="Sacar los colores dominantes de una imagen">${U.icon("image")} Desde imagen</button>
                 <input type="file" accept="image/*" id="sb-palette-file" class="hidden"/>
               </div>
-              <button type="button" class="gdd-mini-btn sb-shades-btn" id="sb-shades-btn" title="Generar luces (cálidas) y sombras (frías) a partir del color actual">${U.icon("gradient")} Variaciones (luz/sombra)</button>
+              <button type="button" class="ui-btn sm gdd-mini-btn sb-shades-btn" id="sb-shades-btn" title="Generar luces (cálidas) y sombras (frías) a partir del color actual">${U.icon("gradient")} Variaciones (luz/sombra)</button>
               <div class="sb-shades-pop hidden" id="sb-shades-pop"></div>
             </section>
             <section class="sb-dock-section sb-dock-section--layers">
-              <div class="sb-dock-title">Capas <button type="button" class="sb-dock-mini-btn" id="sb-layer-add" title="Nueva capa">${U.icon("add")}</button></div>
+              <div class="sb-dock-title">Capas <button type="button" class="ui-ib sb-dock-mini-btn" id="sb-layer-add" title="Nueva capa">${U.icon("add")}</button></div>
               <div class="sb-layer-list" id="sb-layer-list">
                 ${p.layers.map((layer, i) => renderLayerRow(layer, i, i === p.activeLayer, p.layers.length)).join("")}
               </div>
@@ -1653,7 +1652,7 @@
               <div class="sb-layer-detail">
                 <label class="sb-size-label">Opacidad <input type="range" min="0" max="100" data-layeropacity="${i}" value="${layer.opacidad}"/></label>
                 <label class="sb-layer-blend-label">Fusión
-                <select class="gdd-select" data-layerblend="${i}">
+                <select class="ui-inp gdd-select" data-layerblend="${i}">
                     ${BLEND_MODES.map(([id, label]) => `<option value="${id}"${layer.blend === id ? " selected" : ""}>${label}</option>`).join("")}
                 </select></label>
               </div>` : ""}
@@ -1703,7 +1702,7 @@
     function wire() {
         const $ = id => document.getElementById(id);
         U.makeResizable(root.querySelector(".gn-left"), { key: "alejo-gdd-panelwidth-storyboard-left", edge: "right", min: 220, max: 420 });
-        // NUEVO: el dock colapsado ("collapsed", 34px fijos vía CSS) no se
+        // El dock colapsado ("collapsed", 34px fijos vía CSS) no se
         // hace redimensionable -- el ancho que fija makeResizable es
         // "inline" y le ganaría a esa clase, rompiendo el colapso. Cuando
         // el usuario lo vuelve a abrir, wire() corre de nuevo (otro
@@ -1736,7 +1735,7 @@
                 scheduleAutosave(); render();
             };
         });
-        // NUEVO: arrastrar paneles para reordenarlos.
+        // Arrastrar paneles para reordenarlos.
         let dragIdx = null;
         root.querySelectorAll(".sb-panel-item[draggable]").forEach(el => {
             el.addEventListener("dragstart", () => { dragIdx = parseInt(el.dataset.idx, 10); el.classList.add("dragging"); });
@@ -1795,7 +1794,7 @@
             root.querySelectorAll("[data-adj]").forEach(inp => inp.oninput = () => { adjVals[inp.dataset.adj] = parseInt(inp.value, 10) || 0; previewAdjust(); });
             $("sb-adj-apply").onclick = commitAdjust; $("sb-adj-reset").onclick = cancelAdjust;
             $("sb-adj-invert").onclick = () => quickAdjust("invert"); $("sb-adj-gray").onclick = () => quickAdjust("gray");
-            // NUEVO: flyout de formas (rect/ellipse/line) -- el botón
+            // Flyout de formas (rect/ellipse/line) -- el botón
             // principal repite directo la última forma usada, la flechita
             // abre el popover para elegir otra (reusa openFloatingPopover/
             // closeFloatingPopover, el mismo arreglo anti-recorte que ya
@@ -1850,7 +1849,7 @@
                 }
             };
 
-            // NUEVO: varias paletas guardadas estilo Aseprite (con nombre,
+            // Varias paletas guardadas estilo Aseprite (con nombre,
             // e importables desde texto o desde una imagen).
             function paletaActiva() { return S.paletas[S.paletaActivaIdx]; }
             $("sb-palette-select").onchange = e => { S.paletaActivaIdx = parseInt(e.target.value, 10); scheduleAutosave(); render(); };
@@ -1903,7 +1902,7 @@
                     scheduleAutosave(); render();
                 };
             });
-            // NUEVO: variaciones de luz/sombra a partir del color actual.
+            // Variaciones de luz/sombra a partir del color actual.
             $("sb-shades-btn").onclick = () => {
                 const pop = $("sb-shades-pop");
                 const wasHidden = pop.classList.contains("hidden");
@@ -1913,7 +1912,7 @@
                 pop.querySelectorAll("[data-shade]").forEach(b => b.onclick = () => { setColor(b.dataset.shade); closeFloatingPopover(pop); });
             };
 
-            // NUEVO: elegir la resolución interna del panel.
+            // Elegir la resolución interna del panel.
             $("sb-res-preset").onchange = e => {
                 if (e.target.value === "custom") { render(); return; }
                 const [, w, h] = RES_PRESETS.find(([id]) => id === e.target.value) || [];
@@ -1936,7 +1935,7 @@
                 scheduleAutosave(); updateThumb(S.activaIdx);
             };
 
-            // NUEVO: panel de capas.
+            // Panel de capas.
             $("sb-layer-add").onclick = () => {
                 saveActiveLayerToPanel();
                 const nueva = nuevaCapa(`Capa ${p.layers.length + 1}`);

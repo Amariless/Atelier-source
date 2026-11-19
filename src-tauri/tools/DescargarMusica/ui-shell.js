@@ -52,7 +52,7 @@ registerRenderer("musichub", {
             if (exMounted) return;
             exMounted = true;
             getRenderer("explorer").render(tool, exPanel);
-            // FIX: ui-explorer.js pisa TODO el style.cssText de su panel al
+            // Ui-explorer.js pisa TODO el style.cssText de su panel al
             // armar su layout (incluido display:flex) -- como esto corre
             // recién al entrar a la pestaña "Explorar", en ese momento SÍ
             // tiene que quedar visible, así que no hace falta ocultarlo
@@ -60,7 +60,7 @@ registerRenderer("musichub", {
             // de este archivo).
         }
 
-        // NUEVO (notificaciones): cuál de las 2 pestañas está activa ahora
+        // Cuál de las 2 pestañas está activa ahora
         // mismo -- ui.js (Descargar) lo lee para decidir si avisa en el
         // panel lateral cuando termina una descarga (solo si el usuario NO
         // está mirando "Descargar" en este momento, ver isOnDescargarTab()

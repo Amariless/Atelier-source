@@ -1,15 +1,14 @@
-// tools/Settings/ui.js
-// Landing page + subvistas por herramienta. Cada herramienta configurable
+// tools/Settings/ui.js Landing page + subvistas por herramienta. Cada herramienta configurable
 // guarda su propio config.json dentro de su carpeta (tools/<Tool>/config.json),
 // usando los comandos fs_* genéricos ya existentes (sin tocar Rust para esto).
 
 (function() {
-    // NUEVO (general #3): "convertFileSrc" no viene entre los parámetros
+    // "convertFileSrc" no viene entre los parámetros
     // fijos que main.js inyecta a cada tool.js (ver invoke más abajo) --
     // cada archivo que lo necesita lo toma directo de window.__TAURI__,
     // mismo patrón que ya usa DescargarMusica/ui.js.
     const convertFileSrc = p => window.__TAURI__.core.convertFileSrc(p);
-    // NUEVO: "Abrir con el sistema" es Windows o Linux según la
+    // "Abrir con el sistema" es Windows o Linux según la
     // plataforma -- mismo criterio que ya usa Sistema/KdeConnect (ui.js)
     // para detectarla del lado del frontend (no hay un comando Tauri
     // dedicado solo para esto).
@@ -30,7 +29,7 @@
         document.body.appendChild(probe);
         const css = getComputedStyle(probe);
         const get = name => css.getPropertyValue(name).trim();
-        const colors = { base: get("--bg-base"), surface: get("--bg-surface"), accent: get("--accent"), text: get("--text-primary"), border: get("--border") };
+        const colors = { base: get("--bg-base"), surface: get("--bg-surface"), accent: get("--accent"), accentFg: get("--accent-fg"), text: get("--text-primary"), border: get("--border") };
         probe.remove();
         return colors;
     }
@@ -45,7 +44,7 @@
     const applyMotion = mode => PREFS.set("atelier-motion", mode);
     const applySidebarPosition = pos => PREFS.set("atelier-sidebar-pos", pos);
 
-    // NUEVO: control numérico estilo Blender -- una caja que a la vez es
+    // Control numérico estilo Blender -- una caja que a la vez es
     // slider (arrastrar horizontal cambia el valor, en vivo) y campo de
     // texto (un clic SIN arrastre entra en modo edición y deja escribir el
     // número a mano). El wrapper intercepta el mousedown y decide recién
@@ -113,7 +112,7 @@
         });
         input.addEventListener("keydown", e => {
             if (e.key === "Enter") { e.preventDefault(); input.blur(); }
-            // NUEVO: sin esto, Escape aquí también burbujeaba hasta el
+            // Sin esto, Escape aquí también burbujeaba hasta el
             // listener global de "volver a la sección anterior" (ver
             // wireEscBack) -- revertía el número Y encima navegaba fuera de
             // la vista, dos efectos por una sola tecla.
@@ -161,7 +160,7 @@
         setTimeout(() => { el.textContent = ""; }, 2500);
     }
 
-    // NUEVO: botón "Restablecer" por sección: vuelve el config.json de esa
+    // Botón "Restablecer" por sección: vuelve el config.json de esa
     // herramienta a sus valores de fábrica (los mismos "defaults" que ya se
     // usan como fallback al cargar) y refresca la vista.
     function wireResetButton(btnId, msgId, relPath, defaults, rerender) {
@@ -205,9 +204,9 @@
             </div>
             <div class="apikeys-fixed" id="apikeys-fixed"></div>
             <div class="apikeys-custom" id="apikeys-custom"></div>
-            <button type="button" class="apikeys-add-btn" id="apikeys-add">+ Agregar otra API</button>
+            <button type="button" class="ui-btn sm apikeys-add-btn" id="apikeys-add">+ Agregar otra API</button>
             <div class="apikeys-footer">
-                <button type="button" class="apikeys-save-btn" id="apikeys-save">Guardar llaves</button>
+                <button type="button" class="ui-btn pri apikeys-save-btn" id="apikeys-save">Guardar llaves</button>
                 <span class="apikeys-save-msg" id="apikeys-save-msg"></span>
             </div>`;
 
@@ -220,9 +219,9 @@
                     <span class="apikeys-name">${api.name}</span>
                     <span class="apikeys-provides">obtiene: ${api.provides}</span>
                 </div>
-                <input type="password" class="apikeys-input" data-key="${api.key}"
+                <input type="password" class="ui-inp apikeys-input" data-key="${api.key}"
                        placeholder="Sin configurar" value="${escAttr(stored[api.key])}" autocomplete="off">
-                <button type="button" class="apikeys-link-btn" data-url="${api.url}">🔗 Conseguir llave</button>`;
+                <button type="button" class="ui-btn sm apikeys-link-btn" data-url="${api.url}">🔗 Conseguir llave</button>`;
             fixedWrap.appendChild(row);
         });
 
@@ -232,7 +231,7 @@
             row.className = "apikeys-row apikeys-row--custom";
             row.innerHTML = `
                 <input type="text" class="apikeys-custom-name" placeholder="Nombre (ej: OpenWeather)" value="${escAttr(name)}">
-                <input type="password" class="apikeys-input" placeholder="Llave" value="${escAttr(value)}" autocomplete="off">
+                <input type="password" class="ui-inp apikeys-input" placeholder="Llave" value="${escAttr(value)}" autocomplete="off">
                 <button type="button" class="apikeys-remove-btn" title="Quitar">✕</button>`;
             row.querySelector(".apikeys-remove-btn").onclick = () => row.remove();
             customWrap.appendChild(row);
@@ -310,7 +309,7 @@
     let _onLanding = true;   // NUEVO: ver wireEscBack más abajo
     let _toolId = null;
 
-    // NUEVO: Escape navega hacia atrás -- de una subvista (Apariencia, un
+    // Escape navega hacia atrás -- de una subvista (Apariencia, un
     // panel de una herramienta puntual, etc.) vuelve a la lista de
     // secciones, igual que tocar "← Volver". No hace nada si ya estás en la
     // lista (nada de qué "volver"), y no hace nada si Settings no es la
@@ -332,7 +331,7 @@
         });
     }
 
-    // NUEVO (general #3, ronda nueva): usar el ícono propio (si el usuario
+    // Usar el ícono propio (si el usuario
     // le puso uno desde Apariencia) en vez del emoji fijo, tanto en la
     // grilla de secciones como en el encabezado "← Volver" de cada una.
     // Cada sección con un config.json real (ver SECTION_CONFIG_PATH más
@@ -359,7 +358,7 @@
         return emoji;
     }
 
-    // NUEVO: indicador de "personalizado": si el config.json de esa
+    // Indicador de "personalizado": si el config.json de esa
     // herramienta ya existe en disco, es porque el usuario guardó algo ahí
     // alguna vez (nunca se crea solo). Para Temas se usa localStorage en
     // vez de un archivo, así que se chequea aparte.
@@ -500,7 +499,7 @@
                     <div class="stg-field">
                         <span class="stg-vocab-hint" id="stg-about-version">Atelier</span>
                         <div class="stg-row" style="margin-top:8px;">
-                            <button type="button" class="stg-btn" id="stg-about-update">Buscar actualizaciones</button>
+                            <button type="button" class="ui-btn sm stg-btn" id="stg-about-update">Buscar actualizaciones</button>
                         </div>
                     </div>
                 </div>
@@ -553,7 +552,7 @@
         document.getElementById("stg-gen-autostart-kde").onchange = saveAutostartExtras;
     }
 
-    // NUEVO: con el riel de navegación siempre visible a la izquierda, un
+    // Con el riel de navegación siempre visible a la izquierda, un
     // botón "← Volver" adentro del contenido es redundante (ninguna app de
     // configuración "de verdad" lo tiene cuando ya hay un nav persistente)
     // -- el encabezado de cada sección ahora es solo ícono + título.
@@ -574,7 +573,7 @@
         const icon = sectionIconHtml(sectionId, section ? section.icon : "");
         const toolId = SECTION_TOOL_ID[sectionId];
         const iconEl = toolId
-            ? `<button type="button" class="stg-subview-icon-btn" id="stg-subview-icon-btn" title="Clic: cambiar el ícono. Clic derecho: volver al de siempre.">${icon}</button>`
+            ? `<button type="button" class="ui-ib stg-subview-icon-btn" id="stg-subview-icon-btn" title="Clic: cambiar el ícono. Clic derecho: volver al de siempre.">${icon}</button>`
             : `<span class="stg-subview-icon-static">${icon}</span>`;
         return `<div class="stg-subview-header">
             <span class="stg-subview-title">${iconEl} ${title}</span>
@@ -651,8 +650,8 @@
                         <option value="l" ${cfg.side[id] === "l" ? "selected" : ""}>Izquierda</option>
                         <option value="r" ${cfg.side[id] === "r" ? "selected" : ""}>Derecha</option>
                     </select>
-                    <button type="button" class="stg-btn" data-mv="-1" ${i === 0 ? "disabled" : ""} title="Subir">↑</button>
-                    <button type="button" class="stg-btn" data-mv="1" ${i === cfg.order.length - 1 ? "disabled" : ""} title="Bajar">↓</button>
+                    <button type="button" class="ui-btn sm stg-btn" data-mv="-1" ${i === 0 ? "disabled" : ""} title="Subir">↑</button>
+                    <button type="button" class="ui-btn sm stg-btn" data-mv="1" ${i === cfg.order.length - 1 ? "disabled" : ""} title="Bajar">↓</button>
                 </div>`).join("");
             _area.innerHTML = `
                 <div class="stg-subview">
@@ -661,7 +660,7 @@
 
                     <div class="cfg-section-title" style="margin-top:14px;">Preajuste</div>
                     <div class="stg-row" style="gap:8px;flex-wrap:wrap;">
-                        ${Object.entries(P).map(([k, p]) => `<button type="button" class="stg-btn${cfg.preset === k ? " stg-btn--on" : ""}" data-preset="${k}">${p.label}</button>`).join("")}
+                        ${Object.entries(P).map(([k, p]) => `<button type="button" class="ui-btn sm stg-btn${cfg.preset === k ? " stg-btn--on" : ""}" data-preset="${k}">${p.label}</button>`).join("")}
                     </div>
 
                     <div class="cfg-section-title" style="margin-top:18px;">Widgets</div>
@@ -671,7 +670,7 @@
                     <div class="stg-row" style="gap:18px;flex-wrap:wrap;align-items:center;">
                         <label class="stg-check"><input type="checkbox" id="stg-bar-labels" ${cfg.labels ? "checked" : ""}><span>Mostrar etiquetas</span></label>
                         <label class="stg-check"><input type="checkbox" id="stg-bar-dense" ${cfg.dense ? "checked" : ""}><span>Densidad compacta</span></label>
-                        <button type="button" class="stg-btn" id="stg-bar-reset">Restablecer</button>
+                        <button type="button" class="ui-btn sm stg-btn" id="stg-bar-reset">Restablecer</button>
                     </div>
                 </div>`;
             _area.querySelectorAll("[data-preset]").forEach(b => b.onclick = () => { st.applyPreset(b.dataset.preset); draw(); });
@@ -698,19 +697,26 @@
     // ── Temas ──
     function renderTemasView() {
         const current = loadSavedTheme();
-        const tile = t => {
+        // Un solo cuadrado por familia, cortado en diagonal en tantas franjas
+        // como variantes tenga; cada franja es el botón de esa variante.
+        const SLANT = 6;
+        const slice = (family, t, i, n) => {
             const c = getThemeColors(t.id);
-            const vars = `--t-base:${c.base};--t-surface:${c.surface};--t-accent:${c.accent};--t-text:${c.text};--t-border:${c.border}`;
+            const edge = k => [k === 0 ? 0 : (k / n) * 100 + SLANT, k === 0 ? 0 : (k / n) * 100 - SLANT];
+            const [lt, lb] = edge(i);
+            const [rt, rb] = i === n - 1 ? [100, 100] : edge(i + 1);
+            const clip = n === 1 ? "none" : `polygon(${lt}% 0, ${rt}% 0, ${rb}% 100%, ${lb}% 100%)`;
+            const vars = `--t-base:${c.base};--t-surface:${c.surface};--t-accent:${c.accent};--t-accent-fg:${c.accentFg || c.base};--t-text:${c.text};--t-border:${c.border};--clip:${clip};--cx:${((i + 0.5) / n) * 100}%`;
             return `
-                <button type="button" class="theme-tile" data-theme-id="${t.id}" aria-pressed="${t.id === current}" style="${vars}">
-                    <span class="theme-tile-preview" aria-hidden="true"><i class="tt-rail"></i><i class="tt-sheet"><b></b><b></b></i></span>
-                    <span class="theme-tile-label">${t.label}</span>
+                <button type="button" class="theme-slice" data-theme-id="${t.id}" aria-pressed="${t.id === current}" aria-label="${family.name} ${t.label}" style="${vars}">
+                    <i class="tt-rail"></i><i class="tt-sheet"><b></b><b></b><b></b></i>
+                    <span class="theme-slice-label">${t.label}</span>
                 </button>`;
         };
-        const cards = window.AtelierThemes.families.map(f => `
+        const cards = window.AtelierThemes.families.map(fam => `
             <section class="theme-card">
-                <h3 class="theme-card-name">${f.name}</h3>
-                <div class="theme-tiles">${f.themes.map(tile).join("")}</div>
+                <h3 class="theme-card-name">${fam.name}</h3>
+                <div class="theme-preview">${fam.themes.map((t, i) => slice(fam, t, i, fam.themes.length)).join("")}</div>
             </section>`).join("");
 
         _area.innerHTML = `
@@ -718,7 +724,7 @@
                 ${backHeader("temas", "Temas")}
                 <div class="themes-groups-container">${cards}</div>
                 <div class="stg-footer" style="margin-top:14px;">
-                    <button type="button" class="stg-btn" id="stg-th-reset">Restablecer al tema predeterminado</button>
+                    <button type="button" class="ui-btn sm stg-btn" id="stg-th-reset">Restablecer al tema predeterminado</button>
                 </div>
             </div>`;
         wireBack();
@@ -727,11 +733,11 @@
         const select = id => {
             if (id === loadSavedTheme()) return;
             applyTheme(id);
-            container.querySelectorAll(".theme-tile").forEach(t => t.setAttribute("aria-pressed", String(t.dataset.themeId === id)));
+            container.querySelectorAll(".theme-slice").forEach(t => t.setAttribute("aria-pressed", String(t.dataset.themeId === id)));
         };
         container.addEventListener("click", e => {
-            const tileEl = e.target.closest(".theme-tile");
-            if (tileEl) select(tileEl.dataset.themeId);
+            const sliceEl = e.target.closest(".theme-slice");
+            if (sliceEl) select(sliceEl.dataset.themeId);
         });
         document.getElementById("stg-th-reset").onclick = () => select(window.AtelierThemes.defaultId());
     }
@@ -771,7 +777,7 @@
                         <label class="stg-label">Color de acento</label>
                         <div class="stg-row">
                             <input type="color" class="stg-color-inp" id="stg-ap-accent" value="${escAttr(curAccent || "#ff6a4d")}">
-                            <button type="button" class="stg-btn" id="stg-ap-accent-reset" ${curAccent ? "" : "disabled"}>Restablecer acento</button>
+                            <button type="button" class="ui-btn sm stg-btn" id="stg-ap-accent-reset" ${curAccent ? "" : "disabled"}>Restablecer acento</button>
                         </div>
                         <span class="stg-vocab-hint">Pisa el color de acento del tema activo, sin cambiar el resto de sus colores. Los colores base de cada tema siguen viviendo en "Temas".</span>
                     </div>
@@ -782,7 +788,7 @@
                         <label class="stg-label">Posición del panel lateral</label>
                         <div class="stg-row" id="stg-ap-sidebar-pos">
                             ${["left", "right"].map(pos => `
-                                <button type="button" class="stg-btn stg-btn-toggle${pos === curSidebarPos ? " active" : ""}" data-pos="${pos}">${SIDEBAR_POS_LABELS[pos]}</button>
+                                <button type="button" class="ui-btn sm stg-btn stg-btn-toggle${pos === curSidebarPos ? " active" : ""}" data-pos="${pos}">${SIDEBAR_POS_LABELS[pos]}</button>
                             `).join("")}
                         </div>
                         <span class="stg-vocab-hint">Lado de la ventana donde va el riel de herramientas.</span>
@@ -794,7 +800,7 @@
                         <label class="stg-label">Animaciones</label>
                         <div class="stg-row" id="stg-ap-motion">
                             ${[["auto", "Como el sistema"], ["reduce", "Reducidas"], ["full", "Completas"]].map(([v, l]) => `
-                                <button type="button" class="stg-btn stg-btn-toggle${v === curMotion ? " active" : ""}" data-motion="${v}">${l}</button>
+                                <button type="button" class="ui-btn sm stg-btn stg-btn-toggle${v === curMotion ? " active" : ""}" data-motion="${v}">${l}</button>
                             `).join("")}
                         </div>
                         <span class="stg-vocab-hint">"Reducidas" quita los recorridos y desplazamientos (útil en equipos lentos o si te marean). "Como el sistema" respeta la opción de accesibilidad de tu sistema operativo.</span>
@@ -841,15 +847,15 @@
                 <div class="stg-field">
                     <label class="stg-label">Carpeta de descarga</label>
                     <div class="stg-row">
-                        <input type="text" class="stg-input" id="stg-dl-folder" value="${escAttr(cfg.download_folder)}" placeholder="Predeterminada: carpeta Downloads del usuario">
-                        <button type="button" class="stg-btn" id="stg-dl-pick">Elegir</button>
+                        <input type="text" class="ui-inp stg-input" id="stg-dl-folder" value="${escAttr(cfg.download_folder)}" placeholder="Predeterminada: carpeta Downloads del usuario">
+                        <button type="button" class="ui-btn sm stg-btn" id="stg-dl-pick">Elegir</button>
                     </div>
                 </div>
                 <div class="stg-field">
                     <label class="stg-label">Carpeta de música</label>
                     <div class="stg-row">
-                        <input type="text" class="stg-input" id="stg-dl-music-folder" value="${escAttr(cfg.music_folder)}" placeholder="Predeterminada: carpeta Música del usuario">
-                        <button type="button" class="stg-btn" id="stg-dl-music-pick">Elegir</button>
+                        <input type="text" class="ui-inp stg-input" id="stg-dl-music-folder" value="${escAttr(cfg.music_folder)}" placeholder="Predeterminada: carpeta Música del usuario">
+                        <button type="button" class="ui-btn sm stg-btn" id="stg-dl-music-pick">Elegir</button>
                     </div>
                     <span class="stg-vocab-hint">Adonde se manda una canción con "♪ Música" y adonde se revisa si una canción ya existe antes de descargarla de nuevo.</span>
                 </div>
@@ -864,8 +870,8 @@
                     </select>
                 </div>
                 <div class="stg-footer">
-                    <button type="button" class="stg-save-btn" id="stg-dl-save">Guardar</button>
-                    <button type="button" class="stg-btn" id="stg-dl-reset">Restablecer</button>
+                    <button type="button" class="ui-btn pri stg-save-btn" id="stg-dl-save">Guardar</button>
+                    <button type="button" class="ui-btn sm stg-btn" id="stg-dl-reset">Restablecer</button>
                     <span class="stg-save-msg" id="stg-dl-msg"></span>
                 </div>
             </div>`;
@@ -880,7 +886,7 @@
             if (p) document.getElementById("stg-dl-music-folder").value = p;
         };
         document.getElementById("stg-dl-save").onclick = async () => {
-            // FIX: antes esto sobreescribía TODO el config.json con solo
+            // Antes esto sobreescribía TODO el config.json con solo
             // estos dos campos: si algo más llegara a guardarse ahí (o
             // si el archivo tenía campos de una versión anterior), se
             // perdía sin aviso. Se fusiona con lo que ya había guardado.
@@ -901,7 +907,7 @@
     }
 
     // ── Metadata Editor ──
-    // NUEVO: qué metadatos se buscan/actualizan automáticamente (uno puede
+    // Qué metadatos se buscan/actualizan automáticamente (uno puede
     // desactivar, por ejemplo, la letra si no le interesa) -- lo lee
     // metadata.rs (ver EnabledFields/read_enabled_fields) antes de cada
     // corrida de "Actualizar" y también lo consulta get_synced_lyrics
@@ -914,7 +920,7 @@
         ["album", "Álbum"], ["year", "Año"], ["genre", "Género"], ["track", "N.º de pista"],
         ["cover", "Portada"], ["lyrics", "Letra"], ["lyrics_sync", "Letra sincronizada (reproductor)"],
     ];
-    // NUEVO: metadatos extra que un mp3 puede llegar a guardar, aparte de
+    // Metadatos extra que un mp3 puede llegar a guardar, aparte de
     // los de siempre -- apagados por defecto (son un universo grande y la
     // mayoría de la gente no los necesita). Por ahora esto solo GUARDA cuáles
     // te interesan; todavía no hay una fila propia para cada uno en la tabla
@@ -953,8 +959,8 @@
                 <div class="stg-field">
                     <label class="stg-label">Carpeta predeterminada</label>
                     <div class="stg-row">
-                        <input type="text" class="stg-input" id="stg-md-folder" value="${escAttr(cfg.default_folder)}" placeholder="No configurada -- usa la carpeta de Música del sistema">
-                        <button type="button" class="stg-btn" id="stg-md-pick">Elegir</button>
+                        <input type="text" class="ui-inp stg-input" id="stg-md-folder" value="${escAttr(cfg.default_folder)}" placeholder="No configurada -- usa la carpeta de Música del sistema">
+                        <button type="button" class="ui-btn sm stg-btn" id="stg-md-pick">Elegir</button>
                     </div>
                 </div>
                 <div class="stg-field">
@@ -979,13 +985,13 @@
                     <div class="stg-metafields-list" id="stg-md-fields-list"></div>
                     <div class="stg-metafields-add">
                         <select class="stg-select" id="stg-md-fields-add-select"></select>
-                        <button type="button" class="stg-btn" id="stg-md-fields-add-btn">+ Agregar</button>
+                        <button type="button" class="ui-btn sm stg-btn" id="stg-md-fields-add-btn">+ Agregar</button>
                     </div>
                     <p class="stg-hint">La X de cada metadato te pregunta si además de dejar de buscarlo, quieres borrarlo de las canciones que ya tienes guardadas en tu carpeta.</p>
                 </div>
                 <div class="stg-footer">
-                    <button type="button" class="stg-save-btn" id="stg-md-save">Guardar</button>
-                    <button type="button" class="stg-btn" id="stg-md-reset" title="Solo restablece carpeta/calidad/campos: no borra tus claves de API">Restablecer</button>
+                    <button type="button" class="ui-btn pri stg-save-btn" id="stg-md-save">Guardar</button>
+                    <button type="button" class="ui-btn sm stg-btn" id="stg-md-reset" title="Solo restablece carpeta/calidad/campos: no borra tus claves de API">Restablecer</button>
                     <span class="stg-save-msg" id="stg-md-msg"></span>
                 </div>
                 <div id="stg-apikeys-mount"></div>
@@ -1035,7 +1041,7 @@
         async function removeField(key) {
             const label = CORE_KEYS.includes(key) ? coreLabel(key) : extraLabel(key);
             const folder = document.getElementById("stg-md-folder").value.trim() || cfg.default_folder;
-            // NUEVO: quitarlo de aquí SIEMPRE apaga la búsqueda/actualización
+            // Quitarlo de aquí SIEMPRE apaga la búsqueda/actualización
             // automática de ese campo -- el popup es aparte, solo para la
             // parte "más fuerte" (borrarlo de canciones YA guardadas).
             if (CORE_KEYS.includes(key)) activeCore[key] = false;
@@ -1065,7 +1071,7 @@
             if (p) document.getElementById("stg-md-folder").value = p;
         };
         document.getElementById("stg-md-save").onclick = async () => {
-            // FIX: sobreescribía todo el archivo con solo default_folder,
+            // Sobreescribía todo el archivo con solo default_folder,
             // borrando cualquier otro campo (como redownload_quality) que
             // ya estuviera guardado ahí.
             const merged = await loadJson("MusicMetadataUpdater/config.json", cfg);
@@ -1099,13 +1105,13 @@
                 ${backHeader("reloj", "Reloj")}
                 <div class="cfg-section-title">Duraciones predeterminadas</div>
                 <div class="stg-field-row">
-                    <div class="stg-field"><label class="stg-label">Trabajo (min)</label><input type="number" class="stg-input" id="stg-rl-pomo" value="${cfg.pomodoro_duration}" min="1" max="90"></div>
-                    <div class="stg-field"><label class="stg-label">Descanso corto (min)</label><input type="number" class="stg-input" id="stg-rl-short" value="${cfg.short_break}" min="1" max="30"></div>
-                    <div class="stg-field"><label class="stg-label">Descanso largo (min)</label><input type="number" class="stg-input" id="stg-rl-long" value="${cfg.long_break}" min="1" max="60"></div>
+                    <div class="stg-field"><label class="stg-label">Trabajo (min)</label><input type="number" class="ui-inp stg-input" id="stg-rl-pomo" value="${cfg.pomodoro_duration}" min="1" max="90"></div>
+                    <div class="stg-field"><label class="stg-label">Descanso corto (min)</label><input type="number" class="ui-inp stg-input" id="stg-rl-short" value="${cfg.short_break}" min="1" max="30"></div>
+                    <div class="stg-field"><label class="stg-label">Descanso largo (min)</label><input type="number" class="ui-inp stg-input" id="stg-rl-long" value="${cfg.long_break}" min="1" max="60"></div>
                 </div>
                 <div class="stg-field-row">
-                    <div class="stg-field"><label class="stg-label">Sesiones hasta desc. largo</label><input type="number" class="stg-input" id="stg-rl-interval" value="${cfg.long_break_interval}" min="1" max="12"></div>
-                    <div class="stg-field"><label class="stg-label">Temporizador (min)</label><input type="number" class="stg-input" id="stg-rl-timer" value="${cfg.timer_minutes}" min="1" max="999"></div>
+                    <div class="stg-field"><label class="stg-label">Sesiones hasta desc. largo</label><input type="number" class="ui-inp stg-input" id="stg-rl-interval" value="${cfg.long_break_interval}" min="1" max="12"></div>
+                    <div class="stg-field"><label class="stg-label">Temporizador (min)</label><input type="number" class="ui-inp stg-input" id="stg-rl-timer" value="${cfg.timer_minutes}" min="1" max="999"></div>
                 </div>
                 <div class="cfg-section-title" style="margin-top:18px;">Notificaciones</div>
                 <label class="stg-check">
@@ -1116,20 +1122,20 @@
                 <div class="stg-field">
                     <label class="stg-label">Buscar ciudad</label>
                     <div class="stg-row">
-                        <input type="text" class="stg-input" id="stg-rl-city-search" placeholder="ej: Bogotá, Madrid, Tokio…" autocomplete="off">
-                        <button type="button" class="stg-btn" id="stg-rl-city-btn">Buscar</button>
+                        <input type="text" class="ui-inp stg-input" id="stg-rl-city-search" placeholder="ej: Bogotá, Madrid, Tokio…" autocomplete="off">
+                        <button type="button" class="ui-btn sm stg-btn" id="stg-rl-city-btn">Buscar</button>
                     </div>
                     <div id="stg-rl-city-results"></div>
                 </div>
                 <div class="stg-field">
                     <label class="stg-label">Ciudad actual</label>
-                    <input type="text" class="stg-input" id="stg-rl-city-name" value="${escAttr(cfg.weather_city_name)}" readonly>
+                    <input type="text" class="ui-inp stg-input" id="stg-rl-city-name" value="${escAttr(cfg.weather_city_name)}" readonly>
                     <input type="hidden" id="stg-rl-city-lat" value="${cfg.weather_lat}">
                     <input type="hidden" id="stg-rl-city-lon" value="${cfg.weather_lon}">
                 </div>
                 <div class="stg-footer">
-                    <button type="button" class="stg-save-btn" id="stg-rl-save">Guardar</button>
-                    <button type="button" class="stg-btn" id="stg-rl-reset" title="También borra los sonidos de alarma elegidos">Restablecer</button>
+                    <button type="button" class="ui-btn pri stg-save-btn" id="stg-rl-save">Guardar</button>
+                    <button type="button" class="ui-btn sm stg-btn" id="stg-rl-reset" title="También borra los sonidos de alarma elegidos">Restablecer</button>
                     <span class="stg-save-msg" id="stg-rl-msg"></span>
                 </div>
             </div>`;
@@ -1190,7 +1196,7 @@
     // ── Generador de Escenas ──
     function escTextarea(s) { return (s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 
-    // NUEVO: vocabulario personalizado: una categoría por bloque, una
+    // Vocabulario personalizado: una categoría por bloque, una
     // palabra/frase por línea (o separadas por coma). Se mezcla con el
     // vocabulario que ya viene incluido en engine.js, no lo reemplaza.
     const VOCAB_CATS = [
@@ -1224,7 +1230,7 @@
             <div class="stg-subview">
                 ${backHeader("scene", "Generador de Escenas")}
                 <div class="stg-field-row">
-                    <div class="stg-field"><label class="stg-label">Cantidad predeterminada</label><input type="number" class="stg-input" id="stg-sc-count" value="${cfg.default_count}" min="1" max="20"></div>
+                    <div class="stg-field"><label class="stg-label">Cantidad predeterminada</label><input type="number" class="ui-inp stg-input" id="stg-sc-count" value="${cfg.default_count}" min="1" max="20"></div>
                     <div class="stg-field"><label class="stg-label">Densidad predeterminada (${cfg.default_density})</label><input type="range" id="stg-sc-density" min="0" max="1" step="0.1" value="${cfg.default_density}"></div>
                 </div>
                 <div class="cfg-section-title" style="margin-top:14px;">Sugerencias activas por defecto</div>
@@ -1237,21 +1243,20 @@
                     ${VOCAB_CATS.map(([key,label]) => `
                         <div class="stg-field">
                             <label class="stg-label">${label}</label>
-                            <textarea class="stg-input stg-vocab-ta" id="stg-sc-vocab-${key}" rows="2">${escTextarea((vocab[key]||[]).join("\n"))}</textarea>
+                            <textarea class="ui-inp stg-input stg-vocab-ta" id="stg-sc-vocab-${key}" rows="2">${escTextarea((vocab[key]||[]).join("\n"))}</textarea>
                         </div>
                     `).join("")}
                 </div>
                 <div class="stg-footer">
-                    <button type="button" class="stg-save-btn" id="stg-sc-save">Guardar</button>
-                    <button type="button" class="stg-btn" id="stg-sc-reset" title="También borra el vocabulario personalizado que hayas agregado">Restablecer</button>
+                    <button type="button" class="ui-btn pri stg-save-btn" id="stg-sc-save">Guardar</button>
+                    <button type="button" class="ui-btn sm stg-btn" id="stg-sc-reset" title="También borra el vocabulario personalizado que hayas agregado">Restablecer</button>
                     <span class="stg-save-msg" id="stg-sc-msg"></span>
                 </div>
             </div>`;
         wireBack();
         wireHeaderIcon("scene", "Generador de Escenas");
         document.getElementById("stg-sc-save").onclick = async () => {
-            // FIX (mismo patrón que downloader/metadata arriba): fusionar
-            // con lo ya guardado en vez de sobreescribir el archivo entero.
+            // Fusionar con lo ya guardado en vez de sobreescribir el archivo entero.
             const merged = await loadJson("GeneradorEscenas/config.json", cfg);
             const custom_vocab = {};
             VOCAB_CATS.forEach(([key]) => {
@@ -1307,7 +1312,7 @@
                 ${backHeader("gdd", "Preproducción")}
                 <div class="stg-field">
                     <label class="stg-label">Autor predeterminado</label>
-                    <input type="text" class="stg-input" id="stg-gdd-author" value="${escAttr(cfg.default_author)}" placeholder="Tu nombre">
+                    <input type="text" class="ui-inp stg-input" id="stg-gdd-author" value="${escAttr(cfg.default_author)}" placeholder="Tu nombre">
                 </div>
                 <div class="stg-field">
                     <label class="stg-label">Formato predeterminado</label>
@@ -1318,8 +1323,8 @@
                 <div class="stg-field">
                     <label class="stg-label">Carpeta donde guardar los GDDs (vacío = la de siempre, dentro de la herramienta)</label>
                     <div class="stg-row">
-                        <input type="text" class="stg-input" id="stg-gdd-folder" value="${escAttr(cfg.save_folder)}" placeholder="C:\\Users\\...\\Documents\\GDDs">
-                        <button type="button" class="stg-btn" id="stg-gdd-pick">Elegir</button>
+                        <input type="text" class="ui-inp stg-input" id="stg-gdd-folder" value="${escAttr(cfg.save_folder)}" placeholder="C:\\Users\\...\\Documents\\GDDs">
+                        <button type="button" class="ui-btn sm stg-btn" id="stg-gdd-pick">Elegir</button>
                     </div>
                 </div>
                 <div class="cfg-section-title">Atajos de teclado del Storyboard</div>
@@ -1328,12 +1333,12 @@
                     ${STORYBOARD_SHORTCUTS_LABELS.map(([k, label]) => `
                         <div class="stg-shortcut-field">
                             <label class="stg-label">${label}</label>
-                            <input type="text" maxlength="1" class="stg-input stg-shortcut-input" data-key="${k}" value="${escAttr(shortcuts[k] || "")}">
+                            <input type="text" maxlength="1" class="ui-inp stg-input stg-shortcut-input" data-key="${k}" value="${escAttr(shortcuts[k] || "")}">
                         </div>`).join("")}
                 </div>
                 <div class="stg-footer">
-                    <button type="button" class="stg-save-btn" id="stg-gdd-save">Guardar</button>
-                    <button type="button" class="stg-btn" id="stg-gdd-reset">Restablecer</button>
+                    <button type="button" class="ui-btn pri stg-save-btn" id="stg-gdd-save">Guardar</button>
+                    <button type="button" class="ui-btn sm stg-btn" id="stg-gdd-reset">Restablecer</button>
                     <span class="stg-save-msg" id="stg-gdd-msg"></span>
                 </div>
             </div>`;
@@ -1374,7 +1379,7 @@
         async render(tool, area) {
             const _out = document.getElementById('tool-output');
             if (_out) _out.style.display = "none";
-            // NUEVO (rework visual -- ronda nueva): antes esto era una sola
+            // Antes esto era una sola
             // columna que se reemplazaba entera por cada sección (landing
             // O subvista, nunca las dos a la vez). Ahora es un panel de
             // navegación fijo a la izquierda (como el de cualquier app de
@@ -1385,8 +1390,7 @@
             // ninguna de las render*View de abajo necesitó tocarse: siguen
             // haciendo _area.innerHTML = ... como siempre, solo que ahora
             // eso cae adentro del panel de contenido, no de la pantalla
-            // entera.
-            // FIX (bug reportado -- riel de navegación empujando el
+            // entera. FIX (bug reportado -- riel de navegación empujando el
             // contenido real a una fracción del espacio): "overflow:hidden"
             // a secas RECORTABA en silencio cualquier exceso horizontal en
             // vez de dejarlo accesible -- con .stg-content ahora protegido
@@ -1409,7 +1413,7 @@
             // ocupando todo el ancho. "flex-direction: row" explícito aquí
             // es lo único que faltaba.
             area.style.cssText = "flex:1;min-height:0;overflow-y:hidden;overflow-x:auto;padding:0;display:flex;flex-direction:row;";
-            // NUEVO (general #3, ronda nueva): ícono propio por herramienta
+            // Ícono propio por herramienta
             // (ver Apariencia) -- se carga una sola vez aquí antes de pintar
             // nada, así tanto el riel de navegación como el resumen ya lo
             // pueden usar sin tener que volver a pedirlo.
@@ -1462,7 +1466,7 @@
 
             _area = document.getElementById("stg-content");
             wireEscBack();
-            // NUEVO: restaura la sección donde estabas -- ver
+            // Restaura la sección donde estabas -- ver
             // LAST_SECTION_KEY junto a openSection().
             let restored = false;
             try {

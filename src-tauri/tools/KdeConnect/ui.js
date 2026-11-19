@@ -16,6 +16,7 @@ const S = {
     myId: "",
     devices: [],
     loadingDevices: false,
+    devicesLoaded: false,
     openDeviceId: null,    // qué card está expandida ahora mismo
     busyAction: null,      // "<deviceId>:<accion>" mientras esa acción puntual corre
     pollTimer: null,
@@ -60,7 +61,7 @@ function icon(name) {
     return `<span class="kc-icon">${_iconCache[name] || ""}</span>`;
 }
 
-// NUEVO: kc_install (ver kdeconnect.rs) solo existe fuera de Windows -- en
+// Kc_install (ver kdeconnect.rs) solo existe fuera de Windows -- en
 // Windows KDE Connect siempre viene vendorizado, así que ni tiene sentido
 // ofrecer un botón de instalar (no hay comando que llamar del otro lado).
 // navigator.platform es lo único disponible del lado del frontend para
@@ -144,7 +145,7 @@ function renderPowerBar() {
     text.textContent = S.togglingPower ? "Trabajando…" : (S.running ? "Encendido" : "Apagado");
     btn.disabled = S.togglingPower;
     btn.innerHTML = `${icon("power_settings_new")} ${S.running ? "Apagar" : "Encender"}`;
-    // NUEVO: mismo patrón que Sync (#88) -- con el motor apagado, todo lo
+    // Mismo patrón que Sync (#88) -- con el motor apagado, todo lo
     // demás (buscar, lista de dispositivos) queda atenuado y sin clics,
     // salvo esta barra de encendido.
     body.classList.toggle("kc-body--dimmed", !S.running);
@@ -177,16 +178,24 @@ async function loadMyId() {
     if (el) el.textContent = S.myId || "-";
 }
 
+// Guarda la lista y solo repinta si cambió: así una búsqueda que no
+// encuentra nada nuevo no hace parpadear la pantalla.
+function setDevices(devices, force = false) {
+    if (!force && JSON.stringify(devices) === JSON.stringify(S.devices)) return;
+    S.devices = devices;
+    renderDevices();
+}
+
 async function loadDevices() {
-    S.loadingDevices = true;
-    renderDevices();
-    try {
-        S.devices = await invoke("kc_list_devices");
-    } catch (e) {
-        S.devices = [];
-    }
+    // "Buscando…" solo en la primera carga; después la lista visible se queda.
+    S.loadingDevices = !S.devicesLoaded;
+    if (S.loadingDevices) renderDevices();
+    let devices = [];
+    try { devices = await invoke("kc_list_devices"); } catch (e) { /* sin lista */ }
+    const wasLoading = S.loadingDevices;
+    S.devicesLoaded = true;
     S.loadingDevices = false;
-    renderDevices();
+    setDevices(devices, wasLoading);
 }
 
 async function doRefresh() {
@@ -221,12 +230,7 @@ function startPolling() {
             if (S.devices.length) { S.devices = []; renderDevices(); }
             return;
         }
-        let devices = [];
-        try { devices = await invoke("kc_list_devices"); } catch (e) { return; }
-        if (JSON.stringify(devices) !== JSON.stringify(S.devices)) {
-            S.devices = devices;
-            renderDevices();
-        }
+        try { setDevices(await invoke("kc_list_devices")); } catch (e) { /* el siguiente sondeo reintenta */ }
     }, 6000);
 }
 
@@ -274,7 +278,6 @@ async function runAction(btn, deviceId, command, args, successText, opts) {
     }
 }
 
-// FIX (bug reportado -- "se pudo conectar pero la UI no se actualiza"):
 // --pair solo manda el PEDIDO de vinculación -- confirmarlo pasa en el
 // celular (el usuario tiene que tocar "Aceptar" ahí), algo que puede
 // tardar unos segundos. Antes esto pedía la lista de dispositivos UNA
@@ -334,7 +337,7 @@ function renderDevices() {
         return;
     }
     if (!S.devices.length) {
-        // NUEVO: esta copia empaquetada es una instancia propia (no la
+        // Esta copia empaquetada es una instancia propia (no la
         // misma que cualquier KDE Connect que hayas tenido instalado por
         // separado antes) -- arranca sin nada vinculado, aunque ya hayas
         // vinculado el celular con otra instalación.
@@ -343,7 +346,7 @@ function renderDevices() {
     }
 
     wrap.innerHTML = S.devices.map(d => {
-        // NUEVO: un dispositivo conectado ya muestra sus acciones abiertas
+        // Un dispositivo conectado ya muestra sus acciones abiertas
         // de una -- no tiene sentido esconder "Hacer sonar"/"Compartir"/etc.
         // detrás de un clic justo cuando SÍ se pueden usar. El plegado por
         // clic queda solo para "sin vincular"/"no disponible", que tienen
@@ -381,24 +384,24 @@ function renderDeviceDetail(d) {
         return `
         <div class="kc-device-detail">
           <p class="kc-hint">Todavía no está vinculado -- al pedirlo, tu celular te va a pedir confirmar la vinculación ahí mismo.</p>
-          <button type="button" class="kc-btn kc-btn-primary" data-act="pair">${icon("link")} Vincular</button>
+          <button type="button" class="ui-btn pri sm kc-btn kc-btn-primary" data-act="pair">${icon("link")} Vincular</button>
         </div>`;
     }
     if (!d.reachable) {
         return `
         <div class="kc-device-detail">
           <p class="kc-hint">No está accesible ahora mismo (¿la misma red Wi-Fi? ¿la app de KDE Connect abierta en el celular?). Las acciones de aquí abajo necesitan que esté conectado.</p>
-          <button type="button" class="kc-btn kc-btn-danger" data-act="unpair">${icon("link_off")} Desvincular</button>
+          <button type="button" class="ui-btn sm dng kc-btn kc-btn-danger" data-act="unpair">${icon("link_off")} Desvincular</button>
         </div>`;
     }
     return `
     <div class="kc-device-detail">
       <div class="kc-action-row">
-        <button type="button" class="kc-btn" data-act="ring">${icon("notifications_active")} Hacer sonar</button>
-        <button type="button" class="kc-btn" data-act="clipboard">${icon("content_paste")} Enviar portapapeles</button>
-        <button type="button" class="kc-btn" data-act="ping">${icon("sensors")} Ping</button>
-        <button type="button" class="kc-btn" data-act="lock">${icon("lock")} Bloquear</button>
-        <button type="button" class="kc-btn" data-act="unlock">${icon("lock_open")} Desbloquear</button>
+        <button type="button" class="ui-btn sm kc-btn" data-act="ring">${icon("notifications_active")} Hacer sonar</button>
+        <button type="button" class="ui-btn sm kc-btn" data-act="clipboard">${icon("content_paste")} Enviar portapapeles</button>
+        <button type="button" class="ui-btn sm kc-btn" data-act="ping">${icon("sensors")} Ping</button>
+        <button type="button" class="ui-btn sm kc-btn" data-act="lock">${icon("lock")} Bloquear</button>
+        <button type="button" class="ui-btn sm kc-btn" data-act="unlock">${icon("lock_open")} Desbloquear</button>
       </div>
       <p class="kc-hint kc-hint--small">Bloquear/desbloquear no tiene ninguna confirmación real del celular -- kdeconnect-cli manda el pedido y ya, sin esperar respuesta -- así que si el celular lo ignora en silencio (permiso de "administrador de dispositivo" no otorgado, o el gestor de batería agresivo de algunas marcas como Xiaomi/MIUI matando la app de KDE Connect de fondo) esta app no tiene forma de saberlo. Si kdeconnect-cli imprime algo raro igual, sale aquí abajo.</p>
       <p class="kc-hint kc-hint--small kc-lock-diag hidden" data-lockdiag></p>
@@ -406,7 +409,7 @@ function renderDeviceDetail(d) {
       <div class="kc-field">
         <label class="kc-label">Compartir archivo</label>
         <div class="kc-row">
-          <button type="button" class="kc-btn" data-act="share-file">${icon("upload_file")} Elegir archivo…</button>
+          <button type="button" class="ui-btn sm kc-btn" data-act="share-file">${icon("upload_file")} Elegir archivo…</button>
           <span class="kc-file-picked" data-filepicked></span>
         </div>
       </div>
@@ -414,24 +417,24 @@ function renderDeviceDetail(d) {
       <div class="kc-field">
         <label class="kc-label">Compartir texto</label>
         <div class="kc-row">
-          <input type="text" class="kc-input" data-share-text placeholder="Texto o link para mandar al celular…">
-          <button type="button" class="kc-btn" data-act="share-text">Enviar</button>
+          <input type="text" class="ui-inp kc-input" data-share-text placeholder="Texto o link para mandar al celular…">
+          <button type="button" class="ui-btn sm kc-btn" data-act="share-text">Enviar</button>
         </div>
       </div>
 
       <div class="kc-field">
         <label class="kc-label">Enviar SMS (si el celular lo permite)</label>
         <div class="kc-row">
-          <input type="text" class="kc-input kc-input--narrow" data-sms-dest placeholder="Número de destino">
-          <input type="text" class="kc-input" data-sms-msg placeholder="Mensaje">
-          <button type="button" class="kc-btn" data-act="send-sms">${icon("sms")} Enviar</button>
+          <input type="text" class="ui-inp kc-input kc-input--narrow" data-sms-dest placeholder="Número de destino">
+          <input type="text" class="ui-inp kc-input" data-sms-msg placeholder="Mensaje">
+          <button type="button" class="ui-btn sm kc-btn" data-act="send-sms">${icon("sms")} Enviar</button>
         </div>
       </div>
 
       <div class="kc-field">
         <div class="kc-row">
-          <button type="button" class="kc-btn" data-act="notifications">${icon("notifications")} Ver notificaciones</button>
-          <button type="button" class="kc-btn kc-btn-danger" data-act="unpair" style="margin-left:auto">${icon("link_off")} Desvincular</button>
+          <button type="button" class="ui-btn sm kc-btn" data-act="notifications">${icon("notifications")} Ver notificaciones</button>
+          <button type="button" class="ui-btn sm dng kc-btn kc-btn-danger" data-act="unpair" style="margin-left:auto">${icon("link_off")} Desvincular</button>
         </div>
         <div class="kc-notif-list hidden" data-notiflist></div>
       </div>
@@ -461,7 +464,7 @@ function wireDeviceActions(wrap) {
         const pingBtn = card.querySelector('[data-act="ping"]');
         if (pingBtn) pingBtn.onclick = () => runAction(pingBtn, id, "kc_ping", {}, "✓ Ping enviado");
 
-        // NUEVO: kc_lock/kc_unlock ahora devuelven cualquier texto que
+        // Kc_lock/kc_unlock ahora devuelven cualquier texto que
         // kdeconnect-cli haya impreso (aunque haya salido "bien") -- ver la
         // nota junto a run_verbose en kdeconnect.rs. Se muestra aquí si no
         // viene vacío, como única pista real disponible de que el celular
@@ -541,15 +544,14 @@ function wireDeviceActions(wrap) {
 async function startMain() {
     if (S.started) return;
     S.started = true;
-        // NUEVO (punto 2 -- toggle de encendido): antes esto asumía que
+        // Antes esto asumía que
         // el motor siempre estaba (o iba a quedar) prendido -- ahora
         // primero se pregunta de verdad, y solo se listan dispositivos
         // si está encendido (si está apagado, pedirle algo a la CLI lo
         // prendería solo, justo lo que el usuario NO pidió al apagarlo).
         await loadStatus();
         if (S.running || S.systemManaged) {
-            // FIX (bug reportado -- "arrancaron 2 KDE Connect"): esto
-            // lanzaba las dos llamadas EN PARALELO -- si el daemon
+            // Esto lanzaba las dos llamadas EN PARALELO -- si el daemon
             // todavía no estaba levantado, las dos podían disparar el
             // auto-arranque de kdeconnectd/dbus-daemon cada una por su
             // cuenta, casi al mismo tiempo, terminando en dos árboles de
@@ -575,7 +577,7 @@ registerRenderer("kdeconnect", {
         toolOutput.style.display = "none";
         area.style.cssText = "flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;padding:0;border:none;";
 
-        // NUEVO (punto 4 -- íconos reales): se precargan ANTES de armar el
+        // Se precargan ANTES de armar el
         // HTML de abajo -- icon() lee de una caché sincrónica (_iconCache),
         // así que si esto no terminó todavía los primeros botones saldrían
         // sin ícono hasta el próximo render.
@@ -595,12 +597,12 @@ registerRenderer("kdeconnect", {
       <div class="kc-distro" id="kc-distro"></div>
       <div class="kc-cmd-row">
         <code class="kc-cmd" id="kc-cmd"></code>
-        <button type="button" class="kc-btn" id="kc-copy-btn">Copiar</button>
+        <button type="button" class="ui-btn sm kc-btn" id="kc-copy-btn">Copiar</button>
       </div>
     </div>
     <div class="kc-row">
-      <button type="button" class="kc-btn kc-btn-primary hidden" id="kc-install-btn">Instalar con un clic</button>
-      <button type="button" class="kc-btn" id="kc-recheck-btn">Buscar KDE Connect de nuevo</button>
+      <button type="button" class="ui-btn pri sm kc-btn kc-btn-primary hidden" id="kc-install-btn">Instalar con un clic</button>
+      <button type="button" class="ui-btn sm kc-btn" id="kc-recheck-btn">Buscar KDE Connect de nuevo</button>
     </div>
   </div>
 
@@ -613,7 +615,7 @@ registerRenderer("kdeconnect", {
         <div style="flex:1;min-width:0;">
           <div class="kc-status-text" id="kc-status-text">Apagado</div>
         </div>
-        <button type="button" class="kc-btn kc-btn-primary" id="kc-power-btn"></button>
+        <button type="button" class="ui-btn pri sm kc-btn kc-btn-primary" id="kc-power-btn"></button>
       </div>
 
       <div id="kc-body">
@@ -622,7 +624,7 @@ registerRenderer("kdeconnect", {
             <span class="kc-topbar-label">Este equipo</span>
             <span class="kc-my-id" id="kc-my-id">-</span>
           </div>
-          <button type="button" class="kc-btn kc-btn-primary" id="kc-refresh-btn">${icon("refresh")} Buscar dispositivos</button>
+          <button type="button" class="ui-btn pri sm kc-btn kc-btn-primary" id="kc-refresh-btn">${icon("refresh")} Buscar dispositivos</button>
         </div>
         <div class="kc-devices" id="kc-devices"></div>
       </div>

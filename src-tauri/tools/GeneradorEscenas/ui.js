@@ -13,7 +13,7 @@
 //   de la opción "Aleatoria" en el selector de Estética.
 // - Tooltip explicativo al pasar el mouse sobre "Fuerza de la estética".
 //
-// NUEVO: cantidad, densidad y sugerencias activas predeterminadas ya no
+// Cantidad, densidad y sugerencias activas predeterminadas ya no
 // están hardcodeadas: se leen de tools/GeneradorEscenas/config.json
 // (editable desde Settings > Generador de Escenas). Si el archivo no existe
 // todavía, se usan los mismos valores de siempre (5 escenas, densidad 0.7,
@@ -25,7 +25,7 @@ registerRenderer("scene", (() => {
     let _session = 0;
     let _toolId  = null;
 
-    // NUEVO: "Guardados": a diferencia del historial (últimos 10 lotes,
+    // "Guardados": a diferencia del historial (últimos 10 lotes,
     // se pisa solo), aquí el usuario guarda prompts puntuales que quiere
     // volver a leer mientras trabaja con ellos afuera (Midjourney, etc.),
     // persistidos en disco (sobreviven cerrar la app) y con orden/borrado
@@ -102,7 +102,7 @@ registerRenderer("scene", (() => {
                 default_count:   typeof cfg.default_count === "number" ? cfg.default_count : DEFAULT_SCENE_CFG.default_count,
                 default_density: typeof cfg.default_density === "number" ? cfg.default_density : DEFAULT_SCENE_CFG.default_density,
                 suggestions: { ...DEFAULT_SCENE_CFG.suggestions, ...(cfg.suggestions || {}) },
-                // NUEVO: vocabulario personalizado por categoría, editable
+                // Vocabulario personalizado por categoría, editable
                 // desde Settings > Generador de Escenas: se mezcla con las
                 // palabras que ya vienen incluidas (ver setCustomVocab en
                 // engine.js).
@@ -463,22 +463,22 @@ registerRenderer("scene", (() => {
                 <div class="sc-ctrl-block">
                   <div class="sc-ctrl-label">TIPO DE GENERACIÓN</div>
                   <div class="sc-count-row sc-modo-row">
-                    <button type="button" class="sc-count-btn sc-modo-btn active" data-modo="escena">🏞 Escenas</button>
-                    <button type="button" class="sc-count-btn sc-modo-btn" data-modo="sujeto">Personajes / Criaturas / Props</button>
+                    <button type="button" class="ui-btn sm sc-count-btn sc-modo-btn active" data-modo="escena">🏞 Escenas</button>
+                    <button type="button" class="ui-btn sm sc-count-btn sc-modo-btn" data-modo="sujeto">Personajes / Criaturas / Props</button>
                   </div>
                   <div class="sc-count-row sc-tiposujeto-row hidden" id="sc-tiposujeto-row">
-                    <button type="button" class="sc-count-btn sc-tiposujeto-btn active" data-tiposujeto="personaje">🧑 Personaje</button>
-                    <button type="button" class="sc-count-btn sc-tiposujeto-btn" data-tiposujeto="criatura">🐉 Criatura</button>
-                    <button type="button" class="sc-count-btn sc-tiposujeto-btn" data-tiposujeto="prop">📦 Prop</button>
+                    <button type="button" class="ui-btn sm sc-count-btn sc-tiposujeto-btn active" data-tiposujeto="personaje">🧑 Personaje</button>
+                    <button type="button" class="ui-btn sm sc-count-btn sc-tiposujeto-btn" data-tiposujeto="criatura">🐉 Criatura</button>
+                    <button type="button" class="ui-btn sm sc-count-btn sc-tiposujeto-btn" data-tiposujeto="prop">📦 Prop</button>
                   </div>
                 </div>
                 <div class="sc-ctrl-block">
                   <div class="sc-ctrl-label">CANTIDAD</div>
                   <div class="sc-count-row">
                     ${[3, 5, 8, 10].map(n =>
-                      `<button type="button" class="sc-count-btn${n === 5 ? " active" : ""}" data-n="${n}">${n}</button>`
+                      `<button type="button" class="ui-btn sm sc-count-btn${n === 5 ? " active" : ""}" data-n="${n}">${n}</button>`
                     ).join("")}
-                    <input class="sc-input sc-count-custom" id="sc-count"
+                    <input class="ui-inp sc-input sc-count-custom" id="sc-count"
                            type="number" min="1" max="20" value="5"/>
                   </div>
                 </div>
@@ -493,14 +493,14 @@ registerRenderer("scene", (() => {
                 </div>
                 <div class="sc-ctrl-block">
                   <div class="sc-ctrl-label" id="sc-lugar-label">LUGAR: separa varios con ", " (opcional)</div>
-            <input class="sc-input" id="sc-lugar" type="text" autocomplete="off"
+            <input class="ui-inp sc-input" id="sc-lugar" type="text" autocomplete="off"
        name="sc-lugar-${Date.now()}"
        placeholder="catedral, selva oscura, nave espacial…"/>
                   <div class="sc-lugar-hint" id="sc-lugar-hint"></div>
                 </div>
                 <div class="sc-ctrl-block">
                   <div class="sc-ctrl-label">ESTÉTICA</div>
-                  <select class="sc-select" id="sc-estetica">
+                  <select class="ui-inp sc-select" id="sc-estetica">
                     <option value="aleatoria" selected>🎲 Aleatoria</option>
                     ${opcionesEstetica}
                   </select>
@@ -533,7 +533,7 @@ registerRenderer("scene", (() => {
                     <label class="sc-check"><input type="checkbox" id="sc-estilovisual"/><span>🎲 Estilo visual</span></label>
                   </div>
                 </div>
-                <div class="sc-gen-wrap"><button type="button" class="sc-gen-btn" id="sc-gen-btn">Generar escenas</button></div>
+                <div class="sc-gen-wrap"><button type="button" class="ui-btn pri sc-gen-btn" id="sc-gen-btn">Generar escenas</button></div>
                 <div class="sc-ctrl-block sc-ctrl-block--grow">
                   <div class="sc-ctrl-label">HISTORIAL</div>
                   <div class="sc-history" id="sc-history">
@@ -548,12 +548,12 @@ registerRenderer("scene", (() => {
                 </div>
                 <div class="sc-result" id="sc-result" style="display:none">
                   <div class="sc-toolbar">
-                    <div class="sc-view-tabs">
-                      <button type="button" class="sc-view-tab active" id="sc-tab-gen">Generadas</button>
-                      <button type="button" class="sc-view-tab" id="sc-tab-saved">Guardados (<span id="sc-tab-saved-count">0</span>)</button>
+                    <div class="ui-tabs sc-view-tabs">
+                      <button type="button" class="ui-btn sm sc-view-tab active" id="sc-tab-gen">Generadas</button>
+                      <button type="button" class="ui-btn sm sc-view-tab" id="sc-tab-saved">Guardados (<span id="sc-tab-saved-count">0</span>)</button>
                     </div>
                     <span class="sc-toolbar-label" id="sc-toolbar-label">Escenas generadas</span>
-                    <button type="button" class="sc-copy-all-btn" id="sc-copy-all">Copiar todo</button>
+                    <button type="button" class="ui-btn sm sc-copy-all-btn" id="sc-copy-all">Copiar todo</button>
                   </div>
                   <div class="sc-grid" id="sc-grid"></div>
                 </div>
@@ -570,7 +570,7 @@ registerRenderer("scene", (() => {
             $("sc-count").oninput = () =>
                 area.querySelectorAll(".sc-count-btn[data-n]").forEach(b => b.classList.remove("active"));
 
-            // NUEVO: alternar entre "Escenas" y "Personajes / Criaturas /
+            // Alternar entre "Escenas" y "Personajes / Criaturas /
             // Props" -- reajusta la etiqueta de LUGAR y oculta lo que no
             // aplica al otro modo (densidad, sub-selector de tipo).
             function applyModoUI() {
@@ -614,7 +614,7 @@ registerRenderer("scene", (() => {
             }
             updateSavedTabCount();
 
-            // NUEVO: cargar valores predeterminados desde Settings > Generador
+            // Cargar valores predeterminados desde Settings > Generador
             // de Escenas (config.json) y aplicarlos a los controles recién
             // montados. Es async y no bloquea el render: mientras carga, el
             // usuario ve los valores de siempre (5 / 0.7 / paleta+hora+enfoque).
@@ -624,7 +624,7 @@ registerRenderer("scene", (() => {
                 setCustomVocab(cfg.custom_vocab);
             });
 
-            // NUEVO: cargar los prompts guardados desde disco (sobreviven
+            // Cargar los prompts guardados desde disco (sobreviven
             // reinicios de la app): si el usuario ya está en la pestaña
             // "Guardados" cuando termina de cargar (poco probable pero
             // posible si vuelve rápido a la herramienta), se re-renderiza.

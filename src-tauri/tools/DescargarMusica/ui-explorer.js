@@ -1,6 +1,6 @@
 // ui-explorer.js: Explorador de Canciones (motor Rust)
 //
-// NUEVO (general #1, ronda nueva): esta herramienta se fusionó con Audio
+// Esta herramienta se fusionó con Audio
 // Downloader en una sola, con pestañas (Descargar primero, Explorar
 // segundo) -- pedido explícito del usuario, mismo patrón que ya usa Music
 // Metadata Updater con sus pestañas Actualizar/Escanear. Este archivo es
@@ -73,7 +73,7 @@ const S = {
 
 const q = id => document.getElementById(id);
 
-// NUEVO (general #1 -- alejarse de los emoji): íconos reales (SVG de
+// Íconos reales (SVG de
 // Material Symbols, licencia Apache 2.0), bajados una sola vez a mano y
 // guardados en tools/_shared_icons/ dentro del proyecto -- el usuario
 // nunca los descarga en tiempo de ejecución, esto solo lee ese archivo
@@ -130,14 +130,14 @@ function countBandToMinMax(band) {
 }
 
 // ── Caché del último pool visto: primer pintado instantáneo ───────────
-// FIX: antes esto usaba localStorage, pero seguía sintiéndose igual de
+// Antes esto usaba localStorage, pero seguía sintiéndose igual de
 // lento en cada arranque -- localStorage en el webview de Tauri no está
 // garantizado que persista igual que en un navegador normal según cómo
 // esté configurado el perfil. Se guarda como archivo de verdad (mismo
 // mecanismo que ya usa config.json de cada herramienta), así la
 // persistencia entre reinicios no depende de eso.
 //
-// NUEVO (fusión con Audio Downloader): este cache vive ahora en la MISMA
+// Este cache vive ahora en la MISMA
 // carpeta de herramienta que Audio Downloader (ya no hay una carpeta
 // "ExploradorCanciones" aparte) -- pool_cache.json se migró junto con
 // este archivo.
@@ -332,7 +332,7 @@ function wireSeekDrag(track, getAudio, isMine) {
     });
 }
 
-// NUEVO: feedback visual cuando la preview no se puede cargar de ninguna
+// Feedback visual cuando la preview no se puede cargar de ninguna
 // manera (ni con reintento) -- antes el botón volvía a "▶" en silencio,
 // que se sentía como "el clic se canceló solo" sin ninguna explicación.
 function flashPlayError(btn) {
@@ -388,7 +388,7 @@ function playPreviewFromUrl(rowEl, btn, src, s, isRetry) {
         if (curEl) curEl.textContent = fmtTime(_previewAudio.currentTime);
     });
     _previewAudio.addEventListener("ended", () => { if (_previewBtn === btn) stopPreview(); });
-    // NUEVO: antes un error DESPUÉS de que play() ya había arrancado (el
+    // Antes un error DESPUÉS de que play() ya había arrancado (el
     // stream corta a mitad de golpe, la URL firmada vence) quedaba sin
     // manejar -- el botón se quedaba trabado en "sonando" para siempre con
     // el audio en realidad ya muerto.
@@ -398,7 +398,7 @@ function playPreviewFromUrl(rowEl, btn, src, s, isRetry) {
         flashPlayError(btn);
     });
     _previewAudio.play().catch(() => {
-        // NUEVO: si la URL venía de la caché de stream URLs, puede haber
+        // Si la URL venía de la caché de stream URLs, puede haber
         // vencido (son firmadas, con expiración) -- antes esto cancelaba la
         // reproducción a la primera sin avisar (lo reportado: "a veces no
         // puede cargar la preview... el clic la cancela inmediatamente").
@@ -418,7 +418,7 @@ function playPreviewFromUrl(rowEl, btn, src, s, isRetry) {
     });
 }
 
-// FIX: clic en la que ya está sonando ahora pausa/reanuda en el mismo
+// Clic en la que ya está sonando ahora pausa/reanuda en el mismo
 // lugar en vez de cortarla del todo -- "detener" (perder la posición) ya
 // no tiene sentido cuando lo que se quiere es poder seguir donde estaba.
 async function onPlayClick(rowEl, btn, s) {
@@ -454,8 +454,7 @@ async function onPlayClick(rowEl, btn, s) {
 // fuente de YouTube que trajo la sugerencia) y avisa aquí con una
 // notificación.
 //
-// NUEVO (fusión con Audio Downloader): antes esto necesitaba
-// window.ensureToolMounted("DescargarMusica") para garantizar que esa
+// Antes esto necesitaba window.ensureToolMounted("DescargarMusica") para garantizar que esa
 // herramienta (separada) ya hubiera corrido su render() al menos una vez.
 // Ahora que las dos viven en el mismo tool.json con dos pestañas, el
 // render() de la pestaña "Descargar" corre SIEMPRE junto con el de esta
@@ -467,7 +466,7 @@ async function onDownloadClick(btn, s) {
     btn.disabled = true;
     const idleLabel = btn.dataset.idleLabel || btn.textContent;
     btn.dataset.idleLabel = idleLabel;
-    // NUEVO: spinner real en vez del "…" literal (ver .ex-btn-spinner en
+    // Spinner real en vez del "…" literal (ver .ex-btn-spinner en
     // style.css) -- btn.textContent más abajo (done/error) lo reemplaza
     // sin necesidad de limpiar nada aquí.
     btn.innerHTML = '<span class="ex-btn-spinner"></span>';
@@ -527,7 +526,7 @@ async function fetchBatch(forceRescan) {
                 excludeTitles: S.pool.map(s => s.title),
             });
         } else if (S.filters.genre) {
-            // FIX: el modo género pagina distinto al browsing normal (una
+            // El modo género pagina distinto al browsing normal (una
             // página de Last.fm por pedido, no de a 6 en 6) -- antes esto
             // compartía S.seedOffset con el browsing normal y la cuenta no
             // daba: la mayoría de los reintentos terminaban pidiendo la
@@ -537,7 +536,7 @@ async function fetchBatch(forceRescan) {
                 genreFilter: S.filters.genre,
                 genrePage: S.genrePage,
                 batchSize: 30,
-                // NUEVO: además de lo ya acumulado en este pool, se excluye
+                // Además de lo ya acumulado en este pool, se excluye
                 // el historial de "mostradas recientemente" (persiste entre
                 // reinicios) -- ver rememberShown/S_recentShown más arriba.
                 excludeUrls: S_recentShown,
@@ -578,7 +577,7 @@ async function fetchBatch(forceRescan) {
 
 // Asegura que haya suficientes sugerencias (después de filtrar) para
 // cubrir hasta `pageIdx`: pide lotes de más en silencio si hace falta.
-// FIX: esto se había bajado a 3 vueltas para que un género sin
+// Esto se había bajado a 3 vueltas para que un género sin
 // coincidencias fallara rápido, pero de paso le cortaba las piernas al
 // browsing normal (cada vuelta puede perder bastantes candidatos por la
 // validación de "es canción de verdad" + "no la tengo ya"), así que con
@@ -681,8 +680,8 @@ function rowHtml(s, i) {
             </div>
           </div>
           <div class="ex-actions">
-            <button type="button" class="ex-icon-btn ex-play-btn" data-idx="${i}" title="Escuchar">▶</button>
-            <button type="button" class="ex-icon-btn ex-dl-btn" data-idx="${i}" title="Descargar">⬇</button>
+            <button type="button" class="ui-ib ex-icon-btn ex-play-btn" data-idx="${i}" title="Escuchar">▶</button>
+            <button type="button" class="ui-ib ex-icon-btn ex-dl-btn" data-idx="${i}" title="Descargar">⬇</button>
           </div>
         </div>`;
 }
@@ -717,7 +716,7 @@ function wireRowEvents(list, pageItems) {
             // -- ahora clic derecho en la portada es solo "ver en grande".
             cover.addEventListener("contextmenu", e => { e.preventDefault(); e.stopPropagation(); openLightbox(s.thumbnail_url); });
         }
-        // NUEVO: clic derecho en cualquier otra parte de la fila -- menú
+        // Clic derecho en cualquier otra parte de la fila -- menú
         // para descartar la sugerencia (ver openExContextMenu/discardSong).
         row.addEventListener("contextmenu", e => {
             e.preventDefault();
@@ -853,7 +852,7 @@ function goPrev() {
     renderPage();
 }
 
-// FIX: si el pool ya se había dado por "agotado" bajo un filtro distinto
+// Si el pool ya se había dado por "agotado" bajo un filtro distinto
 // (p. ej. mirando solo "similares"), cambiar a otra fuente -- incluso
 // volver a "todas las fuentes" -- se quedaba pegado en 0 resultados para
 // siempre, porque nunca se volvía a intentar pedir más. Un cambio de
@@ -960,7 +959,7 @@ async function renderRadioTrack(startAt) {
     let streamUrl;
     try { streamUrl = await resolveStreamUrl(s); }
     catch (e) {
-        // FIX: antes esto solo reactivaba el botón y se quedaba mudo ahí
+        // Antes esto solo reactivaba el botón y se quedaba mudo ahí
         // -- en un reproductor tipo radio eso se siente como que se
         // colgó. Si no se puede reproducir esta, se salta sola a la
         // siguiente en vez de dejar todo en silencio.
@@ -987,7 +986,7 @@ async function renderRadioTrack(startAt) {
         if (cur) cur.textContent = fmtTime(_radioAudio.currentTime);
     });
     _radioAudio.addEventListener("ended", () => radioNext());
-    // NUEVO: un error DESPUÉS de que play() ya había arrancado (stream que
+    // Un error DESPUÉS de que play() ya había arrancado (stream que
     // corta a mitad, URL firmada que vence) antes se quedaba sin manejar --
     // la radio se quedaba muda en esa canción para siempre, sin saltar.
     _radioAudio.addEventListener("error", () => {
@@ -999,7 +998,7 @@ async function renderRadioTrack(startAt) {
     _radioAudio.play()
         .then(() => { if (playBtn) { playBtn.disabled = false; playBtn.textContent = "‖"; } })
         .catch(() => {
-            // NUEVO: antes esto solo reactivaba el botón y se quedaba mudo
+            // Antes esto solo reactivaba el botón y se quedaba mudo
             // ahí -- mismo problema que el catch de resolveStreamUrl más
             // arriba, se salta sola a la siguiente en vez de dejar todo en
             // silencio sin avisar.
@@ -1026,7 +1025,7 @@ function renderCurrentMode() {
 function setMode(newMode) {
     if (S.mode === newMode) return;
 
-    // NUEVO: si en Modo Lista había algo sonando, pasar a Modo Radio
+    // Si en Modo Lista había algo sonando, pasar a Modo Radio
     // retoma esa misma canción en el mismo punto en vez de cortarla --
     // esto tiene que capturarse ANTES de frenar el audio.
     let carrySuggestion = null, carryTime = 0;
@@ -1035,7 +1034,7 @@ function setMode(newMode) {
         carryTime = _previewAudio.currentTime || 0;
     }
 
-    // FIX: antes solo se frenaba el audio del modo que se estaba dejando
+    // Antes solo se frenaba el audio del modo que se estaba dejando
     // en una de las dos direcciones (list->radio no frenaba la vista
     // previa de la lista), así que podían sonar dos canciones a la vez.
     // Frenar los dos siempre, sin importar hacia dónde se cambia, es lo
@@ -1117,22 +1116,22 @@ registerRenderer("explorer", {
   <div class="ex-header">
     <div class="ex-toolbar">
       <div class="ex-search-wrap">
-        <input type="text" class="ex-search-input" id="ex-search-text" placeholder="Buscar artista o canción…" autocomplete="off" spellcheck="false"/>
-        <button type="button" class="ex-search-btn" id="ex-search-btn" title="Buscar"><span class="ex-icon" data-icon="search"></span></button>
+        <input type="text" class="ui-inp ex-search-input" id="ex-search-text" placeholder="Buscar artista o canción…" autocomplete="off" spellcheck="false"/>
+        <button type="button" class="ui-btn sm ex-search-btn" id="ex-search-btn" title="Buscar"><span class="ex-icon" data-icon="search"></span></button>
       </div>
-      <button type="button" class="ex-mode-btn" id="ex-mode-btn"><span class="ex-icon" data-icon="radio"></span> Modo Radio</button>
-      <button type="button" class="ex-refresh-btn" id="ex-refresh-btn" title="Actualizar"><span class="ex-icon" data-icon="refresh"></span></button>
+      <button type="button" class="ui-btn sm ex-mode-btn" id="ex-mode-btn"><span class="ex-icon" data-icon="radio"></span> Modo Radio</button>
+      <button type="button" class="ui-btn sm ex-refresh-btn" id="ex-refresh-btn" title="Actualizar"><span class="ex-icon" data-icon="refresh"></span></button>
     </div>
     <div class="ex-filters-bar">
-      <select class="ex-select" id="ex-source-filter" title="Fuente">
+      <select class="ui-inp ex-select" id="ex-source-filter" title="Fuente">
         <option value="all">Todas las fuentes</option>
         <option value="biblioteca">De tu biblioteca</option>
         <option value="similar">Similares</option>
       </select>
-      <select class="ex-select" id="ex-genre-filter" title="Género">
+      <select class="ui-inp ex-select" id="ex-genre-filter" title="Género">
         <option value="">Todos los géneros</option>
       </select>
-      <select class="ex-select" id="ex-count-filter" title="Más canciones de artistas de los que tienes poco">
+      <select class="ui-inp ex-select" id="ex-count-filter" title="Más canciones de artistas de los que tienes poco">
         <option value="any">Cualquier cantidad</option>
         <option value="1">Artistas con 1 sola canción</option>
         <option value="lt5">Artistas con menos de 5</option>
@@ -1152,9 +1151,9 @@ registerRenderer("explorer", {
     <div class="ex-list" id="ex-list" style="display:none"></div>
   </div>
   <div class="ex-pager" id="ex-pager">
-    <button type="button" class="ex-pager-btn" id="ex-prev-btn" disabled>‹ Anterior</button>
+    <button type="button" class="ui-btn sm ex-pager-btn" id="ex-prev-btn" disabled>‹ Anterior</button>
     <span class="ex-page-label" id="ex-page-label"></span>
-    <button type="button" class="ex-pager-btn" id="ex-next-btn" disabled>Siguiente ›</button>
+    <button type="button" class="ui-btn sm ex-pager-btn" id="ex-next-btn" disabled>Siguiente ›</button>
   </div>
 
   <div class="ex-radio" id="ex-radio" style="display:none">
@@ -1162,8 +1161,8 @@ registerRenderer("explorer", {
          diferencia de lista (menú contextual), son botones fijos a la
          derecha porque aquí no hay "fila" sobre la que hacer clic derecho. -->
     <div class="ex-radio-discard-rail">
-      <button type="button" class="ex-radio-discard-btn" id="ex-radio-discard-soft" title="Ya la tengo: quitar de esta lista">✓</button>
-      <button type="button" class="ex-radio-discard-btn ex-radio-discard-btn--danger" id="ex-radio-discard-hard" title="No me interesa: no volver a sugerirla">✕</button>
+      <button type="button" class="ui-btn sm ex-radio-discard-btn" id="ex-radio-discard-soft" title="Ya la tengo: quitar de esta lista">✓</button>
+      <button type="button" class="ui-btn sm dng ex-radio-discard-btn ex-radio-discard-btn--danger" id="ex-radio-discard-hard" title="No me interesa: no volver a sugerirla">✕</button>
     </div>
     <div class="ex-radio-cover" id="ex-radio-cover" title="Clic para ver en grande">
       <img id="ex-radio-cover-img" alt="" style="display:none"/>
@@ -1178,11 +1177,11 @@ registerRenderer("explorer", {
       <span class="ex-seek-time" id="ex-radio-total">0:00</span>
     </div>
     <div class="ex-radio-controls">
-      <button type="button" class="ex-radio-btn ex-radio-btn--sec" id="ex-radio-prev" title="Anterior">⏮</button>
-      <button type="button" class="ex-radio-btn ex-radio-btn--main" id="ex-radio-playpause" title="Pausar / Reproducir">▶</button>
-      <button type="button" class="ex-radio-btn ex-radio-btn--sec" id="ex-radio-next" title="Siguiente">⏭</button>
+      <button type="button" class="ui-btn sm ex-radio-btn ex-radio-btn--sec" id="ex-radio-prev" title="Anterior">⏮</button>
+      <button type="button" class="ui-btn sm ex-radio-btn ex-radio-btn--main" id="ex-radio-playpause" title="Pausar / Reproducir">▶</button>
+      <button type="button" class="ui-btn sm ex-radio-btn ex-radio-btn--sec" id="ex-radio-next" title="Siguiente">⏭</button>
     </div>
-    <button type="button" class="ex-radio-dl-btn" id="ex-radio-dl" data-idle-label="⬇ Descargar esta canción">⬇ Descargar esta canción</button>
+    <button type="button" class="ui-btn sm ex-radio-dl-btn" id="ex-radio-dl" data-idle-label="⬇ Descargar esta canción">⬇ Descargar esta canción</button>
   </div>
 
   <div class="ex-lightbox" id="ex-lightbox" style="display:none">

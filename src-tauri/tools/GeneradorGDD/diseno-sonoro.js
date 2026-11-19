@@ -75,8 +75,7 @@
     }
 
     // ── Popup inicial: lineal vs listas + preset de campos ──────────────
-    // FIX (bug reportado -- "el pop up tampoco se cierra"): igual que en
-    // guion.js -- X, Escape o clic en el fondo cierran el popup SIN elegir
+    // Igual que en guion.js -- X, Escape o clic en el fondo cierran el popup SIN elegir
     // nada (no toca S.tipoProyecto), en cualquiera de los 2 pasos.
     function abrirModalInicial(onDone) {
         const overlay = document.createElement("div");
@@ -313,7 +312,7 @@
         modal.style.display = "flex"; body.innerHTML = "Cargando…";
         const nombres = await listarGuardados();
         body.innerHTML = nombres.length
-            ? nombres.map(n => `<div class="gdd-std-row"><span class="gdd-std-name">${U.esc(n)}</span><button type="button" class="gdd-mini-btn" data-open="${U.escAttr(n)}">Abrir</button><button type="button" class="gdd-mini-btn gdd-tpl-delete-btn" data-del="${U.escAttr(n)}">${U.icon("delete")}</button></div>`).join("")
+            ? nombres.map(n => `<div class="gdd-std-row"><span class="gdd-std-name">${U.esc(n)}</span><button type="button" class="ui-btn sm gdd-mini-btn" data-open="${U.escAttr(n)}">Abrir</button><button type="button" class="ui-btn sm gdd-mini-btn gdd-tpl-delete-btn" data-del="${U.escAttr(n)}">${U.icon("delete")}</button></div>`).join("")
             : `<div class="gdd-placeholder-sm">Todavía no guardaste ningún documento de diseño sonoro.</div>`;
         body.querySelectorAll("[data-open]").forEach(b => b.onclick = () => { cargarDisco(b.dataset.open); modal.style.display = "none"; });
         body.querySelectorAll("[data-del]").forEach(b => b.onclick = () => eliminarDisco(b.dataset.del));
@@ -346,14 +345,14 @@
             return `<td class="ds-td-check" title="${U.escAttr(campo.nombre)}"><input type="checkbox" data-vf="${campo.id}" data-j="${j}" ${val ? "checked" : ""}/></td>`;
         }
         if (campo.tipo === "desplegable") {
-            return `<td class="ds-td-text"><select class="gdd-select ds-cell-select" data-vf="${campo.id}" data-j="${j}">
+            return `<td class="ds-td-text"><select class="ui-inp gdd-select ds-cell-select" data-vf="${campo.id}" data-j="${j}">
                 <option value=""></option>
                 ${campo.opciones.map(o => `<option value="${U.escAttr(o)}"${val === o ? " selected" : ""}>${U.esc(o)}</option>`).join("")}
             </select></td>`;
         }
         if (campo.tipo === "desplegable_multi") {
             const sel = Array.isArray(val) ? val : [];
-            return `<td class="ds-td-text"><select class="gdd-select ds-cell-select-multi" multiple data-vf="${campo.id}" data-j="${j}" title="Ctrl/Cmd+clic para elegir varias">
+            return `<td class="ds-td-text"><select class="ui-inp gdd-select ds-cell-select-multi" multiple data-vf="${campo.id}" data-j="${j}" title="Ctrl/Cmd+clic para elegir varias">
                 ${campo.opciones.map(o => `<option value="${U.escAttr(o)}"${sel.includes(o) ? " selected" : ""}>${U.esc(o)}</option>`).join("")}
             </select></td>`;
         }
@@ -371,15 +370,15 @@
         return `<div class="ds-campos-panel" id="ds-campos-panel">
             ${c.campos.map((f, i) => `
                 <div class="ds-campo-row" data-cf="${i}">
-                    <input class="gdd-input" data-campof="nombre" data-cf="${i}" value="${U.escAttr(f.nombre)}" placeholder="Nombre del campo"/>
-                    <select class="gdd-select" data-campof="tipo" data-cf="${i}">
+                    <input class="ui-inp gdd-input" data-campof="nombre" data-cf="${i}" value="${U.escAttr(f.nombre)}" placeholder="Nombre del campo"/>
+                    <select class="ui-inp gdd-select" data-campof="tipo" data-cf="${i}">
                         ${FIELD_TYPES.map(([id, label]) => `<option value="${id}"${f.tipo === id ? " selected" : ""}>${label}</option>`).join("")}
                     </select>
                     <button type="button" class="gn-bloque-del" data-campodel="${i}" title="Borrar campo">${U.icon("close")}</button>
                     ${f.tipo === "desplegable" || f.tipo === "desplegable_multi" ? `
                     <textarea class="ds-campo-opciones" data-campof="opciones" data-cf="${i}" placeholder="Una opción por renglón">${U.esc((f.opciones || []).join("\n"))}</textarea>` : ""}
                 </div>`).join("")}
-            <button type="button" class="gdd-mini-btn" id="ds-campo-add">${U.icon("add")} Agregar campo</button>
+            <button type="button" class="ui-btn sm gdd-mini-btn" id="ds-campo-add">${U.icon("add")} Agregar campo</button>
         </div>`;
     }
 
@@ -402,7 +401,7 @@
             renderImpl();
         } catch (e) {
             console.error("Diseño Sonoro: error al renderizar", e);
-            root.innerHTML = `<div class="gdd-doc-error">No se pudo mostrar este documento (${U.esc(String((e && e.message) || e))}).<br><button type="button" class="gdd-mini-btn" id="ds-render-retry" style="margin-top:8px">${U.icon("refresh")} Reintentar</button></div>`;
+            root.innerHTML = `<div class="gdd-doc-error">No se pudo mostrar este documento (${U.esc(String((e && e.message) || e))}).<br><button type="button" class="ui-btn sm gdd-mini-btn" id="ds-render-retry" style="margin-top:8px">${U.icon("refresh")} Reintentar</button></div>`;
             const retry = document.getElementById("ds-render-retry");
             if (retry) retry.onclick = () => render();
         }
@@ -411,7 +410,7 @@
         // Documento nuevo, sin tipo elegido todavía -- pedirlo antes de
         // mostrar cualquier otra cosa.
         if (S.tipoProyecto === null) {
-            root.innerHTML = `<div class="gdd-result-empty"><div class="gdd-empty-icon">${U.icon("folder")}</div><div class="gdd-empty-text">Elige cómo organizar este documento para empezar</div><button type="button" class="gdd-generate-btn" id="ds-elegir-tipo-btn" style="margin-top:10px">Empezar</button></div>`;
+            root.innerHTML = `<div class="gdd-result-empty"><div class="gdd-empty-icon">${U.icon("folder")}</div><div class="gdd-empty-text">Elige cómo organizar este documento para empezar</div><button type="button" class="ui-btn pri gdd-generate-btn" id="ds-elegir-tipo-btn" style="margin-top:10px">Empezar</button></div>`;
             const btn = document.getElementById("ds-elegir-tipo-btn");
             if (btn) btn.onclick = () => abrirModalInicial(render);
             return;
@@ -423,7 +422,7 @@
                 <div class="gn-left-scroll">
                   <div class="gn-proyecto-label" id="ds-proyecto-label" title="Se edita desde la pestaña &quot;Documento de Diseño&quot;">${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? ": " + U.esc(S.autor) : "") : "Sin título -- configúralo en \"Documento de Diseño\""}</div>
                   ${S.tipoProyecto === "listas" ? `
-                  <div class="gn-esc-list-title">Categorías <button type="button" class="gdd-mini-btn" id="ds-add-cat">${U.icon("add")} Categoría</button></div>
+                  <div class="gn-esc-list-title">Categorías <button type="button" class="ui-btn sm gdd-mini-btn" id="ds-add-cat">${U.icon("add")} Categoría</button></div>
                   <div class="gn-esc-list">
                     ${S.categorias.map((cc, i) => `
                         <div class="gn-esc-item${i === S.activaIdx ? " active" : ""}" data-idx="${i}">
@@ -433,11 +432,11 @@
                   </div>` : `<div class="ds-lineal-tag">Proyecto lineal -- una sola lista, sin categorías.</div>`}
                 </div>
                 <div class="gn-left-footer">
-                  <button type="button" class="gdd-mini-btn" id="ds-new-btn" title="Diseño sonoro nuevo (no borra ningún archivo ya guardado)">${U.icon("add")}</button>
-                  <button type="button" class="gdd-mini-btn gn-footer-del" id="ds-delete-btn" title="Eliminar este documento">${U.icon("delete")}</button>
-                  <button type="button" class="gdd-mini-btn" id="ds-projects-btn">${U.icon("folder")} Mis documentos</button>
+                  <button type="button" class="ui-btn sm gdd-mini-btn" id="ds-new-btn" title="Diseño sonoro nuevo (no borra ningún archivo ya guardado)">${U.icon("add")}</button>
+                  <button type="button" class="ui-btn sm gdd-mini-btn gn-footer-del" id="ds-delete-btn" title="Eliminar este documento">${U.icon("delete")}</button>
+                  <button type="button" class="ui-btn sm gdd-mini-btn" id="ds-projects-btn">${U.icon("folder")} Mis documentos</button>
                   <div class="gn-save-menu-wrap">
-                    <button type="button" class="gdd-generate-btn" id="ds-save-btn">${U.icon("save")} Guardar ${U.icon("expand_more")}</button>
+                    <button type="button" class="ui-btn pri gdd-generate-btn" id="ds-save-btn">${U.icon("save")} Guardar ${U.icon("expand_more")}</button>
                     <div class="gn-save-menu hidden" id="ds-save-menu">
                       <button type="button" data-saveact="proyecto">${U.icon("save")} Guardar como proyecto</button>
                       <button type="button" data-saveact="descargar">${U.icon("download")} Descargar archivo (.${currentExt()})</button>
@@ -450,11 +449,11 @@
                 ${c ? `
                 <div class="ds-editor">
                   <div class="ds-editor-head">
-                    ${S.tipoProyecto === "listas" ? `<input class="gdd-input ds-cat-title" id="ds-cat-nombre" value="${U.escAttr(c.nombre)}" placeholder="Nombre de la categoría"/>` : ""}
-                    <button type="button" class="gdd-mini-btn" id="ds-campos-toggle">${U.icon("settings")} Campos (${c.campos.length})</button>
+                    ${S.tipoProyecto === "listas" ? `<input class="ui-inp gdd-input ds-cat-title" id="ds-cat-nombre" value="${U.escAttr(c.nombre)}" placeholder="Nombre de la categoría"/>` : ""}
+                    <button type="button" class="ui-btn sm gdd-mini-btn" id="ds-campos-toggle">${U.icon("settings")} Campos (${c.campos.length})</button>
                   </div>
                   <label class="ds-rich-label">Notas generales<div class="gdd-rich ds-cat-notas" id="ds-cat-notas" contenteditable="true" data-placeholder="Referencias, tono, inspiración…">${c.notas || ""}</div></label>
-                  <div class="ds-cues-title">Sonidos <span class="ds-cues-hint">pasa el mouse sobre una fila para insertar una debajo</span> <button type="button" class="gdd-mini-btn" id="ds-add-cue">${U.icon("add")} Agregar al final</button></div>
+                  <div class="ds-cues-title">Sonidos <span class="ds-cues-hint">pasa el mouse sobre una fila para insertar una debajo</span> <button type="button" class="ui-btn sm gdd-mini-btn" id="ds-add-cue">${U.icon("add")} Agregar al final</button></div>
                   <div class="ds-table-wrap">
                     <table class="ds-table">
                       <thead><tr>
@@ -471,12 +470,12 @@
             </div>
             <div class="gdd-result-toolbar gn-export-bar">
                 <div class="gdd-toggle-group" id="ds-format-toggle">
-                    <button type="button" class="gdd-toggle-btn${!S.formato || S.formato === "notion" ? " active" : ""}" data-fmt="notion">Notion/Obsidian</button>
-                    <button type="button" class="gdd-toggle-btn${S.formato === "txt" ? " active" : ""}" data-fmt="txt">TXT</button>
-                    <button type="button" class="gdd-toggle-btn${S.formato === "csv" ? " active" : ""}" data-fmt="csv" title="Lista de sonidos, una fila por cada uno">CSV</button>
+                    <button type="button" class="ui-btn sm gdd-toggle-btn${!S.formato || S.formato === "notion" ? " active" : ""}" data-fmt="notion">Notion/Obsidian</button>
+                    <button type="button" class="ui-btn sm gdd-toggle-btn${S.formato === "txt" ? " active" : ""}" data-fmt="txt">TXT</button>
+                    <button type="button" class="ui-btn sm gdd-toggle-btn${S.formato === "csv" ? " active" : ""}" data-fmt="csv" title="Lista de sonidos, una fila por cada uno">CSV</button>
                 </div>
-                <button type="button" class="gdd-mini-btn" id="ds-dl-btn">${U.icon("download")} Descargar</button>
-                <button type="button" class="gdd-copy-btn" id="ds-copy-btn">Copiar</button>
+                <button type="button" class="ui-btn sm gdd-mini-btn" id="ds-dl-btn">${U.icon("download")} Descargar</button>
+                <button type="button" class="ui-btn sm gdd-copy-btn" id="ds-copy-btn">Copiar</button>
             </div>
             <div class="gdd-modal-overlay" id="ds-modal-guardados" style="display:none">
               <div class="gdd-modal">

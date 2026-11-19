@@ -2,7 +2,7 @@
 //  lyrics/: Letras SINCRONIZADAS (con timestamp por línea, no solo texto
 //  plano) para el reproductor/gestor de música.
 //
-//  Comando expuesto: get_synced_lyrics(artist, title, album?, duration_secs?)
+//  Función pública (la usa metadata.rs, no se expone al frontend): get_synced_lyrics(artist, title, album?, duration_secs?)
 //  -> prueba varias fuentes EN ORDEN DE PRIORIDAD hasta encontrar una con
 //  sincronía REAL, y devuelve la mejor que haya encontrado (o null si
 //  ninguna fuente tuvo nada). Corre en el backend de Rust a propósito -- no
@@ -220,7 +220,6 @@ fn lyrics_sync_enabled(app: &tauri::AppHandle) -> bool {
     json.pointer("/enabled_fields/lyrics_sync").and_then(|v| v.as_bool()).unwrap_or(true)
 }
 
-#[tauri::command]
 pub async fn get_synced_lyrics(
     app: tauri::AppHandle,
     artist: String,

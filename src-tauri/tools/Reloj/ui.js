@@ -1,7 +1,7 @@
 // ui.js: Reloj (ex Pomodoro) (ADHD-friendly)
 // Migrado de main.js a herramienta independiente.
 //
-// NUEVO: la ciudad usada por la pestaña Clima ya no está hardcodeada a
+// La ciudad usada por la pestaña Clima ya no está hardcodeada a
 // Medellín: se lee de Reloj/pomodoro_config.json (weather_city_name,
 // weather_lat, weather_lon), editable desde Settings > Reloj. Si esos campos
 // no existen todavía en el config guardado, se usan los mismos valores de
@@ -475,7 +475,7 @@ let _lastLapTime  = 0;
 
 let _selectedTz   = "America/Bogota";
 
-// NUEVO: ciudad/coordenadas para la pestaña Clima: configurable desde
+// Ciudad/coordenadas para la pestaña Clima: configurable desde
 // Settings > Reloj (guardado en pomodoro_config.json). Estos son los
 // valores por defecto de siempre (Medellín) hasta que _loadConfig() los
 // reemplace con lo que haya guardado el usuario.
@@ -498,7 +498,7 @@ let _alarmBreak    = null; // ruta mp3 para "fin de descanso" (pomodoro)
 let _alarmTimer    = null; // ruta mp3 para "fin de temporizador"
 
 let _cfg = { pomodoro: 25, short: 5, long: 15, interval: 4, timerMin: 10 };
-// NUEVO: interruptor de notificaciones de escritorio (Settings > Reloj) -
+// Interruptor de notificaciones de escritorio (Settings > Reloj) -
 // el campo "notifications" ya se escribía en pomodoro_config.json desde
 // hace un tiempo pero nunca se leía de vuelta ni tenía un control en la UI
 // para cambiarlo; ahora sí se respeta.
@@ -516,7 +516,7 @@ function fmt(s) {
 function q(sel)    { return document.querySelector(sel); }
 function qAll(sel) { return document.querySelectorAll(sel); }
 
-// NUEVO (notificaciones -- whitelist punto 5): saber si el usuario está
+// Saber si el usuario está
 // mirando esta herramienta ahora mismo, para no avisarle en el panel
 // lateral de algo que ya tiene delante (la notificación de escritorio de
 // abajo, sendDesktopNotification, es aparte -- esta es la nueva, para el
@@ -526,8 +526,7 @@ function isOnRelojTab() {
     return !!(typeof ctx !== "undefined" && ctx && ctx.activeTool && ctx.activeTool.id === "Reloj");
 }
 
-// NUEVO (ícono de bandeja del sistema -- ver tray.rs): a diferencia de
-// Syncthing (que corre como proceso propio y Rust puede consultar solo),
+// A diferencia de Syncthing (que corre como proceso propio y Rust puede consultar solo),
 // el pomodoro/temporizador vive 100% aquí en JS -- sin este puente, el
 // handler de cierre de ventana en Rust no tenía ninguna forma de saber
 // "hay un temporizador corriendo". Solo pomodoro/temporizador cuentan (no
@@ -560,7 +559,7 @@ function pushTrayStatus(active) {
     invoke("reloj_set_active", { active: true, endEpochMs, label }).catch(() => {});
 }
 
-// NUEVO: notificación de escritorio: antes solo sonaba un audio al
+// Notificación de escritorio: antes solo sonaba un audio al
 // terminar una fase de pomodoro/temporizador, así que si la app estaba
 // minimizada o en otra ventana no había forma de enterarse sin volver a
 // mirarla. is_permission_granted/request_permission siguen el mismo
@@ -685,12 +684,12 @@ const RelojRenderer = {
     area.innerHTML = `
 <div class="pomo-root">
 
-  <div class="pomo-tabs tool-top-tabs">
-    <button class="pomo-tab active" data-mode="pomodoro">Pomodoro</button>
-    <button class="pomo-tab"        data-mode="timer">Temporizador</button>
-    <button class="pomo-tab"        data-mode="stopwatch">Cronómetro</button>
-    <button class="pomo-tab"        data-mode="clock">Reloj mundial</button>
-    <button class="pomo-tab"        data-mode="clima">Clima</button>
+  <div class="ui-tabs pomo-tabs tool-top-tabs">
+    <button class="ui-tab pomo-tab active" data-mode="pomodoro">Pomodoro</button>
+    <button class="ui-tab pomo-tab"        data-mode="timer">Temporizador</button>
+    <button class="ui-tab pomo-tab"        data-mode="stopwatch">Cronómetro</button>
+    <button class="ui-tab pomo-tab"        data-mode="clock">Reloj mundial</button>
+    <button class="ui-tab pomo-tab"        data-mode="clima">Clima</button>
   </div>
 
   <!-- ── POMODORO + TIMER + STOPWATCH ── -->
@@ -705,9 +704,9 @@ const RelojRenderer = {
     <div class="pomo-sublabel" id="pomo-sublabel">Sesión 0 · Listo</div>
 
     <div class="pomo-controls">
-      <button class="pomo-btn secondary" id="pomo-reset">Reiniciar</button>
-      <button class="pomo-btn primary"   id="pomo-start">Iniciar</button>
-      <button class="pomo-btn secondary" id="pomo-pause" disabled>Pausar</button>
+      <button class="ui-btn sm pomo-btn secondary" id="pomo-reset">Reiniciar</button>
+      <button class="ui-btn pri pomo-btn primary"   id="pomo-start">Iniciar</button>
+      <button class="ui-btn sm pomo-btn secondary" id="pomo-pause" disabled>Pausar</button>
     </div>
 
     <div class="pomo-laps" id="pomo-laps" style="display:none"></div>
@@ -736,7 +735,7 @@ const RelojRenderer = {
           </button>
           <div class="pomo-alarm-dropdown hidden" id="alarm-dropdown-break"></div>
         </div>
-        <button type="button" class="pomo-folder-btn" id="alarm-open" title="Abrir carpeta de alarmas">${FOLDER_SVG}</button>
+        <button type="button" class="ui-btn sm pomo-folder-btn" id="alarm-open" title="Abrir carpeta de alarmas">${FOLDER_SVG}</button>
       </div>
     </div>
 
@@ -753,7 +752,7 @@ const RelojRenderer = {
           </button>
           <div class="pomo-alarm-dropdown hidden" id="alarm-dropdown-timer"></div>
         </div>
-        <button type="button" class="pomo-folder-btn" id="alarm-open-timer" title="Abrir carpeta de alarmas">${FOLDER_SVG}</button>
+        <button type="button" class="ui-btn sm pomo-folder-btn" id="alarm-open-timer" title="Abrir carpeta de alarmas">${FOLDER_SVG}</button>
       </div>
     </div>
 
@@ -783,7 +782,7 @@ const RelojRenderer = {
 
     <div class="clock-search-wrap">
       <div class="clock-search-label">Buscar país o ciudad</div>
-      <input type="text" class="clock-search-inp" id="tz-search"
+      <input type="text" class="ui-inp clock-search-inp" id="tz-search"
              placeholder="ej: Colombia, Tokio, París…" autocomplete="off">
     </div>
 
@@ -872,7 +871,7 @@ const RelojRenderer = {
             if (before !== after) r._populateAlarmPickers();
         }, 2000);
 
-        // NUEVO: si el usuario ya está viendo la pestaña Clima cuando la
+        // Si el usuario ya está viendo la pestaña Clima cuando la
         // config termina de cargar (poco probable pero posible si cambió de
         // pestaña muy rápido), refresca con la ciudad correcta en vez de
         // dejar los datos de la ciudad anterior/por defecto en memoria.
@@ -1139,7 +1138,7 @@ const RelojRenderer = {
     const r = this;
     clearInterval(_interval);
     _state = "idle";
-    // NUEVO (bandeja): la fase terminó -- el pomodoro queda esperando un
+    // La fase terminó -- el pomodoro queda esperando un
     // clic para la siguiente fase (_waitingClick), el temporizador queda
     // en idle -- en los dos casos ya no hay una cuenta regresiva corriendo
     // de verdad, así que ya no hace falta mantener la app viva por esto.
@@ -1164,7 +1163,7 @@ const RelojRenderer = {
             endedPhase === "work" ? "¡Hora de descansar!" : "¡Hora de volver al trabajo!",
             `${label} de ${mins} min: toca "${label}" en Atelier para empezar.`
         );
-        // NUEVO (notificaciones -- whitelist punto 5): además del toast de
+        // Además del toast de
         // escritorio de arriba (que no depende de qué pestaña estés
         // mirando), esto avisa en el panel lateral -- pero solo si no
         // estás ya mirando esta herramienta.
@@ -1189,8 +1188,7 @@ const RelojRenderer = {
         const sub = q("#pomo-sublabel");
         if (sub) sub.textContent = "¡Tiempo! Pulsa Reiniciar";
         sendDesktopNotification("¡Tiempo cumplido!", "El temporizador de Atelier llegó a cero.");
-        // NUEVO (notificaciones -- whitelist punto 5): ídem pomodoro más
-        // arriba -- panel lateral aparte del toast de escritorio, solo si
+        // Ídem pomodoro más arriba -- panel lateral aparte del toast de escritorio, solo si
         // no estás mirando esta herramienta.
         if (!isOnRelojTab()) window.AlejoNotify?.push("Temporizador: ¡tiempo cumplido!");
         const d = q("#pomo-display");
@@ -1392,7 +1390,7 @@ const RelojRenderer = {
         _alarmBreak = cfg.alarm_break || null;
         _alarmTimer = cfg.alarm_timer || null;
 
-        // NUEVO: ciudad del clima (Settings > Reloj). Si el config guardado
+        // Ciudad del clima (Settings > Reloj). Si el config guardado
         // no trae estos campos todavía (archivos viejos, o el usuario nunca
         // entró a Settings), se conservan los valores por defecto de Medellín
         // ya inicializados arriba.
@@ -1422,7 +1420,7 @@ const RelojRenderer = {
             alarm_work:          _alarmWork,
             alarm_break:         _alarmBreak,
             alarm_timer:         _alarmTimer,
-            // NUEVO: se reescriben también estos tres campos para no
+            // Se reescriben también estos tres campos para no
             // perderlos: este mismo archivo es el que edita Settings >
             // Reloj, así que si _saveConfig() (llamado desde los inputs de
             // duración de esta misma herramienta) no los incluyera, los
@@ -1554,7 +1552,7 @@ const RelojRenderer = {
     }
     if (contentEl) contentEl.style.display = "none";
 
-    // NUEVO: coordenadas configurables desde Settings > Reloj (antes fijas a
+    // Coordenadas configurables desde Settings > Reloj (antes fijas a
     // Medellín). _weatherLat/_weatherLon ya vienen cargados por _loadConfig().
     const LAT = _weatherLat, LON = _weatherLon;
     const url = `https://api.open-meteo.com/v1/forecast`
@@ -1583,7 +1581,7 @@ const RelojRenderer = {
     const desc = c => WMO_DESC[c] || "";
     const fmtT = iso => new Date(iso).toLocaleTimeString("es-CO", { hour:"2-digit", minute:"2-digit", hour12: false });
 
-    // NUEVO: tooltip explicativo por caja: el texto se arma según el valor
+    // Tooltip explicativo por caja: el texto se arma según el valor
     // real de esa caja (no es un texto fijo genérico), para que el usuario
     // entienda qué significa concretamente ese número/porcentaje.
     const tipEsc = s => (s || "").replace(/"/g, "&quot;");
@@ -1693,9 +1691,9 @@ const RelojRenderer = {
         <div class="wth-stat" data-tip="${tipEsc(tip("precip", cur.precipitation))}"><div class="wth-stat-val">${cur.precipitation} mm</div><div class="wth-stat-lbl">Precipit.</div></div>
         <div class="wth-stat" data-tip="${tipEsc(tip("uv", cur.uv_index))}"><div class="wth-stat-val">${cur.uv_index}</div><div class="wth-stat-lbl">UV</div></div>
       </div>
-      <div class="wth-tabs">
-        <button class="wth-tab active" data-panel="hoy">Hoy</button>
-        <button class="wth-tab"        data-panel="manana">Mañana</button>
+      <div class="ui-tabs wth-tabs">
+        <button class="ui-tab wth-tab active" data-panel="hoy">Hoy</button>
+        <button class="ui-tab wth-tab"        data-panel="manana">Mañana</button>
       </div>
       ${daySection(0, "hoy")}
       ${daySection(1, "manana")}`;

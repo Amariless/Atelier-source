@@ -36,7 +36,7 @@ const MODIFICADORES = [
     "revelada", "perpetua", "inestable", "rígida",
     "flexible", "maleable", "quieta", "trepidante", "asfixiante",
     "expansiva", "comprimida", "contenida", "desbordante", "estancada",
-    // NUEVO: ampliación de vocabulario
+    // Ampliación de vocabulario
     "carcomida", "agrietada", "desvencijada", "encallada", "varada",
     "aletargada", "ensimismada", "taciturna", "sepultada", "replegada",
     "sedimentada", "calcinada", "vitrificada", "mineralizada", "fermentada",
@@ -81,7 +81,7 @@ const LUGARES_BASE = [
     ["una torre de comunicaciones", "f"], ["un monolito", "m"],
     ["una caverna de cristal", "f"], ["un barrio de favelas", "m"],
     ["una sala de espejos", "f"], ["un cementerio de máquinas", "m"],
-    // NUEVO: ampliación de vocabulario
+    // Ampliación de vocabulario
     ["un anfiteatro", "m"], ["una biosfera artificial", "f"],
     ["un archivo subterráneo", "m"], ["una sala de subastas", "f"],
     ["un búnker antiaéreo", "m"], ["una calzada romana", "f"],
@@ -133,7 +133,7 @@ const ESTADOS = {
         "cubierto de vendajes improvisados", "atrapado entre dos realidades",
         "reflejado infinitamente en sus propios espejos", "envuelto en un silencio expectante",
         "marcado por símbolos de advertencia", "custodiado por maquinaria dormida",
-        // NUEVO: ampliación de vocabulario
+        // Ampliación de vocabulario
         "cubierto de líquenes fosforescentes", "rodeado de agua estancada",
         "atravesado por tuberías expuestas", "envuelto en malla de camuflaje",
         "cubierto de carteles despegados", "invadido por enjambres de insectos",
@@ -170,7 +170,7 @@ const ESTADOS = {
         "cubierta de vendajes improvisados", "atrapada entre dos realidades",
         "reflejada infinitamente en sus propios espejos", "envuelta en un silencio expectante",
         "marcada por símbolos de advertencia", "custodiada por maquinaria dormida",
-        // NUEVO: ampliación de vocabulario
+        // Ampliación de vocabulario
         "cubierta de líquenes fosforescentes", "rodeada de agua estancada",
         "atravesada por tuberías expuestas", "envuelta en malla de camuflaje",
         "cubierta de carteles despegados", "invadida por enjambres de insectos",
@@ -218,7 +218,7 @@ const ATMOSFERAS = [
     "bajo destellos verdosos en el cielo", "entre el crepitar distante de algo ardiendo",
     "bajo la penumbra de nubes de tormenta", "en una quietud que antecede al desastre",
     "bajo reflejos cambiantes de luces distantes", "entre el eco húmedo de goteras",
-    // NUEVO: ampliación de vocabulario
+    // Ampliación de vocabulario
     "bajo un cielo doble con dos lunas", "en medio de una migración de aves",
     "bajo lluvia de cenizas cósmicas", "entre auroras artificiales de neón",
     "bajo un sol binario poniéndose", "en la calma tensa de un toque de queda",
@@ -288,7 +288,7 @@ const COMPLEMENTOS = [
     "donde el reflejo se adelanta al movimiento",
     "con una única ventana sellada con tablones",
     "con estatuas dispuestas en un círculo perfecto",
-    // NUEVO: ampliación de vocabulario
+    // Ampliación de vocabulario
     "con una fila de sillas vacías mirando a la nada",
     "con un piano desafinado sonando solo",
     "donde las paredes respiran lentamente",
@@ -337,7 +337,7 @@ const PALETAS = [
     "granate oscuro y crema envejecida", "cian eléctrico y negro absoluto",
     "verde oliva y ocre polvoriento", "azul grisáceo y blanco marfil",
     "naranja quemado y morado profundo", "plata fría y azul cobalto",
-    // NUEVO: ampliación de vocabulario
+    // Ampliación de vocabulario
     "verde menta y rosa chicle", "azul eléctrico y amarillo ácido",
     "burdeos y verde botella", "cobre envejecido y turquesa opaco",
     "gris grafito y naranja óxido", "lila pálido y gris carbón",
@@ -357,7 +357,7 @@ const HORA_DIA = [
     "hora bruja (madrugada profunda)", "penumbra vespertina",
     "mediodía brumoso", "ocaso prolongado", "amanecer nublado",
     "tarde de otoño", "atardecer de invierno", "última hora de la tarde",
-    // NUEVO: ampliación de vocabulario
+    // Ampliación de vocabulario
     "primeras luces del día", "media mañana", "siesta de mediodía",
     "última luz antes de la noche", "noche sin luna", "noche de luna llena",
     "amanecer rojizo", "tarde tormentosa", "instante exacto del ocaso",
@@ -374,7 +374,7 @@ const ENFOQUE = [
     "primer plano extremo: textura de piel", "plano secuencia imaginario",
     "simetría central perfecta", "vista en tres cuartos", "encuadre asimétrico",
     "profundidad de campo extrema", "perspectiva forzada",
-    // NUEVO: ampliación de vocabulario
+    // Ampliación de vocabulario
     "plano cenital extremo", "plano contrapicado extremo", "vista subjetiva en primera persona",
     "plano detalle: objeto solo", "vista panorámica 360°", "plano americano",
     "encuadre a través de un marco natural", "toma con lente tilt-shift (miniatura)",
@@ -396,7 +396,7 @@ const ILUMINACION = [
     "luz difusa de niebla espesa", "reflejos dobles en cristal",
     "luz rasante de amanecer", "iluminación de faro giratorio",
     "luz interior filtrándose por rendijas", "resplandor de brasas moribundas",
-    // NUEVO: ampliación de vocabulario
+    // Ampliación de vocabulario
     "luz de emergencia roja intermitente", "haz de linterna atravesando polvo",
     "luz cálida de farolas de sodio", "iluminación fluorescente parpadeante",
     "resplandor de una pantalla en la oscuridad", "luz reflejada en agua en movimiento",
@@ -427,7 +427,7 @@ const PROP_DESTACADO = [
     "un termómetro con el mercurio al máximo", "una brújula que gira sin detenerse",
     "un candelabro con velas de distintos tamaños", "una caja de música que suena sola",
     "un abrigo colgado sin dueño aparente", "un tablero de ajedrez a mitad de partida",
-    // NUEVO: ampliación de vocabulario
+    // Ampliación de vocabulario
     "una máscara ceremonial colgada en la pared", "un globo terráqueo desactualizado",
     "una vieja cámara fotográfica con carrete", "un títere colgando de sus hilos",
     "un farol de aceite todavía encendido", "una colección de llaves sin puertas",
@@ -450,7 +450,7 @@ const ESTADO_CLIMA = [
     "remolinos de polvo aislados", "escarcha que cubre cada superficie",
     "humedad que empaña cualquier vidrio", "hojas secas arrastradas en círculos",
     "gotas de condensación resbalando por muros", "arena fina filtrándose entre grietas",
-    // NUEVO: ampliación de vocabulario
+    // Ampliación de vocabulario
     "niebla que se mueve contra el viento", "lluvia que sube en vez de caer",
     "nieve negra cayendo lentamente", "vapor con olor a azufre",
     "rocío luminiscente sobre las superficies", "polen dorado flotando en el aire",
@@ -733,7 +733,7 @@ const ESTETICAS = {
             paletas: ["rojo terracota y turquesa", "ocre y añil tradicional"],
         },
     },
-    // NUEVO: estéticas agregadas
+    // Estéticas agregadas
     steampunk: {
         nombre: "Steampunk", icono: "🎩",
         paletaHex: [
@@ -863,7 +863,7 @@ expandPaletteVariants();
 //  HELPERS DE SELECCIÓN CON ESTÉTICA + FUERZA
 // ════════════════════════════════════════════════════════════
 
-// NUEVO: vocabulario personalizado: el usuario puede agregar sus propias
+// Vocabulario personalizado: el usuario puede agregar sus propias
 // palabras por categoría desde Settings > Generador de Escenas, que se
 // mezclan con las que ya vienen incluidas. setCustomVocab() lo carga
 // ui.js al montar la herramienta; si nunca se configuró nada, CUSTOM_VOCAB
@@ -871,7 +871,7 @@ expandPaletteVariants();
 let CUSTOM_VOCAB = {};
 function setCustomVocab(v) { CUSTOM_VOCAB = v || {}; }
 
-// NUEVO: evitar repeticiones dentro del mismo lote: antes solo el lugar
+// Evitar repeticiones dentro del mismo lote: antes solo el lugar
 // no se repetía en un lote de varias escenas; el resto de categorías
 // (paleta, atmósfera, complemento, etc.) podían salir varias veces en el
 // mismo lote por pura casualidad. Ahora cada categoría lleva su propio Set
@@ -951,7 +951,7 @@ function pickEstado(genero, esteticaId, fuerza, usedSet) {
     return chosen;
 }
 
-// FIX #2 (pedido del usuario -- "las paletas de colores por estética
+// #2 (pedido del usuario -- "las paletas de colores por estética
 // siguen pareciendo bastante limitadas... añade una cantidad increíble de
 // paletas... permite poner aleatoriedad (para que cambie cuántos colores
 // tiene cada prompt)"): tener 3 variantes fijas por estética seguía
@@ -1088,7 +1088,7 @@ function parsearLugaresCustom(texto) {
     return resultado.length ? resultado : null;
 }
 
-// NUEVO: lugares personalizados desde Settings se mezclan con LUGARES_BASE
+// Lugares personalizados desde Settings se mezclan con LUGARES_BASE
 // (a diferencia del campo "Lugar" de la propia herramienta, que REEMPLAZA
 // el pool entero mientras tenga texto: este es aditivo y permanente).
 function customLugarTuples() {
@@ -1124,7 +1124,7 @@ function generarEscena(opts = {}) {
     const poolCustom = lugaresCustom ? parsearLugaresCustom(lugaresCustom) : null;
     const lugaresBaseConCustom = LUGARES_BASE.concat(customLugarTuples());
 
-    // NUEVO: un Set "ya usado" por categoría, compartido por TODAS las
+    // Un Set "ya usado" por categoría, compartido por TODAS las
     // escenas del lote (no por escena individual): así ninguna categoría
     // se repite dentro del mismo lote mientras el pool alcance, igual que
     // ya pasaba solo con lugares.
@@ -1183,7 +1183,7 @@ function generarEscena(opts = {}) {
         escena.estetica = est.nombre;
         escena.esteticaIcono = est.icono;
 
-        // FIX (Generador de Escenas #1): antes, cada "extra" (paleta, hora,
+        // Antes, cada "extra" (paleta, hora,
         // enfoque...) tenía además una probabilidad de aparecer aunque su
         // checkbox estuviera marcado: el usuario podía activar "Paleta de
         // color" y aun así recibir escenas sin paleta. Ahora, si el check

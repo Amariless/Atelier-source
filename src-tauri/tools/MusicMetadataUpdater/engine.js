@@ -5,7 +5,7 @@
 // exponer window.MetadataEngine con la MISMA forma que tenía antes, para que
 // ui.js no necesite ningún cambio.
 //
-// NUEVO (auditoría): se eliminó clearCacheFor: ya no existe un botón de
+// Se eliminó clearCacheFor: ya no existe un botón de
 // "Limpiar caché" en la UI. Forzar un campo específico ya reescribe esa
 // entrada del caché directamente (ver metadata.rs::search_all), así que
 // borrar todo el caché a mano no aportaba nada adicional.

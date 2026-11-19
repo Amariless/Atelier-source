@@ -10,7 +10,7 @@
 
 (function () {
 
-// FIX (bug real): q/qa/ce NO son helpers globales de la app -- cada
+// Q/qa/ce NO son helpers globales de la app -- cada
 // herramienta los define localmente (ver el mismo patrón exacto en
 // MusicMetadataUpdater/ui.js) porque loadToolUi() en main.js ejecuta el
 // código de cada herramienta con "new Function(...)" y una lista fija de
@@ -25,7 +25,7 @@ function q(sel)    { return document.querySelector(sel); }
 function qa(sel)   { return document.querySelectorAll(sel); }
 function ce(t,c,x) { const e=document.createElement(t); if(c) e.className=c; if(x) e.textContent=x; return e; }
 
-// NUEVO (notificaciones -- whitelist punto 6): saber si el usuario está
+// Saber si el usuario está
 // mirando esta misma herramienta ahora mismo, para no avisarle de algo que
 // ya tiene delante. `ctx` (window._toolCtx) es un parámetro que main.js le
 // inyecta a todo ui.js -- ver loadToolUi.
@@ -57,7 +57,7 @@ const S = {
     busy: false,
 };
 
-// NUEVO (punto 3 -- alejarse de los emoji): set de íconos reales (SVG de
+// Set de íconos reales (SVG de
 // Material Symbols, licencia Apache 2.0 -- ver icons/LICENSE.txt), bajados
 // UNA sola vez a mano y guardados en tools/SyncManager/icons/ dentro del
 // proyecto. El usuario nunca los descarga en tiempo de ejecución -- ui.js
@@ -138,7 +138,7 @@ async function refreshStatus() {
         S.binaryInstalled = st.binary_installed;
         S.myId = st.my_id || S.myId;
         S.version = st.version;
-        // FIX (Sync #1): guardado aparte del de refreshAll() -- esto se
+        // Guardado aparte del de refreshAll() -- esto se
         // sabe apenas Syncthing responde (o no), sin depender de que
         // también esté prendido, así la próxima vez que se abra la
         // herramienta el primer dibujado ya no asume "no instalado".
@@ -150,7 +150,7 @@ async function refreshStatus() {
     renderGate();
 }
 
-// NUEVO (punto 1): antes, si Syncthing estaba apagado, refreshAll() cortaba
+// Antes, si Syncthing estaba apagado, refreshAll() cortaba
 // con un "return" temprano y ninguno de los render*() de abajo llegaba a
 // correr -- ID, QR, carpetas y dispositivos quedaban en blanco aunque ya
 // se supieran de una vuelta anterior. Ahora el fetch en vivo solo se hace
@@ -167,7 +167,7 @@ async function refreshAll() {
                 invoke("st_connections").catch(() => null),
                 invoke("st_pending_folders").catch(() => ({})),
                 invoke("st_get_folder_icons").catch(() => ({})),
-                // NUEVO: archivos en conflicto (ver renderConflicts) --
+                // Archivos en conflicto (ver renderConflicts) --
                 // "mejor esfuerzo" como el resto: si falla (Syncthing
                 // recién arrancando, permisos, etc.) no debe tumbar el
                 // resto del panel.
@@ -187,8 +187,7 @@ async function refreshAll() {
             const newFolderStatus = {};
             S.folders.forEach((f, i) => { newFolderStatus[f.id] = statuses[i]; });
 
-            // NUEVO (notificaciones -- whitelist punto 6): "terminó de
-            // sincronizar" o "hubo un error" -- se detecta por TRANSICIÓN
+            // "terminó de sincronizar" o "hubo un error" -- se detecta por TRANSICIÓN
             // de estado (comparado contra el poll anterior), no por el
             // estado en sí, para no repetir la misma notificación en cada
             // refresh mientras una carpeta se queda quieta en "Al día". Solo
@@ -239,7 +238,7 @@ function loadCachedState() {
         S.folders = cached.folders || [];
         S.devices = cached.devices || [];
         S.folderIcons = cached.folderIcons || {};
-        // FIX (Sync #1): esto faltaba -- binaryInstalled arrancaba SIEMPRE
+        // Esto faltaba -- binaryInstalled arrancaba SIEMPRE
         // en `false` (el default de S) hasta que la primera llamada a
         // st_status() resolviera, y renderGate() corre ANTES de eso (ver
         // render()) -- así que la primera vez que se abría la herramienta
@@ -251,7 +250,7 @@ function loadCachedState() {
         S.binaryInstalled = !!cached.binaryInstalled;
     } catch (e) {}
 }
-// NUEVO: recibe un objeto parcial y lo fusiona con lo que ya había en el
+// Recibe un objeto parcial y lo fusiona con lo que ya había en el
 // cache en vez de pisarlo entero -- refreshStatus() necesita poder guardar
 // SOLO binaryInstalled (se sabe apenas arranca, sin esperar a que
 // Syncthing esté prendido) sin borrar folders/devices/etc. que se
@@ -308,7 +307,7 @@ function renderStatusBar() {
         toggleBtn.textContent = S.running ? "Apagar" : "Encender";
         toggleBtn.disabled = S.busy || !S.binaryInstalled;
     }
-    // NUEVO: con Syncthing apagado, todo lo demás (pendientes, conflictos,
+    // Con Syncthing apagado, todo lo demás (pendientes, conflictos,
     // mi dispositivo, carpetas, dispositivos) queda mostrando datos VIEJOS
     // -- nada de eso se puede tocar ni confiar en que esté al día hasta que
     // se vuelva a encender. Se grisa/deshabilita todo EXCEPTO la barra de
@@ -356,7 +355,7 @@ function folderStateBadge(f) {
     return `<span class="sm-badge">${state || "-"}</span>`;
 }
 
-// NUEVO (punto 2): las carpetas que otro dispositivo ofrece pero que
+// Las carpetas que otro dispositivo ofrece pero que
 // todavía no se aceptaron aquí (Syncthing nunca sincroniza nada hasta que
 // el lado que recibe elige una carpeta local a mano) -- antes esto era
 // invisible en Atelier, aunque la GUI real de Syncthing sí lo mostraba.
@@ -391,17 +390,17 @@ function renderPending() {
               <span class="sm-row-sub">Ofrecida por ${escHtml(deviceName)}</span>
             </div>
             <div class="sm-row-actions">
-              <button class="sm-btn sm-btn-small sm-btn-primary" data-accept-pending="${e.id}" data-accept-device="${e.deviceId}" data-accept-label="${escHtml(e.label)}">Aceptar</button>
-              <button class="sm-btn sm-btn-small sm-btn-danger" data-dismiss-pending="${e.id}" data-dismiss-device="${e.deviceId}" data-dismiss-label="${escHtml(e.label)}">Rechazar</button>
+              <button class="ui-btn pri sm sm-btn sm-btn-small sm-btn-primary" data-accept-pending="${e.id}" data-accept-device="${e.deviceId}" data-accept-label="${escHtml(e.label)}">Aceptar</button>
+              <button class="ui-btn sm dng sm-btn sm-btn-small sm-btn-danger" data-dismiss-pending="${e.id}" data-dismiss-device="${e.deviceId}" data-dismiss-label="${escHtml(e.label)}">Rechazar</button>
             </div>
           </div>
           ${isAccepting ? `
           <div class="sm-share-panel">
             <span class="sm-share-hint">Elige dónde guardarla en esta PC</span>
             <div class="sm-add-row" style="padding:0;border:none;">
-              <input class="sm-inp" id="sm-accept-path" placeholder="Ruta de la carpeta" readonly value="${escHtml(S.pickedAcceptPath || "")}">
-              <button class="sm-btn sm-btn-small" id="sm-accept-pick-btn">Elegir…</button>
-              <button class="sm-btn sm-btn-primary sm-btn-small" id="sm-accept-confirm-btn">Confirmar</button>
+              <input class="ui-inp sm-inp" id="sm-accept-path" placeholder="Ruta de la carpeta" readonly value="${escHtml(S.pickedAcceptPath || "")}">
+              <button class="ui-btn sm sm-btn sm-btn-small" id="sm-accept-pick-btn">Elegir…</button>
+              <button class="ui-btn pri sm sm-btn sm-btn-primary sm-btn-small" id="sm-accept-confirm-btn">Confirmar</button>
             </div>
           </div>` : ""}
         </div>`;
@@ -430,7 +429,7 @@ function renderPending() {
         };
     });
 
-    // FIX (bug real): "Elegir…" y "Confirmar" fallaban seguido porque solo
+    // "Elegir…" y "Confirmar" fallaban seguido porque solo
     // se cableaban UNA VEZ, dentro del clic de "Aceptar" -- pero el
     // sondeo automático (cada 5s, ver startPolling) vuelve a llamar a
     // renderPending() y reconstruye este HTML de cero, creando botones
@@ -486,7 +485,7 @@ function renderFolders() {
             </div>
             ${folderStateBadge(f)}
             <div class="sm-row-actions">
-              <button class="sm-btn sm-btn-small sm-icon-btn" data-menu-folder="${f.id}" title="Configurar"><span class="sm-icon-inline">${iconSvg("more_vert")}</span></button>
+              <button class="ui-btn sm ui-ib sm-btn sm-btn-small sm-icon-btn" data-menu-folder="${f.id}" title="Configurar"><span class="sm-icon-inline">${iconSvg("more_vert")}</span></button>
             </div>
           </div>
           ${S.openFolderMenu === f.id ? renderFolderMenu(f) : ""}
@@ -503,7 +502,7 @@ function renderFolders() {
     wireFolderMenuHandlers(body);
 }
 
-// NUEVO (punto 5): todo lo de configurar una carpeta (tipo, vigilar
+// Todo lo de configurar una carpeta (tipo, vigilar
 // cambios, ícono, pausar, con quién compartirla, quitarla) vive detrás del
 // botón "⋯" de esa carpeta en vez de amontonar botones en la fila.
 function renderFolderMenu(f) {
@@ -511,7 +510,7 @@ function renderFolderMenu(f) {
     const otherDevices = S.devices.filter(d => d.deviceID !== S.myId);
     return `<div class="sm-share-panel">
         <span class="sm-share-hint">Tipo de carpeta</span>
-        <select class="sm-inp" data-set-type="${f.id}">
+        <select class="ui-inp sm-inp" data-set-type="${f.id}">
             ${Object.entries(FOLDER_TYPE_LABELS).map(([val, lbl]) => `<option value="${val}" ${f.type === val ? "selected" : ""}>${lbl}</option>`).join("")}
         </select>
 
@@ -539,7 +538,7 @@ function renderFolderMenu(f) {
              es el tiempo real del pedido, ver wireShareToggles). -->
         ${otherDevices.length ? otherDevices.map(d => `
             <label class="sm-share-toggle-row">
-                <span class="sm-share-toggle" data-share="${f.id}" data-device="${d.deviceID}" data-checked="${shared.has(d.deviceID) ? "1" : "0"}">
+                <span class="ui-sw sm-share-toggle" data-share="${f.id}" data-device="${d.deviceID}" data-checked="${shared.has(d.deviceID) ? "1" : "0"}">
                     <span class="sm-share-toggle-knob"></span>
                     <span class="sm-share-toggle-spinner"></span>
                 </span>
@@ -547,12 +546,12 @@ function renderFolderMenu(f) {
             </label>`).join("") : `<span class="sm-hint">Agrega un dispositivo primero.</span>`}
 
         <div style="display:flex;justify-content:flex-end;padding-top:4px;">
-            <button class="sm-btn sm-btn-small sm-btn-danger" data-remove-folder="${f.id}">Quitar carpeta</button>
+            <button class="ui-btn sm dng sm-btn sm-btn-small sm-btn-danger" data-remove-folder="${f.id}">Quitar carpeta</button>
         </div>
     </div>`;
 }
 
-// NUEVO (punto 3): un <select> nativo no puede mostrar imágenes en sus
+// Un <select> nativo no puede mostrar imágenes en sus
 // opciones (solo texto plano), así que el desplegable de ícono se arma a
 // mano -- un botón con el ícono actual que abre una lista de íconos reales
 // (SVG) para elegir.
@@ -656,7 +655,7 @@ function wireFolderMenuHandlers(body) {
 function renderDevices() {
     const body = q("#sm-devices-body");
     if (!body) return;
-    // FIX (punto 1): Syncthing siempre incluye una entrada para SÍ MISMO
+    // Syncthing siempre incluye una entrada para SÍ MISMO
     // ("Yo") en la lista de dispositivos -- mostrarla junto a los
     // dispositivos reales con los que te puedes emparejar no tenía sentido
     // ("aparezco Yo como conectado"). Se filtra por comparación de ID, no
@@ -678,7 +677,7 @@ function renderDevices() {
           </div>
           <span class="sm-badge ${connected ? "ok" : ""}">${connected ? "Conectado" : "Sin conexión"}</span>
           <div class="sm-row-actions">
-            <button class="sm-btn sm-btn-small sm-btn-danger" data-remove-device="${d.deviceID}">Quitar</button>
+            <button class="ui-btn sm dng sm-btn sm-btn-small sm-btn-danger" data-remove-device="${d.deviceID}">Quitar</button>
           </div>
         </div>`;
     }).join("");
@@ -707,7 +706,7 @@ function fmtDate(secs) {
     return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-// NUEVO: menú de conflictos (Syncthing crea copias "archivo.sync-conflict-
+// Menú de conflictos (Syncthing crea copias "archivo.sync-conflict-
 // FECHA-HORA-DISPOSITIVO.ext" cuando no puede resolver un cambio solo, y no
 // tiene ninguna UI propia para elegir con cuál quedarse -- ver
 // st_list_conflicts/st_resolve_conflict en syncthing.rs). Las variantes ya
@@ -745,7 +744,7 @@ function renderConflicts() {
                   <span class="sm-row-label">${escHtml(variantDeviceLabel(v))}${vi === 0 ? ` <span class="sm-badge ok">Más reciente</span>` : ""}</span>
                   <span class="sm-row-sub">${fmtDate(v.modified_secs)} · ${fmtBytes(v.size_bytes)}${v.is_original ? " · archivo actual" : ""}</span>
                 </div>
-                <button class="sm-btn sm-btn-small sm-btn-primary" data-keep-group="${gi}" data-keep-path="${escAttr(v.path)}">Usar esta versión</button>
+                <button class="ui-btn pri sm sm-btn sm-btn-small sm-btn-primary" data-keep-group="${gi}" data-keep-path="${escAttr(v.path)}">Usar esta versión</button>
               </div>`).join("")}
           </div>
         </div>`).join("");
@@ -775,7 +774,7 @@ function renderConflicts() {
     });
 }
 
-// NUEVO: archivos duplicados -- protección aparte de los conflictos de
+// Archivos duplicados -- protección aparte de los conflictos de
 // arriba (ver st_find_duplicate_files en syncthing.rs). Bajo demanda: el
 // botón "Buscar duplicados" dispara el escaneo, no corre solo.
 function renderDuplicates() {
@@ -812,7 +811,7 @@ function renderDuplicates() {
                 <div class="sm-row-main">
                   <span class="sm-row-sub">${escHtml(p)}</span>
                 </div>
-                <button class="sm-btn sm-btn-small" data-del-group="${gi}" data-del-idx="${pi}">Eliminar esta copia</button>
+                <button class="ui-btn sm sm-btn sm-btn-small" data-del-group="${gi}" data-del-idx="${pi}">Eliminar esta copia</button>
               </div>`).join("")}
           </div>
         </div>`).join("");
@@ -822,7 +821,7 @@ function renderDuplicates() {
             const g = S.duplicates[Number(btn2.dataset.delGroup)];
             const path = g && g.paths[Number(btn2.dataset.delIdx)];
             if (!g || !path) return;
-            // FIX (protección extra): borrar un archivo es irreversible --
+            // Borrar un archivo es irreversible --
             // se pide confirmación explícita con la ruta completa a la
             // vista, para que no se elimine la copia equivocada por error.
             if (!confirm(`¿Eliminar esta copia?\n\n${path}\n\nNo se puede deshacer. La(s) otra(s) copia(s) idéntica(s) queda(n) intacta(s).`)) return;
@@ -860,7 +859,7 @@ async function doScanDuplicates() {
 //  ACCIONES
 // ════════════════════════════════════════════════════════════
 
-// NUEVO (notificaciones -- ronda de curado): el botón ya muestra
+// El botón ya muestra
 // "Descargando…"/"Apagando…"/"Encendiendo…" en el momento, y el usuario
 // disparó la acción él mismo mirando esta misma pantalla -- un toast
 // aparte para esto es ruido. Se sacaron los push/update que había aquí
@@ -878,7 +877,7 @@ async function doDownload() {
     }
 }
 
-// NUEVO: FIX (bug reportado -- "trabajando" se quedaba trabado hasta
+// FIX (bug reportado -- "trabajando" se quedaba trabado hasta
 // cambiar de herramienta y volver). st_start() reintenta un ping HTTP cada
 // 500ms hasta 30 veces antes de rendirse -- si Syncthing tarda en
 // responder (o algo de red/firewall hace que cada intento individual
@@ -950,7 +949,7 @@ async function doAddDevice() {
 registerRenderer("syncmanager", {
 
   async render(tool, area) {
-    // FIX (punto 1): antes de tocar el DOM siquiera, se carga lo último
+    // Antes de tocar el DOM siquiera, se carga lo último
     // conocido (si lo hay) para que el primer dibujado ya tenga algo que
     // mostrar -- ver renderStatusBar/renderMyDevice/renderFolders/
     // renderDevices más abajo, que ahora se llaman de una SIN esperar
@@ -974,7 +973,7 @@ registerRenderer("syncmanager", {
       copia (siempre actualizada) en vez de depender de otra app -- se
       descarga una sola vez, unos ~20&nbsp;MB desde el repositorio oficial
       de Syncthing en GitHub.</p>
-      <button class="sm-btn sm-btn-primary" id="sm-download-btn">Descargar Syncthing</button>
+      <button class="ui-btn pri sm sm-btn sm-btn-primary" id="sm-download-btn">Descargar Syncthing</button>
     </div>
 
     <div id="sm-main-content" class="hidden" style="display:flex;flex-direction:column;gap:14px;">
@@ -985,8 +984,8 @@ registerRenderer("syncmanager", {
           <div class="sm-status-text" id="sm-status-text">Apagado</div>
           <div class="sm-status-sub" id="sm-status-sub"></div>
         </div>
-        <button class="sm-btn sm-btn-small" id="sm-refresh-btn" title="Actualizar">↻</button>
-        <button class="sm-btn sm-btn-primary" id="sm-toggle-btn">Encender</button>
+        <button class="ui-btn sm sm-btn sm-btn-small" id="sm-refresh-btn" title="Actualizar">↻</button>
+        <button class="ui-btn pri sm sm-btn sm-btn-primary" id="sm-toggle-btn">Encender</button>
       </div>
 
       <div class="sm-section hidden" id="sm-pending-section">
@@ -1008,7 +1007,7 @@ registerRenderer("syncmanager", {
           <div class="sm-qr-box loading" id="sm-qr-box">cargando…</div>
           <div class="sm-my-id-wrap">
             <div class="sm-my-id" id="sm-my-id">-</div>
-            <button class="sm-btn sm-btn-small" id="sm-copy-id-btn">Copiar ID</button>
+            <button class="ui-btn sm sm-btn sm-btn-small" id="sm-copy-id-btn">Copiar ID</button>
             <div class="sm-hint">Desde el celular: abre Syncthing → Dispositivos → Agregar dispositivo remoto → Escanear código QR, y apuntale a este.</div>
           </div>
         </div>
@@ -1018,10 +1017,10 @@ registerRenderer("syncmanager", {
         <div class="sm-section-header"><span>Carpetas</span></div>
         <div class="sm-section-body" id="sm-folders-body"><div class="sm-empty">Sin carpetas todavía</div></div>
         <div class="sm-add-row">
-          <input class="sm-inp" id="sm-folder-label" placeholder="Nombre (ej. Música)">
-          <input class="sm-inp" id="sm-folder-path" placeholder="Ruta de la carpeta" readonly>
-          <button class="sm-btn sm-btn-small" id="sm-pick-folder-btn">Elegir…</button>
-          <button class="sm-btn sm-btn-primary sm-btn-small" id="sm-add-folder-btn">+ Agregar</button>
+          <input class="ui-inp sm-inp" id="sm-folder-label" placeholder="Nombre (ej. Música)">
+          <input class="ui-inp sm-inp" id="sm-folder-path" placeholder="Ruta de la carpeta" readonly>
+          <button class="ui-btn sm sm-btn sm-btn-small" id="sm-pick-folder-btn">Elegir…</button>
+          <button class="ui-btn pri sm sm-btn sm-btn-primary sm-btn-small" id="sm-add-folder-btn">+ Agregar</button>
         </div>
       </div>
 
@@ -1029,9 +1028,9 @@ registerRenderer("syncmanager", {
         <div class="sm-section-header"><span>Dispositivos</span></div>
         <div class="sm-section-body" id="sm-devices-body"><div class="sm-empty">Sin dispositivos todavía</div></div>
         <div class="sm-add-row">
-          <input class="sm-inp" id="sm-device-name" placeholder="Nombre (ej. Mi celular)">
-          <input class="sm-inp" id="sm-device-id" placeholder="ID del dispositivo (7 grupos)">
-          <button class="sm-btn sm-btn-primary sm-btn-small" id="sm-add-device-btn">+ Agregar</button>
+          <input class="ui-inp sm-inp" id="sm-device-name" placeholder="Nombre (ej. Mi celular)">
+          <input class="ui-inp sm-inp" id="sm-device-id" placeholder="ID del dispositivo (7 grupos)">
+          <button class="ui-btn pri sm sm-btn sm-btn-primary sm-btn-small" id="sm-add-device-btn">+ Agregar</button>
         </div>
       </div>
 
@@ -1046,7 +1045,7 @@ registerRenderer("syncmanager", {
       <div class="sm-section" id="sm-duplicates-section">
         <div class="sm-section-header">
           <span>Archivos duplicados</span>
-          <button class="sm-btn sm-btn-small" id="sm-scan-duplicates-btn">Buscar duplicados</button>
+          <button class="ui-btn sm sm-btn sm-btn-small" id="sm-scan-duplicates-btn">Buscar duplicados</button>
         </div>
         <div class="sm-hint">Revisa tus carpetas sincronizadas en busca de archivos con el mismo contenido guardados más de una vez (copias hechas sin querer, descargas repetidas, etc.) -- no incluye las copias en conflicto de arriba, esas ya tienen su propia sección.</div>
         <div class="sm-section-body" id="sm-duplicates-body"></div>
@@ -1062,7 +1061,7 @@ registerRenderer("syncmanager", {
     q("#sm-refresh-btn").onclick = () => refreshAll();
     q("#sm-copy-id-btn").onclick = () => {
         if (!S.myId) return;
-        // NUEVO (notificaciones -- ronda de curado): esto no entra en la
+        // Esto no entra en la
         // whitelist de notificaciones del panel lateral -- copiar el ID ya
         // es una acción que el usuario ve confirmada al instante (clic aquí
         // mismo), así que basta con un flash breve en el propio botón en
@@ -1093,7 +1092,7 @@ registerRenderer("syncmanager", {
     q("#sm-add-device-btn").onclick = doAddDevice;
     q("#sm-scan-duplicates-btn").onclick = doScanDuplicates;
 
-    // FIX (punto 1): dibuja YA MISMO con lo que ya se tiene en S (cache de
+    // Dibuja YA MISMO con lo que ya se tiene en S (cache de
     // localStorage, si había) -- sin esperar ningún invoke(). Antes,
     // esperar a preloadIcons() (12 lecturas de archivo) ANTES de siquiera
     // decidir qué mostrar dejaba la pantalla en blanco ese rato.

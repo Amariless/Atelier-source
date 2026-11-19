@@ -1,5 +1,5 @@
 // ui.js: Audio Downloader v4 (motor Rust, sin proceso Python persistente)
-// NUEVO: lee tools/DescargarMusica/config.json (editable desde Settings >
+// Lee tools/DescargarMusica/config.json (editable desde Settings >
 // Audio Downloader) para la carpeta de descarga y la calidad predeterminada.
 // Si el archivo no existe o algún campo falta, cae a los valores de siempre
 // (carpeta Downloads del usuario, 320kbps): no rompe nada si el usuario
@@ -40,7 +40,7 @@ const S = {
 const q  = id  => document.getElementById(id);
 const convertFileSrc = p => window.__TAURI__.core.convertFileSrc(p);
 
-// NUEVO (notificaciones -- whitelist puntos 1/2): saber si el usuario está
+// Saber si el usuario está
 // mirando esta herramienta Y su pestaña "Descargar" ahora mismo, para no
 // avisarle de una descarga terminada que ya tiene delante. `ctx`
 // (window._toolCtx) es un parámetro que main.js le inyecta a todo ui.js --
@@ -93,7 +93,7 @@ async function loadDownloaderConfig() {
         // valores por defecto ya inicializados en S.
         console.warn("DescargarMusica: no se pudo cargar config.json:", e);
     }
-    // NUEVO: si Settings no tiene una carpeta de música guardada, se usa la
+    // Si Settings no tiene una carpeta de música guardada, se usa la
     // carpeta Música del usuario (misma que ya usa "♪ Música") para que la
     // detección de duplicados funcione sin tener que configurar nada antes.
     if (!S.musicFolder) {
@@ -138,7 +138,7 @@ async function publishFolderContext() {
 // en el mismo lugar (no reinicia) -- "detener" no tenía sentido cuando lo
 // que se quiere es poder seguir donde estaba.
 //
-// NUEVO: cuando la reproducción es de una canción ya descargada (card con
+// Cuando la reproducción es de una canción ya descargada (card con
 // idx real, no del desplegable de búsqueda), la misma barra de progreso
 // de la descarga se reutiliza como barra de reproducción -- clic o
 // arrastre para buscar, el relleno sigue el avance real del audio.
@@ -168,7 +168,7 @@ function stopPreview() {
     _previewTrackEl = null;
     _previewFillEl  = null;
 }
-// NUEVO: al eliminar/mover una card, si la canción que sonaba era
+// Al eliminar/mover una card, si la canción que sonaba era
 // justamente la de esa card, hay que cortar la reproducción -- si no, el
 // audio seguía sonando (y la barra seguía viva) sobre una card que ya no
 // está en la lista.
@@ -182,7 +182,7 @@ function stopPreviewIfCard(idx) {
 // antes solo el primer caso (número) armaba barra de reproducción -- la
 // vista previa desde la barra de búsqueda no tenía ninguna forma de
 // moverse por la canción.
-// NUEVO: feedback visual cuando la preview no se puede cargar de ninguna
+// Feedback visual cuando la preview no se puede cargar de ninguna
 // manera (ni con reintento) -- antes el botón volvía a "▶" en silencio,
 // que se sentía como "el clic se canceló solo" sin ninguna explicación.
 function flashPlayError(btn) {
@@ -253,7 +253,7 @@ function playPreviewFromUrl(btn, src, seekTarget, retryInfo) {
     }
 
     _previewAudio.addEventListener("ended", () => { if (_previewBtn === btn) stopPreview(); });
-    // NUEVO: antes un error DESPUÉS de que play() ya había arrancado (el
+    // Antes un error DESPUÉS de que play() ya había arrancado (el
     // stream corta a mitad, la URL firmada vence) quedaba sin manejar -- el
     // botón se quedaba trabado en "sonando" para siempre con el audio en
     // realidad ya muerto.
@@ -263,7 +263,7 @@ function playPreviewFromUrl(btn, src, seekTarget, retryInfo) {
         flashPlayError(btn);
     });
     _previewAudio.play().catch(() => {
-        // NUEVO: si la URL venía de la caché de stream URLs, puede haber
+        // Si la URL venía de la caché de stream URLs, puede haber
         // vencido (son firmadas, con expiración) -- antes esto cancelaba la
         // reproducción a la primera sin avisar (lo reportado: "a veces no
         // puede cargar la preview... el clic la cancela inmediatamente").
@@ -284,7 +284,7 @@ function togglePauseResume(btn) {
     else { _previewAudio.pause(); btn.textContent = "▶"; btn.classList.remove("playing"); }
 }
 
-// NUEVO: resolver la URL de stream real (dl_get_stream_url) es lo que más
+// Resolver la URL de stream real (dl_get_stream_url) es lo que más
 // tarda de "escuchar un candidato" -- yt-dlp tiene que extraer la página
 // entera, no solo un listado. Se precargan en cuanto aparece el
 // desplegable (de a pocas a la vez, no las 8 juntas) para que tocar ▶
@@ -307,7 +307,7 @@ function prefetchStreamUrls(items) {
     next();
 }
 
-// NUEVO: track/fill de la barra de reproducción de ESTA fila puntual del
+// Track/fill de la barra de reproducción de ESTA fila puntual del
 // desplegable (no un cardIdx real, ver playPreviewFromUrl).
 function suggestRowSeekEls(btn) {
     const row = btn.closest(".yd-suggest-row");
@@ -365,7 +365,7 @@ async function onCardPlayClick(idx) {
         const blob = new Blob([new Uint8Array(bytes)], { type: mime });
         const blobUrl = URL.createObjectURL(blob);
         btn.disabled = false;
-        // FIX: playPreviewFromUrl empieza con su propio stopPreview() (para
+        // playPreviewFromUrl empieza con su propio stopPreview() (para
         // cortar lo que estuviera sonando antes) -- si _previewBlobUrl ya
         // tuviera este mismo blobUrl ANTES de esa llamada, ese
         // stopPreview() lo revocaría antes de que el <audio> llegue a
@@ -402,7 +402,7 @@ function hideSuggestDropdown() {
     if (dd) { dd.style.display = "none"; dd.innerHTML = ""; }
 }
 
-// NUEVO: antes el desplegable se quedaba vacío/oculto todo el rato que
+// Antes el desplegable se quedaba vacío/oculto todo el rato que
 // tardaba yt-dlp en resolver -- sin ninguna señal de que el clic/tecleo
 // hizo algo, se sentía "colgado" un instante. Ahora se muestra un estado
 // de "Buscando…" apenas arranca la búsqueda de verdad (post-debounce), que
@@ -473,7 +473,7 @@ function renderSuggestDropdown(items) {
             onSuggestPlayClick(btn, items[+btn.dataset.idx]);
         });
     });
-    // NUEVO: la fila ya no descarga al hacer clic -- arrastrar la barra de
+    // La fila ya no descarga al hacer clic -- arrastrar la barra de
     // progreso de la vista previa (dentro de la misma fila) disparaba un
     // click accidental sobre la fila y terminaba descargando la canción sin
     // querer. Ahora la descarga solo se dispara desde este botón dedicado.
@@ -492,7 +492,6 @@ function pickSuggestion(s) {
     const inp = q("yd-url");
     if (!inp) return;
     inp.value = s.url;
-    q("yd-plat-icon").innerHTML = platGlyph(detectPlatform(s.url));
     doFetch();
 }
 
@@ -513,9 +512,6 @@ function showInvalidTip(anchorEl) {
     _tipTimer = setTimeout(() => tip.remove(), 2800);
 }
 
-// Las plataformas se muestran por nombre; el ícono del campo de enlace lo pone
-// platGlyph() con el set de íconos de la app.
-const platIcon = () => "";
 const PLATFORM_CODES = {
     "YouTube":"YT","YouTube Music":"YM","Spotify":"SP","SoundCloud":"SC","Bandcamp":"BC",
     "Deezer":"DZ","Tidal":"TD","Twitch":"TW","Web":"WEB","Búsqueda":"BUS",
@@ -535,7 +531,6 @@ function cancelFetch() {
     S._fetchCancelled = true;
     invoke("dl_cancel", { job: "fetch" }).catch(() => {});
 }
-function platGlyph(name) { return ICN(name === "Búsqueda" ? "search" : "link"); }
 // Portada provisional: degradado estable según el título (aún no hay carátula real).
 function coverGradient(seed) {
     let h = 0;
@@ -584,17 +579,17 @@ function cardBodyHtml(idx, entry) {
   <div class="yd-sub2"><span class="yd-status-badge" id="yd-status-${idx}">listo</span><span class="yd-eta" id="yd-eta-${idx}"></span></div>
   <div class="yd-dup-prompt" id="yd-dup-${idx}" style="display:none">
     <span class="yd-dup-msg">Ya existe en tu carpeta de música</span>
-    <button type="button" class="yd-dup-anyway-btn" id="yd-dup-anyway-${idx}">Descargar de todas formas</button>
-    <button type="button" class="yd-dup-discard-btn" id="yd-dup-discard-${idx}">Descartar</button>
+    <button type="button" class="ui-btn sm yd-dup-anyway-btn" id="yd-dup-anyway-${idx}">Descargar de todas formas</button>
+    <button type="button" class="ui-btn sm yd-dup-discard-btn" id="yd-dup-discard-${idx}">Descartar</button>
   </div>
 </div>
 <div class="yd-card-actions">
   <span class="yd-dur">${entry.duration||""}</span>
   <button class="yd-cancel-btn" id="yd-cancel-${idx}" title="Cancelar descarga">${ICN("x")}</button>
-  <button class="yd-play-btn" id="yd-play-${idx}" title="Reproducir" style="display:none">▶</button>
-  <button class="yd-move-btn" id="yd-move-${idx}" title="Mover a la carpeta Música">${ICN("music")}</button>
-  <button class="yd-redown-btn" id="yd-redown-${idx}" title="Volver a descargar">${ICN("refresh")}</button>
-  <button class="yd-delete-btn" id="yd-delete-${idx}" title="Eliminar archivo descargado">${ICN("trash")}</button>
+  <button class="ui-ib yd-play-btn" id="yd-play-${idx}" title="Reproducir" style="display:none">▶</button>
+  <button class="ui-ib yd-move-btn" id="yd-move-${idx}" title="Mover a la carpeta Música">${ICN("music")}</button>
+  <button class="ui-ib yd-redown-btn" id="yd-redown-${idx}" title="Volver a descargar">${ICN("refresh")}</button>
+  <button class="ui-ib yd-delete-btn" id="yd-delete-${idx}" title="Eliminar archivo descargado">${ICN("trash")}</button>
 </div>`;
 }
 
@@ -618,8 +613,7 @@ function detectPlatform(url) {
 // que esta herramienta no tenía (a diferencia de Sistema/KdeConnect, aquí
 // no existía ningún sistema de íconos SVG propio -- para uno solo no vale
 // la pena montarlo entero, así que va inline).
-// FIX (pedido del usuario -- "cámbialo a uno que no parezca de IA"): el
-// destello de dos puntas es EXACTAMENTE el ícono que Gemini/Copilot/etc.
+// El destello de dos puntas es EXACTAMENTE el ícono que Gemini/Copilot/etc.
 // usan para "esto es magia de IA" -- mala señal para algo que en realidad
 // es una búsqueda multi-fuente bastante literal (YouTube/SoundCloud/
 // Bandcamp) con una heurística de calidad, nada de modelos ni IA de por
@@ -631,8 +625,7 @@ const SMART_SEARCH_ICON = `<svg viewBox="0 0 24 24" width="15" height="15" fill=
   <path d="M7.3 10 L9.1 11.8 L12.7 8.2" fill="none"/>
 </svg>`;
 
-// NUEVO (pedido del usuario -- toggle de "búsqueda inteligente"): refleja
-// el estado actual en el botón -- prendido (por defecto) usa el color de
+// Refleja el estado actual en el botón -- prendido (por defecto) usa el color de
 // acento normal, apagado se ve atenuado, para que sea obvio de un vistazo
 // cuál de los dos modos está activo sin tener que leer el tooltip.
 // NUEVO (pedido del usuario -- "con los de video no hace falta usar
@@ -679,7 +672,7 @@ function renderSmartToggle() {
         : "Búsqueda inteligente: APAGADA -- descarga exactamente la fuente elegida, sin buscar una \"mejor\" en otro lado. Click para prender.";
 }
 
-// NUEVO: permite escribir "Artista - Canción" directo en la barra en vez de
+// Permite escribir "Artista - Canción" directo en la barra en vez de
 // tener que ir a buscar el link primero: cualquier texto que no tenga
 // pinta de URL real se manda como búsqueda (ver doFetch).
 function looksLikeUrl(text) {
@@ -719,7 +712,7 @@ function makeSingleCard(entry, idx) {
     <span class="skel-line" style="width:70px"></span>
   </div>
 </div>
-<button class="yd-delete-btn" id="yd-delete-${idx}" title="Quitar de la lista" style="display:none">✕</button>`;
+<button class="ui-ib yd-delete-btn" id="yd-delete-${idx}" title="Quitar de la lista" style="display:none">✕</button>`;
         wireSkeletonDismiss(card, idx);
     } else {
         card.innerHTML = cardBodyHtml(idx, entry);
@@ -970,7 +963,7 @@ function wireCardEvents(card, idx, entry) {
 }
 
 // Guarda el nuevo título en el archivo ya descargado (rename real en disco).
-// FIX (punto 4): si la canción TODAVÍA se está descargando (sin file_path
+// Si la canción TODAVÍA se está descargando (sin file_path
 // todavía), antes esto no hacía nada -- ni renombraba ni recordaba que
 // había un cambio pendiente, así que el título tecleado se perdía en
 // silencio y quedaba el nombre original al terminar la descarga. Ahora
@@ -1007,7 +1000,7 @@ function commitTitleRename(idx, rawTitle) {
     });
 }
 
-// FIX (punto 4): se llama justo después de que handleProgressMsg marca una
+// Se llama justo después de que handleProgressMsg marca una
 // descarga como terminada (recién ahí hay file_path) -- si mientras
 // descargaba se tecleó un título nuevo, aquí es donde se aplica de verdad.
 function applyPendingRenameIfAny(idx) {
@@ -1041,7 +1034,7 @@ function setWave(idx, on) {
     if (w) w.classList.toggle("active", on);
 }
 
-// NUEVO: barra de progreso real por card: antes solo había una animación
+// Barra de progreso real por card: antes solo había una animación
 // sin indicar cuánto faltaba. percent/eta llegan de yt-dlp vía dl-progress
 // (ver --progress-template en downloader.rs).
 function setCardProgress(idx, percent, eta) {
@@ -1140,7 +1133,7 @@ function renderPlaylist() {
     showPlaylistArea();
     q("yd-pl-title").textContent    = S.playlistTitle;
     q("yd-pl-count").textContent    = `${S.tracks.length} canciones`;
-    q("yd-pl-platform").textContent = `${platIcon(S.platform)} ${S.platform}`;
+    q("yd-pl-platform").textContent = S.platform;
 
     const list = q("yd-tracks-list");
     list.innerHTML = "";
@@ -1181,7 +1174,6 @@ registerRenderer("downloader", {
   <div class="yd-urlbar">
     <div class="yd-urlbar-inner">
       <label class="ui-inp yd-url-field">
-        <span class="yd-plat-icon" id="yd-plat-icon">${ICN("link")}</span>
         <input class="yd-url-input" id="yd-url"
                placeholder="Pega un enlace o escribe Artista - Canción"
                type="text" autocomplete="off" spellcheck="false"/>
@@ -1248,16 +1240,16 @@ registerRenderer("downloader", {
           <span class="yd-pl-count" id="yd-pl-count"></span>
         </div>
         <div class="yd-pl-controls">
-          <button class="yd-ctrl-btn" id="yd-sel-all">Todo</button>
-          <button class="yd-ctrl-btn" id="yd-sel-none">Ninguno</button>
-          <button class="yd-ctrl-btn" id="yd-sel-inv">Invertir</button>
-          <button class="yd-ctrl-btn yd-ctrl-btn--close" id="yd-pl-close" title="Cerrar y volver">✕</button>
+          <button class="ui-btn sm yd-ctrl-btn" id="yd-sel-all">Todo</button>
+          <button class="ui-btn sm yd-ctrl-btn" id="yd-sel-none">Ninguno</button>
+          <button class="ui-btn sm yd-ctrl-btn" id="yd-sel-inv">Invertir</button>
+          <button class="ui-btn sm dng yd-ctrl-btn yd-ctrl-btn--close" id="yd-pl-close" title="Cerrar y volver">✕</button>
         </div>
       </div>
       <div class="yd-tracks-list" id="yd-tracks-list"></div>
       <div class="yd-pl-footer">
         <span class="yd-sel-summary" id="yd-sel-summary">0 seleccionadas</span>
-        <button class="yd-action-btn yd-action-btn--primary" id="yd-dl-pl-btn" disabled>
+        <button class="ui-btn pri yd-action-btn yd-action-btn--primary" id="yd-dl-pl-btn" disabled>
           Descargar selección
         </button>
       </div>
@@ -1287,11 +1279,10 @@ registerRenderer("downloader", {
         })();
 
         q("yd-url").addEventListener("input", function() {
-            q("yd-plat-icon").innerHTML = platGlyph(detectPlatform(this.value));
             const val = this.value.trim();
             clearTimeout(_suggestDebounce);
             if (!val || looksLikeUrl(val)) { hideSuggestDropdown(); return; }
-            // FIX (velocidad del autocompletado): antes eran 280ms -- ahora
+            // Antes eran 280ms -- ahora
             // que el backend mata la búsqueda anterior en vez de dejarla
             // compitiendo con la nueva por red/CPU (ver dl_search_suggestions
             // en downloader.rs), bajar el debounce ya no genera 3-4 yt-dlp
@@ -1306,13 +1297,11 @@ registerRenderer("downloader", {
             if (!text) return;
             const input = q("yd-url");
             input.value = text;
-            q("yd-plat-icon").innerHTML = platGlyph(detectPlatform(text));
             hideSuggestDropdown();
             input.focus();
         });
         q("yd-clear-btn").addEventListener("click", () => {
             q("yd-url").value = "";
-            q("yd-plat-icon").innerHTML = ICN("link");
             q("yd-url").focus();
             hideSuggestDropdown();
         });
@@ -1385,7 +1374,7 @@ registerRenderer("downloader", {
         q("yd-dl-pl-btn").addEventListener("click", doDownloadPlaylist);
         q("yd-pl-close").addEventListener("click", closePlaylistView);
 
-        // NUEVO: cargar config.json de Settings (carpeta + calidad predeterminada)
+        // Cargar config.json de Settings (carpeta + calidad predeterminada)
         // y reflejar la calidad en el dropdown una vez cargada. Es async y no
         // bloquea el render: si tarda, el usuario simplemente ve 320kbps
         // (el valor de siempre) hasta que la config llegue.
@@ -1417,7 +1406,7 @@ registerRenderer("downloader", {
 
 // ── Manejo de mensajes de progreso (compartido entre invoke() y el listener) ──
 
-// NUEVO (downloader, ronda nueva): se saca a una función aparte para poder
+// Se saca a una función aparte para poder
 // llamarla desde DOS lugares -- el evento "dl-progress" de siempre (ver
 // handleProgressMsg) Y como red de seguridad directa desde
 // doDownloadSingle/reDownloadSingle cuando su propio invoke() resuelve con
@@ -1434,13 +1423,13 @@ function finalizeCardDone(cardIdx, filePath, sourceUrl) {
         entry.status    = "done";
         if (filePath) entry.file_path = filePath;
         entry.last_saved_title = entry.title;
-        // FIX (downloader #2): si esto vino de un re-descargo, el backend
+        // Si esto vino de un re-descargo, el backend
         // ya usó otra fuente (ver excludeUrl en reDownloadSingle) -- se
         // recuerda cuál para poder excluirla A SU VEZ la próxima vez que
         // se pida "probar otra fuente", en vez de repetir siempre la
         // misma segunda opción.
         if (sourceUrl) entry.url = sourceUrl;
-        // FIX (punto 4): aplica un renombre pendiente si el usuario
+        // Aplica un renombre pendiente si el usuario
         // escribió uno mientras todavía no había file_path.
         applyPendingRenameIfAny(cardIdx);
     }
@@ -1455,8 +1444,7 @@ function finalizeCardDone(cardIdx, filePath, sourceUrl) {
     const rb = q(`yd-redown-${cardIdx}`);
     if (rb) rb.style.display = "flex";
 
-    // NUEVO (notificaciones -- whitelist punto 2): "se terminó de
-    // descargar algo cuando no se está en 'Descargar'" -- si el usuario ya
+    // "se terminó de descargar algo cuando no se está en 'Descargar'" -- si el usuario ya
     // está mirando esta pestaña, la card recién actualizada ahí mismo ya
     // se lo muestra, no hace falta un toast aparte.
     if (entry && !isOnDescargarTab()) {
@@ -1486,7 +1474,7 @@ function handleProgressMsg(msg) {
                     S.singles[singleIdx].status    = "done";
                     S.singles[singleIdx].file_path = msg.file_path || null;
                     S.singles[singleIdx].last_saved_title = S.singles[singleIdx].title;
-                    // FIX (punto 4): recién aquí hay file_path -- si se
+                    // Recién aquí hay file_path -- si se
                     // renombró mientras descargaba, esto aplica ese cambio
                     // pendiente ahora que ya se puede.
                     applyPendingRenameIfAny(singleIdx);
@@ -1510,7 +1498,7 @@ function handleProgressMsg(msg) {
             }
         }
     } else {
-        // FIX (downloader #1/#2): antes se asumía "la última card" -- ver
+        // Antes se asumía "la última card" -- ver
         // el comentario grande junto a genToken() más abajo. Si el token
         // no matchea ninguna card conocida (evento viejo/de sobra, o un
         // llamado externo como el de Music Metadata Updater que no manda
@@ -1535,8 +1523,7 @@ function handleProgressMsg(msg) {
             resetCardProgress(cardIdx);
             const db = q(`yd-delete-${cardIdx}`);
             if (db) db.style.display = "flex";
-            // NUEVO (notificaciones -- whitelist punto 2): una descarga que
-            // termina en error también "termina" -- mismo criterio que el
+            // Una descarga que termina en error también "termina" -- mismo criterio que el
             // éxito en finalizeCardDone.
             if (!isOnDescargarTab()) {
                 const entry = S.singles[cardIdx];
@@ -1594,7 +1581,7 @@ function doFetch() {
     S.fetching = true;
     S.isPlaylist = false; // si veníamos del menú de playlist, volvemos a singles
 
-    // NUEVO: si lo escrito no tiene pinta de URL (p. ej. "Bad Bunny - Titi
+    // Si lo escrito no tiene pinta de URL (p. ej. "Bad Bunny - Titi
     // Me Preguntó"), se manda como búsqueda en vez de intentar leerlo como
     // link: yt-dlp resuelve "ytsearch1:..." solo, y de ahí en más el resto
     // del flujo (incluida la búsqueda multi-fuente del backend) es idéntico
@@ -1615,7 +1602,7 @@ function doFetch() {
         const card = q(`yd-card-${topIdx}`);
         if (card) { card.style.animation = ""; card.classList.add("active"); }
         const badge = card && card.querySelector(".yd-badge");
-        if (badge) badge.textContent = `${platIcon(initialPlatform)} ${initialPlatform}`;
+        if (badge) badge.textContent = initialPlatform;
     } else {
         pushSkeletonCard(initialPlatform, true);
         activatedIdx = S.singles.length - 1;
@@ -1705,7 +1692,7 @@ function doFetch() {
     });
 }
 
-// NUEVO: antes de arrancar la descarga de un single, se fija si ya existe
+// Antes de arrancar la descarga de un single, se fija si ya existe
 // algo parecido en la carpeta de música: si es así, se pausa (no se
 // llama a doDownloadSingle todavía) y se muestra el prompt inline de la
 // card para que el usuario decida. `onSettled(ok)` es opcional: lo usa
@@ -1739,7 +1726,7 @@ function showDuplicatePrompt(cardIdx, existing, onSettled) {
     dup._onSettled = onSettled || null;
 }
 
-// FIX (downloader #1/#2): las descargas sueltas (no playlist) mandaban
+// Las descargas sueltas (no playlist) mandaban
 // siempre idx=0 al backend -- sin ningún significado real -- y el
 // frontend, sin nada mejor, asumía "la card MÁS NUEVA de la lista" para
 // decidir a cuál actualizarle el progreso. Eso deja de ser cierto en
@@ -1815,7 +1802,7 @@ function doDownloadSingle(cardIdx, onSettled) {
         .then(finalPath => {
             S.downloading = false;
             S._plIdxToSingle = null;
-            // FIX (downloader, ronda nueva): red de seguridad -- el
+            // Red de seguridad -- el
             // invoke() de arriba solo resuelve con éxito si el archivo
             // YA se descargó bien (dl_download del lado de Rust recién
             // devuelve Ok(...) después de terminar) -- no hace falta
@@ -1855,7 +1842,7 @@ function parseDurationToSecs(s) {
     return parts.reduce((acc, n) => acc * 60 + n, 0);
 }
 
-// FIX (downloader #2): "Volver a descargar" llamaba a dl_download con la
+// "Volver a descargar" llamaba a dl_download con la
 // MISMA url ya usada -- si esa fuente había resuelto a la canción
 // equivocada, redescargar con la lógica de siempre solo la traía nuevamente
 // igual de mal. Ahora usa dl_redownload_and_replace (el motor de búsqueda
@@ -1887,7 +1874,7 @@ function reDownloadSingle(cardIdx) {
     })
         .then(result => {
             S.downloading = false;
-            // FIX (downloader, ronda nueva): misma red de seguridad que
+            // Misma red de seguridad que
             // doDownloadSingle -- ver el comentario grande ahí.
             const idx = S.singles.findIndex(s => s._dlToken === token);
             if (idx !== -1 && S.singles[idx].status !== "done") {
@@ -1958,8 +1945,7 @@ function doDownloadPlaylist() {
         S.downloading = false;
         S._plIdxToSingle = null;
         if (q_) { q_.disabled = (S.selected.size===0); q_.textContent = "Descargar selección"; }
-        // NUEVO (notificaciones -- whitelist punto 2): la descarga de
-        // playlist entera "terminó" -- una sola notificación para todo el
+        // La descarga de playlist entera "terminó" -- una sola notificación para todo el
         // lote (no una por canción, sería spam), y solo si no estás
         // mirando esta pestaña.
         if (!isOnDescargarTab()) {
@@ -1994,7 +1980,7 @@ window.AlejoDownloaderAPI = {
     // Devuelve una Promise<boolean>: true si terminó bien, false si falló
     // o el usuario la descartó por ser duplicada.
     //
-    // FIX: antes esto descargaba directo de entry.url tal cual (la URL de
+    // Antes esto descargaba directo de entry.url tal cual (la URL de
     // YouTube que trajo la herramienta que llamó) -- a diferencia de
     // cuando pegas/escribes algo en esta herramienta, nunca pasaba por
     // dl_fetch_info, así que se saltaba la búsqueda multi-fuente

@@ -1,6 +1,5 @@
 // ui.js: Generador GDD (100% JavaScript)
 
-// NUEVO (pedido del usuario -- pestañas de más documentos de diseño):
 // registro global y genérico -- cada documento nuevo (guion.js,
 // guion-literario.js, diseno-sonoro.js, storyboard.js) se anota aquí con
 // su propio módulo self-contained ({ mount(container), unmount() }) sin
@@ -11,7 +10,7 @@
 window.GDD_DOCS = window.GDD_DOCS || {
     modules: {},
     register(id, mod) { this.modules[id] = mod; },
-    // NUEVO: utilidades chicas compartidas por los 4 documentos nuevos --
+    // Utilidades chicas compartidas por los 4 documentos nuevos --
     // evita repetir lo mismo 4 veces en 4 archivos separados. Nada de
     // esto es específico del GDD -- son las mismas 4-5 líneas que ya
     // tenía ui.js para sí mismo (ver slugFrom/strToBytes/bytesToStr más
@@ -266,7 +265,7 @@ window.GDD_DOCS = window.GDD_DOCS || {
             const projects = await U.listCombinedProjects();
             return projects.find(p => p.documentos && p.documentos[tipo] === filename) || null;
         },
-        // NUEVO: salta a OTRA pestaña de Preproducción y abre ahí mismo
+        // Salta a OTRA pestaña de Preproducción y abre ahí mismo
         // el documento vinculado -- antes, para ver el storyboard de un
         // guion que estabas editando, había que acordarte el nombre del
         // archivo, ir a la pestaña de Storyboard a mano, y buscarlo en
@@ -355,8 +354,8 @@ window.GDD_DOCS = window.GDD_DOCS || {
                         ? `Documento actual aquí: <b>${U.esc(current.titulo || current.filename)}</b> (${meta.label})`
                         : `Este documento todavía no está guardado -- guárdalo primero (botón "Guardar") para poder vincularlo a un proyecto combinado.`}</div>
                     <div class="gdd-combo-new-row">
-                        <input class="gdd-input" id="gdd-combo-new-name" placeholder="Nombre de un proyecto combinado nuevo…"/>
-                        <button type="button" class="gdd-generate-btn" id="gdd-combo-create" ${current.filename ? "" : "disabled"}>${U.icon("add")} Crear y vincular</button>
+                        <input class="ui-inp gdd-input" id="gdd-combo-new-name" placeholder="Nombre de un proyecto combinado nuevo…"/>
+                        <button type="button" class="ui-btn pri gdd-generate-btn" id="gdd-combo-create" ${current.filename ? "" : "disabled"}>${U.icon("add")} Crear y vincular</button>
                     </div>
                     <div class="gdd-combo-list">
                         ${projects.length ? projects.map(p => renderProject(p)).join("") : `<div class="gdd-placeholder-sm">Todavía no hay proyectos combinados -- crea uno arriba desde un documento ya guardado.</div>`}
@@ -368,16 +367,16 @@ window.GDD_DOCS = window.GDD_DOCS || {
                         const isHere = slotTipo === tipo;
                         let action;
                         if (linked && !isHere) {
-                            // NUEVO: saltar directo a la otra pestaña con
+                            // Saltar directo a la otra pestaña con
                             // ese documento ya cargado -- antes solo se
                             // podía desvincular desde aquí, para VERLO
                             // había que ir a mano a la otra herramienta y
                             // buscarlo en su lista de guardados.
-                            action = `<span class="gdd-combo-slot-file" title="${U.escAttr(linked)}">${U.esc(linked)}</span><button type="button" class="gdd-mini-btn gdd-combo-open" data-tipo="${slotTipo}" data-filename="${U.escAttr(linked)}" title="Abrir en la pestaña de ${slotMeta.label}">${U.icon("folder")} Abrir</button><button type="button" class="gdd-mini-btn gdd-combo-unlink" data-id="${p.id}" data-tipo="${slotTipo}">Desvincular</button>`;
+                            action = `<span class="gdd-combo-slot-file" title="${U.escAttr(linked)}">${U.esc(linked)}</span><button type="button" class="ui-btn sm gdd-mini-btn gdd-combo-open" data-tipo="${slotTipo}" data-filename="${U.escAttr(linked)}" title="Abrir en la pestaña de ${slotMeta.label}">${U.icon("folder")} Abrir</button><button type="button" class="ui-btn sm gdd-mini-btn gdd-combo-unlink" data-id="${p.id}" data-tipo="${slotTipo}">Desvincular</button>`;
                         } else if (linked) {
-                            action = `<span class="gdd-combo-slot-file" title="${U.escAttr(linked)}">${U.esc(linked)}</span><button type="button" class="gdd-mini-btn gdd-combo-unlink" data-id="${p.id}" data-tipo="${slotTipo}">Desvincular</button>`;
+                            action = `<span class="gdd-combo-slot-file" title="${U.escAttr(linked)}">${U.esc(linked)}</span><button type="button" class="ui-btn sm gdd-mini-btn gdd-combo-unlink" data-id="${p.id}" data-tipo="${slotTipo}">Desvincular</button>`;
                         } else if (isHere && current.filename) {
-                            action = `<button type="button" class="gdd-mini-btn gdd-combo-link" data-id="${p.id}" data-tipo="${slotTipo}" data-filename="${U.escAttr(current.filename)}">${U.icon("add")} Vincular el actual</button>`;
+                            action = `<button type="button" class="ui-btn sm gdd-mini-btn gdd-combo-link" data-id="${p.id}" data-tipo="${slotTipo}" data-filename="${U.escAttr(current.filename)}">${U.icon("add")} Vincular el actual</button>`;
                         } else {
                             action = `<span class="gdd-combo-slot-empty">${isHere ? "guarda este documento para vincularlo" : `sin vincular -- abre ${slotMeta.label} para agregarlo`}</span>`;
                         }
@@ -391,7 +390,7 @@ window.GDD_DOCS = window.GDD_DOCS || {
                         <div class="gdd-combo-project-head">
                             <span class="gdd-combo-project-name">${U.esc(p.nombre)}</span>
                             <span class="gdd-combo-project-count">${Object.keys(p.documentos || {}).length} documento${Object.keys(p.documentos || {}).length === 1 ? "" : "s"}${p.personajes && p.personajes.length ? ` · ${p.personajes.length} personaje${p.personajes.length === 1 ? "" : "s"} compartidos` : ""}</span>
-                            <button type="button" class="gdd-mini-btn gdd-tpl-delete-btn gdd-combo-del" data-id="${p.id}" title="Eliminar proyecto combinado">${U.icon("delete")}</button>
+                            <button type="button" class="ui-btn sm gdd-mini-btn gdd-tpl-delete-btn gdd-combo-del" data-id="${p.id}" title="Eliminar proyecto combinado">${U.icon("delete")}</button>
                         </div>
                         <div class="gdd-combo-slots">${slots}</div>
                     </div>`;
@@ -486,7 +485,7 @@ registerRenderer("gdd", (() => {
     }
 
     // ── Modelo de subsección ──────────────────────────────
-    // FIX: antes el texto de ejemplo del catálogo ("¿Cómo se debe sentir
+    // Antes el texto de ejemplo del catálogo ("¿Cómo se debe sentir
     // jugar esto?", "- Género / Estilo:\n- Referencias:", etc.) se cargaba
     // DIRECTO como contenido real -- el usuario tenía que borrarlo a mano
     // si no lo quería, y si lo dejaba tal cual, esa pista terminaba en el
@@ -594,7 +593,7 @@ registerRenderer("gdd", (() => {
         afterLeftChange();
     }
 
-    // NUEVO: progreso visible del documento: antes era solo un texto chico
+    // Progreso visible del documento: antes era solo un texto chico
     // "N/M con contenido" escondido en la barra de la lista de secciones.
     // Ahora además hay una barra de progreso real arriba del documento (la
     // parte que el usuario realmente mira mientras trabaja), con
@@ -819,7 +818,7 @@ registerRenderer("gdd", (() => {
         addRow.className = "gdd-sub-add-row";
         if (disponibles.length) {
             const selEl = document.createElement("select");
-            selEl.className = "gdd-select gdd-sub-select";
+            selEl.className = "ui-inp gdd-select gdd-sub-select";
             selEl.innerHTML = `<option value="">+ Sugerida…</option>` +
                 disponibles.filter(d => !sec.subsecciones.some(s => s.titulo === d)).map(d => `<option value="${d}">${d}</option>`).join("");
             selEl.onchange = () => {
@@ -831,13 +830,13 @@ registerRenderer("gdd", (() => {
             addRow.appendChild(selEl);
         }
         const inp = document.createElement("input");
-        inp.className = "gdd-input gdd-sub-input";
+        inp.className = "ui-inp gdd-input gdd-sub-input";
         inp.placeholder = "Subtítulo personalizado…";
         inp.type = "text";
         inp.autocomplete = "off";
         const addBtn = document.createElement("button");
         addBtn.type = "button";
-        addBtn.className = "gdd-mini-btn";
+        addBtn.className = "ui-btn sm gdd-mini-btn";
         addBtn.textContent = "+";
         addBtn.onclick = () => {
             const v = inp.value.trim();
@@ -999,7 +998,7 @@ registerRenderer("gdd", (() => {
             flushList(); flushTable(); flushQuote();
             if (/^####\s+/.test(trimmed)) { html.push(`<h4>${inlineMd(trimmed.replace(/^####\s+/, ""))}</h4>`); i++; continue; }
             if (/^(-{3,}|\*{3,})$/.test(trimmed)) { html.push('<hr class="gdd-pv-hr"/>'); i++; continue; }
-            // NUEVO: imágenes de referencia (![nombre](data:...) o URL) -
+            // Imágenes de referencia (![nombre](data:...) o URL) -
             // se guardan como su propia línea de markdown, igual que
             // cualquier otro contenido, así viajan solas con el resto del
             // documento (guardado, exportado a .md, y copiado con formato
@@ -1077,7 +1076,7 @@ registerRenderer("gdd", (() => {
     // Línea de imagen de referencia como su propio bloque de markdown.
     const IMG_LINE_RE = /^!\[([^\]]*)\]\((data:image\/[a-zA-Z0-9+.-]+;base64,[A-Za-z0-9+/=]+|https?:\/\/\S+)\)$/;
 
-    // NUEVO: antes una imagen se guardaba como una línea más dentro del
+    // Antes una imagen se guardaba como una línea más dentro del
     // mismo texto libre de la subsección -- al hacer clic para editar, se
     // abría el textarea con TODO el contenido (incluyendo el data URL
     // base64 de la imagen, que son cientos de "líneas" visuales). Ahora el
@@ -1126,7 +1125,7 @@ registerRenderer("gdd", (() => {
         scheduleAutosave();
     }
 
-    // NUEVO: adjuntar imágenes: disponible en cualquier subsección (no
+    // Adjuntar imágenes: disponible en cualquier subsección (no
     // solo Referencias), útil para mockups de UI, arte de personajes,
     // capturas de nivel, etc.
     function renderContentBlock(text, i, j, hijoIdx, placeholder, allowImages) {
@@ -1216,7 +1215,7 @@ registerRenderer("gdd", (() => {
         };
     }
 
-    // NUEVO: versión HTML "limpia" del documento (sin los controles de
+    // Versión HTML "limpia" del documento (sin los controles de
     // edición del panel en vivo: contenteditable, botones de +/-, etc.)
     // usada solo para la copia con formato al portapapeles (ver
     // gdd-copy-btn). Reutiliza mdToHtml para el cuerpo de cada subsección,
@@ -1356,7 +1355,7 @@ registerRenderer("gdd", (() => {
         go();
     }
 
-    // NUEVO: buscador dentro del documento (Ctrl+F / F3): para GDDs largos,
+    // Buscador dentro del documento (Ctrl+F / F3): para GDDs largos,
     // en vez de tener que scrollear a mano buscando dónde se mencionó algo.
     // Busca en título + contenido de cada subsección (y sub-subtítulos) y
     // salta entre coincidencias reutilizando el mismo scroll+flash que ya
@@ -1473,7 +1472,7 @@ registerRenderer("gdd", (() => {
     function strToBytes(str) { return Array.from(new TextEncoder().encode(str)); }
     function bytesToStr(bytes) { return new TextDecoder().decode(new Uint8Array(bytes)); }
 
-    // NUEVO: config.json de Settings > Generador de GDD (autor
+    // Config.json de Settings > Generador de GDD (autor
     // predeterminado, formato predeterminado, carpeta de guardado).
     async function loadGddConfig(toolId) {
         const fallback = { default_author: "", default_format: "notion", save_folder: "" };
@@ -1567,8 +1566,8 @@ registerRenderer("gdd", (() => {
             row.className = "gdd-std-row";
             row.innerHTML = `
                 <div class="gdd-std-info"><span class="gdd-std-name">📄 ${esc(name)}</span></div>
-                <button type="button" class="gdd-mini-btn" data-action="load">Abrir</button>
-                <button type="button" class="gdd-mini-btn gdd-tpl-delete-btn" data-action="del" title="Eliminar">🗑</button>`;
+                <button type="button" class="ui-btn sm gdd-mini-btn" data-action="load">Abrir</button>
+                <button type="button" class="ui-btn sm gdd-mini-btn gdd-tpl-delete-btn" data-action="del" title="Eliminar">🗑</button>`;
             row.querySelector('[data-action="load"]').onclick = () => cargarProyecto(name);
             row.querySelector('[data-action="del"]').onclick = () => eliminarProyecto(name);
             body.appendChild(row);
@@ -1591,7 +1590,7 @@ registerRenderer("gdd", (() => {
             row.className = "gdd-std-row" + (ya ? " already" : "");
             row.innerHTML = `
                 <div class="gdd-std-info"><span class="gdd-std-name">${emoji} ${esc(sec.nombre)}</span><span class="gdd-std-desc">${esc(sec.descripcion)}</span></div>
-                <button type="button" class="gdd-mini-btn" ${ya ? "disabled" : ""}>${ya ? "✓" : "Añadir"}</button>`;
+                <button type="button" class="ui-btn sm gdd-mini-btn" ${ya ? "disabled" : ""}>${ya ? "✓" : "Añadir"}</button>`;
             if (!ya) {
                 row.querySelector("button").onclick = () => {
                     S.seleccionadas.push({ id: sec.id, nombre: sec.nombre, custom: false, descripcion: sec.descripcion || "", subsecciones: sec.subsecciones.map(mkSubFromCatalog) });
@@ -1631,7 +1630,7 @@ registerRenderer("gdd", (() => {
         sel.addRange(range);
     }
 
-    // NUEVO: adjuntar imágenes a una subsección de Referencias: se leen
+    // Adjuntar imágenes a una subsección de Referencias: se leen
     // como data URL (base64) y se insertan como su propia línea de
     // markdown (![nombre](data:...)) al final del contenido, así quedan
     // guardadas junto con el resto del GDD (archivo .gdd.json), se
@@ -1887,15 +1886,14 @@ registerRenderer("gdd", (() => {
         }, true);
     }
 
-    // NUEVO (pestañas de más documentos de diseño): switchea entre los 5
+    // Switchea entre los 5
     // paneles (mostrar/ocultar, nunca destruir -- mismo espíritu que las
     // herramientas "persistentes" del resto de la app, pero aquí interno a
     // esta sola herramienta) y monta el módulo externo correspondiente la
     // PRIMERA vez que se abre su pestaña (guion.js/etc. -- ver GDD_DOCS
     // arriba). El GDD de siempre (id "gdd") no pasa por aquí -- ya está
     // montado de una en su propio panel apenas render() termina de armar
-    // el HTML.
-    // FIX: esta herramienta NO es "persistente" (ver tool.json) -- cada
+    // el HTML. Esta herramienta NO es "persistente" (ver tool.json) -- cada
     // vez que el usuario vuelve a abrirla, render() reconstruye TODO el
     // HTML de cero (el de antes se destruyó al salir). El propio archivo
     // .js, en cambio, solo se carga y ejecuta UNA vez por sesión de la
@@ -1943,7 +1941,7 @@ registerRenderer("gdd", (() => {
                 panel.innerHTML = `<div class="gdd-doc-error">Esta pestaña no está disponible (falta ${id}.js).</div>`;
             }
         } else if (mod && typeof mod.onShow === "function") {
-            // NUEVO: ya estaba montada -- solo resincroniza el
+            // Ya estaba montada -- solo resincroniza el
             // título/autor (de solo lectura, ver getProyectoMeta)
             // por si se editó en "Documento de Diseño" mientras
             // esta pestaña no estaba a la vista.
@@ -1989,12 +1987,12 @@ registerRenderer("gdd", (() => {
             area.innerHTML = `
             <div class="gdd-tabs-root${localStorage.getItem(TABS_COLLAPSED_KEY) === "1" ? " tabs-collapsed" : ""}" id="gdd-tabs-root">
               <div class="gdd-doctabs-row tool-top-tabs">
-                <div class="gdd-doctabs" id="gdd-doctabs">
-                  <button type="button" class="gdd-doctab active" data-doc="gdd"><span data-icon-slot="description"></span> Documento de Diseño</button>
-                  <button type="button" class="gdd-doctab" data-doc="guion"><span data-icon-slot="movie"></span> Guion</button>
-                  <button type="button" class="gdd-doctab" data-doc="guion-literario"><span data-icon-slot="menu_book"></span> Guion Literario</button>
-                  <button type="button" class="gdd-doctab" data-doc="diseno-sonoro"><span data-icon-slot="music_note"></span> Diseño Sonoro</button>
-                  <button type="button" class="gdd-doctab" data-doc="storyboard"><span data-icon-slot="image"></span> Storyboard</button>
+                <div class="ui-tabs gdd-doctabs" id="gdd-doctabs">
+                  <button type="button" class="ui-tab gdd-doctab active" data-doc="gdd"><span data-icon-slot="description"></span> Documento de Diseño</button>
+                  <button type="button" class="ui-tab gdd-doctab" data-doc="guion"><span data-icon-slot="movie"></span> Guion</button>
+                  <button type="button" class="ui-tab gdd-doctab" data-doc="guion-literario"><span data-icon-slot="menu_book"></span> Guion Literario</button>
+                  <button type="button" class="ui-tab gdd-doctab" data-doc="diseno-sonoro"><span data-icon-slot="music_note"></span> Diseño Sonoro</button>
+                  <button type="button" class="ui-tab gdd-doctab" data-doc="storyboard"><span data-icon-slot="image"></span> Storyboard</button>
                 </div>
               </div>
               <div class="gdd-doc-panel active" id="gdd-doc-panel-gdd">
@@ -2007,27 +2005,27 @@ registerRenderer("gdd", (() => {
                       <div class="gdd-field-row">
                         <div class="gdd-field">
                           <label class="gdd-label">Título del juego</label>
-                          <input class="gdd-input" id="gdd-titulo" type="text" autocomplete="off" placeholder="Mi Juego Increíble"/>
+                          <input class="ui-inp gdd-input" id="gdd-titulo" type="text" autocomplete="off" placeholder="Mi Juego Increíble"/>
                         </div>
                       </div>
                       <div class="gdd-field-row gdd-field-row--2">
-                        <div class="gdd-field"><label class="gdd-label">Autor</label><input class="gdd-input" id="gdd-autor" type="text" autocomplete="off" placeholder="Tu nombre"/></div>
-                        <div class="gdd-field"><label class="gdd-label">Versión</label><input class="gdd-input" id="gdd-version" type="text" autocomplete="off" value="0.1"/></div>
+                        <div class="gdd-field"><label class="gdd-label">Autor</label><input class="ui-inp gdd-input" id="gdd-autor" type="text" autocomplete="off" placeholder="Tu nombre"/></div>
+                        <div class="gdd-field"><label class="gdd-label">Versión</label><input class="ui-inp gdd-input" id="gdd-version" type="text" autocomplete="off" value="0.1"/></div>
                       </div>
                     </div>
                     <div class="gdd-config-group">
                       <div class="gdd-config-group-title">Plantilla base</div>
                       <div class="gdd-plantilla-row">
-                        <select class="gdd-select gdd-tpl-select" id="gdd-tpl-select"></select>
-                        <button type="button" class="gdd-mini-btn gdd-sq-btn" id="gdd-tpl-save" title="Guardar selección actual como plantilla">💾</button>
-                        <button type="button" class="gdd-mini-btn gdd-sq-btn gdd-tpl-delete-btn" id="gdd-tpl-delete" title="Eliminar esta plantilla" style="display:none">🗑</button>
+                        <select class="ui-inp gdd-select gdd-tpl-select" id="gdd-tpl-select"></select>
+                        <button type="button" class="ui-btn sm gdd-mini-btn gdd-sq-btn" id="gdd-tpl-save" title="Guardar selección actual como plantilla">💾</button>
+                        <button type="button" class="ui-btn sm gdd-mini-btn gdd-sq-btn gdd-tpl-delete-btn" id="gdd-tpl-delete" title="Eliminar esta plantilla" style="display:none">🗑</button>
                       </div>
                     </div>
                     <div class="gdd-config-group">
                       <div class="gdd-config-group-title">Enfoques de género (opcionales, se combinan)</div>
                       <div class="gdd-plantilla-row">
-                        <select class="gdd-select" id="gdd-genero-select"></select>
-                        <button type="button" class="gdd-mini-btn gdd-sq-btn" id="gdd-genero-add" title="Añadir este enfoque">➕</button>
+                        <select class="ui-inp gdd-select" id="gdd-genero-select"></select>
+                        <button type="button" class="ui-btn sm gdd-mini-btn gdd-sq-btn" id="gdd-genero-add" title="Añadir este enfoque">➕</button>
                       </div>
                       <div class="gdd-chips" id="gdd-genero-chips"></div>
                     </div>
@@ -2038,8 +2036,8 @@ registerRenderer("gdd", (() => {
                       <span class="gdd-block-title">Secciones del documento</span>
                       <span class="gdd-progress-summary" id="gdd-progress-summary"></span>
                       <div class="gdd-block-actions">
-                        <button type="button" class="gdd-mini-btn" id="gdd-add-std">+ Estándar</button>
-                        <button type="button" class="gdd-mini-btn" id="gdd-add-custom">+ Personalizada</button>
+                        <button type="button" class="ui-btn sm gdd-mini-btn" id="gdd-add-std">+ Estándar</button>
+                        <button type="button" class="ui-btn sm gdd-mini-btn" id="gdd-add-custom">+ Personalizada</button>
                       </div>
                     </div>
                     <div class="gdd-sec-list" id="gdd-sec-list"><div class="gdd-placeholder-sm">Elige una plantilla o añade secciones</div></div>
@@ -2047,15 +2045,15 @@ registerRenderer("gdd", (() => {
                 </div>
 
                 <div class="gdd-left-footer">
-                  <button type="button" class="gdd-mini-btn gdd-clear-btn" id="gdd-clear-btn" title="Vaciar todo el documento">🗑 Vaciar todo</button>
-                  <button type="button" class="gdd-mini-btn" id="gdd-projects-btn" title="Ver mis GDDs guardados">📂 Mis GDDs</button>
-                  <button type="button" class="gdd-generate-btn" id="gdd-save-btn">💾 Guardar</button>
+                  <button type="button" class="ui-btn sm gdd-mini-btn gdd-clear-btn" id="gdd-clear-btn" title="Vaciar todo el documento">🗑 Vaciar todo</button>
+                  <button type="button" class="ui-btn sm gdd-mini-btn" id="gdd-projects-btn" title="Ver mis GDDs guardados">📂 Mis GDDs</button>
+                  <button type="button" class="ui-btn pri gdd-generate-btn" id="gdd-save-btn">💾 Guardar</button>
                 </div>
               </div>
 
               <div class="gdd-right">
                 <div class="gdd-search-bar hidden" id="gdd-search-bar">
-                  <input type="text" class="gdd-search-input" id="gdd-search-input" placeholder="Buscar en el documento…" autocomplete="off"/>
+                  <input type="text" class="ui-inp gdd-search-input" id="gdd-search-input" placeholder="Buscar en el documento…" autocomplete="off"/>
                   <span class="gdd-search-count" id="gdd-search-count"></span>
                   <button type="button" class="gdd-search-nav" id="gdd-search-prev" title="Anterior (Shift+F3)">▲</button>
                   <button type="button" class="gdd-search-nav" id="gdd-search-next" title="Siguiente (F3)">▼</button>
@@ -2068,18 +2066,18 @@ registerRenderer("gdd", (() => {
                 <div class="gdd-result-wrap" id="gdd-result-wrap" style="display:none">
                   <div class="gdd-result-toolbar">
                     <div class="gdd-toggle-group" id="gdd-format-toggle">
-                      <button type="button" class="gdd-toggle-btn" data-fmt="notion">Notion</button>
-                      <button type="button" class="gdd-toggle-btn" data-fmt="obsidian">Obsidian</button>
-                      <button type="button" class="gdd-toggle-btn" data-fmt="txt">TXT</button>
+                      <button type="button" class="ui-btn sm gdd-toggle-btn" data-fmt="notion">Notion</button>
+                      <button type="button" class="ui-btn sm gdd-toggle-btn" data-fmt="obsidian">Obsidian</button>
+                      <button type="button" class="ui-btn sm gdd-toggle-btn" data-fmt="txt">TXT</button>
                     </div>
                     <div class="gdd-toggle-group" id="gdd-view-toggle">
-                      <button type="button" class="gdd-toggle-btn" data-view="estilizado">✨ Estilizado</button>
-                      <button type="button" class="gdd-toggle-btn" data-view="plano">📄 Texto plano</button>
+                      <button type="button" class="ui-btn sm gdd-toggle-btn" data-view="estilizado">✨ Estilizado</button>
+                      <button type="button" class="ui-btn sm gdd-toggle-btn" data-view="plano">📄 Texto plano</button>
                     </div>
-                    <button type="button" class="gdd-mini-btn" id="gdd-fullscreen-btn" title="Pantalla completa">⛶</button>
-                    <button type="button" class="gdd-mini-btn" id="gdd-dl-btn" title="Descargar como archivo">⬇ .md</button>
-                    <button type="button" class="gdd-mini-btn" id="gdd-pdf-btn" title="Exportar a PDF (usa &quot;Guardar como PDF&quot; en el diálogo de impresión)">🖨 PDF</button>
-                    <button type="button" class="gdd-copy-btn" id="gdd-copy-btn">Copiar</button>
+                    <button type="button" class="ui-btn sm gdd-mini-btn" id="gdd-fullscreen-btn" title="Pantalla completa">⛶</button>
+                    <button type="button" class="ui-btn sm gdd-mini-btn" id="gdd-dl-btn" title="Descargar como archivo">⬇ .md</button>
+                    <button type="button" class="ui-btn sm gdd-mini-btn" id="gdd-pdf-btn" title="Exportar a PDF (usa &quot;Guardar como PDF&quot; en el diálogo de impresión)">🖨 PDF</button>
+                    <button type="button" class="ui-btn sm gdd-copy-btn" id="gdd-copy-btn">Copiar</button>
                   </div>
                   <div class="gdd-progress-bar-wrap" id="gdd-progress-bar-wrap">
                     <div class="gdd-progress-bar-fill" id="gdd-progress-bar-fill"></div>
@@ -2094,7 +2092,7 @@ registerRenderer("gdd", (() => {
             <div class="gdd-modal-overlay" id="gdd-modal-std" style="display:none">
               <div class="gdd-modal">
                 <div class="gdd-modal-header"><span>Añadir sección estándar</span><button type="button" class="gdd-modal-close" id="gdd-std-close">✕</button></div>
-                <div class="gdd-modal-search-wrap"><input class="gdd-input" id="gdd-std-search" type="text" autocomplete="off" placeholder="🔍 Buscar sección…"/></div>
+                <div class="gdd-modal-search-wrap"><input class="ui-inp gdd-input" id="gdd-std-search" type="text" autocomplete="off" placeholder="🔍 Buscar sección…"/></div>
                 <div class="gdd-modal-body" id="gdd-modal-std-body"></div>
               </div>
             </div>
@@ -2104,11 +2102,11 @@ registerRenderer("gdd", (() => {
                 <div class="gdd-modal-header"><span>Sección personalizada</span><button type="button" class="gdd-modal-close" id="gdd-custom-close">✕</button></div>
                 <div class="gdd-modal-body">
                   <label class="gdd-label">Nombre de la sección</label>
-                  <input class="gdd-input" id="gdd-custom-name" type="text" autocomplete="off" placeholder="Mi Sección" style="margin-top:4px"/>
+                  <input class="ui-inp gdd-input" id="gdd-custom-name" type="text" autocomplete="off" placeholder="Mi Sección" style="margin-top:4px"/>
                   <label class="gdd-label" style="margin-top:10px;display:block">Subtítulos (uno por línea)</label>
                   <div class="gdd-placeholder-sm">Usa "-" o una tabulación al inicio de una línea para crear un sub-subtítulo dentro de la línea anterior.</div>
                   <textarea class="gdd-custom-subs" id="gdd-custom-subs" placeholder="Personajes&#10;- Protagonista&#10;- Antagonista&#10;Mundo"></textarea>
-                  <button type="button" class="gdd-mini-btn" id="gdd-custom-add" style="margin-top:10px">Añadir sección</button>
+                  <button type="button" class="ui-btn sm gdd-mini-btn" id="gdd-custom-add" style="margin-top:10px">Añadir sección</button>
                 </div>
               </div>
             </div>
@@ -2127,7 +2125,7 @@ registerRenderer("gdd", (() => {
               </div>
             </div>`;
 
-            // NUEVO: íconos reales (nunca emoji) en la barra de pestañas y
+            // Íconos reales (nunca emoji) en la barra de pestañas y
             // en este modal -- se completan async porque render() es
             // síncrono y el icon() de GDD_DOCS.utils necesita el SVG ya
             // cacheado (ver preloadIcons en GDD_DOCS.utils).
@@ -2135,7 +2133,7 @@ registerRenderer("gdd", (() => {
                 area.querySelectorAll("[data-icon-slot]").forEach(el => { el.outerHTML = window.GDD_DOCS.utils.icon(el.dataset.iconSlot); });
             });
 
-            // NUEVO: el botón que oculta/muestra esta tira de pestañas ya
+            // El botón que oculta/muestra esta tira de pestañas ya
             // no vive aquí adentro -- se movió al header genérico de la app
             // (#tabs-hide-btn en main.js, "arriba junto al que esconde la
             // barra izquierda", pedido del usuario), que manipula
@@ -2144,7 +2142,7 @@ registerRenderer("gdd", (() => {
 
             wireDocTabs();
 
-            // NUEVO: restaura la pestaña donde estabas -- reusa el mismo
+            // Restaura la pestaña donde estabas -- reusa el mismo
             // click() que dispara el usuario, así se monta/sincroniza
             // exactamente igual que si lo hubieras elegido a mano, sin
             // duplicar esa lógica aquí.
@@ -2160,7 +2158,7 @@ registerRenderer("gdd", (() => {
             if (saved) aplicarPayload(saved);
             else if ($("gdd-version")) $("gdd-version").value = "0.1";
 
-            // NUEVO: valores predeterminados desde Settings > Generador de
+            // Valores predeterminados desde Settings > Generador de
             // GDD: solo se aplican si no había un borrador autoguardado
             // (si lo había, esos valores ya reflejan lo que el usuario
             // dejó la última vez, no hay que pisarlos).
@@ -2220,7 +2218,7 @@ registerRenderer("gdd", (() => {
                 const config = buildConfig();
                 const doc = generarGdd(config);
                 if (!doc.trim()) return;
-                // NUEVO: copia con formato: antes solo se copiaba el
+                // Copia con formato: antes solo se copiaba el
                 // markdown como texto plano, así que las imágenes de
                 // Referencias pegaban como un link/texto crudo en Notion en
                 // vez de aparecer embebidas. Ahora se escriben DOS formatos
@@ -2282,7 +2280,7 @@ registerRenderer("gdd", (() => {
         onLeave()  {
             _session++; S.loading = false; clearTimeout(_autosaveTimer); clearTimeout(_inputDebounce);
             document.removeEventListener("mousemove", onDragMove); document.removeEventListener("mouseup", onDragEnd);
-            // NUEVO: le avisa a cada documento externo que se montó
+            // Le avisa a cada documento externo que se montó
             // (guion/guion-literario/diseno-sonoro/storyboard) que hay que
             // soltar sus propios timers/listeners -- el panel entero se va
             // a destruir junto con el resto de esta herramienta.

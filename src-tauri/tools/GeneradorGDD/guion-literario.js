@@ -76,7 +76,7 @@
         ov.innerHTML = `
             <div class="gl-lectura-toolbar">
                 <span class="gl-lectura-title">${U.esc(S.titulo || "Guion literario")}${S.autor ? `: ${U.esc(S.autor)}` : ""}</span>
-                <button type="button" class="gdd-mini-btn" id="gl-lectura-close">${U.icon("close")} Cerrar</button>
+                <button type="button" class="ui-btn sm gdd-mini-btn" id="gl-lectura-close">${U.icon("close")} Cerrar</button>
             </div>
             <div class="gl-lectura-body">
                 ${S.capitulos.map(c => `
@@ -166,7 +166,7 @@
     function currentExport() { return S.formato === "txt" ? exportTxt() : exportMd(); }
 
     // ── Exportar a .docx ─────────────────────────────────────────────
-    // NUEVO (pedido del usuario): un .docx real (formato OOXML -- un ZIP
+    // Un .docx real (formato OOXML -- un ZIP
     // con XML adentro), armado a mano sin librerías externas. Se usan
     // entradas ZIP sin comprimir ("stored") para no depender de que el
     // WebView tenga CompressionStream -- Word abre perfecto un ZIP con
@@ -348,7 +348,7 @@
         modal.style.display = "flex"; body.innerHTML = "Cargando…";
         const nombres = await listarGuardados();
         body.innerHTML = nombres.length
-            ? nombres.map(n => `<div class="gdd-std-row"><span class="gdd-std-name">${U.esc(n)}</span><button type="button" class="gdd-mini-btn" data-open="${U.escAttr(n)}">Abrir</button><button type="button" class="gdd-mini-btn gdd-tpl-delete-btn" data-del="${U.escAttr(n)}">${U.icon("close")}</button></div>`).join("")
+            ? nombres.map(n => `<div class="gdd-std-row"><span class="gdd-std-name">${U.esc(n)}</span><button type="button" class="ui-btn sm gdd-mini-btn" data-open="${U.escAttr(n)}">Abrir</button><button type="button" class="ui-btn sm gdd-mini-btn gdd-tpl-delete-btn" data-del="${U.escAttr(n)}">${U.icon("close")}</button></div>`).join("")
             : `<div class="gdd-placeholder-sm">Todavía no guardaste ningún guion literario.</div>`;
         body.querySelectorAll("[data-open]").forEach(b => b.onclick = () => { cargarDisco(b.dataset.open); modal.style.display = "none"; });
         body.querySelectorAll("[data-del]").forEach(b => b.onclick = () => eliminarDisco(b.dataset.del));
@@ -377,8 +377,8 @@
     // ── Personajes (fichas ricas + imagen) ──────────────────────────────
     function renderPersonajesList() {
         return `
-            <div class="gn-esc-list-title">Personajes <button type="button" class="gdd-mini-btn" id="gl-add-personaje">${U.icon("add")} Personaje</button></div>
-            <button type="button" class="gdd-mini-btn gn-sync-btn" id="gl-sync-personajes" title="Suma los personajes del proyecto combinado vinculado (si hay uno) con los de aquí -- nunca borra ninguno">${U.icon("refresh")} Sincronizar con proyecto combinado</button>
+            <div class="gn-esc-list-title">Personajes <button type="button" class="ui-btn sm gdd-mini-btn" id="gl-add-personaje">${U.icon("add")} Personaje</button></div>
+            <button type="button" class="ui-btn sm gdd-mini-btn gn-sync-btn" id="gl-sync-personajes" title="Suma los personajes del proyecto combinado vinculado (si hay uno) con los de aquí -- nunca borra ninguno">${U.icon("refresh")} Sincronizar con proyecto combinado</button>
             <div class="gn-esc-list">
                 ${S.personajes.map((p, i) => `
                     <div class="gn-esc-item${i === S.activaPersonajeIdx ? " active" : ""}" data-pidx="${i}">
@@ -396,11 +396,11 @@
                     ${p.imagen ? `<img src="${p.imagen}" alt=""/>` : `<span>${U.icon("image")}<br>Imagen</span>`}
                     <input type="file" accept="image/*" id="gl-pj-img-input" class="hidden"/>
                 </label>
-                <input class="gdd-input gl-pj-nombre" id="gl-pj-nombre" value="${U.escAttr(p.nombre)}" placeholder="Nombre del personaje"/>
+                <input class="ui-inp gdd-input gl-pj-nombre" id="gl-pj-nombre" value="${U.escAttr(p.nombre)}" placeholder="Nombre del personaje"/>
               </div>
               <div class="ds-cues-title">Secciones
                 <div class="gl-pj-sec-add-wrap">
-                    <select class="gdd-select" id="gl-pj-sec-preset">
+                    <select class="ui-inp gdd-select" id="gl-pj-sec-preset">
                         <option value="">+ Agregar sección…</option>
                         ${SECCIONES_SUGERIDAS.map(s => `<option value="${U.escAttr(s)}">${U.esc(s)}</option>`).join("")}
                         <option value="__custom__">Personalizada…</option>
@@ -411,7 +411,7 @@
                 ${p.secciones.map((s, i) => `
                     <div class="gl-pj-sec" data-si="${i}">
                         <div class="gl-pj-sec-head">
-                            <input class="gdd-input" data-secf="titulo" data-si="${i}" value="${U.escAttr(s.titulo)}"/>
+                            <input class="ui-inp gdd-input" data-secf="titulo" data-si="${i}" value="${U.escAttr(s.titulo)}"/>
                             <button type="button" class="gn-bloque-del" data-secdel="${i}" title="Borrar sección">${U.icon("close")}</button>
                         </div>
                         <div class="gdd-rich gl-pj-sec-body" contenteditable="true" data-secf="contenido" data-si="${i}" data-placeholder="Escribe aquí…">${s.contenido || ""}</div>
@@ -425,16 +425,16 @@
               <div class="ds-cues-title">Mapa de relaciones</div>
               ${S.personajes.length >= 2 ? relacionesSvg() : `<div class="gdd-placeholder-sm">Agrega al menos 2 personajes para ver el mapa.</div>`}
               <div class="gl-rel-add-row">
-                <select class="gdd-select" id="gl-rel-a">${S.personajes.map(p => `<option value="${p.id}">${U.esc(p.nombre || "Sin nombre")}</option>`).join("")}</select>
-                <select class="gdd-select" id="gl-rel-b">${S.personajes.map(p => `<option value="${p.id}">${U.esc(p.nombre || "Sin nombre")}</option>`).join("")}</select>
-                <input class="gdd-input" id="gl-rel-tipo" placeholder="Tipo de relación (hermanos, rivales, mentor…)"/>
-                <button type="button" class="gdd-mini-btn" id="gl-rel-add">${U.icon("add")} Agregar</button>
+                <select class="ui-inp gdd-select" id="gl-rel-a">${S.personajes.map(p => `<option value="${p.id}">${U.esc(p.nombre || "Sin nombre")}</option>`).join("")}</select>
+                <select class="ui-inp gdd-select" id="gl-rel-b">${S.personajes.map(p => `<option value="${p.id}">${U.esc(p.nombre || "Sin nombre")}</option>`).join("")}</select>
+                <input class="ui-inp gdd-input" id="gl-rel-tipo" placeholder="Tipo de relación (hermanos, rivales, mentor…)"/>
+                <button type="button" class="ui-btn sm gdd-mini-btn" id="gl-rel-add">${U.icon("add")} Agregar</button>
               </div>
               <div class="gl-rel-list">
                 ${S.relaciones.map((r, i) => {
                     const pa = S.personajes.find(p => p.id === r.a), pb = S.personajes.find(p => p.id === r.b);
                     if (!pa || !pb) return "";
-                    return `<div class="gdd-std-row"><span class="gdd-std-name">${U.esc(pa.nombre)} ↔ ${U.esc(pb.nombre)}${r.tipo ? `: ${U.esc(r.tipo)}` : ""}</span><button type="button" class="gdd-mini-btn gdd-tpl-delete-btn" data-reldel="${i}">${U.icon("close")}</button></div>`;
+                    return `<div class="gdd-std-row"><span class="gdd-std-name">${U.esc(pa.nombre)} ↔ ${U.esc(pb.nombre)}${r.tipo ? `: ${U.esc(r.tipo)}` : ""}</span><button type="button" class="ui-btn sm gdd-mini-btn gdd-tpl-delete-btn" data-reldel="${i}">${U.icon("close")}</button></div>`;
                 }).join("")}
               </div>
             </div>`;
@@ -475,11 +475,11 @@
                 <div class="gn-left-scroll">
                   <div class="gn-proyecto-label" id="gl-proyecto-label" title="Se edita desde la pestaña &quot;Documento de Diseño&quot;">${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? ": " + U.esc(S.autor) : "") : "Sin título -- configúralo en \"Documento de Diseño\""}</div>
                   <div class="gdd-toggle-group gn-view-toggle">
-                    <button type="button" class="gdd-toggle-btn${S.vista === "capitulos" ? " active" : ""}" id="gl-view-capitulos">Capítulos</button>
-                    <button type="button" class="gdd-toggle-btn${S.vista === "personajes" ? " active" : ""}" id="gl-view-personajes">Personajes${S.personajes.length ? ` (${S.personajes.length})` : ""}</button>
+                    <button type="button" class="ui-btn sm gdd-toggle-btn${S.vista === "capitulos" ? " active" : ""}" id="gl-view-capitulos">Capítulos</button>
+                    <button type="button" class="ui-btn sm gdd-toggle-btn${S.vista === "personajes" ? " active" : ""}" id="gl-view-personajes">Personajes${S.personajes.length ? ` (${S.personajes.length})` : ""}</button>
                   </div>
                   ${S.vista === "personajes" ? renderPersonajesList() : `
-                  <div class="gn-esc-list-title">Capítulos <button type="button" class="gdd-mini-btn" id="gl-add-cap">${U.icon("add")} Capítulo</button></div>
+                  <div class="gn-esc-list-title">Capítulos <button type="button" class="ui-btn sm gdd-mini-btn" id="gl-add-cap">${U.icon("add")} Capítulo</button></div>
                   <div class="gn-esc-list" id="gl-cap-list">
                     ${S.capitulos.map((cp, i) => `
                         <div class="gn-esc-item${i === S.activaIdx ? " active" : ""}" data-idx="${i}" draggable="true">
@@ -490,11 +490,11 @@
                   </div>`}
                 </div>
                 <div class="gn-left-footer">
-                  <button type="button" class="gdd-mini-btn" id="gl-new-btn" title="Guion literario nuevo (no borra ningún archivo ya guardado)">${U.icon("add")}</button>
-                  <button type="button" class="gdd-mini-btn gn-footer-del" id="gl-delete-btn" title="Eliminar este guion literario">${U.icon("delete")}</button>
-                  <button type="button" class="gdd-mini-btn" id="gl-projects-btn">${U.icon("folder")} Mis guiones</button>
+                  <button type="button" class="ui-btn sm gdd-mini-btn" id="gl-new-btn" title="Guion literario nuevo (no borra ningún archivo ya guardado)">${U.icon("add")}</button>
+                  <button type="button" class="ui-btn sm gdd-mini-btn gn-footer-del" id="gl-delete-btn" title="Eliminar este guion literario">${U.icon("delete")}</button>
+                  <button type="button" class="ui-btn sm gdd-mini-btn" id="gl-projects-btn">${U.icon("folder")} Mis guiones</button>
                   <div class="gn-save-menu-wrap">
-                    <button type="button" class="gdd-generate-btn" id="gl-save-btn">${U.icon("save")} Guardar ${U.icon("expand_more")}</button>
+                    <button type="button" class="ui-btn pri gdd-generate-btn" id="gl-save-btn">${U.icon("save")} Guardar ${U.icon("expand_more")}</button>
                     <div class="gn-save-menu hidden" id="gl-save-menu">
                       <button type="button" data-saveact="proyecto">${U.icon("save")} Guardar como proyecto</button>
                       <button type="button" data-saveact="descargar">${U.icon("download")} Descargar archivo (.${S.formato === "txt" ? "txt" : "md"})</button>
@@ -520,13 +520,13 @@
                 ` : `<div class="gdd-result-empty"><div class="gdd-empty-icon">${U.icon("image")}</div><div class="gdd-empty-text">Agrega un personaje a la izquierda para empezar</div></div>`) : (c ? `
                 <div class="gl-editor">
                   <div class="gdd-field-row gdd-field-row--2">
-                    <input class="gdd-input gl-cap-title" id="gl-cap-titulo" style="flex:2" value="${U.escAttr(c.titulo)}" placeholder="Título del capítulo"/>
-                    <select class="gdd-select" id="gl-cap-estado" style="flex:1">
+                    <input class="ui-inp gdd-input gl-cap-title" id="gl-cap-titulo" style="flex:2" value="${U.escAttr(c.titulo)}" placeholder="Título del capítulo"/>
+                    <select class="ui-inp gdd-select" id="gl-cap-estado" style="flex:1">
                         ${ESTADOS.map(s => `<option value="${s.id}"${c.estado === s.id ? " selected" : ""}>${s.label}</option>`).join("")}
                     </select>
-                    <button type="button" class="gdd-mini-btn" id="gl-lectura-btn" title="Leer todos los capítulos seguidos, de un tirón">${U.icon("menu_book")} Modo lectura</button>
+                    <button type="button" class="ui-btn sm gdd-mini-btn" id="gl-lectura-btn" title="Leer todos los capítulos seguidos, de un tirón">${U.icon("menu_book")} Modo lectura</button>
                   </div>
-                  <input class="gdd-input gl-cap-notas" id="gl-cap-notas" value="${U.escAttr(c.notas)}" placeholder="Sinopsis / notas de este capítulo (qué tiene que pasar)…"/>
+                  <input class="ui-inp gdd-input gl-cap-notas" id="gl-cap-notas" value="${U.escAttr(c.notas)}" placeholder="Sinopsis / notas de este capítulo (qué tiene que pasar)…"/>
                   <textarea class="gl-cap-body" id="gl-cap-contenido" placeholder="Escribe la escena en prosa… (Ctrl + scroll para hacer zoom)">${U.esc(c.contenido)}</textarea>
                   <div class="gl-progress-row">
                     <div class="gl-wordcount">${wordCount(c.contenido)} palabras</div>
@@ -536,13 +536,13 @@
             </div>
             <div class="gdd-result-toolbar gn-export-bar">
                 <div class="gdd-toggle-group" id="gl-format-toggle">
-                    <button type="button" class="gdd-toggle-btn${S.formato !== "txt" ? " active" : ""}" data-fmt="notion">Notion/Obsidian</button>
-                    <button type="button" class="gdd-toggle-btn${S.formato === "txt" ? " active" : ""}" data-fmt="txt">TXT</button>
+                    <button type="button" class="ui-btn sm gdd-toggle-btn${S.formato !== "txt" ? " active" : ""}" data-fmt="notion">Notion/Obsidian</button>
+                    <button type="button" class="ui-btn sm gdd-toggle-btn${S.formato === "txt" ? " active" : ""}" data-fmt="txt">TXT</button>
                 </div>
                 <span class="gn-stats" title="Tiempo de lectura estimado a ~220 palabras por minuto">${stats.words} palabras totales · ≈ ${stats.minutos} min de lectura</span>
-                <button type="button" class="gdd-mini-btn" id="gl-dl-btn">${U.icon("download")} Descargar</button>
-                <button type="button" class="gdd-mini-btn" id="gl-dl-docx">${U.icon("download")} .docx</button>
-                <button type="button" class="gdd-copy-btn" id="gl-copy-btn">Copiar</button>
+                <button type="button" class="ui-btn sm gdd-mini-btn" id="gl-dl-btn">${U.icon("download")} Descargar</button>
+                <button type="button" class="ui-btn sm gdd-mini-btn" id="gl-dl-docx">${U.icon("download")} .docx</button>
+                <button type="button" class="ui-btn sm gdd-copy-btn" id="gl-copy-btn">Copiar</button>
             </div>
             <div class="gdd-modal-overlay" id="gl-modal-guardados" style="display:none">
               <div class="gdd-modal">

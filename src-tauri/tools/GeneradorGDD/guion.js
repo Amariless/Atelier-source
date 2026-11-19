@@ -16,10 +16,8 @@
 //     en el campo PERSONAJE de cada diálogo,
 //   · estado por escena (Borrador/Revisión/Final) + color de rotulado,
 //   · notas/beat de la escena (separadas del contenido real, para planear
-//     antes de escribir),
-//   · reordenar escenas arrastrando (igual que las columnas de Sistema),
-//   · duplicar escena,
-//   · estimación de páginas/minutos de metraje (convención estándar de la
+//     antes de escribir),   · reordenar escenas arrastrando (igual que las columnas de Sistema),
+//   · duplicar escena,   · estimación de páginas/minutos de metraje (convención estándar de la
 //     industria: ~1 página = ~1 minuto de pantalla, ~235 palabras/página).
 (function () {
     const U = window.GDD_DOCS.utils;
@@ -63,7 +61,7 @@
     }
     function nuevoBloque(tipo) {
         if (tipo === "dialogo") return { tipo: "dialogo", personaje: "", texto: "", acotacion: "" };
-        // NUEVO: bloque de "Elección" (rama de diálogo) -- inspirado en
+        // Bloque de "Elección" (rama de diálogo) -- inspirado en
         // herramientas de narrativa interactiva tipo Twine/ink, para
         // cuando el guion es de un juego con decisiones del jugador en
         // vez de una escena lineal de cine.
@@ -154,7 +152,7 @@
     }
 
     // ── Exportado ────────────────────────────────────────────────────
-    // NUEVO: en modo "libre" el encabezado es solo el título de texto que
+    // En modo "libre" el encabezado es solo el título de texto que
     // haya puesto el usuario -- en modo "cine" sigue siendo la convención
     // INT./EXT. - LUGAR - MOMENTO de siempre.
     function encabezadoTexto(escena) {
@@ -327,8 +325,8 @@
             ? nombres.map(n => `
                 <div class="gdd-std-row">
                     <span class="gdd-std-name">${U.esc(n)}</span>
-                    <button type="button" class="gdd-mini-btn" data-open="${U.escAttr(n)}">Abrir</button>
-                    <button type="button" class="gdd-mini-btn gdd-tpl-delete-btn" data-del="${U.escAttr(n)}">${U.icon("delete")}</button>
+                    <button type="button" class="ui-btn sm gdd-mini-btn" data-open="${U.escAttr(n)}">Abrir</button>
+                    <button type="button" class="ui-btn sm gdd-mini-btn gdd-tpl-delete-btn" data-del="${U.escAttr(n)}">${U.icon("delete")}</button>
                 </div>`).join("")
             : `<div class="gdd-placeholder-sm">Todavía no guardaste ningún guion.</div>`;
         body.querySelectorAll("[data-open]").forEach(b => b.onclick = () => { cargarDisco(b.dataset.open); modal.style.display = "none"; });
@@ -374,22 +372,22 @@
                 <div class="gn-left-scroll">
                   <div class="gn-proyecto-label" id="gn-proyecto-label" title="Se edita desde la pestaña &quot;Documento de Diseño&quot;">${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? ": " + U.esc(S.autor) : "") : "Sin título -- configúralo en \"Documento de Diseño\""}</div>
                   <div class="gdd-toggle-group gn-view-toggle">
-                    <button type="button" class="gdd-toggle-btn${S.vista === "escenas" ? " active" : ""}" id="gn-view-escenas">Escenas</button>
-                    <button type="button" class="gdd-toggle-btn${S.vista === "personajes" ? " active" : ""}" id="gn-view-personajes">Personajes${S.personajes.length ? ` (${S.personajes.length})` : ""}</button>
+                    <button type="button" class="ui-btn sm gdd-toggle-btn${S.vista === "escenas" ? " active" : ""}" id="gn-view-escenas">Escenas</button>
+                    <button type="button" class="ui-btn sm gdd-toggle-btn${S.vista === "personajes" ? " active" : ""}" id="gn-view-personajes">Personajes${S.personajes.length ? ` (${S.personajes.length})` : ""}</button>
                   </div>
                   ${S.formatoElegido ? `
                   <div class="gdd-toggle-group gn-formato-toggle" title="Cine: convención INT./EXT. - LUGAR - MOMENTO. Libre: solo un título de texto, para guiones de juego/audio/cómic que no son cine. Cambiarlo se aplica a TODAS las escenas.">
-                    <button type="button" class="gdd-toggle-btn${S.formatoEscena !== "libre" ? " active" : ""}" id="gn-fmt-cine">Formato cine</button>
-                    <button type="button" class="gdd-toggle-btn${S.formatoEscena === "libre" ? " active" : ""}" id="gn-fmt-libre">Formato libre</button>
+                    <button type="button" class="ui-btn sm gdd-toggle-btn${S.formatoEscena !== "libre" ? " active" : ""}" id="gn-fmt-cine">Formato cine</button>
+                    <button type="button" class="ui-btn sm gdd-toggle-btn${S.formatoEscena === "libre" ? " active" : ""}" id="gn-fmt-libre">Formato libre</button>
                   </div>` : ""}
                   ${S.vista === "personajes" ? renderPersonajesList() : renderEscenasList()}
                 </div>
                 <div class="gn-left-footer">
-                  <button type="button" class="gdd-mini-btn" id="gn-new-btn" title="Guion nuevo (no borra ningún archivo ya guardado)">${U.icon("add")}</button>
-                  <button type="button" class="gdd-mini-btn gn-footer-del" id="gn-delete-btn" title="Eliminar este guion">${U.icon("delete")}</button>
-                  <button type="button" class="gdd-mini-btn" id="gn-projects-btn">${U.icon("folder")} Mis guiones</button>
+                  <button type="button" class="ui-btn sm gdd-mini-btn" id="gn-new-btn" title="Guion nuevo (no borra ningún archivo ya guardado)">${U.icon("add")}</button>
+                  <button type="button" class="ui-btn sm gdd-mini-btn gn-footer-del" id="gn-delete-btn" title="Eliminar este guion">${U.icon("delete")}</button>
+                  <button type="button" class="ui-btn sm gdd-mini-btn" id="gn-projects-btn">${U.icon("folder")} Mis guiones</button>
                   <div class="gn-save-menu-wrap">
-                    <button type="button" class="gdd-generate-btn" id="gn-save-btn">${U.icon("save")} Guardar ${U.icon("expand_more")}</button>
+                    <button type="button" class="ui-btn pri gdd-generate-btn" id="gn-save-btn">${U.icon("save")} Guardar ${U.icon("expand_more")}</button>
                     <div class="gn-save-menu hidden" id="gn-save-menu">
                       <button type="button" data-saveact="proyecto">${U.icon("save")} Guardar como proyecto</button>
                       <button type="button" data-saveact="descargar">${U.icon("download")} Descargar archivo (.${currentExt()})</button>
@@ -402,23 +400,23 @@
                 ${e ? `
                 <div class="gn-esc-editor">
                   ${S.formatoEscena === "libre" ? `
-                  <div class="gdd-field"><label class="gdd-label">Título de la escena</label><input class="gdd-input" id="gn-enc-titulo" value="${U.escAttr(e.titulo)}" placeholder="Ej: El jugador encuentra la llave"/></div>
+                  <div class="gdd-field"><label class="gdd-label">Título de la escena</label><input class="ui-inp gdd-input" id="gn-enc-titulo" value="${U.escAttr(e.titulo)}" placeholder="Ej: El jugador encuentra la llave"/></div>
                   ` : `
                   <div class="gdd-field-row gdd-field-row--3">
                     <div class="gdd-field"><label class="gdd-label">Tipo</label>
-                      <select class="gdd-select" id="gn-enc-tipo">
+                      <select class="ui-inp gdd-select" id="gn-enc-tipo">
                         <option value="INT."${e.encabezado.tipo === "INT." ? " selected" : ""}>INT.</option>
                         <option value="EXT."${e.encabezado.tipo === "EXT." ? " selected" : ""}>EXT.</option>
                         <option value="INT./EXT."${e.encabezado.tipo === "INT./EXT." ? " selected" : ""}>INT./EXT.</option>
                       </select>
                     </div>
-                    <div class="gdd-field"><label class="gdd-label">Lugar</label><input class="gdd-input" id="gn-enc-lugar" value="${U.escAttr(e.encabezado.lugar)}" placeholder="TALLER DEL PROTAGONISTA"/></div>
-                    <div class="gdd-field"><label class="gdd-label">Momento</label><input class="gdd-input" id="gn-enc-momento" value="${U.escAttr(e.encabezado.momento)}" placeholder="DÍA"/></div>
+                    <div class="gdd-field"><label class="gdd-label">Lugar</label><input class="ui-inp gdd-input" id="gn-enc-lugar" value="${U.escAttr(e.encabezado.lugar)}" placeholder="TALLER DEL PROTAGONISTA"/></div>
+                    <div class="gdd-field"><label class="gdd-label">Momento</label><input class="ui-inp gdd-input" id="gn-enc-momento" value="${U.escAttr(e.encabezado.momento)}" placeholder="DÍA"/></div>
                   </div>
                   `}
                   <div class="gn-esc-meta-row">
                     <div class="gdd-field"><label class="gdd-label">Estado</label>
-                      <select class="gdd-select" id="gn-enc-estado">
+                      <select class="ui-inp gdd-select" id="gn-enc-estado">
                         ${ESTADOS.map(s => `<option value="${s.id}"${e.estado === s.id ? " selected" : ""}>${s.label}</option>`).join("")}
                       </select>
                     </div>
@@ -427,16 +425,16 @@
                         ${COLORES.map(c => `<button type="button" class="gn-color-swatch${e.color === c ? " active" : ""}" data-color="${c}" style="${c ? `background:${c}` : "background:transparent;border-style:dashed"}" title="${c || "Sin color"}"></button>`).join("")}
                       </div>
                     </div>
-                    <button type="button" class="gdd-mini-btn gn-dup-btn" id="gn-dup-esc" title="Duplicar esta escena">${U.icon("content_copy")} Duplicar</button>
+                    <button type="button" class="ui-btn sm gdd-mini-btn gn-dup-btn" id="gn-dup-esc" title="Duplicar esta escena">${U.icon("content_copy")} Duplicar</button>
                   </div>
                   <textarea class="gn-esc-notas" id="gn-esc-notas" placeholder="Notas / beat de esta escena (qué tiene que pasar, propósito narrativo…): no sale en el guion final">${U.esc(e.notas)}</textarea>
                   <div class="gn-bloques" id="gn-bloques">
                     ${e.bloques.map((b, j) => renderBloque(b, j)).join("") || `<div class="gdd-placeholder-sm">Agrega acción o diálogo abajo.</div>`}
                   </div>
                   <div class="gn-add-row">
-                    <button type="button" class="gdd-mini-btn" id="gn-add-accion">${U.icon("add")} Acción</button>
-                    <button type="button" class="gdd-mini-btn" id="gn-add-dialogo">${U.icon("add")} Diálogo</button>
-                    <button type="button" class="gdd-mini-btn" id="gn-add-eleccion" title="Rama de diálogo con opciones (para guiones de juego con decisiones del jugador)">${U.icon("add")} Elección</button>
+                    <button type="button" class="ui-btn sm gdd-mini-btn" id="gn-add-accion">${U.icon("add")} Acción</button>
+                    <button type="button" class="ui-btn sm gdd-mini-btn" id="gn-add-dialogo">${U.icon("add")} Diálogo</button>
+                    <button type="button" class="ui-btn sm gdd-mini-btn" id="gn-add-eleccion" title="Rama de diálogo con opciones (para guiones de juego con decisiones del jugador)">${U.icon("add")} Elección</button>
                   </div>
                 </div>` : `<div class="gdd-result-empty"><div class="gdd-empty-icon">${U.icon("folder")}</div><div class="gdd-empty-text">Agrega una escena a la izquierda para empezar</div></div>`}
               </div>
@@ -454,7 +452,7 @@
 
     function renderEscenasList() {
         return `
-            <div class="gn-esc-list-title">Escenas <button type="button" class="gdd-mini-btn" id="gn-add-esc">${U.icon("add")} Escena</button></div>
+            <div class="gn-esc-list-title">Escenas <button type="button" class="ui-btn sm gdd-mini-btn" id="gn-add-esc">${U.icon("add")} Escena</button></div>
             <div class="gn-esc-list" id="gn-esc-list">
                 ${S.escenas.map((es, i) => `
                     <div class="gn-esc-item${i === S.activaIdx ? " active" : ""}" data-idx="${i}" draggable="true" style="${es.color ? `border-left-color:${es.color}` : ""}">
@@ -466,13 +464,13 @@
     }
     function renderPersonajesList() {
         return `
-            <div class="gn-esc-list-title">Personajes <button type="button" class="gdd-mini-btn" id="gn-add-personaje">${U.icon("add")} Personaje</button></div>
-            <button type="button" class="gdd-mini-btn gn-sync-btn" id="gn-sync-personajes" title="Suma los personajes del proyecto combinado vinculado (si hay uno) con los de aquí -- nunca borra ninguno">${U.icon("refresh")} Sincronizar con proyecto combinado</button>
+            <div class="gn-esc-list-title">Personajes <button type="button" class="ui-btn sm gdd-mini-btn" id="gn-add-personaje">${U.icon("add")} Personaje</button></div>
+            <button type="button" class="ui-btn sm gdd-mini-btn gn-sync-btn" id="gn-sync-personajes" title="Suma los personajes del proyecto combinado vinculado (si hay uno) con los de aquí -- nunca borra ninguno">${U.icon("refresh")} Sincronizar con proyecto combinado</button>
             <div class="gn-personajes-list" id="gn-personajes-list">
                 ${S.personajes.map((p, i) => `
                     <div class="gn-personaje-card" data-i="${i}">
                         <div class="gn-personaje-card-head">
-                            <input class="gdd-input" data-pf="nombre" data-i="${i}" value="${U.escAttr(p.nombre)}" placeholder="NOMBRE DEL PERSONAJE"/>
+                            <input class="ui-inp gdd-input" data-pf="nombre" data-i="${i}" value="${U.escAttr(p.nombre)}" placeholder="NOMBRE DEL PERSONAJE"/>
                             <button type="button" class="gn-esc-del" data-pdel="${i}" title="Borrar personaje">${U.icon("close")}</button>
                         </div>
                         <textarea class="gn-personaje-desc" data-pf="descripcion" data-i="${i}" placeholder="Descripción, motivación, arco…">${U.esc(p.descripcion)}</textarea>
@@ -491,7 +489,7 @@
             return `<div class="gn-bloque gn-bloque--eleccion" data-j="${j}">
                 <div class="gn-bloque-elc-head">
                     <span class="gn-bloque-elc-tag">Elección</span>
-                    <input class="gdd-input gn-eleccion-destino" data-j="${j}" value="${U.escAttr(b.destino)}" placeholder="Lleva a… (opcional)"/>
+                    <input class="ui-inp gdd-input gn-eleccion-destino" data-j="${j}" value="${U.escAttr(b.destino)}" placeholder="Lleva a… (opcional)"/>
                     <button type="button" class="gn-bloque-del" data-j="${j}">${U.icon("close")}</button>
                 </div>
                 <textarea class="gn-bloque-txt" data-j="${j}" placeholder="Texto de la opción que ve el jugador…">${U.esc(b.texto)}</textarea>
@@ -499,8 +497,8 @@
         }
         return `<div class="gn-bloque gn-bloque--dialogo" data-j="${j}">
             <div class="gn-bloque-dlg-head">
-                <input class="gdd-input gn-personaje" list="gn-personajes-datalist" data-j="${j}" value="${U.escAttr(b.personaje)}" placeholder="PERSONAJE"/>
-                <input class="gdd-input gn-acotacion" data-j="${j}" value="${U.escAttr(b.acotacion)}" placeholder="(acotación, opcional)"/>
+                <input class="ui-inp gdd-input gn-personaje" list="gn-personajes-datalist" data-j="${j}" value="${U.escAttr(b.personaje)}" placeholder="PERSONAJE"/>
+                <input class="ui-inp gdd-input gn-acotacion" data-j="${j}" value="${U.escAttr(b.acotacion)}" placeholder="(acotación, opcional)"/>
                 <button type="button" class="gn-bloque-del" data-j="${j}">${U.icon("close")}</button>
             </div>
             <textarea class="gn-bloque-txt" data-j="${j}" placeholder="Línea de diálogo…">${U.esc(b.texto)}</textarea>
@@ -514,13 +512,13 @@
         return `
         <div class="gdd-result-toolbar gn-export-bar">
             <div class="gdd-toggle-group" id="gn-format-toggle">
-                <button type="button" class="gdd-toggle-btn${S.formato === "notion" || S.formato === undefined ? " active" : ""}" data-fmt="notion">Notion/Obsidian</button>
-                <button type="button" class="gdd-toggle-btn${S.formato === "fountain" ? " active" : ""}" data-fmt="fountain">Fountain (.fountain)</button>
-                <button type="button" class="gdd-toggle-btn${S.formato === "txt" ? " active" : ""}" data-fmt="txt">TXT</button>
+                <button type="button" class="ui-btn sm gdd-toggle-btn${S.formato === "notion" || S.formato === undefined ? " active" : ""}" data-fmt="notion">Notion/Obsidian</button>
+                <button type="button" class="ui-btn sm gdd-toggle-btn${S.formato === "fountain" ? " active" : ""}" data-fmt="fountain">Fountain (.fountain)</button>
+                <button type="button" class="ui-btn sm gdd-toggle-btn${S.formato === "txt" ? " active" : ""}" data-fmt="txt">TXT</button>
             </div>
             <span class="gn-stats" title="Estimación estándar de la industria: ~235 palabras por página, ~1 página por minuto de pantalla">≈ ${stats.paginas.toFixed(1)} pág. · ≈ ${Math.max(1, Math.round(stats.minutos))} min · ${stats.words} palabras</span>
-            <button type="button" class="gdd-mini-btn" id="gn-dl-btn">${U.icon("download")} Descargar</button>
-            <button type="button" class="gdd-copy-btn" id="gn-copy-btn">Copiar</button>
+            <button type="button" class="ui-btn sm gdd-mini-btn" id="gn-dl-btn">${U.icon("download")} Descargar</button>
+            <button type="button" class="ui-btn sm gdd-copy-btn" id="gn-copy-btn">Copiar</button>
         </div>`;
     }
 
@@ -555,7 +553,7 @@
                     scheduleAutosave(); render();
                 };
             });
-            // NUEVO: reordenar escenas arrastrando (mismo patrón que las
+            // Reordenar escenas arrastrando (mismo patrón que las
             // columnas arrastrables de Sistema).
             let dragIdx = null;
             root.querySelectorAll(".gn-esc-item[draggable]").forEach(el => {
@@ -577,7 +575,7 @@
             });
         }
 
-        // NUEVO: alternar entre formato de cine (INT./EXT./LUGAR/MOMENTO) y
+        // Alternar entre formato de cine (INT./EXT./LUGAR/MOMENTO) y
         // formato libre (solo título) -- pedido del usuario ("guion parece
         // muy cuadriculada... se supone que es guion general").
         const fmtCineBtn = $("gn-fmt-cine"), fmtLibreBtn = $("gn-fmt-libre");
@@ -675,7 +673,7 @@
         };
     }
 
-    // NUEVO: mezcla el roster de personajes de este guion con el de un
+    // Mezcla el roster de personajes de este guion con el de un
     // proyecto combinado (si este guion está vinculado a alguno) -- suma
     // lo que falte de cada lado, nunca borra. Ver GDD_DOCS.utils en ui.js.
     async function sincronizarPersonajesProyecto() {
@@ -701,7 +699,7 @@
         async mount(container) {
             root = container;
             root.classList.add("gn-container");
-            // NUEVO: ya no se crea una primera escena automáticamente --
+            // Ya no se crea una primera escena automáticamente --
             // eso pasaba por alto el popup de elegir formato. Ahora la
             // lista arranca vacía y el primer clic en "+ Escena" es el que
             // dispara el popup (ver abrirModalFormatoInicial).
@@ -720,7 +718,7 @@
             refreshComboBadge();
         },
         onShow: syncProyecto,
-        // NUEVO: puente para "Abrir" desde el modal de Proyecto combinado
+        // Puente para "Abrir" desde el modal de Proyecto combinado
         // de OTRA pestaña -- ver openLinkedDoc en ui.js.
         open(filename) { return cargarDisco(filename); },
         unmount() { clearTimeout(saveDebounce); document.removeEventListener("click", onDocClickCloseSaveMenu); },
