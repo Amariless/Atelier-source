@@ -1322,3 +1322,18 @@ html .ex-select { min-width: 150px; }
 }
 #yd-undo-bar button:hover { background: var(--bg-hover); }
 @media (prefers-reduced-motion: reduce) { #yd-undo-bar { transition: none; } }
+
+/* ── Correcciones de la barra y de las tarjetas ───────────────────────── */
+/* "Buscar" y "Cancelar" ocupan lo mismo: el botón no crece ni salta de línea. */
+.yd-fetch-btn { min-width: 112px; justify-content: center; white-space: nowrap; flex: none; }
+.yd-fetch-btn.busy { background: transparent; color: var(--text-primary); border-color: var(--border); }
+/* El destello de "buscando" nunca debe salirse de la tarjeta. */
+.yd-track-card.skeleton { position: relative; overflow: hidden; }
+/* Cancelar solo se ofrece mientras la descarga corre o espera turno. */
+.yd-cancel-btn { display: none; }
+.yd-track-card.run .yd-cancel-btn, .yd-track-card.wait .yd-cancel-btn {
+    display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; cursor: pointer;
+    color: var(--text-secondary); background: transparent; border: 1px solid var(--border); border-radius: var(--radius);
+}
+.yd-cancel-btn:hover { color: var(--error); border-color: var(--error); }
+.yd-cancel-btn svg.ic { width: 14px; height: 14px; }

@@ -808,7 +808,7 @@ async function doCopySpecs() {
     try {
         const text = await invoke("sys_specs_text");
         if (box) box.textContent = text;
-        await navigator.clipboard.writeText(text);
+        await window.AtelierClipboard.writeText(text);
         btn.innerHTML = `${icon("check_circle")} ¡Copiado!`;
     } catch (e) {
         alert("No se pudo obtener la info del sistema: " + (e.message || e));

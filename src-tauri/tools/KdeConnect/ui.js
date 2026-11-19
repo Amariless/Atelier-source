@@ -115,7 +115,7 @@ async function showInstallCommand() {
     q("kc-cmd").textContent = info.command;
     q("kc-cmd-wrap").classList.remove("hidden");
     q("kc-copy-btn").onclick = async function() {
-        try { await navigator.clipboard.writeText(info.command); this.textContent = "Copiado"; }
+        try { await window.AtelierClipboard.writeText(info.command); this.textContent = "Copiado"; }
         catch (e) { this.textContent = "No se pudo copiar"; }
         setTimeout(() => { this.textContent = "Copiar"; }, 1500);
     };

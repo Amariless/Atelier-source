@@ -392,6 +392,9 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") closePopover
 
 // ── Enlace copiado (solo Música) ───────────────────
 const LINK_RE = /^https?:\/\/(www\.|m\.|music\.)?(youtube\.com|youtu\.be|soundcloud\.com|[\w-]+\.bandcamp\.com|open\.spotify\.com)\//i;
+// Lectura del portapapeles para toda la app. navigator.clipboard.readText no
+// funciona en WebKitGTK, así que se usa el plugin de Tauri (permiso
+// clipboard-manager:allow-read-text en capabilities/default.json).
 async function readClipboard() {
     try {
         const cm = window.__TAURI__?.clipboardManager;
@@ -399,6 +402,32 @@ async function readClipboard() {
         return (txt || "").trim();
     } catch (e) { return ""; }
 }
+async function writeClipboard(text) {
+    const cm = window.__TAURI__?.clipboardManager;
+    if (cm?.writeText) return cm.writeText(String(text));
+    return navigator.clipboard.writeText(String(text));
+}
+// Imagen copiada -> Blob PNG (o null si no hay ninguna).
+async function readClipboardImage() {
+    const cm = window.__TAURI__?.clipboardManager;
+    if (cm?.readImage) {
+        try {
+            const img = await cm.readImage();
+            const { width, height } = await img.size();
+            const rgba = await img.rgba();
+            const canvas = document.createElement("canvas");
+            canvas.width = width; canvas.height = height;
+            canvas.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(rgba), width, height), 0, 0);
+            return await new Promise(res => canvas.toBlob(res, "image/png"));
+        } catch (e) { return null; }
+    }
+    for (const item of (await navigator.clipboard.read?.().catch(() => [])) || []) {
+        const type = item.types.find(t => t.startsWith("image/"));
+        if (type) return item.getType(type);
+    }
+    return null;
+}
+window.AtelierClipboard = { readText: readClipboard, writeText: writeClipboard, readImage: readClipboardImage };
 async function refreshClip() {
     const txt = await readClipboard();
     const next = LINK_RE.test(txt) ? txt : null;

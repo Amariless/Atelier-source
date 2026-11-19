@@ -567,7 +567,7 @@
         root.querySelectorAll("#ds-format-toggle [data-fmt]").forEach(btn => {
             btn.onclick = () => { S.formato = btn.dataset.fmt; scheduleAutosave(); root.querySelectorAll("#ds-format-toggle [data-fmt]").forEach(b => b.classList.toggle("active", b === btn)); };
         });
-        $("ds-copy-btn").onclick = () => { navigator.clipboard.writeText(currentExport()).then(() => { $("ds-copy-btn").innerHTML = `${U.icon("check")} Copiado`; setTimeout(() => { if ($("ds-copy-btn")) $("ds-copy-btn").textContent = "Copiar"; }, 1200); }); };
+        $("ds-copy-btn").onclick = () => { window.AtelierClipboard.writeText(currentExport()).then(() => { $("ds-copy-btn").innerHTML = `${U.icon("check")} Copiado`; setTimeout(() => { if ($("ds-copy-btn")) $("ds-copy-btn").textContent = "Copiar"; }, 1200); }); };
         $("ds-dl-btn").onclick = () => {
             const name = `${U.slugFrom(S.titulo || "diseno-sonoro")}.${currentExt()}`;
             const blob = new Blob([currentExport()], { type: "text/plain" });

@@ -1572,23 +1572,9 @@ function loadImageBlobIntoCoverEditor(blob) {
 // evento paste, así funciona con solo apretar el botón (sin necesitar que
 // el usuario haga foco en ningún lado primero).
 async function pasteCoverFromClipboard() {
-    try {
-        if (!navigator.clipboard?.read) {
-            alert("Este navegador no soporta pegar imágenes por botón: prueba Ctrl+V.");
-            return;
-        }
-        const items = await navigator.clipboard.read();
-        for (const item of items) {
-            const type = item.types.find(t => t.startsWith("image/"));
-            if (!type) continue;
-            const blob = await item.getType(type);
-            loadImageBlobIntoCoverEditor(blob);
-            return;
-        }
-        alert("No hay ninguna imagen copiada en el portapapeles ahora mismo.");
-    } catch (e) {
-        alert("No se pudo leer el portapapeles: " + (e.message || e));
-    }
+    const blob = await window.AtelierClipboard.readImage();
+    if (!blob) { alert("No hay ninguna imagen copiada en el portapapeles ahora mismo."); return; }
+    loadImageBlobIntoCoverEditor(blob);
 }
 
 // ════════════════════════════════════════════════════════════

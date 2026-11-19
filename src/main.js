@@ -1018,7 +1018,7 @@ function _showUpdateCommand(info) {
         const act = e.target.closest("[data-act]")?.dataset.act;
         if (act === "close") close();
         if (act === "copy") {
-            try { await navigator.clipboard.writeText(UPDATE_CMD_LINUX); e.target.textContent = "Copiado"; }
+            try { await window.AtelierClipboard.writeText(UPDATE_CMD_LINUX); e.target.textContent = "Copiado"; }
             catch (_) { e.target.textContent = "Selecciona y copia el texto"; }
         }
     });

@@ -617,7 +617,7 @@
         root.querySelectorAll("#gn-format-toggle [data-fmt]").forEach(btn => {
             btn.onclick = () => { S.formato = btn.dataset.fmt; scheduleAutosave(); root.querySelectorAll("#gn-format-toggle [data-fmt]").forEach(b => b.classList.toggle("active", b === btn)); };
         });
-        $("gn-copy-btn").onclick = () => { navigator.clipboard.writeText(currentExport()).then(() => { $("gn-copy-btn").innerHTML = `${U.icon("check")} Copiado`; setTimeout(() => { if ($("gn-copy-btn")) $("gn-copy-btn").textContent = "Copiar"; }, 1200); }); };
+        $("gn-copy-btn").onclick = () => { window.AtelierClipboard.writeText(currentExport()).then(() => { $("gn-copy-btn").innerHTML = `${U.icon("check")} Copiado`; setTimeout(() => { if ($("gn-copy-btn")) $("gn-copy-btn").textContent = "Copiar"; }, 1200); }); };
         $("gn-dl-btn").onclick = () => {
             const name = `${U.slugFrom(S.titulo || "guion")}.${currentExt()}`;
             const blob = new Blob([currentExport()], { type: "text/plain" });

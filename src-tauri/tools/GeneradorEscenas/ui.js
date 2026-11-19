@@ -199,7 +199,7 @@ registerRenderer("scene", (() => {
             const tags  = [...c.querySelectorAll(".sc-tag")].map(t => t.textContent.trim()).join(" · ");
             lines.push(`${i + 1}. ${title}${tags ? "\n   " + tags : ""}`);
         });
-        navigator.clipboard.writeText(lines.join("\n\n")).catch(() => {});
+        window.AtelierClipboard.writeText(lines.join("\n\n")).catch(() => {});
         const btn = $("sc-copy-all");
         if (!btn) return;
         btn.textContent = "✓ Copiado";
@@ -286,7 +286,7 @@ registerRenderer("scene", (() => {
             card.querySelectorAll(".sc-hex-chip").forEach(chip => {
                 chip.onclick = (e) => {
                     e.stopPropagation();
-                    navigator.clipboard.writeText(chip.dataset.hex).catch(() => {});
+                    window.AtelierClipboard.writeText(chip.dataset.hex).catch(() => {});
                     chip.classList.add("copied");
                     setTimeout(() => chip.classList.remove("copied"), 900);
                 };
@@ -299,7 +299,7 @@ registerRenderer("scene", (() => {
 
             card.querySelector(".sc-copy-card").onclick = (e) => {
                 e.stopPropagation();
-                navigator.clipboard.writeText(sceneCopyText(sc)).catch(() => {});
+                window.AtelierClipboard.writeText(sceneCopyText(sc)).catch(() => {});
                 const b = card.querySelector(".sc-copy-card");
                 b.textContent = "✓";
                 setTimeout(() => { b.textContent = "⧉"; }, 1200);
@@ -420,7 +420,7 @@ registerRenderer("scene", (() => {
             card.querySelectorAll(".sc-hex-chip").forEach(chip => {
                 chip.onclick = (e) => {
                     e.stopPropagation();
-                    navigator.clipboard.writeText(chip.dataset.hex).catch(() => {});
+                    window.AtelierClipboard.writeText(chip.dataset.hex).catch(() => {});
                     chip.classList.add("copied");
                     setTimeout(() => chip.classList.remove("copied"), 900);
                 };
@@ -430,7 +430,7 @@ registerRenderer("scene", (() => {
             card.querySelector(".sc-saved-del").onclick = () => deleteSaved(i);
             card.querySelector(".sc-copy-card").onclick = (e) => {
                 e.stopPropagation();
-                navigator.clipboard.writeText(sceneCopyText(sc)).catch(() => {});
+                window.AtelierClipboard.writeText(sceneCopyText(sc)).catch(() => {});
                 const b = card.querySelector(".sc-copy-card");
                 b.textContent = "✓";
                 setTimeout(() => { b.textContent = "⧉"; }, 1200);

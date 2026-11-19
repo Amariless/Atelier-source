@@ -1597,6 +1597,7 @@ pub fn run() {
             metadata::find_cover_candidates,
             // downloader (audio downloader: motor Rust)
             downloader::dl_fetch_info,
+            downloader::dl_cancel,
             downloader::dl_download,
             downloader::dl_move_file,
             downloader::dl_rename_file,
@@ -1753,4 +1754,43 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+#[cfg(test)]
+mod regex_sanity {
+    /// Las expresiones regulares viven en `Lazy` y solo se compilan al usarlas:
+    /// una inválida hace entrar en pánico la primera vez que se necesita (en
+    /// producción, un comando que nunca responde). Este test compila todos los
+    /// literales `Regex::new(...)` del código fuente.
+    #[test]
+    fn every_regex_literal_compiles() {
+        let sources = [
+            ("downloader.rs", include_str!("downloader.rs")),
+            ("explorer.rs", include_str!("explorer.rs")),
+            ("metadata.rs", include_str!("metadata.rs")),
+            ("kdeconnect.rs", include_str!("kdeconnect.rs")),
+            ("genre_taxonomy.rs", include_str!("genre_taxonomy.rs")),
+            ("syncthing.rs", include_str!("syncthing.rs")),
+            ("systool.rs", include_str!("systool.rs")),
+            ("linux_updates.rs", include_str!("linux_updates.rs")),
+        ];
+        let mut checked = 0;
+        // r"…" y r#"…"#: el literal termina en comillas seguidas de tantas # como abrió.
+        for hashes in ["", "#", "##"] {
+            let finder = regex::Regex::new(&format!(
+                r#"(?s)Regex::new\(\s*r{h}"(.*?)"{h}\s*\)"#,
+                h = hashes
+            ))
+            .unwrap();
+            for (name, src) in sources {
+                for cap in finder.captures_iter(src) {
+                    let pat = &cap[1];
+                    if let Err(e) = regex::Regex::new(pat) {
+                        panic!("regex inválida en {name}: {pat}\n{e}");
+                    }
+                    checked += 1;
+                }
+            }
+        }
+        assert!(checked > 20, "el test no encontró las regex ({checked})");
+    }
 }

@@ -113,7 +113,7 @@ fn primary_artist(s: &str) -> String {
 }
 
 static ALT_SEP: Lazy<Regex> = Lazy::new(|| Regex::new(r"\s*[|｜·•／/]\s*").unwrap());
-static NUM_PREFIX: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\d{1,3}[\s.\-–-:]+").unwrap());
+static NUM_PREFIX: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\d{1,3}[\s.:\-–]+").unwrap());
 static MULTI_SPACE: Lazy<Regex> = Lazy::new(|| Regex::new(r"\s{2,}").unwrap());
 static TRAILING_DASH: Lazy<Regex> = Lazy::new(|| Regex::new(r"\s*-\s*$").unwrap());
 static LEADING_DASH: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\s*-\s*").unwrap());
@@ -499,50 +499,114 @@ pub(crate) async fn ensure_ytdlp() -> Result<PathBuf, String> {
     download_ytdlp().await
 }
 
+
+// ══════════════════════════════════════════════════════════════════════════
+//  TRABAJOS CANCELABLES
+//  Cada búsqueda/descarga corre como tarea propia con una clave; `dl_cancel`
+//  la aborta y, como yt-dlp se lanza con kill_on_drop, el proceso muere con
+//  ella. Un pánico dentro del trabajo se devuelve como error en vez de dejar
+//  la llamada sin respuesta.
+// ══════════════════════════════════════════════════════════════════════════
+
+static JOBS: Lazy<std::sync::Mutex<std::collections::HashMap<String, tokio::task::AbortHandle>>> =
+    Lazy::new(Default::default);
+
+async fn run_job<T, F>(key: String, fut: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: std::future::Future<Output = Result<T, String>> + Send + 'static,
+{
+    let handle = tokio::spawn(fut);
+    if let Ok(mut jobs) = JOBS.lock() {
+        // Si ya había uno con esa clave (reintento), se cancela el anterior.
+        if let Some(old) = jobs.insert(key.clone(), handle.abort_handle()) { old.abort(); }
+    }
+    let res = handle.await;
+    if let Ok(mut jobs) = JOBS.lock() { jobs.remove(&key); }
+    match res {
+        Ok(r) => r,
+        Err(e) if e.is_cancelled() => Err("Cancelado".to_string()),
+        Err(e) => Err(format!("Error interno: {e}")),
+    }
+}
+
+/// Cancela una búsqueda o descarga en curso. Devuelve false si ya no estaba.
+#[tauri::command]
+pub fn dl_cancel(job: String) -> bool {
+    let handle = JOBS.lock().ok().and_then(|mut jobs| jobs.remove(&job));
+    match handle {
+        Some(h) => { h.abort(); true }
+        None => false,
+    }
+}
+
 // ══════════════════════════════════════════════════════════════════════════
 //  EJECUCIÓN DE yt-dlp
 // ══════════════════════════════════════════════════════════════════════════
 
-pub(crate) async fn run_ytdlp(args: &[&str], timeout_secs: u64) -> Result<(i32, String, String), String> {
-    let mut cmd = Command::new(ensure_ytdlp().await?);
-    cmd.arg("--no-warnings");
-    // FIX (downloader #1, tildes/ñ rotos): PYTHONIOENCODING/PYTHONUTF8 no
-    // alcanzan porque el .exe de yt-dlp es un build congelado (PyInstaller)
-    // que decide su propia codificación de salida vía locale.getpreferredencoding()
-    // ANTES de que esas variables de entorno tengan efecto sobre ese cálculo
-    // interno. Confirmado con una prueba directa: sin --encoding utf-8,
-    // "Rosalía" volvía como bytes cp1252 (0xCD suelto) en vez de UTF-8 (0xC3 0x8D).
-    // yt-dlp expone --encoding para forzar esto explícitamente, sin depender
-    // del entorno heredado.
-    cmd.arg("--encoding").arg("utf-8");
-    cmd.args(args);
-    cmd.stdout(Stdio::piped());
-    cmd.stderr(Stdio::piped());
-    cmd.stdin(Stdio::null());
-    // Si vence el tiempo de espera (o se cancela la búsqueda) el proceso
-    // muere con el futuro, en vez de quedarse huérfano consumiendo red.
+/// Proceso de yt-dlp listo para lanzar: salida capturada, sin entrada, UTF-8
+/// forzado (el binario congelado decide su codificación antes de leer el
+/// entorno, de ahí también `--encoding` en cada llamada), sin ventana en
+/// Windows y en su propio grupo de procesos para poder matarlo entero.
+fn ytdlp_command(bin: PathBuf) -> Command {
+    let mut cmd = Command::new(bin);
+    cmd.arg("--no-warnings").arg("--encoding").arg("utf-8");
+    cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).stdin(Stdio::null());
+    cmd.env("PYTHONIOENCODING", "utf-8").env("PYTHONUTF8", "1");
     cmd.kill_on_drop(true);
-    // FIX (downloader #1): yt-dlp es Python por debajo. Sin forzar la
-    // codificación, en Windows su salida estándar cae al codepage de la
-    // consola heredado del proceso padre (casi nunca UTF-8) porque aquí no
-    // hay una consola real adjunta (CREATE_NO_WINDOW): así que cualquier
-    // título/artista con tilde o "ñ" llega como bytes que no son UTF-8
-    // válido y String::from_utf8_lossy los reemplaza por "?" / el símbolo
-    // de reemplazo. Esto ya se hacía para el subproceso Python de
-    // run_tool() en lib.rs pero nunca se replicó aquí.
-    cmd.env("PYTHONIOENCODING", "utf-8");
-    cmd.env("PYTHONUTF8", "1");
     #[cfg(windows)]
     cmd.creation_flags(CREATE_NO_WINDOW);
+    #[cfg(unix)]
+    cmd.process_group(0);
+    cmd
+}
 
+/// Mata un proceso y todo lo que lanzó. yt-dlp es un ejecutable de PyInstaller:
+/// su arrancador crea un proceso hijo con Python y `kill_on_drop` solo alcanza
+/// al primero, así que sin esto una descarga cancelada seguiría bajando.
+fn kill_process_tree(pid: u32) {
+    #[cfg(unix)]
+    {
+        let _ = std::process::Command::new("kill")
+            .args(["-KILL", "--", &format!("-{pid}")])
+            .stdout(Stdio::null()).stderr(Stdio::null()).stdin(Stdio::null())
+            .status();
+    }
+    #[cfg(windows)]
+    {
+        let mut cmd = std::process::Command::new("taskkill");
+        cmd.args(["/PID", &pid.to_string(), "/F", "/T"]);
+        cmd.stdout(Stdio::null()).stderr(Stdio::null()).stdin(Stdio::null());
+        std::os::windows::process::CommandExt::creation_flags(&mut cmd, CREATE_NO_WINDOW);
+        let _ = cmd.status();
+    }
+}
+
+/// Al soltarse (cancelación, tiempo agotado, error) mata el árbol de procesos.
+/// `disarm` cuando el proceso terminó solo, para no tocar un pid reutilizado.
+struct TreeGuard(Option<u32>);
+impl TreeGuard {
+    fn disarm(&mut self) { self.0 = None; }
+}
+impl Drop for TreeGuard {
+    fn drop(&mut self) {
+        if let Some(pid) = self.0.take() { kill_process_tree(pid); }
+    }
+}
+
+pub(crate) async fn run_ytdlp(args: &[&str], timeout_secs: u64) -> Result<(i32, String, String), String> {
+    let mut cmd = ytdlp_command(ensure_ytdlp().await?);
+    cmd.args(args);
     let child = cmd
         .spawn()
         .map_err(|e| format!("No se pudo iniciar yt-dlp: {e}. ¿Está instalado y en PATH?"))?;
+    let mut guard = TreeGuard(child.id());
 
     let output = tokio::time::timeout(Duration::from_secs(timeout_secs), child.wait_with_output())
         .await
         .map_err(|_| "yt-dlp: tiempo de espera agotado".to_string())?
         .map_err(|e| format!("Error ejecutando yt-dlp: {e}"))?;
+    guard.disarm();
 
     let code = output.status.code().unwrap_or(-1);
     let stdout = String::from_utf8_lossy(&output.stdout).to_string();
@@ -578,22 +642,12 @@ async fn run_ytdlp_download_streaming(
     args: &[String],
     timeout_secs: u64,
 ) -> Result<(i32, String), String> {
-    let mut cmd = Command::new(ensure_ytdlp().await?);
-    cmd.arg("--no-warnings");
-    cmd.arg("--encoding").arg("utf-8");
+    let mut cmd = ytdlp_command(ensure_ytdlp().await?);
     cmd.args(args);
-    cmd.stdout(Stdio::piped());
-    cmd.stderr(Stdio::piped());
-    cmd.stdin(Stdio::null());
-    cmd.kill_on_drop(true);
-    cmd.env("PYTHONIOENCODING", "utf-8");
-    cmd.env("PYTHONUTF8", "1");
-    #[cfg(windows)]
-    cmd.creation_flags(CREATE_NO_WINDOW);
-
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("No se pudo iniciar yt-dlp: {e}. ¿Está instalado y en PATH?"))?;
+    let mut guard = TreeGuard(child.id());
 
     let stdout = child.stdout.take().ok_or("no se pudo leer la salida de yt-dlp")?;
     let stderr = child.stderr.take().ok_or("no se pudo leer la salida de yt-dlp")?;
@@ -628,13 +682,15 @@ async fn run_ytdlp_download_streaming(
 
     let wait_result = tokio::time::timeout(Duration::from_secs(timeout_secs), child.wait()).await;
     let status = match wait_result {
-        Ok(Ok(s)) => s,
+        Ok(Ok(s)) => { guard.disarm(); s }
         Ok(Err(e)) => {
+            drop(guard);
             let _ = stdout_task.await;
             let _ = stderr_task.await;
             return Err(format!("Error ejecutando yt-dlp: {e}"));
         }
         Err(_) => {
+            drop(guard);
             let _ = child.kill().await;
             let _ = stdout_task.await;
             let _ = stderr_task.await;
@@ -1187,7 +1243,11 @@ async fn run_ytdlp_with_retry(progress: Option<&ProgressCtx<'_>>, args: Vec<Stri
 // comportamiento de siempre (compatible con llamadas viejas sin el
 // parámetro).
 #[tauri::command]
-pub async fn dl_fetch_info(url: String, smart_search: Option<bool>) -> Result<serde_json::Value, String> {
+pub async fn dl_fetch_info(url: String, smart_search: Option<bool>, job: Option<String>) -> Result<serde_json::Value, String> {
+    run_job(job.unwrap_or_else(|| "fetch".to_string()), fetch_info(url, smart_search)).await
+}
+
+async fn fetch_info(url: String, smart_search: Option<bool>) -> Result<serde_json::Value, String> {
     let smart_search = smart_search.unwrap_or(true);
     let url = clean_url(&url);
     let plat = detect_platform(&url);
@@ -1411,19 +1471,6 @@ pub(crate) fn is_probably_video_url(url: &str) -> bool {
 // de sugerencias viva.
 static SEARCH_SUGGEST_PID: Lazy<std::sync::Mutex<Option<u32>>> = Lazy::new(|| std::sync::Mutex::new(None));
 
-#[cfg(windows)]
-fn kill_pid_best_effort(pid: u32) {
-    let mut cmd = Command::new("taskkill");
-    cmd.args(["/PID", &pid.to_string(), "/F", "/T"]);
-    cmd.stdout(Stdio::null());
-    cmd.stderr(Stdio::null());
-    cmd.stdin(Stdio::null());
-    cmd.creation_flags(CREATE_NO_WINDOW);
-    let _ = cmd.spawn(); // fire-and-forget -- no importa si taskkill tarda o falla
-}
-#[cfg(not(windows))]
-fn kill_pid_best_effort(_pid: u32) {}
-
 #[tauri::command]
 pub async fn dl_search_suggestions(query: String) -> Result<Vec<serde_json::Value>, String> {
     let q = query.trim();
@@ -1437,12 +1484,11 @@ pub async fn dl_search_suggestions(query: String) -> Result<Vec<serde_json::Valu
 
     if let Ok(mut guard) = SEARCH_SUGGEST_PID.lock() {
         if let Some(old_pid) = guard.take() {
-            kill_pid_best_effort(old_pid);
+            kill_process_tree(old_pid);
         }
     }
 
-    let mut cmd = Command::new(ensure_ytdlp().await?);
-    cmd.arg("--no-warnings").arg("--encoding").arg("utf-8");
+    let mut cmd = ytdlp_command(ensure_ytdlp().await?);
     // FIX (velocidad, ronda nueva): sin esto, yt-dlp usa sus reintentos por
     // defecto (10, con backoff) ante cualquier hipo de red -- para un
     // desplegable que se re-arma en cada tecleo eso es exactamente lo
@@ -1460,13 +1506,6 @@ pub async fn dl_search_suggestions(query: String) -> Result<Vec<serde_json::Valu
         "%(title)s|||%(duration)s|||%(channel)s|||%(webpage_url)s|||%(thumbnail)s",
         &search_query,
     ]);
-    cmd.stdout(Stdio::piped());
-    cmd.stderr(Stdio::piped());
-    cmd.stdin(Stdio::null());
-    cmd.env("PYTHONIOENCODING", "utf-8");
-    cmd.env("PYTHONUTF8", "1");
-    #[cfg(windows)]
-    cmd.creation_flags(CREATE_NO_WINDOW);
 
     let child = match cmd.spawn() {
         Ok(c) => c,
@@ -1477,12 +1516,14 @@ pub async fn dl_search_suggestions(query: String) -> Result<Vec<serde_json::Valu
         *guard = Some(pid);
     }
 
+    let mut tree = TreeGuard(my_pid);
     let awaited = tokio::time::timeout(Duration::from_secs(15), child.wait_with_output()).await;
+    if matches!(awaited, Ok(Ok(_))) { tree.disarm(); }
 
     // Si nadie más ya lo reemplazó (una búsqueda más nueva empezó mientras
     // esta esperaba), limpiar el PID guardado -- ya terminó, no hace falta
     // que una futura búsqueda intente matar un proceso que ya no existe
-    // (kill_pid_best_effort no rompe nada si lo hiciera, pero así queda
+    // (kill_process_tree no rompe nada si lo hiciera, pero así queda
     // prolijo).
     if let (Some(pid), Ok(mut guard)) = (my_pid, SEARCH_SUGGEST_PID.lock()) {
         if *guard == Some(pid) { *guard = None; }
@@ -1753,7 +1794,58 @@ fn resolve_downloads_dir(custom_folder: &Option<String>) -> Result<PathBuf, Stri
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn dl_download(
+    app: AppHandle,
+    url: String,
+    quality: String,
+    title_clean: String,
+    tracks: Vec<PlaylistTrackIn>,
+    indices: Option<Vec<usize>>,
+    source_abr: Option<f64>,
+    custom_folder: Option<String>,
+    artist: Option<String>,
+    thumbnail_url: Option<String>,
+    token: Option<String>,
+    format: Option<String>,
+    keep_existing: Option<bool>,
+) -> Result<String, String> {
+    // Las playlists comparten una sola clave; cada descarga suelta usa su token.
+    let key = if tracks.is_empty() { token.clone().unwrap_or_default() } else { "playlist".to_string() };
+    let dir = resolve_downloads_dir(&custom_folder)?;
+    let titles: Vec<String> = if tracks.is_empty() {
+        vec![title_clean.clone()]
+    } else {
+        tracks.iter().map(|t| if t.title.is_empty() { t.title_raw.clone() } else { t.title.clone() }).collect()
+    };
+    let res = run_job(
+        format!("dl:{key}"),
+        download_inner(app, url, quality, title_clean, tracks, indices, source_abr, custom_folder, artist, thumbnail_url, token, format, keep_existing),
+    )
+    .await;
+    if matches!(&res, Err(e) if e == "Cancelado") {
+        titles.iter().for_each(|t| remove_partial_files(&dir, t));
+    }
+    res
+}
+
+/// Borra lo que yt-dlp deja a medias al cancelar (`.part`, `.ytdl`, fragmentos)
+/// de un título concreto; nunca toca archivos terminados.
+fn remove_partial_files(dir: &Path, title: &str) {
+    let safe = sanitize_filename(title);
+    if safe.is_empty() { return; }
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    for e in rd.flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        let partial = name.ends_with(".part") || name.ends_with(".ytdl") || name.contains(".part-Frag") || name.contains(".temp.");
+        if partial && name.starts_with(&format!("{safe}.")) {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn download_inner(
     app: AppHandle,
     url: String,
     quality: String,
@@ -2332,5 +2424,40 @@ mod dup_tests {
         assert!(hit.exact);
         assert!(scan_for_duplicate(&root, "x - nada", "nada de nada").is_none());
         let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
+#[cfg(test)]
+mod net_tests {
+    use super::*;
+
+    // Necesita red y yt-dlp: se corre a mano con `cargo test net_tests -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn fetch_info_search_returns() {
+        let t = std::time::Instant::now();
+        let r = tauri::async_runtime::block_on(dl_fetch_info("ytsearch1:daft punk one more time".into(), Some(true), None));
+        println!("fetch_info tardó {:?}: {:?}", t.elapsed(), r.as_ref().map(|v| v["title"].clone()));
+        assert!(r.is_ok(), "{r:?}");
+    }
+
+    #[test]
+    #[ignore]
+    fn cancel_aborts_fetch_and_kills_ytdlp() {
+        tauri::async_runtime::block_on(async {
+            let job = tokio::spawn(dl_fetch_info("ytsearch1:daft punk around the world".into(), Some(true), Some("t-cancel".into())));
+            tokio::time::sleep(Duration::from_millis(1500)).await;
+            assert!(dl_cancel("t-cancel".into()), "el trabajo debía estar activo");
+            let r = job.await.unwrap();
+            assert_eq!(r.unwrap_err(), "Cancelado");
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            let alive = std::process::Command::new("pgrep").args(["-f", "ytsearch1:daft punk around the world"]).status().map(|s| s.success()).unwrap_or(false);
+            assert!(!alive, "yt-dlp quedó vivo tras cancelar");
+        });
+    }
+
+    #[test]
+    fn cancel_unknown_job_is_false() {
+        assert!(!dl_cancel("no-existe".into()));
     }
 }

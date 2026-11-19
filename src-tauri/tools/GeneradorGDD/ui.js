@@ -2236,9 +2236,9 @@ registerRenderer("gdd", (() => {
                         "text/html": new Blob([html], { type: "text/html" }),
                     });
                     navigator.clipboard.write([item]).then(flashCopy)
-                        .catch(() => navigator.clipboard.writeText(doc).then(flashCopy));
+                        .catch(() => window.AtelierClipboard.writeText(doc).then(flashCopy));
                 } else {
-                    navigator.clipboard.writeText(doc).then(flashCopy);
+                    window.AtelierClipboard.writeText(doc).then(flashCopy);
                 }
             };
             $("gdd-dl-btn").onclick = descargarMd;

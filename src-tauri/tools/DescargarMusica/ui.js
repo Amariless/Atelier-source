@@ -520,11 +520,21 @@ const PLATFORM_CODES = {
     "YouTube":"YT","YouTube Music":"YM","Spotify":"SP","SoundCloud":"SC","Bandcamp":"BC",
     "Deezer":"DZ","Tidal":"TD","Twitch":"TW","Web":"WEB","Búsqueda":"BUS",
 };
-function setFetchLabel(btn, text) {
-    const sp = btn.querySelector("span");
-    if (sp) sp.textContent = text; else btn.textContent = text;
-}
 const ICN = (n) => (window.AtelierIcons ? window.AtelierIcons.svg(n) : "");
+
+// El botón principal es "Buscar" y, mientras hay una búsqueda en curso, pasa a
+// ser "Cancelar" (mismo ancho, ver .yd-fetch-btn en style.css).
+function setFetchBusy(btn, busy) {
+    if (!btn) return;
+    btn.classList.toggle("busy", busy);
+    btn.innerHTML = `${ICN(busy ? "x" : "search")}<span>${busy ? "Cancelar" : "Buscar"}</span>`;
+}
+
+function cancelFetch() {
+    if (!S.fetching) return;
+    S._fetchCancelled = true;
+    invoke("dl_cancel", { job: "fetch" }).catch(() => {});
+}
 function platGlyph(name) { return ICN(name === "Búsqueda" ? "search" : "link"); }
 // Portada provisional: degradado estable según el título (aún no hay carátula real).
 function coverGradient(seed) {
@@ -580,6 +590,7 @@ function cardBodyHtml(idx, entry) {
 </div>
 <div class="yd-card-actions">
   <span class="yd-dur">${entry.duration||""}</span>
+  <button class="yd-cancel-btn" id="yd-cancel-${idx}" title="Cancelar descarga">${ICN("x")}</button>
   <button class="yd-play-btn" id="yd-play-${idx}" title="Reproducir" style="display:none">▶</button>
   <button class="yd-move-btn" id="yd-move-${idx}" title="Mover a la carpeta Música">${ICN("music")}</button>
   <button class="yd-redown-btn" id="yd-redown-${idx}" title="Volver a descargar">${ICN("refresh")}</button>
@@ -844,6 +855,9 @@ function wireCardEvents(card, idx, entry) {
             });
         };
     }
+
+    const cancelBtn = card.querySelector(`#yd-cancel-${idx}`);
+    if (cancelBtn) cancelBtn.onclick = () => cancelCardDownload(card);
 
     const playBtn = card.querySelector(`#yd-play-${idx}`);
     if (playBtn) {
@@ -1200,7 +1214,7 @@ registerRenderer("downloader", {
         </div>
       </div>
       <button class="ui-btn tg yd-smart-btn" id="yd-smart-toggle">${ICN("zap")}<span>Inteligente</span></button>
-      <button class="ui-btn pri yd-action-btn" id="yd-fetch-btn">${ICN("search")}<span>Buscar</span></button>
+      <button class="ui-btn pri yd-action-btn yd-fetch-btn" id="yd-fetch-btn">${ICN("search")}<span>Buscar</span></button>
     </div>
     <div class="yd-suggest-dropdown" id="yd-suggest-dropdown" style="display:none"></div>
     <div class="yd-supported">
@@ -1288,12 +1302,13 @@ registerRenderer("downloader", {
         });
         q("yd-url").addEventListener("keydown", e => { if(e.key==="Enter") { hideSuggestDropdown(); doFetch(); } });
         q("yd-paste-btn").addEventListener("click", async () => {
-            try {
-                const text = await navigator.clipboard.readText();
-                q("yd-url").value = text.trim();
-                q("yd-plat-icon").innerHTML = platGlyph(detectPlatform(text));
-                hideSuggestDropdown();
-            } catch(_) {}
+            const text = await window.AtelierClipboard.readText();
+            if (!text) return;
+            const input = q("yd-url");
+            input.value = text;
+            q("yd-plat-icon").innerHTML = platGlyph(detectPlatform(text));
+            hideSuggestDropdown();
+            input.focus();
         });
         q("yd-clear-btn").addEventListener("click", () => {
             q("yd-url").value = "";
@@ -1307,7 +1322,7 @@ registerRenderer("downloader", {
             localStorage.setItem("alejo-dl-smart-search", S.smartSearch ? "on" : "off");
             renderSmartToggle();
         });
-        q("yd-fetch-btn").addEventListener("click", () => { hideSuggestDropdown(); doFetch(); });
+        q("yd-fetch-btn").addEventListener("click", () => { hideSuggestDropdown(); if (S.fetching) cancelFetch(); else doFetch(); });
         document.addEventListener("click", e => { if (!e.target.closest(".yd-urlbar")) hideSuggestDropdown(); });
 
         const qWrap = q("yd-quality-wrap");
@@ -1589,7 +1604,8 @@ function doFetch() {
     const initialPlatform = isSearch ? "Búsqueda" : detectPlatform(url);
 
     const fb = q("yd-fetch-btn");
-    if (fb) { fb.disabled=true; setFetchLabel(fb, isSearch ? "Buscando…" : "Buscando…"); }
+    S._fetchCancelled = false;
+    setFetchBusy(fb, true);
 
     let activatedIdx;
     const topIdx   = S.singles.length - 1;
@@ -1608,10 +1624,10 @@ function doFetch() {
     }
     showSinglesArea();
 
-    invoke("dl_fetch_info", { url: queryForFetch, smartSearch: effectiveSmartSearch() }).then(msg => {
+    invoke("dl_fetch_info", { url: queryForFetch, smartSearch: effectiveSmartSearch(), job: "fetch" }).then(msg => {
         S.fetching = false;
         S.platform = msg.platform||"Web";
-        if (fb) { fb.disabled=false; setFetchLabel(fb, "Buscar"); }
+        setFetchBusy(fb, false);
 
         if (msg.is_playlist) {
             // Esta card solo existía como "suposición" de que sería un
@@ -1656,7 +1672,13 @@ function doFetch() {
         }
     }).catch(err => {
         S.fetching = false;
-        if (fb) { fb.disabled=false; setFetchLabel(fb, "Buscar"); }
+        setFetchBusy(fb, false);
+        // Cancelada por el usuario: no es un error, la tarjeta provisional se quita sin más.
+        if (S._fetchCancelled || String(err && (err.message || err)) === "Cancelado") {
+            S._fetchCancelled = false;
+            removeSkeletonPlaceholder(activatedIdx);
+            return;
+        }
         if (activatedIdx >= 0) {
             setCardStatus(activatedIdx,"error"); setWave(activatedIdx,false);
             // FIX (pedido del usuario -- "el descargador con link se queda
@@ -1744,6 +1766,24 @@ function drainDownloadQueue() {
     }
 }
 
+// Cancela la descarga de una tarjeta: si está en cola solo se saca de la cola;
+// si ya corre, se aborta el trabajo en Rust (que mata yt-dlp y borra lo parcial).
+function cancelCardDownload(card) {
+    const entry = S.singles.find(s => s && q(`yd-card-${S.singles.indexOf(s)}`) === card);
+    if (!entry) return;
+    const idx = S.singles.indexOf(entry);
+    const queued = _dlQueue.findIndex(j => j.entry === entry);
+    if (queued !== -1) {
+        const [job] = _dlQueue.splice(queued, 1);
+        setCardStatus(idx, "ready");
+        if (job.onSettled) job.onSettled(false);
+        return;
+    }
+    // Las tarjetas de una playlist comparten un solo trabajo; cancelar una cancela el lote.
+    const job = entry._dlToken ? `dl:${entry._dlToken}` : (S._plIdxToSingle ? "dl:playlist" : null);
+    if (job) invoke("dl_cancel", { job }).catch(() => {});
+}
+
 function doDownloadSingle(cardIdx, onSettled) {
     if (S.downloading) {
         const waiting = S.singles[cardIdx];
@@ -1793,10 +1833,14 @@ function doDownloadSingle(cardIdx, onSettled) {
             if (onSettled) onSettled(true);
             drainDownloadQueue();
         })
-        .catch(() => {
-            // El error específico de esta pista ya llegó vía dl-progress
-            // (status "error"), que ya actualizó la card correspondiente.
+        .catch(err => {
             S.downloading = false;
+            // Cancelada por el usuario: Rust no emite evento, así que la tarjeta vuelve a "lista" aquí.
+            // Cualquier otro error ya llegó vía dl-progress (status "error") y pintó la tarjeta.
+            if (String((err && err.message) || err) === "Cancelado") {
+                const idx = S.singles.findIndex(s => s && s._dlToken === token);
+                if (idx !== -1) { resetCardProgress(idx); setCardStatus(idx, "ready"); setWave(idx, false); }
+            }
             if (onSettled) onSettled(false);
             drainDownloadQueue();
         });
@@ -1922,9 +1966,19 @@ function doDownloadPlaylist() {
             window.AlejoNotify?.push(`Se terminó de descargar la playlist "${S.playlistTitle || "seleccionada"}" (${toDownload.length} canción(es))`);
         }
         drainDownloadQueue();
-    }).catch(() => {
+    }).catch(err => {
+        const cards = Object.values(S._plIdxToSingle || {});
         S.downloading = false;
+        S._plIdxToSingle = null;
         if (q_) { q_.disabled = (S.selected.size===0); q_.textContent = "Descargar selección"; }
+        if (String((err && err.message) || err) === "Cancelado") {
+            // Las que no llegaron a terminar vuelven a "lista" (no hay evento de Rust para esto).
+            cards.forEach(i => {
+                if (S.singles[i] && S.singles[i].status !== "done") {
+                    resetCardProgress(i); setCardStatus(i, "ready"); setWave(i, false);
+                }
+            });
+        }
         drainDownloadQueue();
     });
 }

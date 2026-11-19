@@ -1068,7 +1068,7 @@ registerRenderer("syncmanager", {
         // mismo), así que basta con un flash breve en el propio botón en
         // vez de un toast en otro lado de la pantalla.
         const btn = q("#sm-copy-id-btn");
-        navigator.clipboard?.writeText(S.myId).then(() => {
+        window.AtelierClipboard.writeText(S.myId).then(() => {
             if (!btn) return;
             const original = btn.textContent;
             btn.textContent = "¡Copiado!";
