@@ -40,10 +40,6 @@ async fn run_powershell(script: &str) -> Result<String, String> {
     let out = cmd.output().await.map_err(|e| format!("No se pudo ejecutar PowerShell: {e}"))?;
     Ok(decode_console_bytes(&out.stdout))
 }
-#[cfg(not(windows))]
-async fn run_powershell(_script: &str) -> Result<String, String> {
-    Err("Esto usa PowerShell, que solo existe en Windows".to_string())
-}
 
 // ── Monitor de recursos ──
 // Instancia persistente: sysinfo necesita dos lecturas separadas para calcular
@@ -686,7 +682,7 @@ pub async fn sys_suspend_screens(app: AppHandle) -> Result<(), String> {
         let sf = m.scale_factor();
         let pos = m.position();
         let size = m.size();
-        let mut builder = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("suspend.html".into()))
+        let builder = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("suspend.html".into()))
             .position(pos.x as f64 / sf, pos.y as f64 / sf)
             .inner_size(size.width as f64 / sf, size.height as f64 / sf)
             .decorations(false)
@@ -701,9 +697,7 @@ pub async fn sys_suspend_screens(app: AppHandle) -> Result<(), String> {
         // En Linux hace falta pantalla completa real para quedar por encima de
         // los paneles.
         #[cfg(not(windows))]
-        {
-            builder = builder.fullscreen(true);
-        }
+        let builder = builder.fullscreen(true);
         let win = builder.build().map_err(|e| format!("No se pudo crear la ventana de suspensión: {e}"))?;
         let _ = win.set_focus();
         labels.push(label);

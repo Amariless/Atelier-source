@@ -124,7 +124,6 @@
     border-radius: 0;
 }
 .sm-row:last-child { border-bottom: none; }
-.sm-row-icon { font-size: 16px; width: 38px; text-align: center; height: 38px; border-radius: var(--radius-lg); display: grid; place-items: center; background: color-mix(in srgb, var(--tool, var(--accent)) 16%, transparent); color: var(--tool, var(--accent)); flex: none; }
 /* Íconos reales (SVG de
    Material Symbols, bajados una sola vez a icons/ dentro del proyecto,
    ver ui.js/iconSvg()) en vez de caracteres emoji. currentColor hace que
@@ -176,18 +175,6 @@
 .sm-badge.syncing { color: var(--theme-accent,#f0a500); border-color: var(--theme-accent,#f0a500); }
 .sm-badge.paused { color: var(--text-muted,#666); }
 .sm-badge.off { color: var(--error,#e05252); border-color: var(--error,#e05252); }
-.sm-toggle {
-    width: 30px; height: 17px; border-radius: var(--radius-lg);
-    background: var(--border,#333); position: relative; cursor: pointer;
-    flex-shrink: 0; transition: background .15s;
-}
-.sm-toggle::after {
-    content: ""; position: absolute; top: 2px; left: 2px;
-    width: 13px; height: 13px; border-radius: var(--pill);
-    background: var(--text-secondary,#aaa); transition: left .15s, background .15s;
-}
-.sm-toggle.on { background: rgba(240,165,0,.3); }
-.sm-toggle.on::after { left: 15px; background: var(--theme-accent,#f0a500); }
 /* ── Compartir carpeta (checkboxes de dispositivos) ── */
 .sm-share-panel {
     padding: 12px;

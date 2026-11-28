@@ -186,13 +186,12 @@
 /* ── Campos genéricos ── */
 .sis-field { display: flex; flex-direction: column; gap: 6px; }
 .sis-label { letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); font: 500 10px var(--font-mono); }
-.sis-input, .sis-select {
+.sis-input {
     background: var(--bg-base, #0a0a0a); border: 1px solid var(--border);
     border-radius: var(--radius, var(--radius-sm)); color: var(--text-primary);
     font-family: var(--font); font-size: .82rem; padding: 7px 10px; outline: none;
 }
-.sis-input:focus, .sis-select:focus { border-color: var(--accent-dim, var(--accent)); }
-.sis-select { flex: 1; min-width: 140px; }
+.sis-input:focus { border-color: var(--accent-dim, var(--accent)); }
 .sis-badge {
     font-size: 11px;
     padding: 2px 9px;

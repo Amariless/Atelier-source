@@ -514,12 +514,6 @@ function detectPlatform(url) {
     return "Web";
 }
 
-const SMART_SEARCH_ICON = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
-  <circle cx="10" cy="10" r="6.5"/>
-  <line x1="14.6" y1="14.6" x2="20.5" y2="20.5"/>
-  <path d="M7.3 10 L9.1 11.8 L12.7 8.2" fill="none"/>
-</svg>`;
-
 function applyFormatUI() {
     const isVideo = S.format === "mp4";
     const qWrap = q("yd-quality-wrap");

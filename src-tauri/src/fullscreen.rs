@@ -29,7 +29,7 @@ fn get_hwnd(win: &WebviewWindow) -> Result<HWND, String> {
     win.hwnd().map(|h| HWND(h.0)).map_err(|e| e.to_string())
 }
 
-pub fn is_fullscreen_for(label: &str) -> bool {
+fn is_fullscreen_for(label: &str) -> bool {
     SAVED
         .lock()
         .map(|g| g.as_ref().map(|m| m.contains_key(label)).unwrap_or(false))

@@ -39,20 +39,13 @@ async fn run_powershell(script: &str) -> Result<String, String> {
 }
 
 // ══════════════════════════════════════════════════════════════════════════
-//  Captura cruda vía GDI (BitBlt / PrintWindow) -- BGRA, de arriba hacia abajo
+//  Captura cruda vía GDI (BitBlt) -- BGRA, de arriba hacia abajo
 // ══════════════════════════════════════════════════════════════════════════
 #[cfg(windows)]
 mod gdi {
     use windows::Win32::Foundation::{HWND, LPARAM, RECT};
     use windows::Win32::Graphics::Gdi::*;
     use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowRect, GetWindowTextW, IsWindowVisible};
-    use windows::Win32::Storage::Xps::{PrintWindow, PRINT_WINDOW_FLAGS};
-
-    pub struct RawCapture {
-        pub bgra: Vec<u8>,
-        pub width: i32,
-        pub height: i32,
-    }
 
     pub fn virtual_screen_bounds() -> (i32, i32, i32, i32) {
         use windows::Win32::UI::WindowsAndMessaging::{
@@ -79,7 +72,8 @@ mod gdi {
         bmi
     }
 
-    pub fn capture_region(x: i32, y: i32, w: i32, h: i32) -> Result<RawCapture, String> {
+    /// Píxeles BGRA de la región, de arriba hacia abajo.
+    pub fn capture_region(x: i32, y: i32, w: i32, h: i32) -> Result<Vec<u8>, String> {
         if w <= 0 || h <= 0 {
             return Err("Región vacía".to_string());
         }
@@ -112,13 +106,12 @@ mod gdi {
             if ok.is_err() || lines == 0 {
                 return Err("No se pudo capturar la pantalla".to_string());
             }
-            Ok(RawCapture { bgra: buf, width: w, height: h })
+            Ok(buf)
         }
     }
 
     #[derive(Clone)]
     pub struct WindowInfo {
-        pub hwnd: isize,
         pub title: String,
         pub x: i32,
         pub y: i32,
@@ -139,7 +132,7 @@ mod gdi {
                     let w = rect.right - rect.left;
                     let h = rect.bottom - rect.top;
                     if w > 40 && h > 40 {
-                        out.push(WindowInfo { hwnd: hwnd.0 as isize, title, x: rect.left, y: rect.top, w, h });
+                        out.push(WindowInfo { title, x: rect.left, y: rect.top, w, h });
                     }
                 }
             }
@@ -155,49 +148,6 @@ mod gdi {
         out
     }
 
-    pub fn capture_window(hwnd_raw: isize) -> Result<RawCapture, String> {
-        unsafe {
-            let hwnd = HWND(hwnd_raw as *mut core::ffi::c_void);
-            let mut rect = RECT::default();
-            let _ = GetWindowRect(hwnd, &mut rect);
-            let w = rect.right - rect.left;
-            let h = rect.bottom - rect.top;
-            if w <= 0 || h <= 0 {
-                return Err("La ventana no tiene un tamaño válido".to_string());
-            }
-            let hdc_window = GetWindowDC(Some(hwnd));
-            if hdc_window.is_invalid() {
-                return Err("GetWindowDC falló".to_string());
-            }
-            let hdc_mem = CreateCompatibleDC(Some(hdc_window));
-            if hdc_mem.is_invalid() {
-                ReleaseDC(Some(hwnd), hdc_window);
-                return Err("CreateCompatibleDC falló".to_string());
-            }
-            let hbitmap = CreateCompatibleBitmap(hdc_window, w, h);
-            if hbitmap.is_invalid() {
-                let _ = DeleteDC(hdc_mem);
-                ReleaseDC(Some(hwnd), hdc_window);
-                return Err("CreateCompatibleBitmap falló".to_string());
-            }
-            let old = SelectObject(hdc_mem, hbitmap.into());
-            // PW_RENDERFULLCONTENT (2) -- captura el contenido real aunque
-            // la ventana esté tapada por otra, a diferencia de un BitBlt
-            // común contra la pantalla.
-            let ok = PrintWindow(hwnd, hdc_mem, PRINT_WINDOW_FLAGS(2));
-            let mut bmi = dib_header(w, -h);
-            let mut buf = vec![0u8; (w as usize) * (h as usize) * 4];
-            let lines = GetDIBits(hdc_mem, hbitmap, 0, h as u32, Some(buf.as_mut_ptr() as *mut _), &mut bmi, DIB_RGB_COLORS);
-            SelectObject(hdc_mem, old);
-            let _ = DeleteObject(hbitmap.into());
-            let _ = DeleteDC(hdc_mem);
-            ReleaseDC(Some(hwnd), hdc_window);
-            if ok.as_bool() == false || lines == 0 {
-                return Err("No se pudo capturar la ventana".to_string());
-            }
-            Ok(RawCapture { bgra: buf, width: w, height: h })
-        }
-    }
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -282,7 +232,6 @@ mod clip {
 // ══════════════════════════════════════════════════════════════════════════
 #[derive(Serialize)]
 pub struct WindowInfoOut {
-    pub hwnd: i64,
     pub title: String,
     // Coordenadas físicas absolutas: el overlay las usa para resaltar la ventana
     // bajo el puntero.
@@ -298,25 +247,12 @@ pub fn cap_list_windows() -> Vec<WindowInfoOut> {
     {
         gdi::list_windows()
             .into_iter()
-            .map(|w| WindowInfoOut { hwnd: w.hwnd as i64, title: w.title, x: w.x, y: w.y, w: w.w, h: w.h })
+            .map(|w| WindowInfoOut { title: w.title, x: w.x, y: w.y, w: w.w, h: w.h })
             .collect()
     }
     #[cfg(not(windows))]
     {
         Vec::new()
-    }
-}
-
-#[tauri::command]
-pub fn cap_capture_window_to_clipboard(hwnd: i64) -> Result<(), String> {
-    #[cfg(windows)]
-    {
-        let raw = gdi::capture_window(hwnd as isize)?;
-        clip::copy_image(&raw.bgra, raw.width, raw.height)
-    }
-    #[cfg(not(windows))]
-    {
-        Err("No soportado en esta plataforma".to_string())
     }
 }
 
@@ -401,7 +337,7 @@ pub async fn cap_start_region_capture(app: AppHandle, mode: String) -> Result<()
 
         let mode_for_ui = mode.clone();
         if let Ok(mut g) = FROZEN.lock() {
-            *g = Some(FrozenCapture { raw: raw.bgra.clone(), origin_x: ox, origin_y: oy, width: vw, height: vh, mode });
+            *g = Some(FrozenCapture { raw: raw.clone(), origin_x: ox, origin_y: oy, width: vw, height: vh, mode });
         }
 
         let monitors = app.available_monitors().map_err(|e| e.to_string())?;
@@ -417,7 +353,7 @@ pub async fn cap_start_region_capture(app: AppHandle, mode: String) -> Result<()
             // herramienta de recorte).
             let local_x = pos.x - ox;
             let local_y = pos.y - oy;
-            let crop = crop_bgra(&raw.bgra, vw, vh, local_x, local_y, size.width as i32, size.height as i32);
+            let crop = crop_bgra(&raw, vw, vh, local_x, local_y, size.width as i32, size.height as i32);
             let data_url = jpeg_data_url(&crop, size.width as i32, size.height as i32);
 
             let label = format!("sys-capture-{i}");
@@ -830,6 +766,7 @@ pub async fn cap_finish_region_capture(app: AppHandle, x: i32, y: i32, w: i32, h
     }
     #[cfg(not(windows))]
     {
+        let _ = (app, x, y, w, h);
         Err("No soportado en esta plataforma".to_string())
     }
 }

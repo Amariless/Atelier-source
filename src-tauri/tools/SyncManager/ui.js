@@ -4,8 +4,6 @@
 (function () {
 
 function q(sel)    { return document.querySelector(sel); }
-function qa(sel)   { return document.querySelectorAll(sel); }
-function ce(t,c,x) { const e=document.createElement(t); if(c) e.className=c; if(x) e.textContent=x; return e; }
 
 function isOnSyncTab() {
     return !!(typeof ctx !== "undefined" && ctx && ctx.activeTool && ctx.activeTool.id === "SyncManager");

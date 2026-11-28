@@ -405,15 +405,6 @@ pub async fn kc_send_sms(device_id: String, destination: String, message: String
 }
 
 #[tauri::command]
-pub async fn kc_encryption_info(device_id: String) -> Result<String, String> {
-    let (code, out, err) = run_kc(&["--encryption-info", "--device", &device_id], 10).await?;
-    if code != 0 {
-        return Err(if err.trim().is_empty() { "No se pudo obtener la información de cifrado".to_string() } else { err });
-    }
-    Ok(out.trim().to_string())
-}
-
-#[tauri::command]
 pub async fn kc_list_notifications(device_id: String) -> Result<Vec<String>, String> {
     let (code, out, err) = run_kc(&["--list-notifications", "--device", &device_id], 10).await?;
     if code != 0 {

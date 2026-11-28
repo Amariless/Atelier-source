@@ -8,11 +8,6 @@
     // cada archivo que lo necesita lo toma directo de window.__TAURI__,
     // mismo patrón que ya usa DescargarMusica/ui.js.
     const convertFileSrc = p => window.__TAURI__.core.convertFileSrc(p);
-    // "Abrir con el sistema" es Windows o Linux según la
-    // plataforma -- mismo criterio que ya usa Sistema/KdeConnect (ui.js)
-    // para detectarla del lado del frontend (no hay un comando Tauri
-    // dedicado solo para esto).
-    function isWindows() { return /win/i.test(navigator.platform || navigator.userAgent || ""); }
 
     // ── Temas ──
     const applyTheme = id => window.AtelierPrefs.set("atelier-theme", id);

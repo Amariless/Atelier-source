@@ -13,211 +13,75 @@ crate-type = ["rlib"]
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
-# NUEVO (pedido del usuario -- "se demora demasiado en compilar/actualizar"):
-# el perfil "release" (el que usa "Compilar y actualizar", ver
-# build_and_restart en lib.rs) por default de Cargo prioriza el binario más
-# rápido posible (opt-level 3), no la compilación más rápida -- tiene
-# sentido para publicar un producto, pero para una app de uso personal que
-# se recompila seguido mientras se la sigue desarrollando, ese nivel de
-# optimización es un costo que no se nota en el uso diario (nada acá hace
-# cálculo pesado en un loop crítico) pero SÍ se nota, y mucho, en cada
-# "Compilar y actualizar". opt-level más bajo + más unidades de codegen
-# (más paralelismo) + incremental activado en release recortan bastante el
-# tiempo de compilación a cambio de un binario un poco menos optimizado --
-# imperceptible para esta app, con esta cantidad de dependencias (symphonia,
-# image, tauri con varios plugins, etc.) el ahorro es real.
-# Información de depuración reducida: los backtraces conservan archivo:línea,
-# pero target/debug pesa una fracción y enlaza más rápido.
+# Sin información de depuración en las dependencias y solo archivo:línea en el
+# código propio: target/debug ocupa mucho menos y enlaza más rápido.
 [profile.dev]
 debug = "line-tables-only"
 
-[profile.release]
-opt-level = 1
-codegen-units = 256
-incremental = true
+[profile.dev.package."*"]
 debug = false
+
+[profile.release]
 strip = true
 
 [dependencies]
-# NUEVO: se agrega el feature "devtools": sin esto, WebviewWindow::open_devtools()
-# no compila en builds release (solo estaría disponible en debug por defecto).
-# Se usa para poder abrir el inspector con F12 (ver toggle_devtools en lib.rs).
-# NUEVO (ícono de bandeja del sistema): al cerrar con Sync o un
-# pomodoro/temporizador activos, la app se minimiza a la bandeja en vez de
-# cerrar de verdad -- ver tray.rs / on_window_event en lib.rs.
+# devtools: inspector con F12 también en builds publicadas.
 tauri = { version = "2", features = ["protocol-asset", "devtools", "tray-icon"] }
-# NUEVO (redimensionar la ventana desde los bordes en Linux -- ver
-# start_resizing en lib.rs): Window::start_resize_dragging pide un
-# tauri_runtime::ResizeDirection -- ese crate ya es dependencia transitiva
-# de `tauri`, pero sus tipos no se reexportan por ningún módulo público
-# de ahí, así que hace falta agregarlo directo para poder nombrar el tipo.
+# Solo por el tipo ResizeDirection, que tauri no reexporta.
 tauri-runtime = "2"
-tauri-plugin-opener = "2"
-tauri-plugin-fs = "2"
-# NUEVO (Reloj: notificación de escritorio): antes solo sonaba un audio al
-# terminar una fase de pomodoro/temporizador, sin avisar si la app estaba
-# minimizada. tauri-plugin-notification expone un comando invocable desde
-# JS igual que cualquier otro (plugin:notification|notify), sin necesitar
-# el paquete npm -- consistente con que esta app nunca hizo npm install de
-# nada, todo se llama vía window.__TAURI__ / invoke().
 tauri-plugin-notification = "2"
-# NUEVO (Sistema: capturas en Linux): en Windows, copiar texto (OCR) al
-# portapapeles usa la API cruda de Win32 (ver capture.rs, mod clip) -- en
-# Linux no hay un binario garantizado para eso (xclip/wl-copy no vienen
-# instalados de fábrica en casi ninguna distro), así que se usa este plugin
-# oficial en su lugar SOLO para esa ruta -- por dentro habla directo los
-# protocolos de portapapeles de X11/Wayland (crate `arboard`), sin depender
-# de ningún binario externo.
 tauri-plugin-clipboard-manager = "2"
-# NUEVO (Settings > Apariencia -- "Abrir con Windows"): registra/quita la
-# entrada de arranque automático de Atelier en el registro de Windows
-# (HKCU\...\Run) -- ver get_autostart_enabled/set_autostart_enabled en
-# tray.rs. "primer plano" vs "segundo plano" es una preferencia nuestra
-# aparte (ver startupMode en tray.rs), el plugin solo sabe "¿arranca con
-# Windows o no?".
 tauri-plugin-autostart = "2"
-# NUEVO (bug encontrado depurando KDE Connect -- "muere y revive sin
-# ningún patrón que coincida con nada programado"): resultó que había DOS
-# copias de Atelier corriendo a la vez -- cada una con su propio reloj
-# de fondo, su propio vigía, su propio "¿debería estar encendido?" en
-# memoria, peleando entre sí por los mismos procesos reales de KDE
-# Connect sin enterarse una de la otra. Este plugin hace que un segundo
-# intento de abrir la app (doble clic de nuevo, "Abrir con Windows" +
-# apertura manual, etc.) simplemente enfoque la ventana ya abierta en vez
-# de arrancar una instancia nueva por completo.
 tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
+# Atajo global de captura de pantalla.
+tauri-plugin-global-shortcut = "2"
+
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["full"] }
-rfd = "0.14"
-base64 = "0.22"
-lofty = "0.24"
 reqwest = { version = "0.13", features = ["json"] }
 once_cell = "1"
+regex = "1"
+url = "2"
+base64 = "0.22"
 sha2 = "0.10"
-# id3 ya se usaba en metadata.rs (lectura/escritura de letra en MP3, para
-# esquivar un bug de lofty con USLT que tiene "description" no vacía: ver
-# comentario junto a read_mp3_lyrics/write_mp3_lyrics) pero nunca estuvo
-# declarado como dependencia directa aquí: solo faltaba esta línea.
-id3 = "1"
-# open también se usa directamente en lib.rs (open_tools_folder / abrir URLs)
-# pero antes solo llegaba de forma TRANSITIVA a través de rfd: un crate no
-# se puede `use` directamente si no está declarado como dependencia propia,
-# aunque el compilador ya lo tenga descargado por otra vía.
+dirs = "6"
 open = "5"
-# NUEVO (punto 10, análisis de espectro de audio: pestaña Tamaño):
-# symphonia decodifica el audio a PCM; rustfft calcula la transformada de
-# Fourier sobre esas muestras para detectar la frecuencia de corte real.
+rfd = "0.14"
+
+# Etiquetas de audio (id3 para lo que lofty no resuelve bien en mp3).
+lofty = "0.24"
+id3 = "1"
+# Análisis de espectro.
 symphonia = { version = "0.5", features = ["mp3", "aac", "isomp4", "flac", "vorbis", "ogg"] }
 rustfft = "6"
-regex = "1"
-# NUEVO: igual que con "open" arriba: "url" ya llegaba de forma transitiva
-# (tauri y reqwest la usan internamente), pero para poder construir un
-# tauri::Url a mano en open_mini_browser (mini ventana de búsqueda al hacer
-# clic derecho en artista/título: ver lib.rs) hace falta declararla como
-# dependencia directa propia. Al ya estar resuelta en Cargo.lock, esto no
-# descarga nada nuevo, solo la vuelve utilizable directamente.
-url = "2"
-# NUEVO (Linux -- "las playlists siguen vacías, no muestran ninguna
-# canción"): user_home()/music_dir() en downloader.rs (y downloads_dir() en
-# kdeconnect.rs) leían la variable de entorno USERPROFILE para encontrar la
-# carpeta del usuario -- esa variable es EXCLUSIVA de Windows, en Linux no
-# existe, así que la detección fallaba de entrada (Err/None) y todo lo que
-# depende de "dónde está tu música" (biblioteca del Explorador, destino de
-# "♪ Música", carpeta por defecto del Metadata Editor) se quedaba sin nada
-# que escanear. "dirs" ya llegaba de forma TRANSITIVA (varias dependencias
-# lo usan por dentro, ver Cargo.lock) pero hacía falta declararlo acá para
-# poder `use`-arlo directo -- mismo caso que "open"/"url" más arriba. Da
-# HOME real en cualquier SO, y además dirs::audio_dir() resuelve la carpeta
-# de música ya traducida (ej. "~/Música" en un Linux en español vía
-# XDG_MUSIC_DIR), no un "Music" en inglés a lo bruto que no existiría acá.
-dirs = "6"
-# NUEVO (SyncManager -- "no es posible descargar Syncthing en Linux dentro
-# de Atelier?"): download_and_extract_syncthing (syncthing.rs) solo
-# sabía descomprimir el .zip que Syncthing publica para Windows (con la
-# crate "zip", ya de antes acá) -- para Linux, el release de GitHub
-# publica un .tar.gz (confirmado a mano contra el release real:
-# "syncthing-linux-amd64-vX.Y.Z.tar.gz"), que no es el mismo formato ni
-# remotamente. flate2 ya llegaba de forma TRANSITIVA (varias dependencias
-# lo usan por dentro) pero hacía falta declararlo directo para poder
-# `use`-arlo -- mismo caso que "dirs"/"open"/"url" de más arriba. "tar" en
-# cambio es 100% nueva (no estaba ni de forma transitiva).
+# Imágenes y códigos QR.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+imagesize = "0.15.0"
+rqrr = "0.7"
+qrcode = { version = "0.14.1", default-features = false }
+# Descarga de Syncthing: zip en Windows, tar.gz en Linux.
+zip = { version = "8.6.0", default-features = false, features = ["deflate"] }
 flate2 = "1"
 tar = "0.4"
-imagesize = "0.15.0"
-zip = { version = "8.6.0", default-features = false, features = ["deflate"] }
-qrcode = { version = "0.14.1", default-features = false }
-# NUEVO (herramienta Sistema -- monitor de recursos + administrador de
-# procesos): CPU/RAM/discos/procesos en vivo sin tener que shellear nada --
-# multiplataforma pero acá solo se usa en Windows, mismo trato que el resto
-# de la app. Ver systool.rs.
+# Monitor de recursos y procesos.
 sysinfo = "0.32"
-# NUEVO (herramienta Sistema -- capturas/OCR/QR): "image" decodifica el bitmap
-# capturado por GDI para poder pasárselo a rqrr (decodificador de códigos QR
-# puro Rust) o guardarlo como PNG antes de mandarlo al portapapeles.
-# NUEVO (bug reportado -- "abrir las capturas se demora y abre como
-# página negra, hazlo instantáneo"): el fondo de la superposición de
-# captura se mandaba como PNG -- comprimir con deflate una pantalla
-# entera (varios MB sin comprimir) es la parte más lenta de todo el
-# arranque de la ventana, y ese string base64 gigante viaja adentro del
-# script de inicialización, bloqueando el primer pintado. La captura
-# REAL (lo que termina guardándose/OCR/QR) sigue leyendo del buffer BGRA
-# crudo en memoria (ver FROZEN en capture.rs), nunca de esta imagen de
-# fondo -- así que no hace falta que sea sin pérdida: JPEG calidad 85
-# codifica un orden de magnitud más rápido que PNG para un screenshot y
-# pesa una fracción, sin ningún cambio visible a simple vista de fondo
-# nada más que para recortar encima.
-image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
-rqrr = "0.7"
-# NUEVO (herramienta Sistema -- capturas de pantalla por atajo de teclado):
-# atajo global configurable por el usuario (funciona aunque Atelier no
-# tenga el foco) -- mismo patrón que autostart/notification, plugin oficial
-# en vez de pelear con RegisterHotKey + un message loop propio a mano.
-tauri-plugin-global-shortcut = "2"
 
-# NUEVO (general #1): el truco de HTML (autocomplete="new-password" +
-# quitar el atributo "name", ver main.js) no basta -- WebView2 sigue
-# mostrando su propio dropdown de "valores escritos antes" para inputs con
-# un "id" estable (que la app sí necesita mantener para que el resto del
-# JS funcione). La única forma confiable de apagar esto del todo es a
-# nivel del motor, vía la API de WebView2 (ICoreWebView2Profile6::
-# SetIsGeneralAutofillEnabled/SetIsPasswordAutosaveEnabled) -- ver
-# disable_webview_autofill en lib.rs. Solo aplica en Windows.
 [target.'cfg(windows)'.dependencies]
+# Desactivar el autocompletado de WebView2.
 webview2-com = "0.38"
-# NUEVO (KDE Connect): "Win32_Globalization" agrega GetOEMCP/MultiByteToWideChar
-# -- kdeconnect-cli imprime en el codepage OEM activo de Windows (CP850 en
-# una instalación en español, no UTF-8), hace falta decodificarlo bien para
-# que nombres de dispositivo con tilde/ñ no lleguen rotos. Ver kdeconnect.rs.
-# NUEVO (herramienta Sistema): "Win32_Devices_Display" trae la API de
-# monitores físicos (Dxva2 -- GetPhysicalMonitorsFromHMONITOR/
-# SetMonitorBrightness, control de brillo DDC/CI de monitores externos) y
-# "Win32_System_Power" trae SetThreadExecutionState ("mantener despierta la
-# PC" -- ver systool.rs). El filtro de color de pantalla (escala de
-# grises/lectura) usa la API de Magnification, que no tiene bindings en
-# este crate -- se declara a mano contra Magnification.dll en systool.rs.
-# NUEVO (capturas de pantalla al portapapeles + selector de ventana):
-# "Win32_System_DataExchange"/"Win32_System_Memory" son el portapapeles de
-# Windows (Open/Empty/SetClipboardData + GlobalAlloc para el DIB);
-# "Win32_System_Threading" da acceso a OpenProcess/QueryFullProcessImageName
-# (ruta real de un proceso, para el administrador de procesos y el chequeo
-# de "¿este proceso está donde debería?").
 windows = { version = "0.61", features = [
     "Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi",
-    "Win32_Globalization", "Win32_Devices_Display", "Win32_System_Power",
-    "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Threading",
-    # NUEVO (captura de una ventana puntual): PrintWindow vive, por una
-    # rareza de los metadatos de Win32 que usa este crate, bajo
-    # "Storage::Xps" en vez de "Graphics::Gdi" -- mismo PrintWindow de
-    # toda la vida (user32.dll), no tiene nada que ver con XPS de verdad.
-    "Win32_Storage_Xps",
-    # NUEVO (íconos reales para el desinstalador profundo): ExtractIconExW
-    # vive en shell32.dll, categorizado acá bajo "UI::Shell" -- GetIconInfo/
-    # DestroyIcon en cambio ya están cubiertos por Win32_UI_WindowsAndMessaging
-    # (arriba), que es donde vive el resto de la API de íconos "clásica".
+    # Decodificar la salida de consola en la página de códigos local.
+    "Win32_Globalization",
+    # Brillo DDC/CI de monitores externos y «mantener despierta».
+    "Win32_Devices_Display", "Win32_System_Power",
+    # Portapapeles.
+    "Win32_System_DataExchange", "Win32_System_Memory",
+    # Procesos y elevación de permisos.
+    "Win32_System_Threading", "Win32_Security",
+    # Íconos de programas.
     "Win32_UI_Shell",
-    # NUEVO (chequear/relanzar elevado -- drivers y procesos protegidos
-    # necesitan admin): GetTokenInformation/OpenProcessToken/TOKEN_ELEVATION.
-    "Win32_Security",
 ] }
+

@@ -104,24 +104,8 @@ html .ui-sw[aria-checked="true"], html .ui-sw.on { background: var(--accent); }
 html .ui-sw[aria-checked="true"]::after, html .ui-sw.on::after { transform: translateX(16px); background: var(--accent-fg, #0c0f14); }
 
 /* Chip, barra de progreso, tarjeta, fila de ajuste */
-html .ui-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; padding: 2px 9px; border-radius: var(--pill); background: var(--bg-hover); color: var(--text-secondary); white-space: nowrap; font-weight: 500; }
-html .ui-chip.ok { color: var(--success); }
-html .ui-chip.warn { color: var(--warning); }
-html .ui-chip.err { color: var(--error); }
-html .ui-chip.ac { background: color-mix(in srgb, var(--accent) 28%, transparent); color: var(--text-primary); font-weight: 700; }
-html .ui-prog { height: 6px; border-radius: var(--pill); background: color-mix(in srgb, var(--text-primary) 13%, transparent); overflow: hidden; }
-html .ui-prog > i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #fff)); transition: width .25s; }
-html .ui-card { border: 1px solid var(--border); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--text-primary) 3%, var(--bg-surface)); min-width: 0; }
-html .ui-card.run { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); background: linear-gradient(100deg, color-mix(in srgb, var(--accent) 15%, var(--bg-surface)), var(--bg-surface) 68%); }
-html .ui-card.wait { border-style: dashed; background: transparent; }
-html .ui-setrow { display: flex; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--border); }
-html .ui-setrow .tx { flex: 1; min-width: 0; }
-html .ui-setrow .tx b { display: block; font-weight: 700; }
-html .ui-setrow .tx small { color: var(--text-secondary); font-size: .96em; }
-html .ui-eyebrow { font: 500 10px var(--font-mono); letter-spacing: .09em; text-transform: uppercase; color: var(--text-secondary); }
-html .ui-h { font-family: var(--font-display); font-weight: 800; letter-spacing: -.015em; }
 
 /* Foco visible */
 html .ui-btn:focus-visible, html .ui-ib:focus-visible, .wg:focus-visible, .tb-ib:focus-visible, #sidebar .tool-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-@media (prefers-reduced-motion: reduce) { html .ui-btn, html .ui-sw::after, html .ui-prog > i { transition: none; } }
+@media (prefers-reduced-motion: reduce) { html .ui-btn, html .ui-sw::after { transition: none; } }

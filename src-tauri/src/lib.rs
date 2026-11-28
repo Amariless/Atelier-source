@@ -549,44 +549,6 @@ async fn start_resizing(window: tauri::Window, direction: String) -> Result<(), 
     window.start_resize_dragging(dir).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
-async fn set_ignore_cursor_events(
-    window: tauri::Window,
-    ignore: bool,
-) -> Result<(), String> {
-    window.set_ignore_cursor_events(ignore).map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-async fn set_window_bounds(
-    window: tauri::Window,
-    x: i32,
-    y: i32,
-    width: u32,
-    height: u32,
-) -> Result<(), String> {
-    use tauri::LogicalPosition;
-    use tauri::LogicalSize;
-    window.set_position(LogicalPosition::new(x, y))
-        .map_err(|e| format!("set_position: {e}"))?;
-    window.set_size(LogicalSize::new(width, height))
-        .map_err(|e| format!("set_size: {e}"))?;
-    Ok(())
-}
-
-#[tauri::command]
-fn get_monitor_size(window: tauri::Window) -> Result<(u32, u32), String> {
-    let monitor = window.current_monitor()
-        .map_err(|e| e.to_string())?
-        .ok_or("No se encontró monitor")?;
-    let size = monitor.size();
-    let sf   = monitor.scale_factor();
-    Ok((
-        (size.width  as f64 / sf) as u32,
-        (size.height as f64 / sf) as u32,
-    ))
-}
-
 // ══════════════════════════════════════════════════════
 //  ACTUALIZACIONES
 // ══════════════════════════════════════════════════════
@@ -969,14 +931,6 @@ fn toggle_fullscreen(window: tauri::WebviewWindow) -> Result<bool, String> {
     Ok(!currently)
 }
 
-#[tauri::command]
-fn is_fullscreen_state(window: tauri::WebviewWindow) -> bool {
-    #[cfg(windows)]
-    { fullscreen::is_fullscreen_for(window.label()) }
-    #[cfg(not(windows))]
-    { let _ = window; false }
-}
-
 // ══════════════════════════════════════════════════════
 //  ATAJO GLOBAL DE CAPTURA (herramienta Sistema)
 // ══════════════════════════════════════════════════════
@@ -1141,9 +1095,7 @@ pub fn run() {
                 let _ = win.set_focus();
             }
         }))
-        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         // Arranque con la sesión. El argumento es fijo; qué hacer al arrancar se
@@ -1321,7 +1273,6 @@ pub fn run() {
             // kde connect
             kdeconnect::kc_binary_installed,
             kdeconnect::kc_install_info,
-            #[cfg(not(windows))]
             kdeconnect::kc_install,
             kdeconnect::kc_my_id,
             kdeconnect::kc_list_devices,
@@ -1336,7 +1287,6 @@ pub fn run() {
             kdeconnect::kc_share_text,
             kdeconnect::kc_share_file,
             kdeconnect::kc_send_sms,
-            kdeconnect::kc_encryption_info,
             kdeconnect::kc_list_notifications,
             kdeconnect::kc_status,
             kdeconnect::kc_connect,
@@ -1382,7 +1332,6 @@ pub fn run() {
             systool::sys_process_file_hash,
             systool::sys_open_file_location,
             capture::cap_list_windows,
-            capture::cap_capture_window_to_clipboard,
             capture::cap_start_region_capture,
             capture::cap_finish_region_capture,
             capture::cap_cancel,
@@ -1398,7 +1347,6 @@ pub fn run() {
             open_mini_browser_many,
             toggle_devtools,
             toggle_fullscreen,
-            is_fullscreen_state,
             tray::reloj_set_active,
             tray::set_close_mode,
             tray::get_close_mode,
@@ -1415,9 +1363,6 @@ pub fn run() {
             start_dragging,
             set_always_on_top,
             start_resizing,
-            set_ignore_cursor_events,
-            set_window_bounds,
-            get_monitor_size,
             // misc
             check_update,
             install_update,

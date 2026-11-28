@@ -557,17 +557,6 @@
 .yd-progress-track--seek .yd-progress-fill { transition: none; }
 /* Botonera inferior: redescargar + eliminar, una al lado de la otra,
    ocupando en conjunto el mismo ancho que el botón "Música" de arriba */
-.yd-action-row {
-    display: flex;
-    gap: 5px;
-    align-self: stretch;
-}
-.yd-action-row .yd-redown-btn,
-.yd-action-row .yd-delete-btn {
-    flex: 1;
-    width: auto;
-    min-width: 0;
-}
 /* Re-download button */
 .yd-redown-btn {
     flex-shrink: 0;

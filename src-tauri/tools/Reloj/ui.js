@@ -446,7 +446,6 @@ let _interval     = null;
 let _clockInterval= null;
 let _soundInterval= null;
 let _negInterval  = null;
-let _lapInterval  = null;
 let _alarmPollInterval = null;
 
 let _state        = "idle";   // idle | running | paused
@@ -1439,7 +1438,6 @@ const RelojRenderer = {
                 if (rlEl && found) rlEl.textContent = found[0];
 
                 // Diferencia horaria
-                const offsetLocal  = -now.getTimezoneOffset();
                 const remoteDate   = new Date(now.toLocaleString("en-US", { timeZone: _selectedTz }));
                 const localDate    = new Date(now.toLocaleString("en-US", { timeZone: localTz }));
                 const diffMs       = remoteDate - localDate;

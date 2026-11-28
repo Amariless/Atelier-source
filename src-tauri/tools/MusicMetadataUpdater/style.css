@@ -325,7 +325,6 @@
     transition: color .1s;
 }
 .md-filename-editable:hover { color: var(--theme-accent,#f0a500); text-decoration: underline dotted; }
-.md-cell-file.md-renaming .md-filename-editable { opacity: .6; }
 /* La celda recorta con overflow:hidden a 220px -- mientras se edita el
    nombre, se saca ese recorte para que el <input> nunca quede más ancho
    que la parte visible de la celda (si no, el texto que se sigue
@@ -337,8 +336,6 @@
     z-index: 3;
     background: var(--bg-surface,#1e1e1e);
 }
-.md-rename-spinner { color: var(--theme-accent,#f0a500); display: inline-block; animation: md-spin .8s linear infinite; margin-left: 4px; }
-@keyframes md-spin { to { transform: rotate(360deg); } }
 .md-cell-bool { text-align: center; }
 .md-cell-val { color: var(--text-primary,#ccc); }
 .md-cell-empty { color: var(--error,#e05252); font-weight: 700; }
@@ -643,14 +640,6 @@
 }
 .md-cover-picker-body::-webkit-scrollbar { width: 3px; }
 .md-cover-picker-body::-webkit-scrollbar-thumb { background: var(--border,#2a2a2a); }
-.md-cover-picker-empty {
-    grid-column: 1 / -1;
-    text-align: center;
-    padding: 30px 16px;
-    font-family: var(--font-mono,'JetBrains Mono',monospace);
-    font-size: 11px;
-    color: var(--text-muted,#555);
-}
 .md-cover-candidate {
     display: flex; flex-direction: column; align-items: center; gap: 6px;
     cursor: pointer; padding: 8px; border-radius: var(--radius,var(--radius-sm));
