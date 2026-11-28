@@ -9,9 +9,9 @@
 #      clave ~/.tauri/atelier-updater.key nunca sube a GitHub) y escribe
 #      latest.json.
 #   3. Crea la release pública con todo, más `SHA256SUMS` para que el
-#      instalador de Linux (installers/install.sh) verifique la descarga.
-#   4. Copia installers/ al repo público, para que el comando de instalación
-#      siempre sea el de esta versión.
+#      instaladores (installers/) verifiquen la descarga.
+#   4. Copia installers/ al repo público, para que los comandos de instalación
+#      siempre sean los de esta versión.
 #
 # Uso: scripts/release.sh ["notas de la versión"]
 # Requisitos: gh con sesión y la clave del actualizador.
@@ -85,7 +85,11 @@ JS
 # 3. release pública
 BODY="${NOTES:-Atelier $VERSION}
 
-**Windows**: download \`Atelier_${VERSION}_x64-setup.exe\`. Installed versions update from the update button inside the app.
+**Windows**: install or update with one PowerShell command:
+\`\`\`
+irm https://raw.githubusercontent.com/$PUBLIC/main/install.ps1 | iex
+\`\`\`
+Or download and run \`Atelier_${VERSION}_x64-setup.exe\`.
 
 **Linux**: install or update with one command:
 \`\`\`
@@ -97,10 +101,10 @@ gh release create "$TAG" --repo "$PUBLIC" --title "Atelier $VERSION" --notes "$B
 # 4. instaladores en el repo público (solo si cambiaron)
 PUB_DIR="$(mktemp -d)"
 gh repo clone "$PUBLIC" "$PUB_DIR" -- -q
-cp installers/install.sh installers/atelier.png "$PUB_DIR/"
+cp installers/install.sh installers/install.ps1 installers/atelier.png "$PUB_DIR/"
 if [ -n "$(git -C "$PUB_DIR" status --porcelain)" ]; then
-  git -C "$PUB_DIR" add install.sh atelier.png
-  git -C "$PUB_DIR" commit -q -m "Instalador de Linux de Atelier $VERSION"
+  git -C "$PUB_DIR" add install.sh install.ps1 atelier.png
+  git -C "$PUB_DIR" commit -q -m "Instaladores de Atelier $VERSION"
   git -C "$PUB_DIR" push -q origin HEAD
 fi
 rm -rf "$PUB_DIR"

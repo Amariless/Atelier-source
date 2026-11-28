@@ -341,8 +341,8 @@ html[data-sidebar-pos="right"] #sidebar.rail-mini .tool-item:hover::after { left
 .update-cmd-box h3 { font: 700 16px var(--font-display); }
 .update-cmd-box p { font-size: 13px; color: var(--text-secondary); }
 .update-cmd-box code { display: block; padding: 9px 10px; background: var(--bg-base); border: 1px solid var(--border); border-radius: var(--radius); font: 11.5px var(--font-mono); word-break: break-all; -webkit-user-select: all; user-select: all; }
-.update-cmd-row { display: flex; gap: 8px; justify-content: flex-end; }
-.update-cmd-row button:first-child { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; }
+.update-cmd-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.update-cmd-notes { max-height: 30vh; overflow: auto; white-space: pre-line; }
 
 /* ── Movimiento reducido: por ajuste propio o porque el sistema lo pide ── */
 html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-motion="reduce"] *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }

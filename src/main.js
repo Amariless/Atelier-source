@@ -304,7 +304,7 @@ async function init() {
     window.AtelierShell.connect({
         tools: () => tools,
         select: id => { const t = tools.find(x => x.id === id); if (t) selectTool(t); },
-        checkUpdate: () => (_pendingUpdate && !_pendingUpdate.can_install ? _showUpdateCommand(_pendingUpdate) : checkForUpdate(true)),
+        checkUpdate: openUpdate,
         pendingUpdate: () => _pendingUpdate,
         version: () => _appVersion,
     });
@@ -630,38 +630,50 @@ function _resetUpdateBtn() {
     _updateBtn.title = _pendingUpdate ? `Actualización disponible: ${_pendingUpdate.version}` : "Buscar actualizaciones";
     _updateBtn.disabled = false;
 }
-// Linux sin AppImage (instalado con .deb, desde el código o sin permiso de
-// escritura): no puede reemplazarse a sí misma, así que se muestra el
-// comando del instalador para pegar en una terminal.
-const UPDATE_CMD_LINUX = "curl -fsSL https://raw.githubusercontent.com/Amariless/Atelier-releases/main/install.sh | sh";
-function _showUpdateCommand(info) {
+// Aviso de versión nueva: el comando para pegar en una terminal y, si la
+// instalación puede reemplazarse a sí misma, instalar desde la app.
+function _showUpdate(info) {
+    if (document.querySelector(".update-cmd-overlay")) return;
     const ov = document.createElement("div");
     ov.className = "update-cmd-overlay";
     ov.innerHTML = `<div class="update-cmd-box" role="dialog" aria-modal="true" aria-labelledby="update-cmd-title">
         <h3 id="update-cmd-title"></h3>
-        <p>Esta instalación no se actualiza sola. Pega este comando en una terminal:</p>
+        <p class="update-cmd-notes"></p>
+        <p class="update-cmd-how"></p>
         <code></code>
-        <div class="update-cmd-row"><button type="button" data-act="copy">Copiar comando</button><button type="button" data-act="close">Cerrar</button></div>
+        <div class="update-cmd-row">
+            <button type="button" class="ui-btn" data-act="close">Cerrar</button>
+            <button type="button" class="ui-btn" data-act="install">Instalar desde la app</button>
+            <button type="button" class="ui-btn pri" data-act="copy">Copiar comando</button>
+        </div>
     </div>`;
-    ov.querySelector("h3").textContent = `Atelier ${info.version} disponible`;
-    ov.querySelector("code").textContent = UPDATE_CMD_LINUX;
+    const part = sel => ov.querySelector(sel);
+    part("h3").textContent = `Atelier ${info.version} disponible`;
+    part(".update-cmd-notes").textContent = [`Tienes la ${info.current}.`, info.notes].filter(Boolean).join(" ");
+    if (info.command) {
+        part(".update-cmd-how").textContent = `Pega este comando en ${info.terminal} para actualizar. Al terminar, abre Atelier de nuevo si no se reabre sola:`;
+        part("code").textContent = info.command;
+    } else {
+        part(".update-cmd-how").remove(); part("code").remove(); part("[data-act=copy]").remove();
+    }
+    if (!info.can_install) part("[data-act=install]").remove();
     const close = () => { ov.remove(); document.removeEventListener("keydown", onKey); };
     const onKey = e => { if (e.key === "Escape") close(); };
     ov.addEventListener("click", async e => {
         if (e.target === ov) return close();
-        const act = e.target.closest("[data-act]")?.dataset.act;
-        if (act === "close") close();
-        if (act === "copy") {
-            try { await window.AtelierClipboard.writeText(UPDATE_CMD_LINUX); e.target.textContent = "Copiado"; }
-            catch (_) { e.target.textContent = "Selecciona y copia el texto"; }
+        const btn = e.target.closest("[data-act]");
+        if (btn?.dataset.act === "close") close();
+        if (btn?.dataset.act === "install") { close(); await _installUpdate(); }
+        if (btn?.dataset.act === "copy") {
+            try { await window.AtelierClipboard.writeText(info.command); btn.textContent = "Copiado"; }
+            catch (_) { btn.textContent = "Selecciona y copia el texto"; }
         }
     });
     document.addEventListener("keydown", onKey);
     document.body.appendChild(ov);
-    ov.querySelector("[data-act=copy]").focus();
+    (part("[data-act=copy]") || part("[data-act=close]")).focus();
 }
-async function _installUpdate(info) {
-    if (!info.can_install) { _showUpdateCommand(info); return; }
+async function _installUpdate() {
     _updateBtn.disabled = true;
     _updateBtn.innerHTML = UPDATE_ICON_SPIN;
     const unlisten = await listen("update-progress", e => {
@@ -689,9 +701,7 @@ async function checkForUpdate(manual) {
         if (info.available && manual) {
             window.AlejoNotify?.update(nid, `Versión ${info.version} disponible`, "success");
             _resetUpdateBtn();
-            if (!info.can_install) { _showUpdateCommand(info); return; }
-            const notes = info.notes ? `\n\n${info.notes}` : "";
-            if (confirm(`Versión ${info.version} disponible (tienes la ${info.current}).${notes}\n\n¿Instalar? La app se reinicia al terminar.`)) await _installUpdate(info);
+            _showUpdate(info);
         } else if (manual && !info.available) {
             window.AlejoNotify?.update(nid, `Atelier ya está al día (versión ${info.current})`, "success");
             _updateBtn.innerHTML = UPDATE_ICON_CHECK;
@@ -711,15 +721,13 @@ async function checkForUpdate(manual) {
         }
     }
 }
-_updateBtn?.addEventListener("click", () => {
-    if (_pendingUpdate && !_updateBtn.disabled) {
-        if (!_pendingUpdate.can_install) _showUpdateCommand(_pendingUpdate);
-        else if (confirm(`Versión ${_pendingUpdate.version} disponible. ¿Instalar?`)) _installUpdate(_pendingUpdate);
-    } else {
-        checkForUpdate(true);
-    }
-});
-window.AtelierUpdate = { check: () => checkForUpdate(true), pending: () => _pendingUpdate };
+// Con una versión ya encontrada se muestra directamente; si no, se busca.
+function openUpdate() {
+    if (_pendingUpdate && !_updateBtn?.disabled) _showUpdate(_pendingUpdate);
+    else checkForUpdate(true);
+}
+_updateBtn?.addEventListener("click", openUpdate);
+window.AtelierUpdate = { check: openUpdate, pending: () => _pendingUpdate };
 setTimeout(() => checkForUpdate(false), 8000);
 setInterval(() => checkForUpdate(false), 6 * 60 * 60 * 1000);
 

@@ -691,6 +691,18 @@ struct UpdateInfo {
     version: Option<String>,
     notes: Option<String>,
     can_install: bool,
+    /// Comando que instala la versión nueva desde una terminal.
+    command: Option<&'static str>,
+    terminal: &'static str,
+}
+
+fn update_command() -> (Option<&'static str>, &'static str) {
+    #[cfg(target_os = "linux")]
+    { (Some("curl -fsSL https://raw.githubusercontent.com/Amariless/Atelier-releases/main/install.sh | sh"), "una terminal") }
+    #[cfg(windows)]
+    { (Some("irm https://raw.githubusercontent.com/Amariless/Atelier-releases/main/install.ps1 | iex"), "PowerShell") }
+    #[cfg(not(any(target_os = "linux", windows)))]
+    { (None, "una terminal") }
 }
 
 // En Linux el updater solo sabe reemplazar un AppImage en ejecución.
@@ -710,7 +722,10 @@ async fn check_update(app: AppHandle) -> Result<UpdateInfo, String> {
         .check()
         .await
         .map_err(|e| e.to_string())?;
+    let (command, terminal) = update_command();
     Ok(UpdateInfo {
+        command,
+        terminal,
         current: app.package_info().version.to_string(),
         available: update.is_some(),
         version: update.as_ref().map(|u| u.version.clone()),
@@ -723,7 +738,7 @@ async fn check_update(app: AppHandle) -> Result<UpdateInfo, String> {
 async fn install_update(app: AppHandle) -> Result<(), String> {
     use tauri_plugin_updater::UpdaterExt;
     if !can_self_install() {
-        return Err("Esta instalación no es un AppImage: baja la versión nueva desde la página de descargas".to_string());
+        return Err("Esta instalación no puede reemplazarse sola: usa el comando de actualización.".to_string());
     }
     let update = app
         .updater()
