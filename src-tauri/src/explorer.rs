@@ -312,7 +312,7 @@ async fn lastfm_similar_artists(artist: &str, api_key: &str, limit: u32) -> Vec<
         Ok(u) => u,
         Err(_) => return Vec::new(),
     };
-    let json: serde_json::Value = match reqwest::get(url).await {
+    let json: serde_json::Value = match crate::metadata::HTTP.get(url).send().await {
         Ok(r) => r.json().await.unwrap_or_default(),
         Err(_) => return Vec::new(),
     };
@@ -326,7 +326,7 @@ async fn spotify_get_token(client_id: &str, client_secret: &str) -> Option<Strin
     if client_id.trim().is_empty() || client_secret.trim().is_empty() {
         return None;
     }
-    let resp = reqwest::Client::new()
+    let resp = crate::metadata::HTTP.clone()
         .post("https://accounts.spotify.com/api/token")
         .header("Content-Type", "application/x-www-form-urlencoded")
         .basic_auth(client_id, Some(client_secret))
@@ -346,7 +346,7 @@ async fn spotify_similar_artists(artist: &str, token: &str, limit: u32) -> Vec<S
     if token.is_empty() {
         return Vec::new();
     }
-    let client = reqwest::Client::new();
+    let client = crate::metadata::HTTP.clone();
     let search_url = match reqwest::Url::parse_with_params(
         "https://api.spotify.com/v1/search",
         &[("q", artist), ("type", "artist"), ("limit", "1")],
@@ -566,7 +566,7 @@ async fn lastfm_top_artists_for_tag(tag: &str, api_key: &str, limit: u32, page: 
         Ok(u) => u,
         Err(_) => return Vec::new(),
     };
-    let json: serde_json::Value = match reqwest::get(url).await {
+    let json: serde_json::Value = match crate::metadata::HTTP.get(url).send().await {
         Ok(r) => r.json().await.unwrap_or_default(),
         Err(_) => return Vec::new(),
     };

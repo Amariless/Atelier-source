@@ -1026,7 +1026,7 @@ fn norm_artist_for_match(s: &str) -> String {
         .to_lowercase();
     let cleaned: String = folded
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == ' ' { c } else { ' ' })
+        .map(|c| if c.is_alphanumeric() { c } else { ' ' })
         .collect();
     cleaned.split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -1077,6 +1077,125 @@ fn title_match(requested: &str, candidate: &str) -> bool {
     let (small, big) = if words_a.len() <= words_b.len() { (&words_a, &words_b) } else { (&words_b, &words_a) };
     let overlap = small.iter().filter(|w| big.contains(*w)).count();
     (overlap as f64 / small.len() as f64) >= 0.6
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+//  VERIFICACIÓN DE ARTISTA Y TÍTULO (Deezer e iTunes)
+// ══════════════════════════════════════════════════════════════════════════
+
+struct CatalogHit {
+    artist: String,
+    title: String,
+}
+
+/// Compara el par (a, b) en los dos órdenes con lo que publica el catálogo y
+/// devuelve (artista, título) en el orden correcto. Exige que título y artista
+/// coincidan por completo para no invertir ni renombrar por un parecido.
+fn match_catalog(a: &str, b: &str, hits: &[CatalogHit]) -> Option<(String, String)> {
+    let base = |s: &str| norm_artist_for_match(&strip_title_decorations(s));
+    // `ours` puede añadir colaboradores ("Artista feat. Otro").
+    let same_artist = |ours: &str, hit: &str| {
+        let (ours, hit) = (norm_artist_for_match(ours), norm_artist_for_match(hit));
+        !hit.is_empty() && (ours == hit || ours.starts_with(&format!("{hit} ")))
+    };
+    let name = |artist: &str, title: &str| -> Option<(String, String)> {
+        let wanted = base(title);
+        if wanted.is_empty() { return None; }
+        let same: Vec<&CatalogHit> = hits
+            .iter()
+            .filter(|h| same_artist(artist, &h.artist) && base(&h.title) == wanted)
+            .collect();
+        let first = same.first()?;
+        // Se toma la grafía del catálogo solo donde dice exactamente lo mismo,
+        // para no perder "(Live)" ni los colaboradores.
+        let artist_out = if norm_artist_for_match(artist) == norm_artist_for_match(&first.artist) {
+            first.artist.clone()
+        } else {
+            artist.to_string()
+        };
+        let title_out = same
+            .iter()
+            .find(|h| norm_artist_for_match(&h.title) == norm_artist_for_match(title))
+            .map_or_else(|| title.to_string(), |h| h.title.clone());
+        Some((artist_out, title_out))
+    };
+    name(a, b).or_else(|| name(b, a))
+}
+
+async fn catalog_json(url: &str, params: &[(&str, &str)]) -> Option<serde_json::Value> {
+    let url = reqwest::Url::parse_with_params(url, params).ok()?;
+    HTTP.get(url).send().await.ok()?.json().await.ok()
+}
+
+fn catalog_hits(json: Option<serde_json::Value>, list: &str, artist: &str, title: &str) -> Vec<CatalogHit> {
+    let Some(items) = json.as_ref().and_then(|j| j[list].as_array()) else { return Vec::new() };
+    items
+        .iter()
+        .filter_map(|t| {
+            Some(CatalogHit {
+                artist: t.pointer(artist)?.as_str()?.to_string(),
+                title: t.pointer(title)?.as_str()?.to_string(),
+            })
+        })
+        .collect()
+}
+
+/// Confirma en un catálogo musical cuál de los dos textos es el artista.
+/// None si ninguno la reconoce o no responden a tiempo.
+pub(crate) async fn verify_song_name(a: &str, b: &str) -> Option<(String, String)> {
+    if a.trim().is_empty() || b.trim().is_empty() { return None; }
+    let query = format!("{a} {}", strip_title_decorations(b));
+    let lookup = async {
+        let deezer = catalog_json("https://api.deezer.com/search", &[("q", &query), ("limit", "15")]).await;
+        if let Some(found) = match_catalog(a, b, &catalog_hits(deezer, "data", "/artist/name", "/title")) {
+            return Some(found);
+        }
+        let itunes = catalog_json(
+            "https://itunes.apple.com/search",
+            &[("term", &query), ("media", "music"), ("entity", "song"), ("limit", "15")],
+        )
+        .await;
+        match_catalog(a, b, &catalog_hits(itunes, "results", "/artistName", "/trackName"))
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(6), lookup).await.ok().flatten()
+}
+
+#[cfg(test)]
+mod verify_tests {
+    use super::{match_catalog, CatalogHit};
+
+    fn hits() -> Vec<CatalogHit> {
+        [("Daft Punk", "One More Time"), ("Eagles", "Hotel California (2013 Remaster)")]
+            .iter()
+            .map(|(a, t)| CatalogHit { artist: a.to_string(), title: t.to_string() })
+            .collect()
+    }
+
+    fn pair(a: &str, t: &str) -> Option<(String, String)> {
+        Some((a.to_string(), t.to_string()))
+    }
+
+    #[test]
+    fn keeps_or_swaps_according_to_catalog() {
+        assert_eq!(match_catalog("daft punk", "one more time", &hits()), pair("Daft Punk", "One More Time"));
+        assert_eq!(match_catalog("One More Time", "Daft Punk", &hits()), pair("Daft Punk", "One More Time"));
+        assert_eq!(match_catalog("Hotel California", "Eagles", &hits()), pair("Eagles", "Hotel California"));
+    }
+
+    #[test]
+    fn keeps_versions_and_collaborators() {
+        assert_eq!(
+            match_catalog("Daft Punk feat. Romanthony", "One More Time (Live)", &hits()),
+            pair("Daft Punk feat. Romanthony", "One More Time (Live)")
+        );
+    }
+
+    #[test]
+    fn rejects_partial_matches() {
+        assert_eq!(match_catalog("Daft", "One More Time", &hits()), None);
+        assert_eq!(match_catalog("Daft Punk", "One More", &hits()), None);
+        assert_eq!(match_catalog("", "", &hits()), None);
+    }
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -1290,7 +1409,7 @@ struct ApiKeys {
     spotify_token: String,
 }
 
-static HTTP: Lazy<reqwest::Client> = Lazy::new(|| {
+pub(crate) static HTTP: Lazy<reqwest::Client> = Lazy::new(|| {
     reqwest::Client::builder()
         .user_agent("Atelier-MetadataUpdater/1.0 (aplicacion de escritorio local)")
         .timeout(std::time::Duration::from_secs(15))

@@ -1014,13 +1014,13 @@ function applyPendingRenameIfAny(idx) {
 function setCardStatus(idx, state) {
     const el = q(`yd-status-${idx}`);
     if (!el) return;
-    const labels = {ready:"Listo para descargar", loading:"Buscando…", queued:"En cola", downloading:"Descargando…", done:"Descargada", error:"Error"};
-    const clss   = {ready:"",      loading:"loading",     queued:"",        downloading:"active",         done:"done", error:"error"};
+    const labels = {ready:"Listo para descargar", loading:"Buscando…", queued:"En cola", downloading:"Descargando…", processing:"Convirtiendo…", done:"Descargada", error:"Error"};
+    const clss   = {ready:"",      loading:"loading",     queued:"",        downloading:"active",         processing:"active", done:"done", error:"error"};
     el.textContent = labels[state]||state;
     el.className   = "yd-status-badge "+(clss[state]||"");
     const cardEl = q(`yd-card-${idx}`);
     if (cardEl) {
-        cardEl.classList.toggle("run", state === "downloading");
+        cardEl.classList.toggle("run", state === "downloading" || state === "processing");
         cardEl.classList.toggle("done", state === "done");
         cardEl.classList.toggle("wait", state === "queued");
         cardEl.classList.toggle("err", state === "error");
@@ -1448,9 +1448,19 @@ function finalizeCardDone(cardIdx, filePath, sourceUrl) {
     // está mirando esta pestaña, la card recién actualizada ahí mismo ya
     // se lo muestra, no hace falta un toast aparte.
     if (entry && !isOnDescargarTab()) {
-        const label = entry.channel ? `${entry.channel} - ${entry.title}` : entry.title;
-        window.AlejoNotify?.push(`Se descargó "${label}"`);
+        window.AlejoNotify?.push(`Se descargó "${songLabel(entry)}"`);
     }
+}
+
+function showCardActivity(idx, msg) {
+    if (typeof msg.percent === "number") setCardProgress(idx, msg.percent, msg.eta);
+    else setCardStatus(idx, msg.status);
+    setWave(idx, true);
+}
+
+// "Artista - Canción" sin repetir el artista cuando el título ya lo trae.
+function songLabel(entry) {
+    return !entry.channel || entry.title.includes(" - ") ? entry.title : `${entry.channel} - ${entry.title}`;
 }
 
 function handleProgressMsg(msg) {
@@ -1459,13 +1469,8 @@ function handleProgressMsg(msg) {
     if (isPlProgress) {
         const singleIdx = S._plIdxToSingle[msg.idx];
         if (singleIdx != null) {
-            if (msg.status === "downloading") {
-                if (typeof msg.percent === "number") {
-                    setCardProgress(singleIdx, msg.percent, msg.eta);
-                } else {
-                    setCardStatus(singleIdx, "downloading");
-                }
-                setWave(singleIdx, true);
+            if (msg.status === "downloading" || msg.status === "processing") {
+                showCardActivity(singleIdx, msg);
             } else if (msg.status === "done") {
                 setCardStatus(singleIdx, "done");
                 setWave(singleIdx, false);
@@ -1508,13 +1513,8 @@ function handleProgressMsg(msg) {
             if (msg.token) return; // token real que no matchea nada aquí -- no es para esta UI
             cardIdx = S.singles.length - 1; // sin token (compatibilidad) -- mejor esfuerzo de siempre
         }
-        if (msg.status === "downloading") {
-            if (typeof msg.percent === "number") {
-                setCardProgress(cardIdx, msg.percent, msg.eta);
-            } else {
-                setCardStatus(cardIdx, "downloading");
-            }
-            setWave(cardIdx, true);
+        if (msg.status === "downloading" || msg.status === "processing") {
+            showCardActivity(cardIdx, msg);
         } else if (msg.status === "done") {
             finalizeCardDone(cardIdx, msg.file_path || null, msg.sourceUrl || null);
         } else if (msg.status === "error") {
@@ -1527,7 +1527,7 @@ function handleProgressMsg(msg) {
             // éxito en finalizeCardDone.
             if (!isOnDescargarTab()) {
                 const entry = S.singles[cardIdx];
-                const label = entry ? (entry.channel ? `${entry.channel} - ${entry.title}` : entry.title) : "una canción";
+                const label = entry ? songLabel(entry) : "una canción";
                 window.AlejoNotify?.push(`Falló la descarga de "${label}"`);
             }
         }
@@ -1542,6 +1542,7 @@ const _liveDl = new Map();
 function publishDownloadStatus(p) {
     const key = p.token || p.idx;
     if (p.status === "downloading") _liveDl.set(key, Number(p.percent) || 0);
+    else if (p.status === "processing") _liveDl.set(key, 100);
     else if (p.status === "done" || p.status === "error") { _liveDl.delete(key); publishFolderContext(); }
     const pcts = [..._liveDl.values()];
     window.AtelierStatus?.set("dl", {
@@ -1642,6 +1643,7 @@ function doFetch() {
                 file_path:         null,
                 last_saved_title:  msg.title||"",
                 source_abr:        (typeof msg.source_abr === "number") ? msg.source_abr : null,
+                source_codec:      msg.source_codec || null,
                 thumbnail_url:     msg.thumbnail_url || null,
             };
 
@@ -1793,6 +1795,7 @@ function doDownloadSingle(cardIdx, onSettled) {
         titleClean,
         tracks: [],
         sourceAbr: entry.source_abr ?? null,
+        sourceCodec: entry.source_codec ?? null,
         customFolder: downloadTarget() || null,
         keepExisting: S.directDownload,
         artist: entry.channel || null,
@@ -1882,9 +1885,13 @@ function reDownloadSingle(cardIdx) {
             }
             drainDownloadQueue();
         })
-        .catch(() => {
-            // El error específico ya llegó vía dl-progress (status
-            // "error"), que ya actualizó la card correspondiente.
+        .catch(err => {
+            // Un error ya llegó por dl-progress. Al cancelar no hay evento y
+            // el archivo anterior sigue intacto.
+            if (String((err && err.message) || err) === "Cancelado") {
+                const idx = S.singles.findIndex(s => s && s._dlToken === token);
+                if (idx !== -1) { resetCardProgress(idx); setCardStatus(idx, "done"); setWave(idx, false); }
+            }
             S.downloading = false;
             drainDownloadQueue();
         });
@@ -1994,7 +2001,7 @@ window.AlejoDownloaderAPI = {
             if (!S.tool) { resolve(false); return; }
             showSinglesArea();
             const idx = pushSkeletonCard(detectPlatform(entry.url || ""), true);
-            invoke("dl_fetch_info", { url: entry.url || "", smartSearch: effectiveSmartSearch() }).then(msg => {
+            invoke("dl_fetch_info", { url: entry.url || "", smartSearch: effectiveSmartSearch(), job: `fetch:${genToken()}` }).then(msg => {
                 if (msg.is_playlist) {
                     removeSkeletonPlaceholder(idx);
                     resolve(false);
@@ -2012,6 +2019,7 @@ window.AlejoDownloaderAPI = {
                     file_path:         null,
                     last_saved_title:  msg.title || entry.title || "",
                     source_abr:        (typeof msg.source_abr === "number") ? msg.source_abr : null,
+                    source_codec:      msg.source_codec || null,
                     thumbnail_url:     msg.thumbnail_url || entry.thumbnail_url || null,
                 };
                 S.singles[idx] = full;

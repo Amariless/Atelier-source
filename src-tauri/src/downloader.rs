@@ -40,37 +40,62 @@ const CREATE_NO_WINDOW: u32 = 0x08000000;
 //  REGEX ESTÁTICAS (portadas 1:1 de tool.py)
 // ══════════════════════════════════════════════════════════════════════════
 
+/// Texto que no dice nada de la canción: se borra junto con su paréntesis.
 static NOISE: Lazy<Regex> = Lazy::new(|| {
     RegexBuilder::new(concat!(
         r"\b(",
         r"hd|hq|4k|8k|2k|720p|1080p|2160p|uhd|fhd|",
-        r"official\s*(?:video|audio|mv|m/?v|lyric\s*video|music\s*video|visualizer|clip)?|",
-        r"oficial|",
-        r"music\s*video|lyric\s*video|audio\s*(?:oficial)?|",
-        r"visualizer|video\s*oficial|clip\s*oficial|",
-        r"letra|lyrics?|lyric|subtitulado|subtitles?|cc|closed\s*captions?|karaoke|",
-        r"version|versión|ver\.|edit|extended|radio\s*edit|album\s*version|",
-        r"remaster(?:ed)?|remastered?\s*\d{4}|demo|rough\s*mix|",
-        r"live|en\s*vivo|acoustic|acústico|unplugged|session|",
-        r"m/?v|choreography|dance\s*(?:ver(?:sion)?|practice|video)|",
-        r"performance\s*(?:ver(?:sion)?|video)|",
-        r"stage\s*(?:mix)?|comeback|teaser|trailer|b-?side|",
-        r"fan\s*(?:made|cam|chant)|fancam|",
-        r"color\s*coded|rom\s*\+?\s*(?:han\s*\+?\s*)?eng|",
-        r"feat(?:uring)?|ft\.|prod(?:uced)?\s*by|",
-        r"instrumental|cover|remake|tribute|",
-        r"english\s*ver(?:sion)?|japanese\s*ver(?:sion)?|",
-        r"chinese\s*ver(?:sion)?|spanish\s*ver(?:sion)?|",
-        r"auto[-\s]?generated|provided\s*to\s*youtube|",
-        r"topic|vevo|",
-        r"full\s*(?:song|album|version)?|completo|stereo|mono|hifi|",
-        r"explicit|clean",
+        r"official|oficial|music\s*video|lyric\s*video|video|vídeo|videoclip|audio|visualizer|",
+        r"letra|lyrics?|subtitulado|subtitles?|sub\s*español|closed\s*captions?|",
+        r"remaster(?:ed|izado)?|m/?v|color\s*coded|rom\s*\+?\s*(?:han\s*\+?\s*)?eng|",
+        r"auto[-\s]?generated|provided\s*to\s*youtube|topic|vevo|",
+        r"full\s*(?:song|album)|completo|stereo|mono|hifi|explicit|",
+        r"prod(?:uced)?\.?\s*(?:by)?|premiere|estreno|free\s*(?:download|dl)|out\s*now",
         r")\b"
     ))
     .case_insensitive(true)
     .build()
     .expect("NOISE regex inválido")
 });
+
+/// Texto que distingue una versión de otra: su paréntesis se conserva.
+static VERSION_MARK: Lazy<Regex> = Lazy::new(|| {
+    RegexBuilder::new(concat!(
+        r"\b(feat(?:uring)?|ft|con|remix|mix|edit|live|en\s*vivo|directo|acoustic|ac[uú]stic[oa]|",
+        r"unplugged|cover|instrumental|karaoke|version|versión|ver|demo|session|sesión|",
+        r"extended|slowed|sped\s*up|nightcore|reprise|interlude)\b"
+    ))
+    .case_insensitive(true)
+    .build()
+    .expect("VERSION_MARK regex inválido")
+});
+
+/// Dentro de un paréntesis de versión, estas palabras sobran ("Official Live Video" → "Live").
+static NOISE_IN_VERSION: Lazy<Regex> = Lazy::new(|| {
+    RegexBuilder::new(r"\b(official|oficial|music\s*video|video|vídeo|videoclip|audio|lyrics?|letra|hd|hq|4k)\b")
+        .case_insensitive(true)
+        .build()
+        .expect("NOISE_IN_VERSION regex inválido")
+});
+
+/// Ruido suelto al final del título, sin paréntesis ("Canción - Official Video").
+static TRAILING_NOISE: Lazy<Regex> = Lazy::new(|| {
+    RegexBuilder::new(concat!(
+        r"[\s\-:]+(?:",
+        r"official\s+(?:music\s+|lyrics?\s+)?(?:video|audio|visualizer|mv|clip)|",
+        r"(?:video|audio|clip)\s+(?:oficial|lyrics?)|",
+        r"lyrics?\s+video|official\s+lyrics?|(?:con\s+)?letra|lyrics|official|oficial|",
+        r"music\s+video|visualizer|m/v|mv|hd|hq|4k",
+        r")\s*$"
+    ))
+    .case_insensitive(true)
+    .build()
+    .expect("TRAILING_NOISE regex inválido")
+});
+
+/// `Artista "Canción"` (habitual en videoclips) sin guion que los separe.
+static QUOTED_TITLE: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r#"^(.{2,}?)\s+["']([^"']{2,})["']$"#).unwrap());
 
 static CHANNEL_SUFFIX: Lazy<Regex> = Lazy::new(|| {
     RegexBuilder::new(concat!(
@@ -158,13 +183,31 @@ fn normalize_chars(t: &str) -> String {
 }
 
 fn remove_noisy_brackets(t: &str) -> String {
-    let t = BRACKET_RE.replace_all(t, |caps: &regex::Captures| {
-        if NOISE.is_match(&caps[1]) { String::new() } else { caps[0].to_string() }
-    });
-    let t = PAREN_RE.replace_all(&t, |caps: &regex::Captures| {
-        if NOISE.is_match(&caps[1]) { String::new() } else { caps[0].to_string() }
-    });
-    t.to_string()
+    fn rewrite(open: char, close: char, whole: &str, inner: &str) -> String {
+        if VERSION_MARK.is_match(inner) {
+            let kept = NOISE_IN_VERSION.replace_all(inner, "");
+            let kept = MULTI_SPACE.replace_all(kept.trim(), " ").to_string();
+            format!("{open}{kept}{close}")
+        } else if NOISE.is_match(inner) {
+            String::new()
+        } else {
+            whole.to_string()
+        }
+    }
+    let t = BRACKET_RE.replace_all(t, |c: &regex::Captures| rewrite('[', ']', &c[0], &c[1]));
+    PAREN_RE.replace_all(&t, |c: &regex::Captures| rewrite('(', ')', &c[0], &c[1])).to_string()
+}
+
+fn strip_trailing_noise(t: &str) -> String {
+    let mut cur = t.trim().to_string();
+    loop {
+        let next = TRAILING_NOISE.replace(&cur, "").trim().to_string();
+        // Nunca se come un lado entero de "Artista - Canción".
+        if next == cur || next.is_empty() || (cur.contains(" - ") && !next.contains(" - ")) {
+            return cur;
+        }
+        cur = next;
+    }
 }
 
 fn extract_artist_from_channel(channel: &str) -> Option<String> {
@@ -183,12 +226,16 @@ pub fn clean_title(raw: &str, channel: &str) -> String {
     t = ALT_SEP.replace_all(&t, " - ").to_string();
     t = t.chars().filter(|&c| !is_emoji_or_symbol(c)).collect();
     t = remove_noisy_brackets(&t);
+    t = strip_trailing_noise(&MULTI_SPACE.replace_all(&t, " "));
     t = CHANNEL_SUFFIX.replace(&t, "").to_string();
     t = NUM_PREFIX.replace(&t, "").to_string();
     t = MULTI_SPACE.replace_all(&t, " ").to_string();
     t = TRAILING_DASH.replace(&t, "").to_string();
     t = LEADING_DASH.replace(&t, "").to_string();
     t = t.trim_matches(|c: char| c == '.' || c == ' ').to_string();
+    if !t.contains(" - ") {
+        t = QUOTED_TITLE.replace(&t, "$1 - $2").to_string();
+    }
     t = WIN_INVALID.replace_all(&t, "").to_string();
     t = t.trim().to_string();
 
@@ -214,6 +261,56 @@ fn same_name(a: &str, b: &str) -> bool {
     let (a, b) = (name_key(a), name_key(b));
     if a.is_empty() || b.is_empty() { return false; }
     a == b || (a.len() >= 4 && b.contains(&a)) || (b.len() >= 4 && a.contains(&b))
+}
+
+/// Quita el prefijo "Artista - " de un título, sin importar mayúsculas ni signos.
+fn strip_artist_prefix<'a>(title: &'a str, artist: &str) -> &'a str {
+    match title.split_once(" - ") {
+        Some((left, right)) if !artist.is_empty() && name_key(left) == name_key(artist) => right.trim(),
+        _ => title,
+    }
+}
+
+/// Artista y canción deducidos de lo que publica el sitio, antes de
+/// confirmarlos contra un catálogo. `confident` indica si se puede componer
+/// "Artista - Canción" aunque ningún catálogo la reconozca.
+#[derive(Debug, PartialEq)]
+struct NameGuess {
+    artist: String,
+    title: String,
+    confident: bool,
+}
+
+fn uploader_name(artist_field: &str, channel: &str) -> String {
+    let base = if artist_field.is_empty() { channel } else { artist_field };
+    let name = primary_artist(base);
+    if let Some(c) = TOPIC_CHANNEL.captures(&name) {
+        return c[1].trim().to_string();
+    }
+    CHANNEL_SUFFIX.replace(&name, "").trim().to_string()
+}
+
+fn guess_names(raw: &str, track: &str, artist_field: &str, channel: &str, platform: &str) -> NameGuess {
+    let uploader = uploader_name(artist_field, channel);
+    // Metadatos de YouTube Music (artist + track) son la fuente más fiable.
+    if !uploader.is_empty() && !track.is_empty() && !channel_is_generic(&uploader) {
+        let title = clean_title(track, "");
+        let title = strip_artist_prefix(&title, &uploader).to_string();
+        return NameGuess { artist: uploader, title, confident: true };
+    }
+    let cleaned = orient_artist_title(&clean_title(raw, ""), &uploader);
+    if let Some((left, right)) = cleaned.split_once(" - ") {
+        return NameGuess { artist: left.trim().to_string(), title: right.trim().to_string(), confident: true };
+    }
+    // Sin separador: en YouTube Music, canales "Topic", SoundCloud y Bandcamp
+    // quien publica es el artista; en un canal cualquiera no se puede suponer.
+    let confident = !channel_is_generic(&uploader)
+        && (matches!(platform, "YouTube Music" | "SoundCloud" | "Bandcamp") || TOPIC_CHANNEL.is_match(channel.trim()));
+    NameGuess { artist: uploader, title: cleaned, confident }
+}
+
+fn join_names(artist: &str, title: &str) -> String {
+    format!("{} - {}", sanitize_filename(artist), sanitize_filename(title))
 }
 
 /// Muchos títulos vienen como "Canción - Artista" en vez de "Artista - Canción".
@@ -466,7 +563,9 @@ async fn download_ytdlp() -> Result<PathBuf, String> {
         .await
         .map_err(|e| e.to_string())?;
 
-    std::fs::write(&dest, &bytes).map_err(|e| format!("No se pudo guardar {}: {e}", dest.display()))?;
+    // A un temporal y luego renombrar: un binario a medias quedaría como instalado.
+    let partial = dest.with_extension("part");
+    std::fs::write(&partial, &bytes).map_err(|e| format!("No se pudo guardar {}: {e}", partial.display()))?;
 
     // El asset de Linux no viene con el bit de ejecución puesto -- sin
     // esto, el spawn de más abajo fallaría con "Permission denied" a pesar
@@ -474,10 +573,9 @@ async fn download_ytdlp() -> Result<PathBuf, String> {
     #[cfg(not(windows))]
     {
         use std::os::unix::fs::PermissionsExt;
-        let mut perm = std::fs::metadata(&dest).map_err(|e| e.to_string())?.permissions();
-        perm.set_mode(0o755);
-        std::fs::set_permissions(&dest, perm).map_err(|e| e.to_string())?;
+        std::fs::set_permissions(&partial, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
     }
+    std::fs::rename(&partial, &dest).map_err(|e| format!("No se pudo guardar {}: {e}", dest.display()))?;
 
     Ok(dest)
 }
@@ -508,21 +606,25 @@ pub(crate) async fn ensure_ytdlp() -> Result<PathBuf, String> {
 //  la llamada sin respuesta.
 // ══════════════════════════════════════════════════════════════════════════
 
-static JOBS: Lazy<std::sync::Mutex<std::collections::HashMap<String, tokio::task::AbortHandle>>> =
+static JOBS: Lazy<std::sync::Mutex<std::collections::HashMap<String, (u64, tokio::task::AbortHandle)>>> =
     Lazy::new(Default::default);
+static JOB_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 async fn run_job<T, F>(key: String, fut: F) -> Result<T, String>
 where
     T: Send + 'static,
     F: std::future::Future<Output = Result<T, String>> + Send + 'static,
 {
+    let seq = JOB_SEQ.fetch_add(1, Ordering::SeqCst);
     let handle = tokio::spawn(fut);
     if let Ok(mut jobs) = JOBS.lock() {
         // Si ya había uno con esa clave (reintento), se cancela el anterior.
-        if let Some(old) = jobs.insert(key.clone(), handle.abort_handle()) { old.abort(); }
+        if let Some((_, old)) = jobs.insert(key.clone(), (seq, handle.abort_handle())) { old.abort(); }
     }
     let res = handle.await;
-    if let Ok(mut jobs) = JOBS.lock() { jobs.remove(&key); }
+    if let Ok(mut jobs) = JOBS.lock() {
+        if jobs.get(&key).is_some_and(|(s, _)| *s == seq) { jobs.remove(&key); }
+    }
     match res {
         Ok(r) => r,
         Err(e) if e.is_cancelled() => Err("Cancelado".to_string()),
@@ -535,7 +637,7 @@ where
 pub fn dl_cancel(job: String) -> bool {
     let handle = JOBS.lock().ok().and_then(|mut jobs| jobs.remove(&job));
     match handle {
-        Some(h) => { h.abort(); true }
+        Some((_, h)) => { h.abort(); true }
         None => false,
     }
 }
@@ -627,16 +729,23 @@ struct ProgressCtx<'a> {
     total: usize,
 }
 
-/// NUEVO (downloader #3, barra de progreso real): antes las descargas
-/// usaban --no-progress y esperaban a que todo el proceso terminara para
-/// recién ahí emitir un solo evento "done": la UI no tenía forma de saber
-/// si faltaban 3 segundos o 3 minutos. Ahora, cuando hay un ProgressCtx, se
-/// usa --newline + --progress-template para que yt-dlp imprima una línea
-/// por cada actualización de progreso (en vez de un progress bar de una
-/// sola línea con \r, pensado para una terminal real) y se lee esa salida
-/// INCREMENTALMENTE línea por línea a medida que llega, en vez de esperar a
-/// que el proceso completo termine: así se puede emitir un evento
-/// "dl-progress" con el % real cada vez que yt-dlp lo reporta.
+/// Sin ninguna línea de salida durante este tiempo, la descarga se da por atascada.
+const STALL_SECS: u64 = 90;
+
+/// Tiempo restante tal como lo escribe yt-dlp; "NA" o "Unknown" no se muestran.
+fn parse_eta(s: &str) -> Option<String> {
+    let s = s.trim();
+    (!s.is_empty() && s.chars().all(|c| c.is_ascii_digit() || c == ':')).then(|| s.to_string())
+}
+
+/// Líneas con las que yt-dlp anuncia el trabajo posterior a la descarga, que
+/// puede tardar sin escribir nada más (convertir una mezcla de una hora).
+fn is_postprocessing_line(line: &str) -> bool {
+    ["[ExtractAudio]", "[Merger]", "[VideoConvertor]", "[Fixup"].iter().any(|p| line.starts_with(p))
+}
+
+/// Corre yt-dlp leyendo su salida línea a línea para emitir el avance real
+/// ("dl-progress"). Corta si deja de avanzar.
 async fn run_ytdlp_download_streaming(
     progress: &ProgressCtx<'_>,
     args: &[String],
@@ -659,77 +768,104 @@ async fn run_ytdlp_download_streaming(
         buf
     });
 
-    let stdout_task = {
-        let app = progress.app.clone();
-        let title = progress.title.to_string();
-        let idx = progress.idx;
-        let token = progress.token.to_string();
-        let current = progress.current;
-        let total = progress.total;
-        tokio::spawn(async move {
-            let mut lines = BufReader::new(stdout).lines();
-            while let Ok(Some(line)) = lines.next_line().await {
-                let Some(rest) = line.strip_prefix("PROGRESS|") else { continue };
-                let mut parts = rest.splitn(2, '|');
-                let pct: Option<f32> = parts.next().and_then(|s| s.trim().trim_end_matches('%').parse().ok());
-                let eta = parts.next().map(|s| s.trim().to_string()).filter(|s| !s.is_empty() && s != "NA");
-                if let Some(pct) = pct {
-                    emit_progress_tok(&app, idx, &token, &title, "downloading", current, total, None, None, Some(pct), eta, None);
+    let emit = |status: &str, percent: Option<f32>, eta: Option<String>| {
+        emit_progress_tok(
+            progress.app, progress.idx, progress.token, progress.title, status,
+            progress.current, progress.total, None, None, percent, eta, None,
+        );
+    };
+    let run = async {
+        let mut lines = BufReader::new(stdout).lines();
+        let mut limit = STALL_SECS;
+        loop {
+            let line = match tokio::time::timeout(Duration::from_secs(limit), lines.next_line()).await {
+                Err(_) => return Err("La descarga dejó de avanzar.".to_string()),
+                Ok(Ok(Some(line))) => line,
+                Ok(_) => break,
+            };
+            if let Some(rest) = line.strip_prefix("PROGRESS|") {
+                limit = STALL_SECS;
+                let (pct, eta) = rest.split_once('|').unwrap_or((rest, ""));
+                if let Ok(pct) = pct.trim().trim_end_matches('%').parse::<f32>() {
+                    emit("downloading", Some(pct), parse_eta(eta));
                 }
+            } else if is_postprocessing_line(&line) {
+                limit = timeout_secs;
+                emit("processing", None, None);
             }
-        })
+        }
+        child.wait().await.map_err(|e| format!("Error ejecutando yt-dlp: {e}"))
     };
 
-    let wait_result = tokio::time::timeout(Duration::from_secs(timeout_secs), child.wait()).await;
-    let status = match wait_result {
-        Ok(Ok(s)) => { guard.disarm(); s }
-        Ok(Err(e)) => {
-            drop(guard);
-            let _ = stdout_task.await;
-            let _ = stderr_task.await;
-            return Err(format!("Error ejecutando yt-dlp: {e}"));
-        }
-        Err(_) => {
-            drop(guard);
-            let _ = child.kill().await;
-            let _ = stdout_task.await;
-            let _ = stderr_task.await;
-            return Err("yt-dlp: tiempo de espera agotado".to_string());
-        }
-    };
-    let _ = stdout_task.await;
+    let status = tokio::time::timeout(Duration::from_secs(timeout_secs), run)
+        .await
+        .map_err(|_| "yt-dlp: tiempo de espera agotado".to_string())??;
+    guard.disarm();
     let stderr_text = stderr_task.await.unwrap_or_default();
 
     Ok((status.code().unwrap_or(-1), stderr_text))
 }
 
-async fn probe_source_abr(url: &str) -> Option<u32> {
-    // FIX: "%(abr)s" solo. Los streams de audio adaptativo (DASH) de
-    // YouTube -- que es justo lo que "-f bestaudio" selecciona casi
-    // siempre hoy en día -- muchas veces no traen el campo "abr" relleno,
-    // solo "tbr" (bitrate total). Antes eso hacía que probe_source_abr
-    // devolviera None para la mayoría de candidatos, y find_best_candidate
-    // terminaba quedándose con "el primero que respondió" en la carrera de
-    // sondeos en paralelo en vez de con el de mejor calidad real -- de ahí
-    // que la fuente elegida pareciera casi aleatoria y casi nunca superara
-    // ~128-160kbps. "%(abr,tbr)s" es sintaxis nativa de yt-dlp: usa abr si
-    // existe, si no cae a tbr.
+/// Audio que entregaría una fuente.
+#[derive(Clone, Debug, Default)]
+struct Probe {
+    abr: u32,
+    codec: String,
+    /// Fragmento de muestra (SoundCloud Go+), no la canción completa.
+    preview: bool,
+}
+
+/// Rendimiento de un códec respecto a MP3 a igual bitrate.
+fn codec_efficiency(codec: &str) -> f64 {
+    let c = codec.to_ascii_lowercase();
+    if c.starts_with("opus") { 1.45 }
+    else if c.starts_with("mp4a") || c.starts_with("aac") || c == "m4a" { 1.25 }
+    else if c.starts_with("vorbis") { 1.2 }
+    else { 1.0 }
+}
+
+/// Calidad comparable entre códecs, en "kbps equivalentes de MP3".
+fn quality_score(p: &Probe) -> u32 {
+    let c = p.codec.to_ascii_lowercase();
+    if ["flac", "alac", "pcm", "wav"].iter().any(|l| c.starts_with(l)) { return 1000; }
+    (p.abr as f64 * codec_efficiency(&c)).round() as u32
+}
+
+/// Bitrate de salida: el pedido, sin pasar del que hace falta para conservar la
+/// calidad de la fuente en el formato de destino (subir más solo engorda el
+/// archivo).
+fn target_bitrate(requested: u32, source: Option<&Probe>, format: &str) -> u32 {
+    let Some(source) = source.filter(|p| p.abr > 0) else { return requested };
+    let needed = quality_score(source) as f64 / codec_efficiency(format);
+    // Margen de 4 kbps: un origen de 129 kbps no debe saltar al escalón siguiente.
+    let step = [64u32, 96, 128, 160, 192, 224, 256, 320]
+        .into_iter()
+        .find(|s| *s as f64 + 4.0 >= needed)
+        .unwrap_or(320);
+    requested.min(step)
+}
+
+/// Campos que describen el audio, en el orden que espera `parse_probe`.
+const PROBE_FIELDS: &str = "%(abr,tbr)s|||%(acodec)s|||%(format_id)s %(format_note)s";
+
+fn parse_probe(line: &str) -> Option<Probe> {
+    let mut parts = line.trim().split("|||");
+    let abr: f64 = parts.next()?.trim().parse().ok()?;
+    if abr <= 0.0 { return None; }
+    let codec = na_or_empty(parts.next().unwrap_or(""));
+    let preview = parts.next().unwrap_or("").to_ascii_lowercase().contains("preview");
+    Some(Probe { abr: abr.round() as u32, codec, preview })
+}
+
+async fn probe_source(url: &str) -> Option<Probe> {
     let (code, out, _err) = run_ytdlp(
-        &["--no-playlist", "-f", "bestaudio/best", "--print", "%(abr,tbr)s", url],
+        &["--no-playlist", "-f", "bestaudio/best", "--print", PROBE_FIELDS, url],
         30,
     )
     .await
     .ok()?;
-    if code != 0 {
-        return None;
-    }
-    let first = out.trim().lines().next()?.trim();
-    let val: f64 = first.parse().ok()?;
-    if val > 0.0 {
-        Some(val.round() as u32)
-    } else {
-        None
-    }
+    if code != 0 { return None; }
+    parse_probe(out.lines().next()?)
 }
 
 /// Busca hasta `count` candidatos en un extractor de yt-dlp (ytsearch,
@@ -743,6 +879,8 @@ async fn search_candidates(extractor_prefix: &str, count: u32, artist: &str, tit
         .map(|c| (c.url, c.duration))
         .collect()
 }
+
+const SEARCH_SECS: u64 = 12;
 
 /// Candidato de búsqueda con el título/canal que mostró el sitio, para poder
 /// puntuar cuánto se parece a la canción pedida antes de sondear bitrate.
@@ -758,7 +896,7 @@ async fn search_candidates_meta(extractor_prefix: &str, count: u32, artist: &str
     let query = format!("{extractor_prefix}{count}:{artist} {title}");
     let result = run_ytdlp(
         &["--flat-playlist", "--print", "%(webpage_url)s|||%(duration)s|||%(title)s|||%(channel,uploader)s", &query],
-        60,
+        SEARCH_SECS,
     ).await;
     let (code, out, _err) = match result {
         Ok(v) => v,
@@ -789,18 +927,49 @@ const UNWANTED_MARKERS: &[&str] = &[
     "8d", "reverb", "tutorial", "reaction", "mashup", "remix", "live", "en vivo", "acoustic", "acustico",
 ];
 
+/// Palabras sueltas en minúsculas, rodeadas de espacios, para buscar frases
+/// completas ("live" no debe aparecer dentro de "Oliver" ni de "Alive").
+fn padded_words(s: &str) -> String {
+    let words: Vec<String> = s
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_string)
+        .collect();
+    format!(" {} ", words.join(" "))
+}
+
+/// Título sin paréntesis: "(feat. X)" o "(Remastered)" no cambian cuál es la canción.
+fn base_title(title: &str) -> String {
+    let t = BRACKET_RE.replace_all(title, "");
+    PAREN_RE.replace_all(&t, "").trim().to_string()
+}
+
 fn candidate_score(c: &RawCandidate, artist: &str, wanted_title: &str) -> i32 {
     let mut score = 0;
-    let cand_title = c.title.to_lowercase();
-    let wanted = wanted_title.to_lowercase();
-    if name_key(&c.title).contains(&name_key(wanted_title)) { score += 2; }
-    if same_name(&c.channel, artist) || name_key(&cand_title).contains(&name_key(artist)) { score += 2; }
-    if cand_title.contains("official audio") || c.channel.ends_with("- Topic") { score += 1; }
+    let cand_key = name_key(&c.title);
+    let base = base_title(wanted_title);
+    let wanted_key = name_key(if base.is_empty() { wanted_title } else { &base });
+    if !wanted_key.is_empty() && cand_key.contains(&wanted_key) { score += 2; }
+    let artist_key = name_key(artist);
+    if same_name(&c.channel, artist) || (!artist_key.is_empty() && cand_key.contains(&artist_key)) { score += 2; }
+    if c.title.to_lowercase().contains("official audio") || c.channel.ends_with("- Topic") { score += 1; }
+    let cand_words = padded_words(&c.title);
+    let wanted_words = padded_words(wanted_title);
     for m in UNWANTED_MARKERS {
-        if cand_title.contains(m) && !wanted.contains(m) { score -= 3; }
+        let m = format!(" {m} ");
+        if cand_words.contains(&m) != wanted_words.contains(&m) { score -= 3; }
     }
-    if c.url.contains("/preview/") { score -= 10; }
     score
+}
+
+/// Puntuación a partir de la cual un resultado es la canción pedida: coinciden
+/// título y artista y no es otra versión.
+const SAME_SONG_SCORE: i32 = 4;
+
+fn duration_close(c: &RawCandidate, expected: u64, ratio: f64, floor: u64) -> bool {
+    let tolerance = ((expected as f64 * ratio) as u64).max(floor);
+    c.duration.is_some_and(|d| d.abs_diff(expected) <= tolerance)
 }
 
 // NUEVO (metadata #4): la búsqueda de bandcamp.com/search está detrás de un
@@ -844,97 +1013,98 @@ async fn bandcamp_guess_candidate(artist: &str, title: &str) -> Option<(String, 
     Some((url, dur))
 }
 
-/// Busca la mejor fuente disponible para redescargar una canción.
-///
-/// NUEVO (metadata #1): antes solo se buscaba en YouTube y se rankeaba
-/// ÚNICAMENTE por bitrate sondeado: sin validar que el candidato fuera
-/// siquiera remotamente la misma canción. Eso permitía que un video de un
-/// minuto totalmente ajeno (ej. un cover de guitarra suelto) "ganara" solo
-/// por reportar un bitrate más alto que las fuentes correctas, produciendo
-/// redescargas con audio que no tenía nada que ver con el original.
-///
-/// Ahora:
-/// 1. Se buscan candidatos en YouTube, SoundCloud Y Bandcamp (adivinado) en
-///    paralelo: SoundCloud suele tener subidas directas de artistas/sellos
-///    a mejor calidad que los rips de YouTube, y Bandcamp, cuando existe,
-///    suele tener la mejor calidad de las tres (ver bandcamp_guess_candidate).
-/// 2. Si se conoce la duración original, se DESCARTAN los candidatos cuya
-///    duración se aleje demasiado (más del 25%, mínimo 20s de tolerancia)
-///    antes de mirar el bitrate: así un clip de duración totalmente
-///    distinta nunca puede "ganar" aunque reporte mejor bitrate.
-/// 3. Recién entre los candidatos que sí tienen una duración plausible se
-///    sondea el bitrate real de cada uno en paralelo y se elige el mejor.
-async fn find_best_candidate(artist: &str, title: &str, expected_duration_secs: Option<u64>, exclude_url: Option<&str>) -> Option<(String, Option<u32>)> {
+/// Resultados de YouTube, SoundCloud y Bandcamp (este adivinado por su URL),
+/// pedidos en paralelo.
+async fn gather_candidates(artist: &str, title: &str) -> Vec<RawCandidate> {
     let (yt, sc, bc) = tokio::join!(
         search_candidates_meta("ytsearch", 8, artist, title),
-        search_candidates_meta("scsearch", 4, artist, title),
+        search_candidates_meta("scsearch", 5, artist, title),
         bandcamp_guess_candidate(artist, title),
     );
     let mut candidates = yt;
     candidates.extend(sc);
     if let Some((url, duration)) = bc {
-        // Bandcamp se adivinó por URL exacta: es el artista y la canción.
         candidates.push(RawCandidate { url, duration, title: title.to_string(), channel: artist.to_string() });
     }
-    // NUEVO (downloader #2): al re-descargar con "prueba otra fuente", se
-    // descarta explícitamente la URL que ya se usó la vez anterior --
-    // sin esto, buscar de nuevo con los mismos términos casi siempre
-    // vuelve a rankear exactamente la misma fuente primera (mismo
-    // resultado, mismo bitrate), devolviendo la MISMA canción -- inútil
-    // si esa fuente era la equivocada.
-    if let Some(excl) = exclude_url {
-        candidates.retain(|c| c.url != excl);
-    }
-    if candidates.is_empty() { return None; }
+    candidates
+}
 
-    let mut pool: Vec<RawCandidate> = if let Some(expected) = expected_duration_secs {
-        let tolerance = ((expected as f64) * 0.25).max(20.0) as u64;
-        let matching: Vec<_> = candidates.iter()
-            .filter(|c| c.duration.map(|d| d.abs_diff(expected) <= tolerance).unwrap_or(false))
-            .cloned()
-            .collect();
-        // Si NINGÚN candidato tiene una duración parecida, es mejor seguir
-        // con la lista completa (mejor una fuente de calidad dudosa que
-        // ninguna) que devolver None de una.
-        if matching.is_empty() { candidates } else { matching }
-    } else {
-        candidates
-    };
-
-    // Cubos de relevancia: si hay candidatos que no son versiones alternativas
-    // (cover, live, remix...) se descartan los que sí lo son.
-    let scores: Vec<i32> = pool.iter().map(|c| candidate_score(c, artist, title)).collect();
-    if scores.iter().any(|s| *s >= 0) {
-        let mut i = 0;
-        pool.retain(|_| { let keep = scores[i] >= 0; i += 1; keep });
-    }
-
+/// Sondea los candidatos más parecidos en paralelo y devuelve los que hayan
+/// respondido antes del plazo, sin las muestras.
+async fn probe_candidates(mut pool: Vec<RawCandidate>, artist: &str, title: &str, secs: u64) -> Vec<(RawCandidate, i32, Probe)> {
+    pool.sort_by_cached_key(|c| std::cmp::Reverse(candidate_score(c, artist, title)));
     let mut set = JoinSet::new();
-    for c in pool.into_iter().take(12) {
+    for c in pool.into_iter().take(8) {
         let score = candidate_score(&c, artist, title);
         set.spawn(async move {
-            let abr = probe_source_abr(&c.url).await;
-            (c.url, abr, score)
+            let probe = probe_source(&c.url).await;
+            probe.map(|p| (c, score, p))
         });
     }
-
-    let mut probed: Vec<(String, Option<u32>, i32)> = Vec::new();
-    while let Some(res) = set.join_next().await {
-        if let Ok(r) = res { probed.push(r); }
+    let mut out = Vec::new();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(secs);
+    while let Ok(Some(res)) = tokio::time::timeout_at(deadline, set.join_next()).await {
+        if let Ok(Some(r)) = res {
+            if !r.2.preview { out.push(r); }
+        }
     }
+    out
+}
 
-    // Diferencias de bitrate de menos del 10% entre códecs distintos no son
-    // una diferencia real de calidad: entre los "casi empatados" gana el que
-    // más se parece a la canción pedida (canal oficial, título exacto).
-    let max_abr = probed.iter().filter_map(|(_, a, _)| *a).max();
-    if let Some(max) = max_abr {
-        let floor = (max as f64 * 0.9) as u32;
-        let best = probed.iter()
-            .filter(|(_, a, _)| a.map(|a| a >= floor).unwrap_or(false))
-            .max_by_key(|(_, a, sc)| (*sc, a.unwrap_or(0)))?;
-        return Some((best.0.clone(), best.1));
+/// Entre los que están a menos de un 10 % de la mejor calidad (diferencia
+/// inaudible) gana el que más se parece a la canción pedida.
+fn pick_best(probed: Vec<(RawCandidate, i32, Probe)>) -> Option<(RawCandidate, i32, Probe)> {
+    let max = probed.iter().map(|(_, _, p)| quality_score(p)).max()?;
+    let floor = (max as f64 * 0.9) as u32;
+    probed
+        .into_iter()
+        .filter(|(_, _, p)| quality_score(p) >= floor)
+        .max_by_key(|(_, score, p)| (*score, quality_score(p)))
+}
+
+/// Búsqueda inteligente: otra fuente de la MISMA canción con audio claramente
+/// mejor que el de la elegida por el usuario. Sin una mejora real devuelve None
+/// y se respeta la original.
+async fn find_better_source(
+    artist: &str,
+    title: &str,
+    duration: Option<u64>,
+    original_url: &str,
+    original: Option<&Probe>,
+) -> Option<(RawCandidate, Probe)> {
+    // Sin saber qué calidad tiene la original no hay forma de decir que otra es mejor.
+    let original = original?;
+    let mut pool = gather_candidates(artist, title).await;
+    pool.retain(|c| {
+        c.url != original_url
+            && candidate_score(c, artist, title) >= SAME_SONG_SCORE
+            // Un fragmento no sirve de referencia de duración.
+            && (original.preview || duration.map_or(true, |d| duration_close(c, d, 0.04, 7)))
+    });
+    let (cand, _, probe) = pick_best(probe_candidates(pool, artist, title, 12).await)?;
+    let better = original.preview || quality_score(&probe) as f64 >= quality_score(original) as f64 * 1.15;
+    better.then_some((cand, probe))
+}
+
+/// Mejor fuente para volver a descargar una canción. `exclude_url` descarta la
+/// que ya se probó.
+async fn find_best_candidate(artist: &str, title: &str, expected_duration_secs: Option<u64>, exclude_url: Option<&str>) -> Option<(String, Probe)> {
+    let mut pool = gather_candidates(artist, title).await;
+    pool.retain(|c| Some(c.url.as_str()) != exclude_url);
+    // Primero se descartan duraciones imposibles y versiones alternativas; si
+    // un filtro dejara la lista vacía, no se aplica.
+    if let Some(expected) = expected_duration_secs {
+        if pool.iter().any(|c| duration_close(c, expected, 0.25, 20)) {
+            pool.retain(|c| duration_close(c, expected, 0.25, 20));
+        }
     }
-    probed.into_iter().max_by_key(|(_, _, sc)| *sc).map(|(u, _, _)| (u, None))
+    for min in [SAME_SONG_SCORE, 0] {
+        if pool.iter().any(|c| candidate_score(c, artist, title) >= min) {
+            pool.retain(|c| candidate_score(c, artist, title) >= min);
+            break;
+        }
+    }
+    pick_best(probe_candidates(pool, artist, title, 25).await).map(|(c, _, p)| (c.url, p))
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -1089,7 +1259,7 @@ async fn run_download(
     progress: Option<&ProgressCtx<'_>>,
     url: &str,
     quality: &str,
-    known_abr: Option<f64>,
+    known: Option<Probe>,
     out_tpl: &Path,
     format: &str,
 ) -> Result<(), String> {
@@ -1105,20 +1275,19 @@ async fn run_download(
 
     let effective_quality: Option<u32> = match requested {
         Some(req) => {
-            let src_abr: Option<u32> = match known_abr {
-                Some(v) if v > 0.0 => Some(v.round() as u32),
-                _ => probe_source_abr(url).await,
+            // Sin el códec no se puede comparar: se sondea de nuevo.
+            let source = match known {
+                Some(p) if !p.codec.is_empty() => Some(p),
+                other => probe_source(url).await.or(other),
             };
-            match src_abr {
-                Some(s) if s > 0 && s < req => Some(s),
-                _ => Some(req),
-            }
+            Some(target_bitrate(req, source.as_ref(), audio_format_flag(format)))
         }
         None => None,
     };
 
     let mut args: Vec<String> = vec![
         "--no-playlist".into(),
+        "-f".into(), "bestaudio/best".into(),
         "-x".into(),
         "--audio-format".into(), audio_format_flag(format).into(),
     ];
@@ -1144,6 +1313,7 @@ async fn run_download(
         "--retries".into(), "6".into(),
         "--fragment-retries".into(), "6".into(),
         "--retry-sleep".into(), "3".into(),
+        "--socket-timeout".into(), "20".into(),
         "--output".into(), out_tpl.to_string_lossy().to_string(),
         "--audio-quality".into(),
         match effective_quality {
@@ -1183,6 +1353,7 @@ async fn run_download_video(
         "--retries".into(), "6".into(),
         "--fragment-retries".into(), "6".into(),
         "--retry-sleep".into(), "3".into(),
+        "--socket-timeout".into(), "20".into(),
         "--output".into(), out_tpl.to_string_lossy().to_string(),
     ]);
     args.push(url.to_string());
@@ -1205,7 +1376,8 @@ async fn run_ytdlp_with_retry(progress: Option<&ProgressCtx<'_>>, args: Vec<Stri
             tokio::time::sleep(Duration::from_secs(3)).await;
         }
         let result = if let Some(p) = progress {
-            run_ytdlp_download_streaming(p, &args, 600).await
+            // Plazo amplio: las descargas atascadas ya las corta STALL_SECS.
+            run_ytdlp_download_streaming(p, &args, 3600).await
         } else {
             let arg_refs: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
             run_ytdlp(&arg_refs, 600).await.map(|(code, _out, err)| (code, err))
@@ -1283,7 +1455,7 @@ async fn fetch_info(url: String, smart_search: Option<bool>) -> Result<serde_jso
             let duration = na_or_empty(parts.get(3).unwrap_or(&""));
             let entry_url = parts.get(4).map(|s| s.trim().to_string()).unwrap_or_else(|| url.clone());
             let source_abr: Option<f64> = na_or_empty(parts.get(5).unwrap_or(&"")).parse().ok();
-            let clean = clean_title(&raw_title, &channel);
+            let clean = orient_artist_title(&clean_title(&raw_title, &channel), &uploader_name("", &channel));
             tracks.push(serde_json::json!({
                 "idx": tracks.len(),
                 "title_raw": raw_title,
@@ -1294,6 +1466,8 @@ async fn fetch_info(url: String, smart_search: Option<bool>) -> Result<serde_jso
                 "source_abr": source_abr,
             }));
         }
+
+        verify_playlist_names(&mut tracks).await;
 
         if tracks.len() == 1 {
             let t = &tracks[0];
@@ -1323,8 +1497,9 @@ async fn fetch_info(url: String, smart_search: Option<bool>) -> Result<serde_jso
     let (code, out, err) = run_ytdlp(
         &[
             "--no-playlist",
+            "-f", "bestaudio/best",
             "--print",
-            "%(title)s|||%(duration)s|||%(channel)s|||%(artist)s|||%(abr,tbr)s|||%(thumbnail)s|||%(track)s",
+            &format!("%(title)s|||%(duration)s|||%(channel)s|||%(artist)s|||%(thumbnail)s|||%(track)s|||%(webpage_url)s|||{PROBE_FIELDS}"),
             &url,
         ],
         30,
@@ -1336,73 +1511,52 @@ async fn fetch_info(url: String, smart_search: Option<bool>) -> Result<serde_jso
     }
 
     let first_line = out.trim().lines().next().unwrap_or("");
-    let parts: Vec<&str> = first_line.split("|||").collect();
+    let parts: Vec<&str> = first_line.splitn(8, "|||").collect();
     let raw = parts.first().unwrap_or(&"").trim().to_string();
     let duration = na_or_empty(parts.get(1).unwrap_or(&""));
     let channel = na_or_empty(parts.get(2).unwrap_or(&""));
-    let artist = na_or_empty(parts.get(3).unwrap_or(&""));
-    let mut source_abr: Option<f64> = na_or_empty(parts.get(4).unwrap_or(&"")).parse().ok();
-    let thumbnail = na_or_empty(parts.get(5).unwrap_or(&""));
-    let track = na_or_empty(parts.get(6).unwrap_or(&""));
+    let artist_field = na_or_empty(parts.get(3).unwrap_or(&""));
+    let thumbnail = na_or_empty(parts.get(4).unwrap_or(&""));
+    let track = na_or_empty(parts.get(5).unwrap_or(&""));
+    // Con una búsqueda ("ytsearch1:…") lo que se descarga es el resultado ya
+    // analizado, no una búsqueda nueva que podría traer otro.
+    let page = na_or_empty(parts.get(6).unwrap_or(&""));
+    let url = if page.is_empty() { url } else { page };
+    let plat = detect_platform(&url);
+    let original = parts.get(7).and_then(|p| parse_probe(p));
 
-    let mut artist_name = if !artist.is_empty() { artist } else { channel.clone() };
-    artist_name = primary_artist(&artist_name);
-    artist_name = CHANNEL_SUFFIX.replace(&artist_name, "").trim().to_string();
-    if let Some(caps) = TOPIC_CHANNEL.captures(&artist_name) {
-        artist_name = caps[1].trim().to_string();
-    }
-
-    // Metadatos de YouTube Music (artist + track) son la fuente más fiable:
-    // si existen, se usan tal cual en vez de adivinar desde el título.
-    let structured = !artist_name.is_empty() && !track.is_empty() && !channel_is_generic(&artist_name);
-    let bare_title = if structured {
-        clean_title(&track, "")
-    } else {
-        orient_artist_title(&clean_title(&raw, ""), &artist_name)
+    let guess = guess_names(&raw, &track, &artist_field, &channel, &plat);
+    // El catálogo decide cuál es el artista y cuál la canción cuando vienen al revés.
+    let verified = crate::metadata::verify_song_name(&guess.artist, &guess.title).await;
+    let (artist_name, bare_title, confident) = match verified {
+        Some((a, t)) => (a, t, true),
+        None => (guess.artist, guess.title, guess.confident),
     };
-    let mut cleaned = bare_title.clone();
-    if !artist_name.is_empty() && (plat == "YouTube Music" || structured) {
-        let title_lower = cleaned.to_lowercase();
-        let artist_lower = artist_name.to_lowercase();
-        if !title_lower.starts_with(&artist_lower) {
-            cleaned = format!("{artist_name} - {cleaned}");
-        }
-    }
+    let cleaned = if confident && !artist_name.is_empty() {
+        join_names(&artist_name, &bare_title)
+    } else {
+        bare_title.clone()
+    };
 
-    // NUEVO (downloader #4): antes se descargaba a ciegas de la URL pegada,
-    // sin importar si otra plataforma (SoundCloud, u otra subida de
-    // YouTube) tenía la misma canción a mejor bitrate real. Ahora, si se
-    // conoce el artista, se reutiliza find_best_candidate (el mismo motor
-    // que ya usa la redescarga desde Music Metadata Updater) para buscar en
-    // paralelo en varias fuentes y quedarse con la de mejor calidad
-    // comprobada -- track_url/platform/source_abr terminan reflejando la
-    // fuente REAL que se va a descargar, no la que el usuario pegó. Si la
-    // búsqueda no encuentra nada mejor (o falla por red), se sigue usando la
-    // URL original sin romper nada.
-    let duration_secs: Option<u64> = duration.parse::<f64>().ok().filter(|d| *d > 0.0).map(|d| d.round() as u64);
-    let search_title = bare_title
-        .split_once(" - ")
-        .filter(|(l, _)| same_name(l, &artist_name))
-        .map(|(_, r)| r.trim())
-        .unwrap_or(&bare_title);
+    let mut duration_secs: Option<u64> = duration.parse::<f64>().ok().filter(|d| *d > 0.0).map(|d| d.round() as u64);
     let mut final_url = url.clone();
     let mut final_platform = plat.clone();
+    let mut source = original.clone();
     if smart_search && !artist_name.is_empty() {
-        // Tope de tiempo: si otras fuentes tardan, se usa la URL original en
-        // vez de dejar la tarjeta en "analizando" sin fin.
-        let best = tokio::time::timeout(
-            Duration::from_secs(15),
-            find_best_candidate(&artist_name, search_title, duration_secs, None),
+        // Tope de tiempo: pasado este plazo se usa la fuente original.
+        let better = tokio::time::timeout(
+            Duration::from_secs(26),
+            find_better_source(&artist_name, &bare_title, duration_secs, &url, original.as_ref()),
         )
         .await
         .ok()
         .flatten();
-        if let Some((best_url, best_abr)) = best {
-            final_url = best_url;
-            final_platform = detect_platform(&final_url);
-            if let Some(abr) = best_abr {
-                source_abr = Some(abr as f64);
-            }
+        if let Some((found, probe)) = better {
+            final_platform = detect_platform(&found.url);
+            // La duración de una muestra no es la de la canción que se bajará.
+            if original.as_ref().is_some_and(|o| o.preview) { duration_secs = found.duration; }
+            final_url = found.url;
+            source = Some(probe);
         }
     }
 
@@ -1412,11 +1566,35 @@ async fn fetch_info(url: String, smart_search: Option<bool>) -> Result<serde_jso
         "title_raw": raw,
         "title": cleaned,
         "channel": if artist_name.is_empty() { channel } else { artist_name },
-        "duration": fmt_dur(&duration),
+        "duration": duration_secs.map(|d| fmt_dur(&d.to_string())).unwrap_or_default(),
         "track_url": final_url,
-        "source_abr": source_abr,
+        "source_abr": source.as_ref().map(|p| p.abr),
+        "source_codec": source.as_ref().map(|p| p.codec.clone()),
         "thumbnail_url": if thumbnail.is_empty() { serde_json::Value::Null } else { serde_json::Value::String(thumbnail) },
     }))
+}
+
+/// Corrige "Canción - Artista" en las pistas de una lista, hasta donde dé
+/// tiempo: las que no se alcancen a confirmar quedan como estaban.
+async fn verify_playlist_names(tracks: &mut [serde_json::Value]) {
+    let sem = Arc::new(Semaphore::new(4));
+    let mut set = JoinSet::new();
+    for (i, t) in tracks.iter().enumerate().take(100) {
+        let Some((a, b)) = t["title"].as_str().and_then(|s| s.split_once(" - ")) else { continue };
+        let (a, b, sem) = (a.to_string(), b.to_string(), sem.clone());
+        set.spawn(async move {
+            let _permit = sem.acquire_owned().await.ok()?;
+            let (artist, title) = crate::metadata::verify_song_name(&a, &b).await?;
+            Some((i, artist, title))
+        });
+    }
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(12);
+    while let Ok(Some(res)) = tokio::time::timeout_at(deadline, set.join_next()).await {
+        if let Ok(Some((i, artist, title))) = res {
+            tracks[i]["title"] = serde_json::Value::String(join_names(&artist, &title));
+            tracks[i]["channel"] = serde_json::Value::String(artist);
+        }
+    }
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -1688,16 +1866,7 @@ fn emit_progress_tok(
 // descargable, tag corrupto, etc.) NO debe tumbar la descarga, que ya
 // terminó bien -- por eso no devuelve Result y sus errores se ignoran.
 async fn embed_basic_tags(path: &Path, artist: &str, title_full: &str, thumbnail_url: Option<&str>) {
-    let bare_title = {
-        let prefix = format!("{artist} - ");
-        if !artist.is_empty() && title_full.len() > prefix.len()
-            && title_full[..prefix.len()].eq_ignore_ascii_case(&prefix)
-        {
-            title_full[prefix.len()..].to_string()
-        } else {
-            title_full.to_string()
-        }
-    };
+    let bare_title = strip_artist_prefix(title_full, artist).to_string();
 
     let cover = match thumbnail_url {
         Some(u) if !u.is_empty() => fetch_thumbnail_as_cover(u).await,
@@ -1720,7 +1889,7 @@ async fn embed_basic_tags(path: &Path, artist: &str, title_full: &str, thumbnail
 
 async fn fetch_thumbnail_as_cover(url: &str) -> Option<crate::metadata::CoverInput> {
     use base64::Engine as _;
-    let resp = reqwest::get(url).await.ok()?;
+    let resp = crate::metadata::HTTP.get(url).send().await.ok()?;
     if !resp.status().is_success() { return None; }
     let bytes = resp.bytes().await.ok()?;
     if bytes.len() < 200 { return None; }
@@ -1746,7 +1915,7 @@ async fn download_one(
     url: &str,
     quality: &str,
     title: &str,
-    known_abr: Option<f64>,
+    source: Option<Probe>,
     artist: &str,
     thumbnail_url: Option<&str>,
     format: &str,
@@ -1769,7 +1938,7 @@ async fn download_one(
     } else {
         downloads.join("%(title)s.%(ext)s")
     };
-    run_download(progress, url, quality, known_abr, &tpl, format).await?;
+    run_download(progress, url, quality, source, &tpl, format).await?;
     if !safe.is_empty() {
         let ext = if format == "mp4" { "mp4" } else { audio_format_flag(format) };
         let final_path = downloads.join(format!("{safe}.{ext}"));
@@ -1784,6 +1953,12 @@ async fn download_one(
     } else {
         Ok(None)
     }
+}
+
+/// Lo que ya se sondeó de la fuente al analizar el enlace, si llegó.
+fn known_source(abr: Option<f64>, codec: Option<String>) -> Option<Probe> {
+    let abr = abr.filter(|v| *v > 0.0)?.round() as u32;
+    Some(Probe { abr, codec: codec.unwrap_or_default(), preview: false })
 }
 
 fn resolve_downloads_dir(custom_folder: &Option<String>) -> Result<PathBuf, String> {
@@ -1809,6 +1984,7 @@ pub async fn dl_download(
     token: Option<String>,
     format: Option<String>,
     keep_existing: Option<bool>,
+    source_codec: Option<String>,
 ) -> Result<String, String> {
     // Las playlists comparten una sola clave; cada descarga suelta usa su token.
     let key = if tracks.is_empty() { token.clone().unwrap_or_default() } else { "playlist".to_string() };
@@ -1820,13 +1996,18 @@ pub async fn dl_download(
     };
     let res = run_job(
         format!("dl:{key}"),
-        download_inner(app, url, quality, title_clean, tracks, indices, source_abr, custom_folder, artist, thumbnail_url, token, format, keep_existing),
+        download_inner(app, url, quality, title_clean, tracks, indices, known_source(source_abr, source_codec), custom_folder, artist, thumbnail_url, token, format, keep_existing),
     )
     .await;
     if matches!(&res, Err(e) if e == "Cancelado") {
         titles.iter().for_each(|t| remove_partial_files(&dir, t));
     }
     res
+}
+
+/// Artista para las etiquetas de una pista de lista: el del título si lo trae.
+fn artist_of<'a>(title: &'a str, channel: &'a str) -> &'a str {
+    title.split_once(" - ").map_or(channel, |(a, _)| a.trim())
 }
 
 /// Borra lo que yt-dlp deja a medias al cancelar (`.part`, `.ytdl`, fragmentos)
@@ -1852,7 +2033,7 @@ async fn download_inner(
     title_clean: String,
     tracks: Vec<PlaylistTrackIn>,
     indices: Option<Vec<usize>>,
-    source_abr: Option<f64>,
+    source: Option<Probe>,
     custom_folder: Option<String>,
     artist: Option<String>,
     thumbnail_url: Option<String>,
@@ -1878,7 +2059,7 @@ async fn download_inner(
         emit_progress_tok(&app, 0, &tok, &title_clean, "downloading", 0, 1, None, None, None, None, None);
         let ctx = ProgressCtx { app: &app, idx: 0, token: &tok, title: &title_clean, current: 0, total: 1 };
         match download_one(
-            Some(&ctx), &downloads, &clean_url(&url), &quality, &title_clean, source_abr,
+            Some(&ctx), &downloads, &clean_url(&url), &quality, &title_clean, source,
             &artist, thumbnail_url.as_deref(), &format, keep_existing.unwrap_or(false),
         ).await {
             Ok(final_path) => {
@@ -1934,15 +2115,15 @@ async fn download_inner(
                     format!("Track {}", track.idx + 1)
                 };
                 let t_url = if !track.url.is_empty() { track.url.clone() } else { url2.clone() };
-                let t_abr = track.source_abr;
+                let t_source = known_source(track.source_abr, None);
                 let current_now = done2.load(Ordering::SeqCst);
 
                 emit_progress(&app2, track.idx, &t_title, "downloading", current_now, total, None, None, None, None);
 
                 let ctx = ProgressCtx { app: &app2, idx: track.idx, token: "", title: &t_title, current: current_now, total };
                 match download_one(
-                    Some(&ctx), &downloads2, &t_url, &quality2, &t_title, t_abr,
-                    &track.channel, None, &format2, keep2,
+                    Some(&ctx), &downloads2, &t_url, &quality2, &t_title, t_source,
+                    artist_of(&t_title, &track.channel), None, &format2, keep2,
                 ).await {
                     Ok(final_path) => {
                         let n = done2.fetch_add(1, Ordering::SeqCst) + 1;
@@ -2262,6 +2443,7 @@ pub struct RedownloadResult {
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn dl_redownload_and_replace(
     app: AppHandle,
     old_path: String,
@@ -2300,65 +2482,91 @@ pub async fn dl_redownload_and_replace(
     // que el resultado final no coincida con lo que el usuario vio y eligió.
     chosen_abr: Option<u32>,
 ) -> Result<RedownloadResult, String> {
-    let old = PathBuf::from(&old_path);
-    let parent = old
+    let tok = token.unwrap_or_default();
+    let parent = PathBuf::from(&old_path)
         .parent()
         .ok_or_else(|| "Ruta inválida".to_string())?
         .to_path_buf();
+    let tmp_stem = format!("__redl_{}", temp_suffix());
+    let key = if tok.is_empty() { tmp_stem.clone() } else { tok.clone() };
+    let res = run_job(
+        format!("dl:{key}"),
+        redownload(app, PathBuf::from(old_path), parent.clone(), tmp_stem.clone(), artist, title, quality, duration_secs, exclude_url, tok, chosen_url, chosen_abr),
+    )
+    .await;
+    if res.is_err() {
+        remove_files_with_stem(&parent, &tmp_stem);
+    }
+    res
+}
 
+fn remove_files_with_stem(dir: &Path, stem: &str) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    for e in rd.flatten() {
+        if e.file_name().to_string_lossy().starts_with(&format!("{stem}.")) {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
+
+/// Descarga la sustituta a un archivo temporal y solo cuando está completa
+/// reemplaza al anterior.
+#[allow(clippy::too_many_arguments)]
+async fn redownload(
+    app: AppHandle,
+    old: PathBuf,
+    parent: PathBuf,
+    tmp_stem: String,
+    artist: String,
+    title: String,
+    quality: String,
+    duration_secs: Option<u64>,
+    exclude_url: Option<String>,
+    tok: String,
+    chosen_url: Option<String>,
+    chosen_abr: Option<u32>,
+) -> Result<RedownloadResult, String> {
+    let title = strip_artist_prefix(&title, &artist).to_string();
     let safe = sanitize_filename(&format!("{artist} - {title}"));
     if safe.is_empty() {
         return Err("Nombre de archivo inválido (¿faltan artista/título?)".to_string());
     }
-
-    let tok = token.unwrap_or_default();
+    let fail = |msg: String| {
+        emit_progress_tok(&app, 0, &tok, &title, "error", 0, 1, None, Some(msg.clone()), None, None, None);
+        msg
+    };
     emit_progress_tok(&app, 0, &tok, &title, "downloading", 0, 1, None, None, None, None, None);
 
-    let (source_url, source_abr) = if let Some(chosen) = chosen_url {
-        (chosen, chosen_abr)
-    } else {
-        match find_best_candidate(&artist, &title, duration_secs, exclude_url.as_deref()).await {
-            Some(v) => v,
-            None => {
-                let msg = "No se encontró ninguna fuente en línea para esta canción.".to_string();
-                emit_progress_tok(&app, 0, &tok, &title, "error", 0, 1, None, Some(msg.clone()), None, None, None);
-                return Err(msg);
-            }
-        }
+    let (source_url, source) = match chosen_url {
+        Some(chosen) => (chosen, known_source(chosen_abr.map(f64::from), None)),
+        None => match find_best_candidate(&artist, &title, duration_secs, exclude_url.as_deref()).await {
+            Some((url, probe)) => (url, Some(probe)),
+            None => return Err(fail("No se encontró ninguna fuente en línea para esta canción.".to_string())),
+        },
     };
+    let source_abr = source.as_ref().map(|p| p.abr);
 
-    let tmp_stem = format!("__redl_{}", temp_suffix());
     let tmp_tpl = parent.join(format!("{tmp_stem}.%(ext)s"));
     let ctx = ProgressCtx { app: &app, idx: 0, token: &tok, title: &title, current: 0, total: 1 };
-
-    // NUEVO: la redescarga desde Music Metadata Updater reemplaza un
-    // archivo YA existente en la biblioteca -- siempre mp3, coherente con
-    // el resto de esa herramienta (no tiene sentido ofrecer elegir
-    // formato aquí, es "arreglar este mp3", no "descargar de nuevo").
-    if let Err(e) = run_download(Some(&ctx), &source_url, &quality, source_abr.map(|v| v as f64), &tmp_tpl, "mp3").await {
-        emit_progress_tok(&app, 0, &tok, &title, "error", 0, 1, None, Some(e.clone()), None, None, None);
-        return Err(e);
-    }
+    // Reemplaza un archivo de la biblioteca: siempre mp3.
+    run_download(Some(&ctx), &source_url, &quality, source, &tmp_tpl, "mp3").await.map_err(&fail)?;
 
     let tmp_final = parent.join(format!("{tmp_stem}.mp3"));
     if !tmp_final.exists() {
-        let msg = "La descarga no produjo un archivo .mp3".to_string();
-        emit_progress_tok(&app, 0, &tok, &title, "error", 0, 1, None, Some(msg.clone()), None, None, None);
-        return Err(msg);
-    }
-
-    if old.exists() {
-        std::fs::remove_file(&old).map_err(|e| format!("No se pudo eliminar el archivo anterior: {e}"))?;
+        return Err(fail("La descarga no produjo un archivo .mp3".to_string()));
     }
 
     let mut final_path = parent.join(format!("{safe}.mp3"));
     let mut counter = 1;
-    while final_path.exists() {
+    while final_path.exists() && final_path != old {
         final_path = parent.join(format!("{safe} ({counter}).mp3"));
         counter += 1;
     }
     std::fs::rename(&tmp_final, &final_path)
-        .map_err(|e| format!("No se pudo renombrar el archivo descargado: {e}"))?;
+        .map_err(|e| fail(format!("No se pudo renombrar el archivo descargado: {e}")))?;
+    if old != final_path && old.exists() {
+        std::fs::remove_file(&old).map_err(|e| fail(format!("No se pudo eliminar el archivo anterior: {e}")))?;
+    }
 
     let new_path_str = final_path.to_string_lossy().to_string();
     emit_progress_tok(&app, 0, &tok, &title, "done", 1, 1, Some(new_path_str.clone()), None, None, None, Some(source_url.clone()));
@@ -2389,6 +2597,78 @@ mod orient_tests {
 }
 
 #[cfg(test)]
+mod name_tests {
+    use super::*;
+
+    #[test]
+    fn removes_noise_and_keeps_versions() {
+        assert_eq!(clean_title("Eagles - Hotel California (Official Video) [HD]", ""), "Eagles - Hotel California");
+        assert_eq!(clean_title("Eagles - Hotel California | Official Music Video", ""), "Eagles - Hotel California");
+        assert_eq!(clean_title("Eagles - Hotel California Lyrics", ""), "Eagles - Hotel California");
+        assert_eq!(clean_title("Eagles - Hotel California (Official Live Video)", ""), "Eagles - Hotel California (Live)");
+        assert_eq!(clean_title("Calvin Harris - This Is What You Came For (feat. Rihanna)", ""), "Calvin Harris - This Is What You Came For (feat. Rihanna)");
+        assert_eq!(clean_title("BTS (방탄소년단) 'Dynamite' Official MV", ""), "BTS (방탄소년단) - Dynamite");
+        assert_eq!(clean_title("Guns N' Roses Sweet Child O' Mine", ""), "Guns N' Roses Sweet Child O' Mine");
+        assert_eq!(clean_title("The Buggles - Video Killed the Radio Star", ""), "The Buggles - Video Killed the Radio Star");
+    }
+
+    #[test]
+    fn guesses_artist_from_whatever_the_site_gives() {
+        let g = |raw, track, artist, channel, plat| {
+            let n = guess_names(raw, track, artist, channel, plat);
+            (n.artist, n.title, n.confident)
+        };
+        let t = |a: &str, b: &str, c: bool| (a.to_string(), b.to_string(), c);
+        assert_eq!(g("Hotel California - Eagles", "", "", "Eagles", "YouTube"), t("Eagles", "Hotel California", true));
+        assert_eq!(g("x", "One More Time", "Daft Punk, Romanthony", "Daft Punk - Topic", "YouTube"), t("Daft Punk", "One More Time", true));
+        assert_eq!(g("Bella Ciao", "", "", "Manu Pilas", "SoundCloud"), t("Manu Pilas", "Bella Ciao", true));
+        assert_eq!(g("Bella Ciao", "", "", "Un canal", "YouTube"), t("Un canal", "Bella Ciao", false));
+    }
+
+    #[test]
+    fn strips_artist_prefix_without_splitting_characters() {
+        assert_eq!(strip_artist_prefix("Rosalía - Despechá", "ROSALÍA"), "Despechá");
+        assert_eq!(strip_artist_prefix("Canción sola", "Beyoncé"), "Canción sola");
+    }
+}
+
+#[cfg(test)]
+mod quality_tests {
+    use super::*;
+
+    fn p(abr: u32, codec: &str) -> Probe {
+        Probe { abr, codec: codec.into(), preview: false }
+    }
+
+    #[test]
+    fn compares_across_codecs() {
+        assert!(quality_score(&p(130, "opus")) > quality_score(&p(160, "mp3")));
+        assert!(quality_score(&p(96, "mp4a.40.2")) < quality_score(&p(128, "opus")));
+        assert_eq!(quality_score(&p(900, "flac")), 1000);
+    }
+
+    #[test]
+    fn target_keeps_source_quality_without_inflating() {
+        assert_eq!(target_bitrate(320, Some(&p(129, "opus")), "mp3"), 192);
+        assert_eq!(target_bitrate(320, Some(&p(128, "mp3")), "mp3"), 128);
+        assert_eq!(target_bitrate(128, Some(&p(160, "opus")), "mp3"), 128);
+        assert_eq!(target_bitrate(320, Some(&p(129, "mp4a.40.2")), "m4a"), 128);
+        assert_eq!(target_bitrate(320, None, "mp3"), 320);
+    }
+
+    #[test]
+    fn reads_probe_lines() {
+        let a = parse_probe("129.5|||opus|||251 medium").unwrap();
+        assert_eq!((a.abr, a.codec.as_str(), a.preview), (130, "opus", false));
+        assert!(parse_probe("128|||mp3|||http_mp3_128 preview").unwrap().preview);
+        assert!(parse_probe("NA|||NA|||x").is_none());
+        assert_eq!(parse_eta(" 00:12 ").as_deref(), Some("00:12"));
+        assert_eq!(parse_eta("Unknown"), None);
+        assert_eq!(parse_eta("NA"), None);
+    }
+}
+
+#[cfg(test)]
 mod score_tests {
     use super::{candidate_score, RawCandidate};
 
@@ -2403,6 +2683,13 @@ mod score_tests {
         let live = candidate_score(&c("Eagles - Hotel California Live", "Eagles"), "Eagles", "Hotel California");
         assert!(official > cover && official > live);
         assert!(cover < 0 && live < official);
+        assert!(official >= super::SAME_SONG_SCORE && live < super::SAME_SONG_SCORE);
+    }
+
+    #[test]
+    fn markers_match_whole_words() {
+        let song = candidate_score(&c("Oliver Tree - Alive", "Oliver Tree"), "Oliver Tree", "Alive");
+        assert!(song >= super::SAME_SONG_SCORE, "{song}");
     }
 }
 
@@ -2439,6 +2726,16 @@ mod net_tests {
         let r = tauri::async_runtime::block_on(dl_fetch_info("ytsearch1:daft punk one more time".into(), Some(true), None));
         println!("fetch_info tardó {:?}: {:?}", t.elapsed(), r.as_ref().map(|v| v["title"].clone()));
         assert!(r.is_ok(), "{r:?}");
+    }
+
+    #[test]
+    #[ignore]
+    fn smart_search_names_and_source() {
+        for q in ["ytsearch1:hotel california eagles", "scsearch1:daft punk one more time"] {
+            let t = std::time::Instant::now();
+            let r = tauri::async_runtime::block_on(dl_fetch_info(q.into(), Some(true), Some(q.into())));
+            println!("{q} -> {:?} {r:#?}", t.elapsed());
+        }
     }
 
     #[test]
