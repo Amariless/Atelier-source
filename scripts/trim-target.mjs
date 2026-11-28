@@ -5,6 +5,9 @@
 // Las dependencias vigentes NO se tocan, así que la siguiente compilación
 // sigue siendo rápida.
 //
+// También borra lo que nunca se reutiliza en release: la compilación
+// incremental (está desactivada) y los paquetes, que cada build vuelve a crear.
+//
 // Uso: node scripts/trim-target.mjs [--dry-run] [--quiet] [--verbose] [--gap-minutes=120]
 // Se ejecuta solo antes de `tauri dev` y `tauri build` (ver tauri.conf.json).
 // Nunca falla: si algo sale mal, lo único que pasa es que no limpia.
@@ -229,6 +232,15 @@ function trimLegacyTop(profileDir) {
   }
 }
 
+// ── restos de release ────────────────────────────────────────────────────
+function trimReleaseOutputs(profileDir) {
+  if (path.basename(profileDir) !== "release") return;
+  for (const name of ["incremental", "bundle"]) {
+    const full = path.join(profileDir, name);
+    if (fs.existsSync(full)) remove(full);
+  }
+}
+
 // ── main ─────────────────────────────────────────────────────────────────
 function profileDirs() {
   const out = [];
@@ -259,6 +271,7 @@ function main() {
     trimFingerprints(profileDir, dead);
     trimIncremental(profileDir);
     trimLegacyTop(profileDir);
+    trimReleaseOutputs(profileDir);
   }
   if (!QUIET || freed > 0) {
     console.log(`[trim-target] ${DRY ? "se liberarían" : "liberados"} ${(freed / 1e9).toFixed(2)} GB`);

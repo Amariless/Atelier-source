@@ -116,7 +116,7 @@ say "Descargando Atelier $VERSION..."
 download "$URL" "$PART" || die "Falló la descarga."
 
 # Verificación con la suma publicada junto a la versión. Las versiones
-# anteriores a la 0.2.0 no la traen: se avisa y se sigue.
+# anteriores a la 0.1.2 no la traen: se avisa y se sigue.
 NAME="${URL##*/}"
 if SUMS="$(fetch "${URL%/*}/SHA256SUMS" 2>/dev/null)"; then
   WANT="$(printf '%s\n' "$SUMS" | awk -v n="$NAME" '$2==n{print $1; exit}')"
