@@ -79,6 +79,7 @@ registerRenderer("musichub", {
             };
         });
         exPanel.style.display = "none";
+        window.AtelierTabs.remember("musica", area.querySelectorAll(".mh-tab"));
     },
 
     onOutput() {},

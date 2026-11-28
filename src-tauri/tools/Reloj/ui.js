@@ -833,6 +833,7 @@ const RelojRenderer = {
     // ── spinner ▲▼ + rueda del mouse para los number-inputs de esta
     //    herramienta (cfg-pomo, cfg-short, cfg-long, cfg-interval, cfg-timer) ──
     _enhanceNumberInputs(area);
+    window.AtelierTabs.remember("reloj", qAll(".pomo-tab"));
 
     // ── config guardada + alarmas (async, no bloquea el render) ──
     (async () => {

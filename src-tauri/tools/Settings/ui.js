@@ -445,7 +445,7 @@
                     <div class="stg-field">
                         <label class="stg-check">
                             <input type="checkbox" id="stg-gen-restore" ${localStorage.getItem("atelier-restore-session") !== "0" ? "checked" : ""}>
-                            <span>Reabrir las herramientas que estaban abiertas al iniciar Atelier</span>
+                            <span>Al iniciar Atelier, reabrir las herramientas y pestañas que estaban abiertas</span>
                         </label>
                         <label class="stg-check" style="margin-top:8px;">
                             <input type="checkbox" id="stg-gen-rail" ${window.AtelierShell?.isRailOpen() ? "checked" : ""}>

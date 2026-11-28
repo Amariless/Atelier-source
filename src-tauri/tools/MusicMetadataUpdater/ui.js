@@ -583,6 +583,7 @@ registerRenderer("metadata", {
         q("#md-panel-update").classList.toggle("hidden", t.dataset.tab!=="update");
         q("#md-panel-scan").classList.toggle("hidden",   t.dataset.tab!=="scan");
     });
+    window.AtelierTabs.remember("metadata", qa(".md-tab"));
 
     let workersVal = 6;
     qa("#md-speed-chips button").forEach(c => c.onclick = () => {

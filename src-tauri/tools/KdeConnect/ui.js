@@ -391,13 +391,17 @@ function wireDeviceActions(card) {
 }
 
 // ── Renderer ────────────────────────────────────────────────────────────
+// La ventana se ofrece sola una vez, y solo con la herramienta a la vista (al
+// restaurar la sesión se monta oculta); después queda el botón.
+async function offerInstallOnce() {
+    if (S.installed || S.offeredInstall || !q("kc-missing")?.offsetParent) return;
+    S.offeredInstall = true;
+    await offerInstall();
+}
+
 async function start() {
     await checkInstalled();
-    if (!S.installed) {
-        // La ventana se ofrece sola una vez; después queda el botón.
-        if (!S.offeredInstall) { S.offeredInstall = true; await offerInstall(); }
-        return;
-    }
+    if (!S.installed) return offerInstallOnce();
     await connect();
     startPolling();
 }
@@ -450,6 +454,7 @@ registerRenderer("kdeconnect", {
         await start();
     },
 
+    onShow() { offerInstallOnce(); },
     onOutput() {},
     onDone() {},
 });

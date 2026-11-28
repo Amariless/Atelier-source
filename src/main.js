@@ -175,32 +175,45 @@ function hideAllPersistentContainersExcept(keepId) {
     });
 }
 
-// NUEVO: monta (sin mostrar) una herramienta persistente aunque el usuario
-// nunca la haya abierto en esta sesión: para que otra herramienta pueda
-// usar su API pública en window (ver window.AlejoDownloaderAPI en
-// DescargarMusica/ui.js) desde el arranque. Sin esto, render() de esa
-// herramienta nunca corre hasta que el usuario le hace clic en la barra
-// lateral, así que su estado/DOM no existiría todavía.
+// Monta (sin mostrar) una herramienta persistente aunque no se haya abierto:
+// otra herramienta puede necesitar su API en window, o se está restaurando la
+// sesión.
 window.ensureToolMounted = async function ensureToolMounted(toolId) {
     const tool = tools.find(t => t.id === toolId);
     if (!tool || !tool.persistent) return false;
     const entry = getOrCreatePersistentContainer(tool);
-    if (!entry.initialized) {
-        entry.initialized = true;
-        getRenderer(tool.input).render(tool, entry.el, toolOutput);
-        // FIX: render() de la herramienta pisa TODO el style.cssText de su
-        // contenedor para armar su propio layout (ej. "display:flex;..."),
-        // lo que sin querer también borra el "display:none" que lo
-        // mantenía oculto -- si esta herramienta no es la que está
-        // activa, hay que volver a ocultarla después de que termine de
-        // armar su DOM. Esto era la causa real de que se viera un pedazo
-        // de otra herramienta "flotando" sin estilos dentro de la que sí
-        // estaba abierta.
-        if (activeTool?.id !== tool.id) {
-            entry.el.style.display = "none";
-        }
+    if (entry.initialized) return true;
+    entry.initialized = true;
+    const renderer = getRenderer(tool.input);
+    // render() reescribe el style del contenedor: hay que volver a ocultarlo
+    // tanto al empezar como cuando termina su parte asíncrona.
+    const hideIfInactive = () => {
+        if (activeTool?.id !== tool.id) entry.el.style.display = "none";
+    };
+    const rendering = renderer.render(tool, entry.el, toolOutput);
+    hideIfInactive();
+    await rendering;
+    if (activeTool?.id !== tool.id) {
+        hideIfInactive();
+        renderer.onHide?.();
     }
+    saveSession();
     return true;
+};
+
+// Recuerda la pestaña elegida dentro de una herramienta y la vuelve a abrir.
+window.AtelierTabs = {
+    remember(key, tabs) {
+        const storageKey = `atelier-tab-${key}`;
+        const id = t => t.dataset.tab || t.dataset.mode;
+        const list = [...tabs];
+        list.forEach(t => t.addEventListener("click", () => {
+            try { localStorage.setItem(storageKey, id(t)); } catch (_) { /* sin almacenamiento */ }
+        }));
+        if (localStorage.getItem("atelier-restore-session") === "0") return;
+        const saved = localStorage.getItem(storageKey);
+        list.find(t => id(t) === saved && !t.classList.contains("active"))?.click();
+    },
 };
 
 // ════════════════════════════════════════════════════════
@@ -474,12 +487,13 @@ async function restoreSession() {
     let session;
     try { session = JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); } catch (e) { return; }
     if (!session) return;
-    for (const id of session.open || []) {
-        if (id !== session.active) await window.ensureToolMounted(id).catch(() => {});
-    }
-    const tool = tools.find(t => t.id === session.active);
-    if (tool) await selectTool(tool);
-    else saveSession();
+    // Primero la que estaba a la vista; el resto se monta detrás.
+    const active = tools.find(t => t.id === session.active);
+    if (active) await selectTool(active);
+    const others = (session.open || []).filter(id => id !== session.active);
+    await Promise.all(others.map(id => window.ensureToolMounted(id)
+        .catch(e => console.error(`No se pudo reabrir ${id}:`, e))));
+    saveSession();
 }
 
 // El botón de plegar las pestañas solo tiene sentido mientras Preproducción
