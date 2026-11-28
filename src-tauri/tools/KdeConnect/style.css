@@ -1,231 +1,137 @@
-/* ── KDE Connect: style.css ── */
+/* ── KDE Connect ── */
 .kc-root {
     display: flex;
     flex-direction: column;
     height: 100%;
-    font-family: var(--font, 'DM Sans', sans-serif);
-    font-size: 13px;
-    background: transparent;
-    color: var(--text-primary, #e0e0e0);
     overflow: hidden;
     padding: 14px 16px 0;
-    gap: 14px;
-}
-.kc-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    padding: 0 2px 14px 0;
-    overflow-y: auto;
-    flex: 1;
-    min-height: 0;
-    background: transparent;
-}
-.kc-panel::-webkit-scrollbar { width: 3px; }
-.kc-panel::-webkit-scrollbar-thumb { background: var(--border, #2a2a2a); }
-.kc-download-prompt {
-    margin: auto;
-    max-width: 420px;
-    padding: 14px;
-    background: color-mix(in srgb, var(--tool, var(--accent)) 7%, var(--bg-surface));
-    border: 1px dashed color-mix(in srgb, var(--tool, var(--accent)) 45%, var(--border));
-    border-radius: var(--radius-lg);
-    text-align: center;
-}
-.kc-download-prompt p { font-size: .84rem; color: var(--text-secondary); line-height: 1.6; margin-bottom: 14px; }
-.kc-download-prompt .kc-row { justify-content: center; }
-.kc-cmd-wrap { margin: 0 0 14px; text-align: left; border: 1px dashed color-mix(in srgb, var(--tool, var(--accent)) 45%, var(--border)); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--tool, var(--accent)) 7%, var(--bg-surface)); padding: 14px; }
-.kc-distro { color: var(--text-primary); margin-bottom: 6px; font: 700 13px var(--font-display); }
-.kc-cmd-row { display: flex; gap: 8px; align-items: stretch; }
-.kc-cmd {
-    flex: 1;
-    min-width: 0;
-    padding: 8px 10px;
-    overflow-x: auto;
-    white-space: nowrap;
-    background: var(--bg-base);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    user-select: all;
-    font: 500 12px var(--font-mono);
+    font-family: var(--font);
+    font-size: 13px;
     color: var(--text-primary);
 }
 .hidden { display: none !important; }
-/* FIX (bug reportado -- "no tiene scroll cuando la ventana es más chica
-   que la UI"): .kc-panel ya tenía overflow-y:auto, pero su padre #kc-main
-   nunca declaraba una altura acotada (ni flex ni overflow) -- sin eso, un
-   overflow-y:auto sin un contenedor de altura fija no tiene de dónde
-   recortar, así que el contenido simplemente desbordaba en vez de
-   scrollear. */
+.kc-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.kc-push { margin-left: auto; }
+
+/* ── Sin instalar ── */
+.kc-missing {
+    margin: auto;
+    max-width: 420px;
+    padding: 18px;
+    text-align: center;
+    background: color-mix(in srgb, var(--tool, var(--accent)) 7%, var(--bg-surface));
+    border: 1px dashed color-mix(in srgb, var(--tool, var(--accent)) 45%, var(--border));
+    border-radius: var(--radius-lg);
+}
+.kc-missing p { color: var(--text-secondary); line-height: 1.6; margin-bottom: 14px; }
+.kc-missing .kc-row { justify-content: center; }
+
+/* ── Panel ── */
 .kc-main {
     flex: 1;
     min-height: 0;
     display: flex;
     flex-direction: column;
-    overflow: hidden;
     gap: 14px;
     padding: 0 2px 14px 0;
-    background: transparent;
+    overflow-y: auto;
 }
-/* ── Barra de encendido (punto 2 -- mismo lenguaje que Sync) ── */
-.kc-status-bar {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 10px 12px;
-    background: color-mix(in srgb, var(--text-primary) 3%, var(--bg-surface));
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    flex-shrink: 0;
-}
-.kc-status-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: var(--pill);
-    flex-shrink: 0;
-    background: var(--text-muted);
-    transition: background .2s;
-}
-.kc-status-dot--on { background: var(--success); box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 25%, transparent); }
-.kc-status-text { font-family: var(--font-mono, 'JetBrains Mono', monospace); font-size: .78rem; color: var(--text-primary); font-weight: 600; }
-#kc-power-btn .kc-icon { width: 14px; height: 14px; }
-/* Con el motor apagado, todo lo demás queda atenuado y sin clics -- la
-   única parte tocable sigue siendo la barra de encendido de arriba, para
-   poder prenderlo de nuevo. Mismo patrón que Sync (#sm-main-content.sm-off). */
-#kc-body.kc-body--dimmed {
-    opacity: .4; filter: grayscale(70%); pointer-events: none;
-    transition: opacity .2s, filter .2s;
-}
-/* ── Íconos reales (punto 4) ── */
-.kc-icon {
-    display: inline-flex; width: 15px; height: 15px;
-    vertical-align: -3px; flex-shrink: 0;
-}
-.kc-icon svg { width: 100%; height: 100%; fill: currentColor; }
-.kc-device-icon.kc-icon,
-.kc-device-icon .kc-icon { width: 20px; height: 20px; vertical-align: middle; }
-.kc-hint--small { font-size: 12px; margin-top: -4px; color: var(--text-secondary); }
-.kc-lock-diag { color: var(--warning, #fbbf24); margin-top: -2px; border: 1px dashed color-mix(in srgb, var(--tool, var(--accent)) 45%, var(--border)); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--tool, var(--accent)) 7%, var(--bg-surface)); padding: 14px; }
-/* FIX (bug reportado -- "la caja del celular no tiene margin que la
-   separe de la caja de 'Este equipo'"): #kc-body envuelve .kc-topbar y
-   .kc-devices, pero nunca declaraba layout propio -- sin flex/gap, esos
-   dos quedaban apilados con el margin por defecto (0) del navegador,
-   pegados uno contra el otro. */
-#kc-body {
-    display: flex; flex-direction: column; gap: 14px;
-}
-/* ── Barra superior ── */
-.kc-topbar {
+.kc-bar {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
+    flex-shrink: 0;
     padding: 10px 12px;
     background: color-mix(in srgb, var(--text-primary) 3%, var(--bg-surface));
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
+}
+.kc-status-dot {
+    width: 8px;
+    height: 8px;
     flex-shrink: 0;
+    border-radius: var(--pill);
+    background: var(--text-muted);
+    transition: background .2s;
 }
+.kc-status-dot--on { background: var(--success); box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 25%, transparent); }
+.kc-status-text { flex: 1; min-width: 0; font: 600 12.5px var(--font-mono); }
 .kc-my-id-wrap { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.kc-topbar-label { text-transform: uppercase; letter-spacing: .09em; color: var(--text-secondary); font: 500 10px var(--font-mono); }
 .kc-my-id { color: var(--text-secondary); word-break: break-all; font: 500 12px var(--font-mono); }
-/* ── Botones (mismo lenguaje visual que el resto de la app) ── */
-.kc-btn {
-    padding: 7px 14px; background: transparent;
-    border: 1px solid var(--border, #444);
-    color: var(--text-primary, #e0e0e0);
-    font-family: var(--font, 'DM Sans', sans-serif);
-    font-size: 12px; font-weight: 600; cursor: pointer;
-    white-space: nowrap; border-radius: var(--radius, var(--radius-sm));
-    transition: border-color .15s, color .15s, background .15s;
-}
-.kc-btn:hover:not(:disabled) { border-color: var(--accent-dim, var(--accent)); color: var(--accent); }
-.kc-btn:disabled { opacity: .5; cursor: default; }
-.kc-btn-primary { background: var(--accent); border-color: var(--accent); color: var(--bg-base, #0c0c0c); }
-.kc-btn-primary:hover:not(:disabled) { filter: brightness(1.08); color: var(--bg-base, #0c0c0c); }
-.kc-btn-danger:hover:not(:disabled) { border-color: var(--error); color: var(--error); }
-.kc-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-/* ── Lista de dispositivos ── */
+.kc-label { letter-spacing: .09em; text-transform: uppercase; color: var(--text-secondary); font: 500 10px var(--font-mono); }
+
+.kc-icon { display: inline-flex; width: 15px; height: 15px; vertical-align: -3px; flex-shrink: 0; }
+.kc-icon svg { width: 100%; height: 100%; fill: currentColor; }
+
+/* ── Dispositivos ── */
 .kc-devices { display: flex; flex-direction: column; gap: 8px; }
 .kc-empty {
     padding: 14px;
     text-align: center;
-    font-size: .8rem;
-    color: var(--text-muted);
     line-height: 1.6;
+    color: var(--text-secondary);
+    background: color-mix(in srgb, var(--tool, var(--accent)) 7%, var(--bg-surface));
     border: 1px dashed color-mix(in srgb, var(--tool, var(--accent)) 45%, var(--border));
     border-radius: var(--radius-lg);
-    background: color-mix(in srgb, var(--tool, var(--accent)) 7%, var(--bg-surface));
 }
 .kc-device {
+    flex-shrink: 0;
+    overflow: hidden;
     background: color-mix(in srgb, var(--text-primary) 3%, var(--bg-surface));
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
-    overflow: hidden;
 }
-.kc-device-header {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 10px 12px;
-    cursor: pointer;
-    transition: background .12s;
-    background: none;
-}
+.kc-device--open { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+.kc-device-header { display: flex; align-items: center; gap: 12px; padding: 10px 12px; cursor: pointer; transition: background .12s; }
 .kc-device-header:hover { background: var(--bg-hover); }
-/* Dispositivos conectados muestran sus acciones siempre abiertas
-   (ver renderDevices en ui.js) -- el encabezado deja de ser un botón de
-   plegar/desplegar para esos casos. */
 .kc-device-header--static { cursor: default; }
 .kc-device-header--static:hover { background: none; }
-.kc-device-icon { font-size: 1.3rem; flex-shrink: 0; opacity: .85; width: 38px; height: 38px; border-radius: var(--radius-lg); display: grid; place-items: center; background: color-mix(in srgb, var(--tool, var(--accent)) 16%, transparent); color: var(--tool, var(--accent)); }
+.kc-device-icon {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    flex-shrink: 0;
+    border-radius: var(--radius-lg);
+    background: color-mix(in srgb, var(--tool, var(--accent)) 16%, transparent);
+    color: var(--tool, var(--accent));
+}
+.kc-device-icon .kc-icon { width: 20px; height: 20px; }
 .kc-device-main { flex: 1; min-width: 0; }
-.kc-device-name { color: var(--text-primary); font: 700 14px var(--font-display); letter-spacing: -.01em; }
+.kc-device-name { font: 700 14px var(--font-display); letter-spacing: -.01em; }
 .kc-device-id { color: var(--text-secondary); word-break: break-all; font: 500 11px var(--font-mono); }
 .kc-device-chevron { color: var(--text-muted); font-size: .8rem; flex-shrink: 0; }
-.kc-device--open .kc-device-header { border-bottom: 1px solid var(--border); }
 .kc-badge {
-    font-size: 11px;
+    flex-shrink: 0;
+    white-space: nowrap;
     padding: 2px 9px;
     border-radius: var(--pill);
     background: var(--bg-hover);
     color: var(--text-secondary);
-    border: none;
-    flex-shrink: 0;
-    white-space: nowrap;
+    font-size: 11px;
     font-weight: 600;
 }
-.kc-badge--ok { background: color-mix(in srgb, var(--success) 14%, transparent); color: var(--success); border-color: transparent; }
-.kc-badge--warn { background: color-mix(in srgb, var(--warning) 14%, transparent); color: var(--warning); border-color: transparent; }
-.kc-device-detail { padding: 12px; display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--border); background: none; }
-.kc-hint { font-size: 12px; color: var(--text-secondary); line-height: 1.5; }
+.kc-badge--ok { background: color-mix(in srgb, var(--success) 14%, transparent); color: var(--success); }
+.kc-badge--warn { background: color-mix(in srgb, var(--warning) 14%, transparent); color: var(--warning); }
+.kc-device-detail { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-top: 1px solid var(--border); }
+.kc-device-detail > .ui-btn { align-self: flex-start; }
+.kc-hint { font-size: 12px; line-height: 1.5; color: var(--text-secondary); }
+.kc-lock-diag { color: var(--warning); }
 .kc-action-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .kc-field { display: flex; flex-direction: column; gap: 5px; }
-.kc-label { letter-spacing: .09em; text-transform: uppercase; color: var(--text-secondary); font: 500 10px var(--font-mono); }
-.kc-input {
-    flex: 1; min-width: 120px;
-    background: var(--bg-base, #0a0a0a); border: 1px solid var(--border);
-    border-radius: var(--radius, var(--radius-sm)); color: var(--text-primary);
-    font-family: var(--font); font-size: .82rem; padding: 7px 10px; outline: none;
-}
-.kc-input:focus { border-color: var(--accent-dim, var(--accent)); }
+.kc-input { flex: 1; min-width: 120px; }
 .kc-input--narrow { flex: 0 0 140px; }
-.kc-file-picked { font-size: .74rem; color: var(--text-muted); }
+.kc-file-picked { font-size: 12px; color: var(--text-muted); }
 .kc-notif-list {
-    display: flex; flex-direction: column; gap: 4px;
-    max-height: 160px; overflow-y: auto;
-    border-top: 1px solid var(--border); padding-top: 8px; margin-top: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 160px;
+    overflow-y: auto;
+    margin-top: 4px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
 }
-.kc-notif-item {
-    font-size: .76rem;
-    color: var(--text-secondary);
-    padding: 8px 2px;
-    background: var(--bg-hover);
-    border-radius: var(--radius, var(--radius-sm));
-    border-bottom: 1px solid var(--border);
-}
+.kc-notif-item { padding: 8px; font-size: 12px; color: var(--text-secondary); background: var(--bg-hover); border-radius: var(--radius); }
 .kc-notif-item--empty { color: var(--text-muted); font-style: italic; }
-/* ═══════════════════════════════════════════════════════════════════════
-   Rediseño Atelier: KDE Connect
-   ═══════════════════════════════════════════════════════════════════════ */
-.kc-device--open { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }

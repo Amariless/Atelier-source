@@ -336,13 +336,12 @@ html[data-sidebar-pos="right"] #sidebar.rail-mini .tool-item:hover::after { left
 .global-notif-empty { padding: 14px 8px; text-align: center; font-size: .74rem; color: var(--text-muted); }
 
 /* Aviso con el comando de actualización (Linux sin AppImage) */
-.update-cmd-overlay { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; background: rgba(0,0,0,.55); }
-.update-cmd-box { width: min(440px, 90vw); padding: 18px; display: flex; flex-direction: column; gap: 10px; background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: 0 18px 44px rgba(0,0,0,.45); }
-.update-cmd-box h3 { font: 700 16px var(--font-display); }
-.update-cmd-box p { font-size: 13px; color: var(--text-secondary); }
-.update-cmd-box code { display: block; padding: 9px 10px; background: var(--bg-base); border: 1px solid var(--border); border-radius: var(--radius); font: 11.5px var(--font-mono); word-break: break-all; -webkit-user-select: all; user-select: all; }
-.update-cmd-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
-.update-cmd-notes { max-height: 30vh; overflow: auto; white-space: pre-line; }
+.app-dialog-overlay { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; background: rgba(0,0,0,.55); }
+.app-dialog { width: min(440px, 90vw); padding: 18px; display: flex; flex-direction: column; gap: 10px; background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: 0 18px 44px rgba(0,0,0,.45); }
+.app-dialog h3 { font: 700 16px var(--font-display); }
+.app-dialog p { max-height: 30vh; overflow: auto; white-space: pre-line; font-size: 13px; color: var(--text-secondary); }
+.app-dialog code { display: block; padding: 9px 10px; background: var(--bg-base); border: 1px solid var(--border); border-radius: var(--radius); font: 11.5px var(--font-mono); word-break: break-all; -webkit-user-select: all; user-select: all; }
+.app-dialog-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 
 /* ── Movimiento reducido: por ajuste propio o porque el sistema lo pide ── */
 html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-motion="reduce"] *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }

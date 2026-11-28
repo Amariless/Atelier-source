@@ -419,10 +419,10 @@
         try { curGraphics = await invoke("get_graphics_mode"); } catch (e) {}
         let curAutostart = false;
         let curStartupMode = "foreground";
-        let curAutostartSync = false, curAutostartKde = false;
+        let curAutostartSync = false;
         try { curAutostart = await invoke("get_autostart_enabled"); } catch (e) {}
         try { curStartupMode = await invoke("get_startup_mode_cmd"); } catch (e) {}
-        try { [curAutostartSync, curAutostartKde] = await invoke("get_autostart_extras"); } catch (e) {}
+        try { curAutostartSync = await invoke("get_autostart_sync"); } catch (e) {}
 
         _area.innerHTML = `
             <div class="stg-subview">
@@ -436,7 +436,7 @@
                             <option value="auto" ${curCloseMode === "auto" ? "selected" : ""}>Cerrar normal</option>
                             <option value="always_background" ${curCloseMode === "always_background" ? "selected" : ""}>Minimizar a la bandeja</option>
                         </select>
-                        <span class="stg-vocab-hint">Con "Cerrar normal", si Sync, KDE Connect o un pomodoro siguen activos, igual minimiza a la bandeja en vez de cerrar del todo.</span>
+                        <span class="stg-vocab-hint">Con "Cerrar normal", si Sync o un pomodoro siguen activos, igual minimiza a la bandeja en vez de cerrar del todo.</span>
                     </div>
                 </div>
 
@@ -467,17 +467,10 @@
                                 <option value="background" ${curStartupMode === "background" ? "selected" : ""}>En segundo plano -- solo el ícono de la bandeja</option>
                             </select>
                         </div>
-                        <div class="stg-row" id="stg-gen-autostart-extras-wrap" style="margin-top:8px;gap:16px;${curAutostart ? "" : "display:none;"}">
-                            <label class="stg-check">
-                                <input type="checkbox" id="stg-gen-autostart-sync" ${curAutostartSync ? "checked" : ""}>
-                                <span>Iniciar Sync también</span>
-                            </label>
-                            <label class="stg-check">
-                                <input type="checkbox" id="stg-gen-autostart-kde" ${curAutostartKde ? "checked" : ""}>
-                                <span>Iniciar KDE Connect también</span>
-                            </label>
-                        </div>
-                        <span class="stg-vocab-hint">Con esas dos tildadas, Sync y/o KDE Connect quedan corriendo apenas prende el dispositivo, sin que tengas que abrir esas herramientas a mano.</span>
+                        <label class="stg-check" id="stg-gen-autostart-extras-wrap" style="margin-top:8px;${curAutostart ? "" : "display:none;"}">
+                            <input type="checkbox" id="stg-gen-autostart-sync" ${curAutostartSync ? "checked" : ""}>
+                            <span>Iniciar Sync también</span>
+                        </label>
                     </div>
                 </div>
 
@@ -543,13 +536,9 @@
             try { await invoke("set_startup_mode", { mode: this.value }); }
             catch (e) { alert("No se pudo guardar: " + (e.message || e)); }
         };
-        function saveAutostartExtras() {
-            const sync = document.getElementById("stg-gen-autostart-sync").checked;
-            const kde = document.getElementById("stg-gen-autostart-kde").checked;
-            invoke("set_autostart_extras", { sync, kde }).catch(e => alert("No se pudo guardar: " + (e.message || e)));
-        }
-        document.getElementById("stg-gen-autostart-sync").onchange = saveAutostartExtras;
-        document.getElementById("stg-gen-autostart-kde").onchange = saveAutostartExtras;
+        document.getElementById("stg-gen-autostart-sync").onchange = function () {
+            invoke("set_autostart_sync", { sync: this.checked }).catch(e => alert("No se pudo guardar: " + (e.message || e)));
+        };
     }
 
     // Con el riel de navegación siempre visible a la izquierda, un

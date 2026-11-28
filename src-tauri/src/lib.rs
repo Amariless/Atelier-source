@@ -1393,30 +1393,14 @@ pub fn run() {
             let launched_via_autostart = std::env::args().any(|a| a == "--autostart");
             let start_hidden = launched_via_autostart && tray::get_startup_mode(app.handle()) == "background";
 
-            // NUEVO (Settings > General -- "iniciar Sync y/o KDE Connect al
-            // abrir Atelier al iniciar el dispositivo"): solo aplica en
-            // un arranque disparado por el autoinicio del sistema, nunca al
-            // abrir la app a mano -- mismo criterio que start_hidden, arriba.
-            // Mejor esfuerzo: si Syncthing todavía no está descargado o KDE
-            // Connect no está instalado, falla en silencio (el usuario ya lo
-            // ve reflejado en Sync/KDE Connect si abre esas herramientas).
-            if launched_via_autostart {
-                let want_sync = tray::get_autostart_sync(app.handle());
-                let want_kde = tray::get_autostart_kde(app.handle());
-                if want_sync {
-                    let h = app.handle().clone();
-                    tauri::async_runtime::spawn(async move {
-                        if syncthing::st_ensure_binary(h.clone()).await.is_ok() {
-                            let _ = syncthing::st_start(h).await;
-                        }
-                    });
-                }
-                if want_kde {
-                    let h = app.handle().clone();
-                    tauri::async_runtime::spawn(async move {
-                        let _ = kdeconnect::kc_start(h).await;
-                    });
-                }
+            // "Iniciar Sync también": solo al arrancar con el dispositivo.
+            if launched_via_autostart && tray::get_autostart_sync(app.handle().clone()) {
+                let h = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    if syncthing::st_ensure_binary(h.clone()).await.is_ok() {
+                        let _ = syncthing::st_start(h).await;
+                    }
+                });
             }
 
             if let Some(win) = app.get_webview_window("main") {
@@ -1446,10 +1430,9 @@ pub fn run() {
                     if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                         save_window_state(&app_handle, &win_for_event);
                         let sync_active = syncthing::is_running();
-                        let kdeconnect_active = kdeconnect::is_running();
                         let timer_active = tray::is_timer_active();
                         let always_bg = tray::should_always_background();
-                        if sync_active || kdeconnect_active || timer_active || always_bg {
+                        if sync_active || timer_active || always_bg {
                             api.prevent_close();
                             let _ = win_for_event.hide();
                             tray::ensure_tray(&app_handle);
@@ -1566,11 +1549,8 @@ pub fn run() {
             syncthing::st_list_conflicts,
             syncthing::st_resolve_conflict,
             syncthing::st_find_duplicate_files,
-            // kde connect (kdeconnect-cli como superficie de control -- ver
-            // kdeconnect.rs para por qué no hay una API HTTP local como con
-            // Syncthing)
+            // kde connect
             kdeconnect::kc_binary_installed,
-            kdeconnect::kc_system_managed,
             kdeconnect::kc_install_info,
             #[cfg(not(windows))]
             kdeconnect::kc_install,
@@ -1590,8 +1570,7 @@ pub fn run() {
             kdeconnect::kc_encryption_info,
             kdeconnect::kc_list_notifications,
             kdeconnect::kc_status,
-            kdeconnect::kc_start,
-            kdeconnect::kc_stop,
+            kdeconnect::kc_connect,
             // sistema (monitor de recursos, brillo, suspender pantallas,
             // filtros de color, mantener despierta, buscar drivers -- ver
             // systool.rs)
@@ -1658,8 +1637,8 @@ pub fn run() {
             tray::set_startup_mode,
             tray::get_autostart_enabled,
             tray::set_autostart_enabled,
-            tray::get_autostart_extras,
-            tray::set_autostart_extras,
+            tray::get_autostart_sync,
+            tray::set_autostart_sync,
             // ventana
             minimize_window,
             maximize_window,

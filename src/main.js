@@ -604,6 +604,50 @@ function applyFullscreenVisual(isFullscreen) {
     document.body.classList.toggle("fs-active", _isFullscreen);
 }
 
+// Ventana emergente de la app: texto, un comando para copiar y acciones.
+// La usan también las herramientas (window.AtelierDialog).
+window.AtelierDialog = {
+    open({ title, text = [], command = null, actions = [] }) {
+        document.querySelector(".app-dialog-overlay")?.remove();
+        const node = (tag, className, content) => Object.assign(document.createElement(tag), { className, textContent: content || "" });
+        const overlay = node("div", "app-dialog-overlay");
+        const box = node("div", "app-dialog");
+        box.setAttribute("role", "dialog");
+        box.setAttribute("aria-modal", "true");
+        const heading = node("h3", "", title);
+        heading.id = "app-dialog-title";
+        box.setAttribute("aria-labelledby", heading.id);
+        box.append(heading, ...text.filter(Boolean).map(t => node("p", "", t)));
+        if (command) box.append(node("code", "", command));
+
+        const onKey = e => { if (e.key === "Escape") close(); };
+        const close = () => { overlay.remove(); document.removeEventListener("keydown", onKey); };
+        const row = node("div", "app-dialog-row");
+        const button = (label, primary, run) => {
+            const b = node("button", primary ? "ui-btn pri" : "ui-btn", label);
+            b.type = "button";
+            b.onclick = () => run(b, close);
+            row.append(b);
+            return b;
+        };
+        button("Cerrar", false, close);
+        actions.forEach(a => button(a.label, a.primary, a.run));
+        if (command) {
+            button("Copiar comando", !actions.some(a => a.primary), async b => {
+                try { await window.AtelierClipboard.writeText(command); b.textContent = "Copiado"; }
+                catch (_) { b.textContent = "Selecciona y copia el texto"; }
+            });
+        }
+        box.append(row);
+        overlay.append(box);
+        overlay.onclick = e => { if (e.target === overlay) close(); };
+        document.addEventListener("keydown", onKey);
+        document.body.append(overlay);
+        (row.querySelector(".pri") || row.firstChild).focus();
+        return { close };
+    },
+};
+
 // FIX (auditoría de diseño -- set de íconos propio): antes cada estado
 // pisaba el textContent del botón con un glifo suelto (…, ✓, ✗, ⟳), cada
 // uno con su propio grosor. Mismo SVG de refresh que el estado inicial en
@@ -633,45 +677,17 @@ function _resetUpdateBtn() {
 // Aviso de versión nueva: el comando para pegar en una terminal y, si la
 // instalación puede reemplazarse a sí misma, instalar desde la app.
 function _showUpdate(info) {
-    if (document.querySelector(".update-cmd-overlay")) return;
-    const ov = document.createElement("div");
-    ov.className = "update-cmd-overlay";
-    ov.innerHTML = `<div class="update-cmd-box" role="dialog" aria-modal="true" aria-labelledby="update-cmd-title">
-        <h3 id="update-cmd-title"></h3>
-        <p class="update-cmd-notes"></p>
-        <p class="update-cmd-how"></p>
-        <code></code>
-        <div class="update-cmd-row">
-            <button type="button" class="ui-btn" data-act="close">Cerrar</button>
-            <button type="button" class="ui-btn" data-act="install">Instalar desde la app</button>
-            <button type="button" class="ui-btn pri" data-act="copy">Copiar comando</button>
-        </div>
-    </div>`;
-    const part = sel => ov.querySelector(sel);
-    part("h3").textContent = `Atelier ${info.version} disponible`;
-    part(".update-cmd-notes").textContent = [`Tienes la ${info.current}.`, info.notes].filter(Boolean).join(" ");
-    if (info.command) {
-        part(".update-cmd-how").textContent = `Pega este comando en ${info.terminal} para actualizar. Al terminar, abre Atelier de nuevo si no se reabre sola:`;
-        part("code").textContent = info.command;
-    } else {
-        part(".update-cmd-how").remove(); part("code").remove(); part("[data-act=copy]").remove();
-    }
-    if (!info.can_install) part("[data-act=install]").remove();
-    const close = () => { ov.remove(); document.removeEventListener("keydown", onKey); };
-    const onKey = e => { if (e.key === "Escape") close(); };
-    ov.addEventListener("click", async e => {
-        if (e.target === ov) return close();
-        const btn = e.target.closest("[data-act]");
-        if (btn?.dataset.act === "close") close();
-        if (btn?.dataset.act === "install") { close(); await _installUpdate(); }
-        if (btn?.dataset.act === "copy") {
-            try { await window.AtelierClipboard.writeText(info.command); btn.textContent = "Copiado"; }
-            catch (_) { btn.textContent = "Selecciona y copia el texto"; }
-        }
+    window.AtelierDialog.open({
+        title: `Atelier ${info.version} disponible`,
+        text: [
+            [`Tienes la ${info.current}.`, info.notes].filter(Boolean).join(" "),
+            info.command && `Pega este comando en ${info.terminal} para actualizar. Al terminar, abre Atelier de nuevo si no se reabre sola.`,
+        ],
+        command: info.command,
+        actions: info.can_install
+            ? [{ label: "Instalar desde la app", primary: !info.command, run: (_, close) => { close(); _installUpdate(); } }]
+            : [],
     });
-    document.addEventListener("keydown", onKey);
-    document.body.appendChild(ov);
-    (part("[data-act=copy]") || part("[data-act=close]")).focus();
 }
 async function _installUpdate() {
     _updateBtn.disabled = true;

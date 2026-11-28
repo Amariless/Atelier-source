@@ -93,13 +93,6 @@ fn status_text() -> String {
     if crate::syncthing::is_running() {
         parts.push("Syncthing encendido".to_string());
     }
-    // NUEVO (KDE Connect empaquetado): mismo trato que Syncthing -- si el
-    // motor está prendido, se refleja aquí también (ver
-    // kdeconnect::refresh_running_state, llamado desde el ticker de fondo
-    // más abajo).
-    if crate::kdeconnect::is_running() {
-        parts.push("KDE Connect encendido".to_string());
-    }
     if let Some(t) = timer_status_line() {
         parts.push(t);
     }
@@ -127,8 +120,6 @@ static TRAY: Mutex<Option<TrayHandles>> = Mutex::new(None);
 fn preferred_tool_hint() -> &'static str {
     if crate::syncthing::is_running() {
         "SyncManager"
-    } else if crate::kdeconnect::is_running() {
-        "KdeConnect"
     } else {
         "Reloj"
     }
@@ -164,12 +155,6 @@ fn quit_from_tray(app: &AppHandle) {
     tauri::async_runtime::spawn(async move {
         if crate::syncthing::is_running() {
             let _ = crate::syncthing::st_stop().await;
-        }
-        // NUEVO (KDE Connect empaquetado): mismo trato -- no dejar
-        // kdeconnectd/dbus-daemon/kdeconnect-indicator huérfanos corriendo
-        // después de que Atelier ya se cerró.
-        if crate::kdeconnect::is_running() {
-            let _ = crate::kdeconnect::kc_stop(app2.clone()).await;
         }
         // NUEVO (herramienta Sistema): "Cerrar" desde la bandeja llama a
         // app.exit() directo, sin pasar por el evento CloseRequested de la
@@ -243,11 +228,6 @@ pub fn create_tray(app: &AppHandle) {
                 tauri::async_runtime::spawn(async {
                     let _ = crate::syncthing::st_stop().await;
                 });
-            } else if id == "kc-stop-tray" {
-                let app2 = app.clone();
-                tauri::async_runtime::spawn(async move {
-                    let _ = crate::kdeconnect::kc_stop(app2).await;
-                });
             } else if id == "reloj-stop-tray" {
                 // NUEVO: Reloj no tiene ningún comando Tauri propio para
                 // esto (su estado vive del lado del frontend, en su
@@ -320,10 +300,9 @@ static LAST_MENU_SIG: Mutex<String> = Mutex::new(String::new());
 /// esta firma cambia.
 fn menu_signature() -> String {
     format!(
-        "{}|{}|{}|{}|{}|{}",
+        "{}|{}|{}|{}|{}",
         status_text(),
         crate::syncthing::is_running(),
-        crate::kdeconnect::is_running(),
         if is_timer_active() { timer_status_line().unwrap_or_default() } else { String::new() },
         crate::systool::sys_get_color_mode(),
         crate::systool::sys_get_keep_awake(),
@@ -356,11 +335,6 @@ fn rebuild_menu(app: &AppHandle) {
     let mut submenus: Vec<Submenu<tauri::Wry>> = Vec::new();
     if crate::syncthing::is_running() {
         if let Some(sm) = build_tool_submenu(app, "Syncthing", "SyncManager", None, "st-stop", "Detener Syncthing") {
-            submenus.push(sm);
-        }
-    }
-    if crate::kdeconnect::is_running() {
-        if let Some(sm) = build_tool_submenu(app, "KDE Connect", "KdeConnect", None, "kc-stop-tray", "Apagar KDE Connect") {
             submenus.push(sm);
         }
     }
@@ -448,57 +422,11 @@ pub fn ensure_tray(app: &AppHandle) {
 /// debería aparecer/desaparecer -- arranca una sola vez, en el setup() de
 /// la app, y corre mientras el proceso viva.
 pub fn start_background_ticker(app: AppHandle) {
-    // FIX (bug reportado -- "sigue muriendo el proceso", rastreado hasta aquí
-    // por el propio usuario -- "esto empezó con lo del tray icon"): tenía
-    // toda la razón. kill_foreign_instances vivía en este MISMO reloj de
-    // 5 segundos, codo a codo con el vigía que reactiva el motor -- así
-    // que CADA VEZ que watchdog_tick lo revivía, unos milisegundos después,
-    // en la misma vuelta, kill_foreign_instances volvía a evaluarlo. Ya se
-    // habían probado dos arreglos más finos alrededor de esa carrera (un
-    // colchón de gracia + impedir que otros comandos lo reactiven solos) y
-    // el usuario lo siguió viendo morir -- así que en vez de seguir
-    // afinando el timing milisegundo a milisegundo, se saca del todo del
-    // reloj rápido: detectar un ícono de bandeja duplicado no es urgente
-    // (un minuto de diferencia no lo nota nadie), así que corre en su
-    // propio reloj lento e independiente (ver kill_foreign_instances_ticker
-    // más abajo) -- nunca más comparte el mismo instante que un reinicio
-    // legítimo del motor.
-    kill_foreign_instances_ticker(app.clone());
-
     tauri::async_runtime::spawn(async move {
         let mut interval = tokio::time::interval(std::time::Duration::from_secs(5));
         loop {
             interval.tick().await;
-            // NUEVO (KDE Connect empaquetado): kdeconnect::is_running()
-            // (leída más arriba, en status_text/sync_tray_state) es un
-            // booleano cacheado -- esto es lo que lo mantiene al día, mismo
-            // ritmo que ya usaba el resto del ticker.
-            crate::kdeconnect::refresh_running_state().await;
-            // NUEVO (bug reportado -- "KDE Connect se sigue muriendo solo a
-            // los pocos segundos"): confirmado con el Visor de eventos que
-            // el motor se cae solo (excepción real dentro del binario de
-            // KDE Connect, no algo que este código provoque) -- este vigía
-            // lo reactiva en silencio si el usuario lo tenía prendido a
-            // propósito (ver watchdog_tick en kdeconnect.rs).
-            crate::kdeconnect::watchdog_tick(&app).await;
-            // NUEVO (bug reportado -- "recibo un archivo y no avisa nada"):
-            // sondea Descargas por archivos nuevos (ver check_incoming_files).
-            crate::kdeconnect::check_incoming_files(&app).await;
             refresh_tray_texts_and_menu(&app);
-        }
-    });
-}
-
-/// Reloj propio e independiente del de arriba -- ver el comentario grande
-/// en start_background_ticker. Cada 90s alcanza de sobra para notar (y
-/// matar) una instalación ajena de KDE Connect que se haya prendido sola,
-/// sin arriesgarse a pisar un reinicio legítimo del motor propio.
-fn kill_foreign_instances_ticker(app: AppHandle) {
-    tauri::async_runtime::spawn(async move {
-        let mut interval = tokio::time::interval(std::time::Duration::from_secs(90));
-        loop {
-            interval.tick().await;
-            crate::kdeconnect::kill_foreign_instances(&app).await;
         }
     });
 }
@@ -685,41 +613,23 @@ pub fn get_autostart_enabled(app: AppHandle) -> bool {
     }
 }
 
-// NUEVO (pedido del usuario -- "cuando se abre [al iniciar el dispositivo],
-// dejarle elegir si también quiere iniciar específicamente sync y/o KDE"):
-// dos flags más en el mismo window_behavior.json que ya usa CloseMode/
-// startupMode -- se leen en setup() (lib.rs), en el mismo bloque que decide
-// launched_via_autostart/start_hidden, así que solo tienen efecto en un
-// arranque disparado por el autoinicio del sistema (--autostart), nunca al
-// abrir la app a mano.
-pub fn get_autostart_sync(app: &AppHandle) -> bool {
-    let Some(path) = close_mode_path(app) else { return false };
+/// "Iniciar Sync también" al abrir Atelier con el dispositivo.
+#[tauri::command]
+pub fn get_autostart_sync(app: AppHandle) -> bool {
+    let Some(path) = close_mode_path(&app) else { return false };
     let Ok(s) = std::fs::read_to_string(&path) else { return false };
     let Ok(v) = serde_json::from_str::<serde_json::Value>(&s) else { return false };
     v.get("autostartSync").and_then(|x| x.as_bool()).unwrap_or(false)
 }
 
-pub fn get_autostart_kde(app: &AppHandle) -> bool {
-    let Some(path) = close_mode_path(app) else { return false };
-    let Ok(s) = std::fs::read_to_string(&path) else { return false };
-    let Ok(v) = serde_json::from_str::<serde_json::Value>(&s) else { return false };
-    v.get("autostartKde").and_then(|x| x.as_bool()).unwrap_or(false)
-}
-
 #[tauri::command]
-pub fn get_autostart_extras(app: AppHandle) -> (bool, bool) {
-    (get_autostart_sync(&app), get_autostart_kde(&app))
-}
-
-#[tauri::command]
-pub fn set_autostart_extras(app: AppHandle, sync: bool, kde: bool) -> Result<(), String> {
+pub fn set_autostart_sync(app: AppHandle, sync: bool) -> Result<(), String> {
     let path = close_mode_path(&app).ok_or("No se pudo ubicar la carpeta de configuración")?;
     let mut v: serde_json::Value = std::fs::read_to_string(&path)
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_else(|| serde_json::json!({}));
     v["autostartSync"] = serde_json::Value::Bool(sync);
-    v["autostartKde"] = serde_json::Value::Bool(kde);
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
