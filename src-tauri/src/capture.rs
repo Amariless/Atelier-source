@@ -387,25 +387,17 @@ pub async fn cap_start_region_capture(app: AppHandle, mode: String) -> Result<()
     }
     #[cfg(not(windows))]
     {
-        linux_capture::start(app, mode).await
+        external_capture::start(app, mode).await
     }
 }
 
-// ══════════════════════════════════════════════════════════════════════════
-//  Capturas en Linux -- a diferencia de Windows (overlay propio dibujado a
-//  mano sobre un buffer BitBlt congelado, ver gdi/FROZEN arriba), aquí se
-//  delega la SELECCIÓN en sí a `spectacle` (siempre presente en KDE, que es
-//  el entorno de este usuario -- reimplementar un selector de región propio
-//  encima de X11/Wayland desde cero sería reinventar exactamente lo que
-//  spectacle ya resuelve bien, con overlay nativo por monitor incluido).
-//  Esta llamada queda corriendo hasta que el usuario termina de arrastrar
-//  (o cancela con Escape) -- no hace falta ninguna ventana propia ni el
-//  comando aparte cap_finish_region_capture que sí necesita Windows: el
-//  resultado se arma completo aquí mismo y se manda por el mismo evento
-//  "sys-capture-result" que el frontend ya escucha (ver wireCaptureResultListener,
-//  Sistema/ui.js) sin importarle si vino de una ventana de selección o de aquí.
+// ── Capturas en Linux y macOS ──
+// La selección de la región se delega en la herramienta de captura del sistema
+// (spectacle, grim, screencapture…): ya resuelve bien el dibujo sobre cada
+// monitor. El resultado sale por el mismo evento "sys-capture-result" que en
+// Windows.
 #[cfg(not(windows))]
-mod linux_capture {
+mod external_capture {
     use std::process::Stdio;
     use tauri::{AppHandle, Emitter};
     use tokio::process::Command;
@@ -422,11 +414,15 @@ mod linux_capture {
     }
 
     #[derive(Clone, Copy, PartialEq, Debug)]
-    enum Grabber { Spectacle, GnomeScreenshot, Flameshot, GrimSlurp, Maim, Scrot, ImageMagick }
+    enum Grabber { Screencapture, Spectacle, GnomeScreenshot, Flameshot, GrimSlurp, Maim, Scrot, ImageMagick }
 
     /// Elige la primera herramienta disponible, empezando por la que
     /// corresponde a la sesión y al escritorio actuales.
     async fn detect_grabber() -> Option<Grabber> {
+        // macOS la trae de serie.
+        if cfg!(target_os = "macos") {
+            return Some(Grabber::Screencapture);
+        }
         let wayland = std::env::var("XDG_SESSION_TYPE").map(|v| v == "wayland").unwrap_or(false)
             || std::env::var_os("WAYLAND_DISPLAY").is_some();
         let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().to_lowercase();
@@ -440,6 +436,7 @@ mod linux_capture {
         }
         for g in order {
             let ok = match g {
+                Grabber::Screencapture => false,
                 Grabber::Spectacle => which("spectacle").await,
                 Grabber::GnomeScreenshot => which("gnome-screenshot").await,
                 Grabber::Flameshot => which("flameshot").await,
@@ -461,6 +458,12 @@ mod linux_capture {
     /// Deja que el usuario elija una región y la guarda como PNG en `path`.
     async fn grab_region_to_file(g: Grabber, path: &std::path::Path) -> bool {
         match g {
+            Grabber::Screencapture => {
+                // -i: elegir región; -x: sin sonido. Si se cancela no crea archivo.
+                let mut c = Command::new("screencapture");
+                c.args(["-i", "-x"]).arg(path);
+                run_quiet(c).await
+            }
             Grabber::Spectacle => {
                 let mut c = Command::new("spectacle");
                 c.args(["-b", "-n", "-r", "-o"]).arg(path);
@@ -603,7 +606,12 @@ mod linux_capture {
 
     async fn ocr_file(path: &std::path::Path) -> Result<String, String> {
         if !which("tesseract").await {
-            return Err("No se encontró \"tesseract\" -- instálalo con tu gestor de paquetes (ej. sudo pacman -S tesseract tesseract-data-spa) para poder escanear texto".to_string());
+            let hint = if cfg!(target_os = "macos") {
+                "con Homebrew: brew install tesseract tesseract-lang"
+            } else {
+                "con tu gestor de paquetes (ej. sudo pacman -S tesseract tesseract-data-spa)"
+            };
+            return Err(format!("Para escanear texto hace falta \"tesseract\". Instálalo {hint}"));
         }
         let out = Command::new("tesseract")
             .arg(path)
@@ -620,68 +628,43 @@ mod linux_capture {
         }
         Ok(text)
     }
-}
 
-// ── Selector de color en Linux ──
-// Selector de color en Linux: WebKitGTK no implementa window.EyeDropper.
-#[cfg(not(windows))]
-#[tauri::command]
-pub async fn cap_pick_screen_color() -> Result<String, String> {
-    use std::process::Stdio;
-    use tokio::process::Command;
-
-    let which_ok = Command::new("which")
-        .arg("spectacle")
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .await
-        .map(|s| s.success())
-        .unwrap_or(false);
-    if !which_ok {
-        return Err("No se encontró \"spectacle\" -- instálalo con tu gestor de paquetes para poder elegir un color de la pantalla".to_string());
+    /// El usuario arrastra un recuadro sobre el color y se devuelve el promedio:
+    /// tolera mejor la imprecisión que pedir un solo píxel.
+    pub async fn pick_color() -> Result<String, String> {
+        let grabber = detect_grabber().await.ok_or("No se encontró ninguna herramienta de captura para elegir el color")?;
+        let path = super::temp_capture_path("alejo-colorpick");
+        if !grab_region_to_file(grabber, &path).await || !path.exists() {
+            let _ = std::fs::remove_file(&path);
+            return Err("Se canceló la selección".to_string());
+        }
+        let result = average_color(&path);
+        let _ = std::fs::remove_file(&path);
+        result
     }
 
-    // Reutiliza el mismo mecanismo que OCR/QR (ver linux_capture::start) --
-    // el usuario arrastra un recuadro CHIQUITO sobre el color que quiere
-    // (no hace falta un clic de un solo píxel exacto, ver por qué abajo).
-    let tmp_path = temp_capture_path("alejo-colorpick");
-    let status = Command::new("spectacle")
-        .args(["-b", "-n", "-r", "-o"])
-        .arg(&tmp_path)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .stdin(Stdio::null())
-        .status()
-        .await;
-    let spawned_ok = status.map(|s| s.success()).unwrap_or(false);
-    if !spawned_ok || !tmp_path.exists() {
-        let _ = std::fs::remove_file(&tmp_path);
-        return Err("Se canceló la selección".to_string());
-    }
-
-    // Promedio de TODOS los píxeles del recuadro elegido, no un único
-    // píxel -- a diferencia de un EyeDropper de verdad (que sigue al mouse
-    // en vivo hasta el clic), aquí lo único que se puede pedirle a
-    // spectacle en modo de fondo es un recuadro arrastrado -- promediar es
-    // más tolerante a que el recuadro no haya quedado perfecto que exigir
-    // un arrastre de un solo píxel exacto.
-    let result = (|| -> Result<String, String> {
-        let img = image::open(&tmp_path).map_err(|e| format!("No se pudo leer la captura: {e}"))?.to_rgb8();
-        let (mut r, mut g, mut b, mut n) = (0u64, 0u64, 0u64, 0u64);
+    fn average_color(path: &std::path::Path) -> Result<String, String> {
+        let img = image::open(path).map_err(|e| format!("No se pudo leer la captura: {e}"))?.to_rgb8();
+        let (mut sum, mut n) = ([0u64; 3], 0u64);
         for px in img.pixels() {
-            r += px[0] as u64;
-            g += px[1] as u64;
-            b += px[2] as u64;
+            for (total, value) in sum.iter_mut().zip(px.0) {
+                *total += value as u64;
+            }
             n += 1;
         }
         if n == 0 {
             return Err("La selección quedó vacía".to_string());
         }
-        Ok(format!("#{:02x}{:02x}{:02x}", (r / n) as u8, (g / n) as u8, (b / n) as u8))
-    })();
-    let _ = std::fs::remove_file(&tmp_path);
-    result
+        let [r, g, b] = sum.map(|total| (total / n) as u8);
+        Ok(format!("#{r:02x}{g:02x}{b:02x}"))
+    }
+}
+
+// WebKit (Linux y macOS) no implementa window.EyeDropper.
+#[cfg(not(windows))]
+#[tauri::command]
+pub async fn cap_pick_screen_color() -> Result<String, String> {
+    external_capture::pick_color().await
 }
 
 #[cfg(windows)]

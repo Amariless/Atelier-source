@@ -26,7 +26,8 @@ strip = true
 
 [dependencies]
 # devtools: inspector con F12 también en builds publicadas.
-tauri = { version = "2", features = ["protocol-asset", "devtools", "tray-icon"] }
+# macos-private-api: ventana transparente en macOS (en otros sistemas no hace nada).
+tauri = { version = "2", features = ["protocol-asset", "devtools", "tray-icon", "macos-private-api"] }
 # Solo por el tipo ResizeDirection, que tauri no reexporta.
 tauri-runtime = "2"
 tauri-plugin-notification = "2"
@@ -61,7 +62,7 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg"]
 imagesize = "0.15.0"
 rqrr = "0.7"
 qrcode = { version = "0.14.1", default-features = false }
-# Descarga de Syncthing: zip en Windows, tar.gz en Linux.
+# Descarga de Syncthing: zip en Windows y macOS, tar.gz en Linux.
 zip = { version = "8.6.0", default-features = false, features = ["deflate"] }
 flate2 = "1"
 tar = "0.4"

@@ -1,7 +1,8 @@
 name: Release
 
-# Compila los instaladores de Windows (NSIS) y Linux (AppImage, en Ubuntu
-# 22.04 para que funcione en distros antiguas) al subir una etiqueta `v*`.
+# Compila los instaladores de Windows (NSIS), Linux (AppImage, en Ubuntu
+# 22.04 para que funcione en distros antiguas) y macOS (universal, sin
+# comprobar: si falla no detiene a los demás) al subir una etiqueta `v*`.
 # Los deja como artefactos del workflow: `scripts/release.sh` los descarga,
 # los firma en local para el actualizador (la clave nunca sube a GitHub) y
 # los publica en Amariless/Atelier-releases.
@@ -19,10 +20,17 @@ jobs:
       matrix:
         include:
           - os: ubuntu-22.04
-            bundles: appimage
+            name: appimage
+            args: --bundles appimage
           - os: windows-latest
-            bundles: nsis
+            name: nsis
+            args: --bundles nsis
+          - os: macos-latest
+            name: macos
+            args: --target universal-apple-darwin --bundles app,dmg
+            experimental: true
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.experimental == true }}
     steps:
       - uses: actions/checkout@v4
 
@@ -32,6 +40,8 @@ jobs:
           cache: npm
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -52,12 +62,22 @@ jobs:
       - name: Compilar
         env:
           NO_STRIP: 'true'
-        run: npx tauri build --bundles ${{ matrix.bundles }}
+        run: npx tauri build ${{ matrix.args }}
+
+      # El actualizador de macOS usa la app comprimida.
+      - name: Empaquetar la app de macOS
+        if: runner.os == 'macOS'
+        working-directory: src-tauri/target/universal-apple-darwin/release/bundle/macos
+        env:
+          COPYFILE_DISABLE: '1'
+        run: tar -czf Atelier_universal.app.tar.gz Atelier.app
 
       - uses: actions/upload-artifact@v4
         with:
-          name: atelier-${{ matrix.bundles }}
+          name: atelier-${{ matrix.name }}
           path: |
             src-tauri/target/release/bundle/appimage/*.AppImage
             src-tauri/target/release/bundle/nsis/*-setup.exe
+            src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz
           if-no-files-found: error

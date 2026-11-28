@@ -19,6 +19,9 @@ mod fullscreen;
 mod tray;
 mod systool;
 mod linux_updates;
+// También en las pruebas de Linux: comprueban cómo se lee la salida de macOS.
+#[cfg(any(target_os = "macos", all(test, unix)))]
+mod macos;
 mod capture;
 
 /// Contador para darle un label único a cada mini-ventana de búsqueda que
@@ -564,17 +567,15 @@ struct UpdateInfo {
     notes: Option<String>,
     can_install: bool,
     /// Comando que instala la versión nueva desde una terminal.
-    command: Option<&'static str>,
+    command: &'static str,
     terminal: &'static str,
 }
 
-fn update_command() -> (Option<&'static str>, &'static str) {
-    #[cfg(target_os = "linux")]
-    { (Some("curl -fsSL https://raw.githubusercontent.com/Amariless/Atelier-releases/main/install.sh | sh"), "una terminal") }
+fn update_command() -> (&'static str, &'static str) {
+    #[cfg(not(windows))]
+    { ("curl -fsSL https://raw.githubusercontent.com/Amariless/Atelier-releases/main/install.sh | sh", "una terminal") }
     #[cfg(windows)]
-    { (Some("irm https://raw.githubusercontent.com/Amariless/Atelier-releases/main/install.ps1 | iex"), "PowerShell") }
-    #[cfg(not(any(target_os = "linux", windows)))]
-    { (None, "una terminal") }
+    { ("irm https://raw.githubusercontent.com/Amariless/Atelier-releases/main/install.ps1 | iex", "PowerShell") }
 }
 
 // En Linux el updater solo sabe reemplazar un AppImage en ejecución.
@@ -1081,6 +1082,8 @@ fn schedule_window_state_save(app: &AppHandle, win: &tauri::WebviewWindow) {
 }
 
 pub fn run() {
+    #[cfg(target_os = "macos")]
+    macos::extend_path();
     migrate_legacy_app_dirs();
     #[cfg(target_os = "linux")]
     apply_webkit_workarounds();
@@ -1367,8 +1370,19 @@ pub fn run() {
             check_update,
             install_update,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|_app, _event| {
+            // Con la ventana oculta, el icono del Dock la vuelve a mostrar.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = _event {
+                if let Some(win) = _app.get_webview_window("main") {
+                    let _ = win.show();
+                    let _ = win.unminimize();
+                    let _ = win.set_focus();
+                }
+            }
+        });
 }
 #[cfg(test)]
 mod regex_sanity {

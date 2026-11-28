@@ -23,7 +23,12 @@ fn syncthing_home_dir() -> PathBuf {
     PathBuf::from(local_appdata).join("Syncthing")
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn syncthing_home_dir() -> PathBuf {
+    dirs::home_dir().unwrap_or_default().join("Library/Application Support/Syncthing")
+}
+
+#[cfg(target_os = "linux")]
 fn syncthing_home_dir() -> PathBuf {
     let home = std::env::var("HOME").unwrap_or_default();
     PathBuf::from(home).join(".local").join("state").join("syncthing")
@@ -45,7 +50,7 @@ fn vendored_syncthing_path(app: &AppHandle) -> PathBuf {
     crate::tools_dir(app).join("SyncManager").join("vendor").join(SYNCTHING_BIN_NAME)
 }
 
-// En Linux se prefiere el Syncthing del sistema.
+// En Linux y macOS se prefiere el Syncthing del sistema.
 #[cfg(not(windows))]
 fn system_syncthing_path() -> Option<PathBuf> {
     let out = std::process::Command::new("which").arg("syncthing").output().ok()?;
@@ -171,67 +176,57 @@ async fn st_post(path: &str) -> Result<(), String> {
 //  DESCARGA DEL BINARIO PROPIO
 // ══════════════════════════════════════════════════════════════════════════
 
-// Descarga (y descomprime) el binario de Syncthing para Windows -- ver la
-// versión #[cfg(not(windows))] más abajo para Linux (formato de archivo y
-// nombre del asset distintos, mismo espíritu).
-#[cfg(windows)]
-async fn download_and_extract_syncthing(dest_dir: &Path) -> Result<PathBuf, String> {
-    std::fs::create_dir_all(dest_dir).map_err(|e| e.to_string())?;
-
-    let release: serde_json::Value = HTTP_ST
-        .get("https://api.github.com/repos/syncthing/syncthing/releases/latest")
-        .send()
-        .await
-        .map_err(|e| format!("No se pudo consultar la última versión de Syncthing: {e}"))?
-        .json()
-        .await
-        .map_err(|e| e.to_string())?;
-
-    let assets = release
-        .get("assets")
-        .and_then(|v| v.as_array())
-        .ok_or("La respuesta de GitHub no trae assets")?;
-    let asset = assets
-        .iter()
-        .find(|a| {
-            a.get("name")
-                .and_then(|n| n.as_str())
-                .map(|n| n.contains("windows-amd64") && n.ends_with(".zip"))
-                .unwrap_or(false)
-        })
-        .ok_or("No se encontró el build de Windows en el último release de Syncthing")?;
-    let url = asset
-        .get("browser_download_url")
-        .and_then(|v| v.as_str())
-        .ok_or("El asset no trae URL de descarga")?;
-
-    let bytes = HTTP_ST
-        .get(url)
-        .timeout(std::time::Duration::from_secs(180))
-        .send()
-        .await
-        .map_err(|e| format!("No se pudo descargar Syncthing: {e}"))?
-        .bytes()
-        .await
-        .map_err(|e| e.to_string())?;
-
-    let cursor = std::io::Cursor::new(bytes);
-    let mut archive = zip::ZipArchive::new(cursor).map_err(|e| e.to_string())?;
-    for i in 0..archive.len() {
-        let mut file = archive.by_index(i).map_err(|e| e.to_string())?;
-        let name = file.name().to_string();
-        if name.to_lowercase().ends_with("syncthing.exe") {
-            let dest_path = dest_dir.join("syncthing.exe");
-            let mut out = std::fs::File::create(&dest_path).map_err(|e| e.to_string())?;
-            std::io::copy(&mut file, &mut out).map_err(|e| e.to_string())?;
-            return Ok(dest_path);
-        }
+/// Si un archivo de la release es el de este sistema.
+fn is_our_asset(name: &str) -> bool {
+    #[cfg(windows)]
+    { name.contains("windows-amd64") && name.ends_with(".zip") }
+    // "linux-amd64" no coincide con ninguna otra arquitectura.
+    #[cfg(target_os = "linux")]
+    { name.contains("linux-amd64") && name.ends_with(".tar.gz") }
+    #[cfg(target_os = "macos")]
+    {
+        let arch = if cfg!(target_arch = "aarch64") { "arm64" } else { "amd64" };
+        name.starts_with(&format!("syncthing-macos-{arch}-")) && name.ends_with(".zip")
     }
-    Err("No se encontró syncthing.exe dentro del zip descargado".to_string())
 }
 
-// El binario viene dentro de la carpeta de la versión (no el que hay en etc/).
-#[cfg(not(windows))]
+// El binario es el archivo con su nombre dentro de la carpeta de la versión (no
+// el script que hay en etc/).
+fn is_the_binary(path: &Path) -> bool {
+    path.file_name().and_then(|n| n.to_str()) == Some(SYNCTHING_BIN_NAME)
+        && !path.components().any(|c| c.as_os_str() == "etc")
+}
+
+// Windows y macOS publican un .zip; Linux un .tar.gz.
+#[cfg(not(target_os = "linux"))]
+fn extract_binary(bytes: &[u8], dest: &Path) -> Result<(), String> {
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
+    for i in 0..archive.len() {
+        let mut file = archive.by_index(i).map_err(|e| e.to_string())?;
+        if file.is_file() && is_the_binary(Path::new(file.name())) {
+            let mut out = std::fs::File::create(dest).map_err(|e| e.to_string())?;
+            std::io::copy(&mut file, &mut out).map_err(|e| e.to_string())?;
+            return Ok(());
+        }
+    }
+    Err("No se encontró Syncthing dentro del archivo descargado".to_string())
+}
+
+#[cfg(target_os = "linux")]
+fn extract_binary(bytes: &[u8], dest: &Path) -> Result<(), String> {
+    let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(bytes));
+    for entry in archive.entries().map_err(|e| e.to_string())? {
+        let mut entry = entry.map_err(|e| e.to_string())?;
+        if is_the_binary(&entry.path().map_err(|e| e.to_string())?) {
+            let mut out = std::fs::File::create(dest).map_err(|e| e.to_string())?;
+            std::io::copy(&mut entry, &mut out).map_err(|e| e.to_string())?;
+            return Ok(());
+        }
+    }
+    Err("No se encontró Syncthing dentro del archivo descargado".to_string())
+}
+
+/// Descarga el binario propio de Syncthing desde su última release.
 async fn download_and_extract_syncthing(dest_dir: &Path) -> Result<PathBuf, String> {
     std::fs::create_dir_all(dest_dir).map_err(|e| e.to_string())?;
 
@@ -244,23 +239,13 @@ async fn download_and_extract_syncthing(dest_dir: &Path) -> Result<PathBuf, Stri
         .await
         .map_err(|e| e.to_string())?;
 
-    let assets = release
-        .get("assets")
-        .and_then(|v| v.as_array())
-        .ok_or("La respuesta de GitHub no trae assets")?;
-    // "linux-amd64" no coincide con ninguna otra arquitectura.
-    let asset = assets
+    let url = release["assets"]
+        .as_array()
+        .ok_or("La respuesta de GitHub no trae assets")?
         .iter()
-        .find(|a| {
-            a.get("name")
-                .and_then(|n| n.as_str())
-                .map(|n| n.contains("linux-amd64") && n.ends_with(".tar.gz"))
-                .unwrap_or(false)
-        })
-        .ok_or("No se encontró el build de Linux (amd64) en el último release de Syncthing")?;
-    let url = asset
-        .get("browser_download_url")
-        .and_then(|v| v.as_str())
+        .find(|a| a["name"].as_str().is_some_and(is_our_asset))
+        .ok_or("La última release de Syncthing no trae una versión para este sistema")?["browser_download_url"]
+        .as_str()
         .ok_or("El asset no trae URL de descarga")?;
 
     let bytes = HTTP_ST
@@ -273,39 +258,14 @@ async fn download_and_extract_syncthing(dest_dir: &Path) -> Result<PathBuf, Stri
         .await
         .map_err(|e| e.to_string())?;
 
-    // Solo se extrae el binario.
-    let cursor = std::io::Cursor::new(bytes);
-    let gz = flate2::read::GzDecoder::new(cursor);
-    let mut archive = tar::Archive::new(gz);
-    let dest_path = dest_dir.join(SYNCTHING_BIN_NAME);
-    let mut found = false;
-    for entry in archive.entries().map_err(|e| e.to_string())? {
-        let mut entry = entry.map_err(|e| e.to_string())?;
-        let path = entry.path().map_err(|e| e.to_string())?.into_owned();
-        let is_the_binary = path.file_name().and_then(|n| n.to_str()) == Some("syncthing")
-            && !path.components().any(|c| c.as_os_str() == "etc");
-        if is_the_binary {
-            let mut out = std::fs::File::create(&dest_path).map_err(|e| e.to_string())?;
-            std::io::copy(&mut entry, &mut out).map_err(|e| e.to_string())?;
-            found = true;
-            break;
-        }
+    let dest = dest_dir.join(SYNCTHING_BIN_NAME);
+    extract_binary(&bytes, &dest)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
     }
-    if !found {
-        return Err("No se encontró el binario \"syncthing\" dentro del .tar.gz descargado".to_string());
-    }
-
-    // El tar SÍ trae el bit ejecutable original, pero como esto se
-    // escribe con std::fs::File::create (no con la extracción nativa de
-    // la crate tar, que sí preservaría permisos) hay que ponerlo a mano --
-    // sin esto, Command::new(dest_path) más abajo (ver syncthing_exe_path)
-    // fallaría con "Permission denied" pese a que el archivo esté bien.
-    use std::os::unix::fs::PermissionsExt;
-    let mut perms = std::fs::metadata(&dest_path).map_err(|e| e.to_string())?.permissions();
-    perms.set_mode(0o755);
-    std::fs::set_permissions(&dest_path, perms).map_err(|e| e.to_string())?;
-
-    Ok(dest_path)
+    Ok(dest)
 }
 
 #[tauri::command]

@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # Publica una versión de Atelier en el repositorio público de builds
-# (Amariless/Atelier-releases): Windows y Linux, más el `latest.json`
-# del actualizador.
+# (Amariless/Atelier-releases): Windows, Linux y macOS (si compiló), más el
+# `latest.json` del actualizador.
 #
 #   1. Etiqueta la versión de tauri.conf.json (vX.Y.Z) y la sube: GitHub
-#      Actions compila Windows y Linux (workflow «Release»).
+#      Actions compila los tres sistemas (workflow «Release»).
 #   2. Descarga lo compilado, lo firma en local para el actualizador (la
 #      clave ~/.tauri/atelier-updater.key nunca sube a GitHub) y escribe
 #      latest.json.
 #   3. Crea la release pública con todo, más `SHA256SUMS` para que el
 #      instaladores (installers/) verifiquen la descarga.
-#   4. Copia installers/ al repo público, para que los comandos de instalación
-#      siempre sean los de esta versión.
+#   4. Copia los instaladores y el README (installers/) al repo público, para
+#      que comandos y enlaces sean siempre los de esta versión.
 #
 # Uso: scripts/release.sh ["notas de la versión"]
 # Requisitos: gh con sesión y la clave del actualizador.
@@ -37,7 +37,7 @@ if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   echo "Aviso: hay cambios sin commitear. La build sale de lo que está subido a GitHub, no de tu carpeta." >&2
 fi
 
-# 1. etiqueta → compilación de Windows y Linux en GitHub Actions
+# 1. etiqueta → compilación en GitHub Actions
 git push origin HEAD
 if ! git rev-parse "$TAG" >/dev/null 2>&1; then git tag -a "$TAG" -m "Atelier $TAG"; fi
 git push origin "$TAG"
@@ -54,13 +54,31 @@ SETUP="$OUT/Atelier_${VERSION}_x64-setup.exe"
 cp "$(find "$OUT/ci" -name '*.AppImage' | head -n1)" "$APPIMAGE"
 cp "$(find "$OUT/ci" -name '*-setup.exe' | head -n1)" "$SETUP"
 chmod +x "$APPIMAGE"
+SIGNED=("$APPIMAGE" "$SETUP")   # lo que descarga el actualizador
+FILES=("$SETUP" "$APPIMAGE")    # todo lo que se publica
+
+# macOS no está comprobado: si su compilación falló, se publica sin él.
+MAC=""
+FOUND_TAR="$(find "$OUT/ci" -name '*.app.tar.gz' | head -n1)"
+FOUND_DMG="$(find "$OUT/ci" -name '*.dmg' | head -n1)"
+if [ -n "$FOUND_TAR" ] && [ -n "$FOUND_DMG" ]; then
+  MAC=1
+  MAC_TAR="$OUT/Atelier_${VERSION}_universal.app.tar.gz"
+  MAC_DMG="$OUT/Atelier_${VERSION}_universal.dmg"
+  cp "$FOUND_TAR" "$MAC_TAR"
+  cp "$FOUND_DMG" "$MAC_DMG"
+  SIGNED+=("$MAC_TAR")
+  FILES+=("$MAC_DMG" "$MAC_TAR")
+else
+  echo "Aviso: no hay compilación de macOS; la versión sale solo para Windows y Linux." >&2
+fi
 
 export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}"
-for f in "$APPIMAGE" "$SETUP"; do
+for f in "${SIGNED[@]}"; do
   npx tauri signer sign -f "$KEY" "$f" >/dev/null
 done
 
-(cd "$OUT" && sha256sum "$(basename "$APPIMAGE")" "$(basename "$SETUP")" > SHA256SUMS)
+(cd "$OUT" && sha256sum "${FILES[@]##*/}" > SHA256SUMS)
 
 BASE="https://github.com/$PUBLIC/releases/download/$TAG"
 node - "$OUT" "$VERSION" "$BASE" "$NOTES" <<'JS'
@@ -70,14 +88,22 @@ const [out, version, base, notes] = process.argv.slice(2)
 const sig = (f) => fs.readFileSync(path.join(out, `${f}.sig`), 'utf8').trim()
 const appimage = `Atelier_${version}_amd64.AppImage`
 const setup = `Atelier_${version}_x64-setup.exe`
+const platforms = {
+  'linux-x86_64': { signature: sig(appimage), url: `${base}/${appimage}` },
+  'windows-x86_64': { signature: sig(setup), url: `${base}/${setup}` },
+}
+// Un solo paquete universal sirve a los dos procesadores de Mac.
+const mac = `Atelier_${version}_universal.app.tar.gz`
+if (fs.existsSync(path.join(out, `${mac}.sig`))) {
+  for (const arch of ['aarch64', 'x86_64']) {
+    platforms[`darwin-${arch}`] = { signature: sig(mac), url: `${base}/${mac}` }
+  }
+}
 const latest = {
   version,
   notes: notes || `Atelier ${version}`,
   pub_date: new Date().toISOString(),
-  platforms: {
-    'linux-x86_64': { signature: sig(appimage), url: `${base}/${appimage}` },
-    'windows-x86_64': { signature: sig(setup), url: `${base}/${setup}` },
-  },
+  platforms,
 }
 fs.writeFileSync(path.join(out, 'latest.json'), JSON.stringify(latest, null, 2))
 JS
@@ -96,15 +122,25 @@ Or download and run \`Atelier_${VERSION}_x64-setup.exe\`.
 curl -fsSL https://raw.githubusercontent.com/$PUBLIC/main/install.sh | sh
 \`\`\`
 Or download \`Atelier_${VERSION}_amd64.AppImage\` and make it executable."
+if [ -n "$MAC" ]; then
+  BODY="$BODY
+
+**macOS (untested)**: this build has never been run on a Mac, so expect bugs. macOS 11 or newer. Install or update with:
+\`\`\`
+curl -fsSL https://raw.githubusercontent.com/$PUBLIC/main/install.sh | sh
+\`\`\`
+If you use \`Atelier_${VERSION}_universal.dmg\` instead, macOS will block it because it is not notarized: allow it in System Settings > Privacy & Security."
+fi
 gh release create "$TAG" --repo "$PUBLIC" --title "Atelier $VERSION" --notes "$BODY" \
-  "$SETUP" "$APPIMAGE" "$OUT/latest.json" "$OUT/SHA256SUMS" "$SETUP.sig" "$APPIMAGE.sig"
-# 4. instaladores en el repo público (solo si cambiaron)
+  "${FILES[@]}" "${SIGNED[@]/%/.sig}" "$OUT/latest.json" "$OUT/SHA256SUMS"
+# 4. instaladores y README en el repo público (solo si cambiaron)
 PUB_DIR="$(mktemp -d)"
 gh repo clone "$PUBLIC" "$PUB_DIR" -- -q
 cp installers/install.sh installers/install.ps1 installers/atelier.png "$PUB_DIR/"
+node scripts/public-readme.mjs "$VERSION" "$MAC" > "$PUB_DIR/README.md"
 if [ -n "$(git -C "$PUB_DIR" status --porcelain)" ]; then
-  git -C "$PUB_DIR" add install.sh install.ps1 atelier.png
-  git -C "$PUB_DIR" commit -q -m "Instaladores de Atelier $VERSION"
+  git -C "$PUB_DIR" add install.sh install.ps1 atelier.png README.md
+  git -C "$PUB_DIR" commit -q -m "Instaladores y README de Atelier $VERSION"
   git -C "$PUB_DIR" push -q origin HEAD
 fi
 rm -rf "$PUB_DIR"

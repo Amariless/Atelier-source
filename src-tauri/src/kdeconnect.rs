@@ -91,14 +91,22 @@ pub struct KcInstallInfo {
     pub command: String,
 }
 
+// En macOS no hay un gestor de paquetes de serie: se ofrece la página oficial.
+#[cfg(target_os = "macos")]
+const MAC_DOWNLOAD: &str = "https://kdeconnect.kde.org/download.html";
+
 /// Sistema detectado y el comando para instalar KDE Connect en él.
 #[tauri::command]
 pub fn kc_install_info() -> KcInstallInfo {
+    #[cfg(target_os = "macos")]
+    {
+        KcInstallInfo { distro: "macOS".into(), command: MAC_DOWNLOAD.into() }
+    }
     #[cfg(windows)]
     {
         KcInstallInfo { distro: "Windows".into(), command: "winget install -e --id KDE.KDEConnect".into() }
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
     {
         let text = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
         let field = |key: &str| -> String {
@@ -151,7 +159,12 @@ pub async fn kc_install() -> Result<bool, String> {
         cmd.status().await.map_err(|e| format!("No se pudo abrir la instalación: {e}"))?;
         Ok(false)
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        open::that(MAC_DOWNLOAD).map_err(|e| format!("No se pudo abrir la página de descarga: {e}"))?;
+        Ok(false)
+    }
+    #[cfg(target_os = "linux")]
     {
         // pkexec pide la contraseña con un diálogo del sistema, sin terminal.
         let managers: [(&str, &[&str]); 4] = [
@@ -228,6 +241,12 @@ pub async fn kc_connect() -> Result<(), String> {
     // Cualquier pedido a la CLI activa el servicio por D-Bus.
     let asked = run_kc(&["--my-id"], 30).await;
     if wait_for_daemon().await { return Ok(()); }
+    // En macOS no hay D-Bus que lo active: se abre la app.
+    #[cfg(target_os = "macos")]
+    {
+        let _ = Command::new("open").args(["-g", "-a", "KDE Connect"]).status().await;
+        if wait_for_daemon().await { return Ok(()); }
+    }
     // En Windows puede hacer falta abrir su ícono de bandeja, que lo lanza.
     #[cfg(windows)]
     if let Some(indicator) = cli_path().map(|p| p.with_file_name("kdeconnect-indicator.exe")).filter(|p| p.is_file()) {

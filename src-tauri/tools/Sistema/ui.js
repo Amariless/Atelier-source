@@ -18,6 +18,34 @@ function isWindows() {
     return /win/i.test(navigator.platform || navigator.userAgent || "");
 }
 
+function isMac() {
+    return /mac/i.test(navigator.platform || navigator.userAgent || "");
+}
+
+// Textos que cambian según el sistema.
+const OS_TEXT = {
+    windows: {
+        noBrightness: "No se encontró ningún monitor con control de brillo.",
+        startupHint: "Estas son las apps registradas para iniciarse solas con Windows.",
+        uninstallHint: "Abre el desinstalador propio de cada programa (nunca uno silencioso) y, si quieres, busca después carpetas que le hayan quedado sueltas.",
+        confirmUninstall: name => `Se va a abrir el desinstalador de "${name}" -- sigue sus propios pasos. ¿Continuar?`,
+    },
+    linux: {
+        noBrightness: "No se encontró ningún monitor con control de brillo.",
+        startupHint: 'Estas son las apps registradas para iniciar SOLAS junto con el sistema (el estándar "autostart" de Linux) -- si además notas que se reabren las apps que tenías abiertas la última vez, eso es la RESTAURACIÓN DE SESIÓN de tu escritorio (KDE/GNOME/etc.), un mecanismo aparte que no se controla desde aquí.',
+        uninstallHint: "Desinstala con el gestor de paquetes de tu distribución (pide la contraseña) y, si quieres, busca después carpetas que hayan quedado sueltas.",
+        confirmUninstall: name => `Se va a desinstalar "${name}" con tu gestor de paquetes (te va a pedir la contraseña). Esto no se puede deshacer. ¿Continuar?`,
+        askLeftovers: name => `Se desinstaló "${name}". ¿Buscar restos de configuración que haya dejado (~/.config, ~/.local/share, ~/.cache)?`,
+    },
+    mac: {
+        noBrightness: "En macOS el brillo se ajusta desde el teclado o los Ajustes del Sistema.",
+        startupHint: "Estos son los agentes que macOS arranca al iniciar sesión. Los ítems de inicio de los Ajustes del Sistema se gestionan allí. Un cambio vale desde el próximo inicio de sesión.",
+        uninstallHint: "Mueve la app a la Papelera (macOS puede pedir permiso para controlar el Finder) y, si quieres, busca después los archivos que haya dejado.",
+        confirmUninstall: name => `Se va a mover "${name}" a la Papelera. ¿Continuar?`,
+        askLeftovers: name => `"${name}" está en la Papelera. ¿Buscar restos que haya dejado en la carpeta Librería?`,
+    },
+}[isWindows() ? "windows" : isMac() ? "mac" : "linux"];
+
 const S = {
     tool: null,
     pollTimer: null,
@@ -357,7 +385,7 @@ function renderMonitors() {
     const wrap = q("sis-monitors");
     if (!wrap) return;
     if (!S.monitors.length) {
-        wrap.innerHTML = `<div class="sis-empty">No se encontró ningún monitor con control de brillo.</div>`;
+        wrap.innerHTML = `<div class="sis-empty">${OS_TEXT.noBrightness}</div>`;
         return;
     }
     wrap.innerHTML = S.monitors.map(m => `
@@ -1141,15 +1169,7 @@ function renderInstalledPrograms() {
         btn.onclick = async () => {
             const p = S.installedPrograms[parseInt(btn.dataset.uninstallI, 10)];
             if (!p || !p.uninstall_string) return;
-            // En Linux esto no abre un instalador propio con sus
-            // pasos (no existe tal cosa para un paquete de pacman) -- se
-            // desinstala DIRECTO aquí mismo (pkexec pide la contraseña), así
-            // que el aviso de confirmación tiene que ser honesto sobre eso
-            // en vez de prometer un desinstalador que nunca aparece.
-            const confirmMsg = isWindows()
-                ? `Se va a abrir el desinstalador de "${p.name}" -- sigue sus propios pasos. ¿Continuar?`
-                : `Se va a desinstalar "${p.name}" con tu gestor de paquetes (te va a pedir la contraseña). Esto no se puede deshacer. ¿Continuar?`;
-            if (!confirm(confirmMsg)) return;
+            if (!confirm(OS_TEXT.confirmUninstall(p.name))) return;
             btn.disabled = true;
             try {
                 await invoke("sys_launch_uninstaller", { uninstallString: p.uninstall_string });
@@ -1163,13 +1183,10 @@ function renderInstalledPrograms() {
                         }
                     }, 1500);
                 } else {
-                    // En Linux, para cuando la promesa de arriba resuelve
-                    // pacman YA terminó (esto corrió bloqueado hasta el
-                    // final) -- no hace falta esperar ni preguntar "¿ya
-                    // terminaste?".
+                    // Fuera de Windows, al volver ya terminó.
                     S.installedPrograms = S.installedPrograms.filter(x => x !== p);
                     renderInstalledPrograms();
-                    if (confirm(`Se desinstaló "${p.name}". ¿Buscar restos de configuración que haya dejado (~/.config, ~/.local/share, ~/.cache)?`)) {
+                    if (confirm(OS_TEXT.askLeftovers(p.name))) {
                         doFindLeftovers(p.name);
                     }
                 }
@@ -1532,7 +1549,7 @@ registerRenderer("sistema", {
           </div>
           <div class="sis-field">
             <label class="sis-label">Apps al iniciar el sistema</label>
-            <div class="sis-hint">Estas son las apps registradas para iniciar SOLAS junto con el sistema (el estándar "autostart" de Linux) -- si además notas que se reabren las apps que tenías abiertas la última vez, eso es la RESTAURACIÓN DE SESIÓN de tu escritorio (KDE/GNOME/etc.), un mecanismo aparte que no se controla desde aquí.</div>
+            <div class="sis-hint">${OS_TEXT.startupHint}</div>
             <div class="sis-startup-list" id="sis-startup-list"></div>
           </div>
         </div>
@@ -1555,7 +1572,7 @@ registerRenderer("sistema", {
       <div class="sis-section">
         <div class="sis-section-header">${icon("delete_sweep")} Desinstalación profunda</div>
         <div class="sis-section-body">
-          <div class="sis-hint">Abre el desinstalador propio de cada programa (nunca uno silencioso) y, si quieres, busca después carpetas que le hayan quedado sueltas.</div>
+          <div class="sis-hint">${OS_TEXT.uninstallHint}</div>
           <div class="sis-uninstall-list" id="sis-uninstall-list"></div>
           <div class="sis-leftovers" id="sis-leftovers"></div>
         </div>
@@ -1612,12 +1629,10 @@ registerRenderer("sistema", {
         q("sis-deadpixel-btn").onclick = () => {
             invoke("sys_open_dead_pixel_fixer").catch(e => alert("No se pudo abrir la ventana de píxeles muertos: " + (e.message || e)));
         };
-        // La sección de drivers de Windows Update no aplica en
-        // Linux (ver sys_search_driver_updates, systool.rs) -- se muestra
-        // el aviso corto en su lugar en vez de dejar botones que siempre
-        // van a fallar.
+        // Windows busca drivers; Linux revisa su gestor de paquetes; en macOS
+        // no hay ninguna de las dos.
         q("sis-section-drivers").classList.toggle("hidden", !isWindows());
-        q("sis-section-drivers-linux").classList.toggle("hidden", isWindows());
+        q("sis-section-drivers-linux").classList.toggle("hidden", isWindows() || isMac());
         q("sis-upd-check-btn").onclick = doCheckLinuxUpdates;
         q("sis-upd-run-btn").onclick = doRunLinuxUpdates;
         q("sis-driver-search-btn").onclick = doSearchDrivers;

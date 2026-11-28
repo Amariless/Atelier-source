@@ -608,11 +608,11 @@ function _showUpdate(info) {
         title: `Atelier ${info.version} disponible`,
         text: [
             [`Tienes la ${info.current}.`, info.notes].filter(Boolean).join(" "),
-            info.command && `Pega este comando en ${info.terminal} para actualizar. Al terminar, abre Atelier de nuevo si no se reabre sola.`,
+            `Pega este comando en ${info.terminal} para actualizar. Al terminar, abre Atelier de nuevo si no se reabre sola.`,
         ],
         command: info.command,
         actions: info.can_install
-            ? [{ label: "Instalar desde la app", primary: !info.command, run: (_, close) => { close(); _installUpdate(); } }]
+            ? [{ label: "Instalar desde la app", run: (_, close) => { close(); _installUpdate(); } }]
             : [],
     });
 }

@@ -470,14 +470,16 @@ async fn download_ytdlp() -> Result<PathBuf, String> {
         .build()
         .map_err(|e| e.to_string())?;
 
-    // "yt-dlp.exe" en Windows y "yt-dlp_linux" en Linux son builds
+    // Los tres son builds
     // autocontenidos (PyInstaller) -- no dependen de tener Python
     // instalado aparte, mismo criterio que ya asume run_ytdlp() más abajo
     // para el caso de Windows (ver sus comentarios sobre --encoding).
     #[cfg(windows)]
     let asset_name = "yt-dlp.exe";
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
     let asset_name = "yt-dlp_linux";
+    #[cfg(target_os = "macos")]
+    let asset_name = "yt-dlp_macos";
 
     let release: serde_json::Value = client
         .get("https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest")
@@ -515,7 +517,7 @@ async fn download_ytdlp() -> Result<PathBuf, String> {
     let partial = dest.with_extension("part");
     std::fs::write(&partial, &bytes).map_err(|e| format!("No se pudo guardar {}: {e}", partial.display()))?;
 
-    // El asset de Linux no viene con el bit de ejecución puesto -- sin
+    // El archivo descargado no viene con el bit de ejecución puesto -- sin
     // esto, el spawn de más abajo fallaría con "Permission denied" a pesar
     // de que el archivo ya está en disco.
     #[cfg(not(windows))]

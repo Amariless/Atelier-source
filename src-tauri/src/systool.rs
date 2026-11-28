@@ -156,7 +156,10 @@ try {
 
 // Uso y temperatura de GPUs NVIDIA vía nvidia-smi. Sin ellas se devuelve (None,
 // None).
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+use crate::macos::gpu_snapshot;
+
+#[cfg(target_os = "linux")]
 async fn gpu_snapshot() -> (Option<f32>, Option<String>) {
     let out = tokio::process::Command::new("nvidia-smi")
         .args(["--query-gpu=utilization.gpu,name", "--format=csv,noheader,nounits"])
@@ -384,7 +387,7 @@ mod ddcci {
 // ── Brillo en Linux ──
 // Brillo en Linux: panel interno por sysfs (/sys/class/backlight) y monitores
 // externos por DDC/CI con ddcutil.
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 mod linux_brightness {
     use std::process::Stdio;
     use tokio::process::Command;
@@ -579,6 +582,8 @@ pub struct MonitorBrightness {
 
 #[tauri::command]
 pub async fn sys_list_monitors() -> Vec<MonitorBrightness> {
+    // En macOS el brillo no se puede cambiar desde aquí: la lista queda vacía.
+    #[cfg_attr(target_os = "macos", allow(unused_mut))]
     let mut out = Vec::new();
 
     #[cfg(windows)]
@@ -612,7 +617,7 @@ if ($b) { $b.CurrentBrightness } else { "" }
         }
     }
 
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
     {
         out.extend(
             linux_brightness::list_backlight()
@@ -648,7 +653,12 @@ pub async fn sys_set_brightness(id: String, value: u32) -> Result<(), String> {
             .await
             .map_err(|e| e.to_string())?;
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        let _ = (id, value);
+        Err("En macOS el brillo se ajusta desde el teclado o los Ajustes del Sistema".to_string())
+    }
+    #[cfg(target_os = "linux")]
     {
         if let Some(name) = id.strip_prefix("bl-") {
             let name = name.to_string();
@@ -694,8 +704,8 @@ pub async fn sys_suspend_screens(app: AppHandle) -> Result<(), String> {
             // Fondo nativo negro: evita un destello blanco.
             .background_color(tauri::window::Color(0, 0, 0, 255))
             .visible(true);
-        // En Linux hace falta pantalla completa real para quedar por encima de
-        // los paneles.
+        // En Linux y macOS hace falta pantalla completa real para quedar por
+        // encima de los paneles y la barra de menús.
         #[cfg(not(windows))]
         let builder = builder.fullscreen(true);
         let win = builder.build().map_err(|e| format!("No se pudo crear la ventana de suspensión: {e}"))?;
@@ -708,7 +718,7 @@ pub async fn sys_suspend_screens(app: AppHandle) -> Result<(), String> {
     }
 
     // Además se intenta apagar los monitores externos por DDC/CI, sin esperar.
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
     {
         for bus in linux_brightness::detected_buses().await {
             tauri::async_runtime::spawn(async move { linux_brightness::set_power(&bus, false).await });
@@ -733,7 +743,7 @@ pub async fn sys_dismiss_suspend(app: AppHandle) -> Result<(), String> {
     // DDC/CI. Si el clic/tecla que cerró la superposición ya despertó el
     // monitor solo (muchos lo hacen con cualquier actividad, sin esperar
     // este comando), esto es un no-op inofensivo.
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
     {
         for bus in linux_brightness::detected_buses().await {
             tauri::async_runtime::spawn(async move { linux_brightness::set_power(&bus, true).await });
@@ -991,9 +1001,15 @@ fn apply_execution_state(awake: bool) {
         }
     }
 }
-// Linux: un `systemd-inhibit` bloquea suspensión y apagado de
-// pantalla por inactividad mientras "mantener despierta" esté activo. Al
-// apagarlo se mata ese proceso y el sistema vuelve a su comportamiento normal.
+// Linux y macOS: un proceso del sistema impide la suspensión y el apagado de
+// pantalla por inactividad. Al desactivarlo se mata y todo vuelve a la normalidad.
+#[cfg(target_os = "linux")]
+const INHIBIT: (&str, &[&str]) = (
+    "systemd-inhibit",
+    &["--what=idle:sleep", "--who=Atelier", "--why=Mantener despierta la PC", "--mode=block", "sleep", "130"],
+);
+#[cfg(target_os = "macos")]
+const INHIBIT: (&str, &[&str]) = ("caffeinate", &["-d", "-i", "-t", "130"]);
 #[cfg(not(windows))]
 static INHIBITOR: Mutex<Option<std::process::Child>> = Mutex::new(None);
 
@@ -1003,8 +1019,8 @@ fn apply_execution_state(awake: bool) {
     if awake {
         // Cada llamada relanza un inhibidor corto y retira el anterior: si
         // Atelier se cierra de golpe, el bloqueo caduca solo en un par de minutos.
-        let fresh = std::process::Command::new("systemd-inhibit")
-            .args(["--what=idle:sleep", "--who=Atelier", "--why=Mantener despierta la PC", "--mode=block", "sleep", "130"])
+        let fresh = std::process::Command::new(INHIBIT.0)
+            .args(INHIBIT.1)
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
@@ -1071,11 +1087,11 @@ impl From<DriverUpdatePs> for DriverUpdate {
     }
 }
 
-// Los drivers de Windows Update no tienen equivalente en Linux.
+// Los drivers de Windows Update solo existen en Windows.
 #[cfg(not(windows))]
 #[tauri::command]
 pub async fn sys_search_driver_updates() -> Result<Vec<DriverUpdate>, String> {
-    Err("Buscar drivers por esta vía es específico de Windows -- en Linux los drivers se actualizan junto con el resto del sistema, usa tu gestor de paquetes (pacman -Syu, apt upgrade, dnf upgrade, etc.)".to_string())
+    Err("La búsqueda de drivers solo existe en Windows: aquí se actualizan junto con el sistema".to_string())
 }
 
 #[cfg(windows)]
@@ -1121,7 +1137,7 @@ try {
 #[cfg(not(windows))]
 #[tauri::command]
 pub async fn sys_install_driver_update(_update_id: String) -> Result<String, String> {
-    Err("No aplica en Linux -- ver sys_search_driver_updates".to_string())
+    Err("Solo existe en Windows".to_string())
 }
 
 #[cfg(windows)]
@@ -1213,7 +1229,7 @@ pub fn sys_open_windows_update() -> Result<(), String> {
 #[cfg(not(windows))]
 #[tauri::command]
 pub fn sys_open_windows_update() -> Result<(), String> {
-    Err("No aplica en Linux".to_string())
+    Err("Solo existe en Windows".to_string())
 }
 
 #[tauri::command]
@@ -1249,12 +1265,12 @@ fn is_process_elevated() -> bool {
     false
 }
 
-// Relanza la app como administrador. En Linux no se replica: ejecutar una app
-// gráfica como root es mala práctica.
+// Relanza la app como administrador. Fuera de Windows no se replica: ejecutar
+// una app gráfica como root es mala práctica.
 #[cfg(not(windows))]
 #[tauri::command]
 pub async fn sys_restart_elevated(_app: AppHandle) -> Result<(), String> {
-    Err("No aplica en Linux".to_string())
+    Err("Solo existe en Windows".to_string())
 }
 
 #[cfg(windows)]
@@ -1309,8 +1325,10 @@ $cs = Get-CimInstance Win32_ComputerSystem
             parts.next().unwrap_or("").trim().to_string(),
         )
     };
-    // Equivalente Linux: DMI por sysfs y uname.
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    let (model, os_name, os_version) = crate::macos::system_info();
+    // Linux: DMI por sysfs y uname.
+    #[cfg(target_os = "linux")]
     let (model, os_name, os_version) = {
         let read_dmi = |file: &str| -> String {
             std::fs::read_to_string(format!("/sys/class/dmi/id/{file}"))
@@ -1477,7 +1495,7 @@ fn is_system_process(_pid: u32, name: &str, path: &Option<String>) -> bool {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 fn read_proc_uid(pid_segment: &str) -> Option<u32> {
     let status = std::fs::read_to_string(format!("/proc/{pid_segment}/status")).ok()?;
     for line in status.lines() {
@@ -1489,7 +1507,12 @@ fn read_proc_uid(pid_segment: &str) -> Option<u32> {
     None
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn is_system_process(_pid: u32, _name: &str, path: &Option<String>) -> bool {
+    crate::macos::is_system_path(path.as_deref())
+}
+
+#[cfg(target_os = "linux")]
 fn is_system_process(pid: u32, _name: &str, path: &Option<String>) -> bool {
     static MY_UID: once_cell::sync::Lazy<Option<u32>> = once_cell::sync::Lazy::new(|| read_proc_uid("self"));
     if let Some(my_uid) = *MY_UID {
@@ -1538,7 +1561,7 @@ pub fn sys_list_processes() -> Vec<ProcInfo> {
                 path,
                 cpu_percent: p.cpu_usage() / cpu_count,
                 mem_mb: p.memory() as f64 / 1024.0 / 1024.0,
-                disk_kbps: disk_kbps(pid_u32),
+                disk_kbps: disk_kbps(pid_u32, p),
                 suspicious,
                 suspicious_reason,
                 is_system,
@@ -1594,7 +1617,7 @@ fn query_full_image_path(_pid: u32) -> Option<String> {
 }
 
 #[cfg(windows)]
-fn process_io_bytes(pid: u32) -> Option<u64> {
+fn process_io_bytes(pid: u32, _process: &sysinfo::Process) -> Option<u64> {
     use windows::Win32::Foundation::CloseHandle;
     use windows::Win32::System::Threading::{GetProcessIoCounters, OpenProcess, IO_COUNTERS, PROCESS_QUERY_LIMITED_INFORMATION};
     unsafe {
@@ -1610,8 +1633,13 @@ fn process_io_bytes(pid: u32) -> Option<u64> {
     }
 }
 // read_bytes y write_bytes son E/S real a disco.
-#[cfg(not(windows))]
-fn process_io_bytes(pid: u32) -> Option<u64> {
+#[cfg(target_os = "macos")]
+fn process_io_bytes(_pid: u32, process: &sysinfo::Process) -> Option<u64> {
+    let usage = process.disk_usage();
+    Some(usage.total_read_bytes + usage.total_written_bytes)
+}
+#[cfg(target_os = "linux")]
+fn process_io_bytes(pid: u32, _process: &sysinfo::Process) -> Option<u64> {
     let text = std::fs::read_to_string(format!("/proc/{pid}/io")).ok()?;
     let mut read_bytes = 0u64;
     let mut write_bytes = 0u64;
@@ -1625,8 +1653,8 @@ fn process_io_bytes(pid: u32) -> Option<u64> {
     Some(read_bytes + write_bytes)
 }
 
-fn disk_kbps(pid: u32) -> Option<f64> {
-    let now_bytes = process_io_bytes(pid)?;
+fn disk_kbps(pid: u32, process: &sysinfo::Process) -> Option<f64> {
+    let now_bytes = process_io_bytes(pid, process)?;
     let now = std::time::Instant::now();
     let mut prev_map = IO_PREV.lock().ok()?;
     let result = match prev_map.get(&pid) {
@@ -1759,7 +1787,13 @@ pub fn sys_open_file_location(path: String) -> Result<(), String> {
 
 // FileManager1 (D-Bus) resalta el archivo; si no está disponible, xdg-open abre
 // la carpeta.
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub fn sys_open_file_location(path: String) -> Result<(), String> {
+    crate::macos::reveal(&path)
+}
+
+#[cfg(target_os = "linux")]
 #[tauri::command]
 pub fn sys_open_file_location(path: String) -> Result<(), String> {
     let uri = format!("file://{path}");
@@ -1829,8 +1863,8 @@ fn temp_dirs() -> Vec<std::path::PathBuf> {
             dirs.push(std::path::PathBuf::from(w).join("Temp"));
         }
     }
-    // En Linux solo se limpia ~/.cache: borrar otras carpetas temporales con
-    // apps abiertas es arriesgado.
+    // Fuera de Windows solo se limpia la carpeta de caché del usuario: borrar
+    // otras carpetas temporales con apps abiertas es arriesgado.
     #[cfg(not(windows))]
     {
         if let Some(cache) = dirs::cache_dir() {
@@ -1840,17 +1874,18 @@ fn temp_dirs() -> Vec<std::path::PathBuf> {
     dirs
 }
 
+// Los enlaces simbólicos se saltan: apuntan fuera de la carpeta que se limpia.
 fn scan_dir_size(dir: &std::path::Path) -> (u64, usize) {
     let mut total = 0u64;
     let mut count = 0usize;
     if let Ok(entries) = std::fs::read_dir(dir) {
         for e in entries.flatten() {
-            let p = e.path();
-            if p.is_dir() {
-                let (t, c) = scan_dir_size(&p);
+            let Ok(kind) = e.file_type() else { continue };
+            if kind.is_dir() {
+                let (t, c) = scan_dir_size(&e.path());
                 total += t;
                 count += c;
-            } else if let Ok(meta) = e.metadata() {
+            } else if let Some(meta) = e.metadata().ok().filter(|_| kind.is_file()) {
                 total += meta.len();
                 count += 1;
             }
@@ -1864,13 +1899,14 @@ fn remove_dir_contents_best_effort(dir: &std::path::Path) -> (u64, usize) {
     let mut removed = 0usize;
     if let Ok(entries) = std::fs::read_dir(dir) {
         for e in entries.flatten() {
+            let Ok(kind) = e.file_type() else { continue };
             let p = e.path();
-            if p.is_dir() {
+            if kind.is_dir() {
                 let (f, r) = remove_dir_contents_best_effort(&p);
                 freed += f;
                 removed += r;
                 let _ = std::fs::remove_dir(&p); // solo si quedó vacía
-            } else if let Ok(meta) = e.metadata() {
+            } else if let Some(meta) = e.metadata().ok().filter(|_| kind.is_file()) {
                 let len = meta.len();
                 // best-effort: un archivo bloqueado por otro proceso
                 // simplemente falla y se saltea, no corta el resto.
@@ -2027,7 +2063,7 @@ impl From<StartupAppPs> for StartupApp {
 //  una entrada del sistema sin tocar el paquete que la instaló: se crea una
 //  copia en la carpeta del usuario con Hidden=true).
 // ══════════════════════════════════════════════════════════════════════════
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 mod linux_autostart {
     use std::collections::HashMap;
     use std::path::PathBuf;
@@ -2144,13 +2180,25 @@ mod linux_autostart {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub async fn sys_list_startup_apps(_app: AppHandle) -> Result<Vec<StartupApp>, String> {
+    tokio::task::spawn_blocking(crate::macos::startup_apps).await.map_err(|e| e.to_string())
+}
+
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub async fn sys_set_startup_app_enabled(_app: AppHandle, id: String, enabled: bool) -> Result<(), String> {
+    crate::macos::set_startup_enabled(&id, enabled)
+}
+
+#[cfg(target_os = "linux")]
 #[tauri::command]
 pub async fn sys_list_startup_apps(_app: AppHandle) -> Result<Vec<StartupApp>, String> {
     Ok(linux_autostart::list())
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 #[tauri::command]
 pub async fn sys_set_startup_app_enabled(_app: AppHandle, id: String, enabled: bool) -> Result<(), String> {
     let basename = id.strip_prefix("desktop|").ok_or_else(|| "Id de inicio inválido".to_string())?;
@@ -2316,9 +2364,12 @@ pub struct HealthItem {
     pub category: String, // "recursos" | "impulsar" | "procesos"
 }
 
+#[cfg(target_os = "macos")]
+use crate::macos::battery_health_check;
+
 // Batería desde /sys/class/power_supply: carga y salud estimada si el driver
 // expone los contadores.
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 fn battery_health_check() -> Option<HealthItem> {
     let base = std::path::Path::new("/sys/class/power_supply");
     let entries = std::fs::read_dir(base).ok()?;
@@ -2337,34 +2388,38 @@ fn battery_health_check() -> Option<HealthItem> {
             .filter(|(_, design)| *design > 0.0)
             .map(|(full, design)| (full / design * 100.0).min(100.0));
 
-        let mut parts = Vec::new();
-        if let Some(c) = capacity {
-            parts.push(format!("{c:.0}% de carga"));
+        if let Some(item) = battery_item(capacity, status.filter(|s| !s.is_empty() && s != "Unknown"), health_pct) {
+            return Some(item);
         }
-        if let Some(s) = &status {
-            if !s.is_empty() && s != "Unknown" {
-                parts.push(s.clone());
-            }
-        }
-        if let Some(h) = health_pct {
-            parts.push(format!("{h:.0}% de salud"));
-        }
-        if parts.is_empty() {
-            continue;
-        }
-        let status_level = match (capacity, health_pct) {
-            (Some(c), _) if c <= 15.0 => "warn",
-            (_, Some(h)) if h < 60.0 => "warn",
-            _ => "ok",
-        };
-        return Some(HealthItem {
-            label: "Batería".to_string(),
-            status: status_level.to_string(),
-            detail: parts.join(" · "),
-            category: "recursos".to_string(),
-        });
     }
     None
+}
+
+/// Resumen de la batería a partir de lo que cada sistema sepa de ella.
+#[cfg(not(windows))]
+pub(crate) fn battery_item(capacity: Option<f64>, state: Option<String>, health_pct: Option<f64>) -> Option<HealthItem> {
+    let mut parts = Vec::new();
+    if let Some(c) = capacity {
+        parts.push(format!("{c:.0}% de carga"));
+    }
+    parts.extend(state);
+    if let Some(h) = health_pct {
+        parts.push(format!("{h:.0}% de salud"));
+    }
+    if parts.is_empty() {
+        return None;
+    }
+    let status = match (capacity, health_pct) {
+        (Some(c), _) if c <= 15.0 => "warn",
+        (_, Some(h)) if h < 60.0 => "warn",
+        _ => "ok",
+    };
+    Some(HealthItem {
+        label: "Batería".to_string(),
+        status: status.to_string(),
+        detail: parts.join(" · "),
+        category: "recursos".to_string(),
+    })
 }
 
 #[tauri::command]
@@ -2688,7 +2743,7 @@ fn extract_icon_png(icon_source: &str) -> Option<String> {
 // Íconos en Linux: se resuelven desde los archivos .desktop y los temas de
 // íconos. El índice se construye una vez; las apps instaladas después aparecen
 // al reiniciar.
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 mod linux_icon {
     use std::collections::HashMap;
     use std::path::{Path, PathBuf};
@@ -2822,15 +2877,19 @@ mod linux_icon {
 
 // icon_source puede ser un nombre a buscar en el índice o un valor Icon= de un
 // .desktop.
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 fn extract_icon_png(icon_source: &str) -> Option<String> {
     let path = linux_icon::icon_value_to_path(icon_source).or_else(|| linux_icon::resolve_icon_file(icon_source))?;
     linux_icon::icon_file_to_data_url(&path)
 }
 
+#[cfg(target_os = "macos")]
+use crate::macos::icon_data_url as extract_icon_png;
+
+// Fuera del hilo principal: puede leer archivos grandes o convertir imágenes.
 #[tauri::command]
-pub fn sys_program_icon(icon_source: String) -> Option<String> {
-    extract_icon_png(&icon_source)
+pub async fn sys_program_icon(icon_source: String) -> Option<String> {
+    tokio::task::spawn_blocking(move || extract_icon_png(&icon_source)).await.ok().flatten()
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -2842,7 +2901,7 @@ pub fn sys_program_icon(icon_source: String) -> Option<String> {
 //  aquí ESTA función ES el desinstalador -- no hay "Uninstall.exe" que
 //  abrir por paquete.
 // ══════════════════════════════════════════════════════════════════════════
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 mod linux_packages {
     use std::process::Stdio;
     use tokio::process::Command;
@@ -2939,7 +2998,21 @@ mod linux_packages {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub async fn sys_list_installed_programs() -> Result<Vec<InstalledProgram>, String> {
+    tokio::task::spawn_blocking(crate::macos::installed_programs).await.map_err(|e| e.to_string())
+}
+
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub async fn sys_launch_uninstaller(uninstall_string: String) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || crate::macos::uninstall(&uninstall_string))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[cfg(target_os = "linux")]
 #[tauri::command]
 pub async fn sys_list_installed_programs() -> Result<Vec<InstalledProgram>, String> {
     match linux_packages::detect().await {
@@ -2949,7 +3022,7 @@ pub async fn sys_list_installed_programs() -> Result<Vec<InstalledProgram>, Stri
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 #[tauri::command]
 pub async fn sys_launch_uninstaller(uninstall_string: String) -> Result<(), String> {
     let Some(name) = uninstall_string.strip_prefix("pacman:") else {
@@ -3016,11 +3089,15 @@ fn leftover_roots() -> Vec<String> {
     // sistema: de eso se encarga el gestor de paquetes.
     #[cfg(not(windows))]
     {
-        [dirs::config_dir(), dirs::data_dir(), dirs::cache_dir()]
-            .into_iter()
-            .flatten()
-            .map(|p| p.to_string_lossy().to_string())
-            .collect()
+        #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
+        let mut roots: Vec<std::path::PathBuf> =
+            [dirs::config_dir(), dirs::data_dir(), dirs::cache_dir()].into_iter().flatten().collect();
+        // En macOS además guardan restos las preferencias y los registros.
+        #[cfg(target_os = "macos")]
+        if let Some(library) = dirs::home_dir().map(|h| h.join("Library")) {
+            roots.extend([library.join("Preferences"), library.join("Logs")]);
+        }
+        roots.iter().map(|p| p.to_string_lossy().to_string()).collect()
     }
 }
 
@@ -3042,17 +3119,26 @@ pub fn sys_find_leftovers(program_name: String) -> Vec<String> {
             }
         }
     }
+    // En macOS dos de las carpetas son la misma.
+    candidates.sort();
+    candidates.dedup();
     candidates
+}
+
+/// Solo lo que `sys_find_leftovers` puede ofrecer: un hijo directo de una de las
+/// carpetas revisadas. Así no se borra una carpeta raíz ni se sale de ella con "..".
+fn is_leftover_candidate(path: &std::path::Path, roots: &[String]) -> bool {
+    let plain = |p: &std::path::Path| p.to_string_lossy().trim_end_matches(['/', '\\']).to_lowercase();
+    path.file_name().is_some()
+        && path.parent().is_some_and(|parent| roots.iter().any(|r| plain(parent) == plain(std::path::Path::new(r))))
 }
 
 #[tauri::command]
 pub fn sys_delete_leftover(path: String) -> Result<(), String> {
-    let allowed_roots = leftover_roots();
-    let path_lower = path.to_lowercase();
-    if !allowed_roots.iter().any(|r| path_lower.starts_with(&r.to_lowercase())) {
+    let p = std::path::Path::new(&path);
+    if !is_leftover_candidate(p, &leftover_roots()) {
         return Err("Ruta fuera de las carpetas esperadas -- no se borra por seguridad".to_string());
     }
-    let p = std::path::Path::new(&path);
     if p.is_dir() {
         std::fs::remove_dir_all(p).map_err(|e| e.to_string())
     } else {
@@ -3084,8 +3170,21 @@ pub fn sys_cancel_shutdown() -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub fn sys_schedule_shutdown(minutes: u32) -> Result<(), String> {
+    crate::macos::schedule_shutdown(minutes)
+}
+
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub fn sys_cancel_shutdown() -> Result<(), String> {
+    crate::macos::cancel_shutdown();
+    Ok(())
+}
+
 // logind permite apagar sin contraseña; «ya» usa "now".
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 #[tauri::command]
 pub fn sys_schedule_shutdown(minutes: u32) -> Result<(), String> {
     let when = if minutes == 0 { "now".to_string() } else { format!("+{minutes}") };
@@ -3100,7 +3199,7 @@ pub fn sys_schedule_shutdown(minutes: u32) -> Result<(), String> {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 #[tauri::command]
 pub fn sys_cancel_shutdown() -> Result<(), String> {
     let _ = std::process::Command::new("shutdown").arg("-c").status();
@@ -3121,3 +3220,34 @@ pub fn cleanup_on_exit(app: &AppHandle) {
     }
 }
 
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cleaning_does_not_follow_links() {
+        let base = std::env::temp_dir().join(format!("atelier-limpieza-{}", std::process::id()));
+        let (cache, outside) = (base.join("cache"), base.join("fuera"));
+        std::fs::create_dir_all(cache.join("sub")).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(cache.join("sub/viejo"), "1234").unwrap();
+        std::fs::write(outside.join("importante"), "no borrar").unwrap();
+        std::os::unix::fs::symlink(&outside, cache.join("enlace")).unwrap();
+
+        assert_eq!(scan_dir_size(&cache), (4, 1));
+        assert_eq!(remove_dir_contents_best_effort(&cache), (4, 1));
+        assert!(outside.join("importante").exists());
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn only_direct_children_are_leftovers() {
+        let roots = vec!["/home/u/.config".to_string()];
+        let ok = |p: &str| is_leftover_candidate(std::path::Path::new(p), &roots);
+        assert!(ok("/home/u/.config/app"));
+        assert!(!ok("/home/u/.config"));
+        assert!(!ok("/home/u/.config/app/.."));
+        assert!(!ok("/home/u/.config/../Documentos"));
+        assert!(!ok("/home/u/.configuracion/app"));
+    }
+}

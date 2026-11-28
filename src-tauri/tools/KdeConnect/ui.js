@@ -54,28 +54,31 @@ async function checkInstalled() {
 async function offerInstall() {
     let info;
     try { info = await invoke("kc_install_info"); } catch (e) { return; }
+    // En macOS no hay comando: se instala desde la página oficial.
+    const download = info.command.startsWith("https://");
     window.AtelierDialog.open({
         title: "KDE Connect no está instalado",
         text: [
-            "Atelier usa el KDE Connect de este equipo. Instálalo desde aquí o con este comando.",
+            `Atelier usa el KDE Connect de este equipo. ${download ? "Descárgalo desde su página oficial:" : "Instálalo desde aquí o con este comando."}`,
             `Sistema detectado: ${info.distro}`,
         ],
         command: info.command,
-        actions: [{ label: "Instalar", primary: true, run: install }],
+        actions: [{ label: download ? "Abrir la descarga" : "Instalar", primary: true, run: install }],
     });
 }
 
 async function install(button, close) {
+    const label = button.textContent;
     button.disabled = true;
     button.textContent = "Instalando…";
     try {
         const finished = await invoke("kc_install");
         close();
         if (finished) await start();
-        else window.AlejoNotify?.push("Sigue los pasos en la ventana de instalación y luego pulsa «Buscar de nuevo».");
+        else window.AlejoNotify?.push("Sigue los pasos de la instalación y luego pulsa «Buscar de nuevo».");
     } catch (e) {
         button.disabled = false;
-        button.textContent = "Instalar";
+        button.textContent = label;
         alert(e.message || e);
     }
 }

@@ -1,7 +1,66 @@
-# Tauri + Vanilla
+# Atelier
 
-This template should help get you started developing with Tauri in vanilla HTML, CSS and Javascript.
+Aplicación de escritorio con herramientas para música, preproducción, reloj,
+sincronización, KDE Connect y sistema. Tauri 2, interfaz en JavaScript sin
+framework y backend en Rust.
 
-## Recommended IDE Setup
+## Estado por sistema
 
-- [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+| Sistema | Estado |
+|---|---|
+| Linux (x86_64) | Es donde se desarrolla y se prueba. |
+| Windows 10 y 11 | Se compila en la CI. |
+| macOS 11 o posterior | **Sin comprobar.** Nunca se ha ejecutado en un Mac: se esperan fallos. |
+
+En macOS no hay cambio de brillo, filtros de color, búsqueda de drivers ni
+revisión de actualizaciones del sistema. La música necesita `ffmpeg`
+(`brew install ffmpeg`) y el reconocimiento de texto, `tesseract`
+(`brew install tesseract tesseract-lang`).
+
+## Estructura
+
+| Carpeta | Contenido |
+|---|---|
+| `src/` | Ventana principal, temas y componentes comunes |
+| `src-tauri/src/` | Backend en Rust |
+| `src-tauri/tools/<Herramienta>/` | `tool.json`, `ui.js` y `style.css` de cada herramienta |
+| `installers/` | Instaladores por consola y README del repo público |
+| `scripts/` | Publicación y comprobaciones |
+
+Los datos de cada persona se guardan en la carpeta de datos de la app, no en
+`tools/`.
+
+## Desarrollo
+
+```bash
+npm ci
+```
+
+```bash
+npm run tauri dev
+```
+
+Comprobaciones:
+
+```bash
+cargo test --lib --manifest-path src-tauri/Cargo.toml
+```
+
+```bash
+node scripts/check-themes.mjs
+```
+
+## Publicar una versión
+
+1. Sube la versión en `src-tauri/tauri.conf.json`.
+2. Ejecuta `scripts/release.sh "notas de la versión"`.
+
+El script etiqueta la versión, espera a que la CI compile (Windows, Linux y
+macOS), firma en local para el actualizador y publica todo en
+`Amariless/Atelier-releases` junto con los instaladores. Si la compilación de
+macOS falla, la versión sale sin ella.
+
+## Más
+
+- [PLAN.md](PLAN.md): decisiones y pendientes.
+- [docs/plan-idiomas.md](docs/plan-idiomas.md): cómo añadir idiomas.
