@@ -714,7 +714,7 @@
                             <input type="color" class="stg-color-inp" id="stg-ap-accent" value="${escAttr(curAccent || "#ff6a4d")}">
                             <button type="button" class="ui-btn sm stg-btn" id="stg-ap-accent-reset" ${curAccent ? "" : "disabled"}>Restablecer acento</button>
                         </div>
-                        <span class="stg-vocab-hint">Pisa el color de acento del tema activo, sin cambiar el resto de sus colores. Los colores base de cada tema siguen viviendo en "Temas".</span>
+                        <span class="stg-vocab-hint">Reemplaza el color de acento del tema activo, sin cambiar el resto de sus colores. Los colores base de cada tema siguen viviendo en "Temas".</span>
                     </div>
                 </div>
 

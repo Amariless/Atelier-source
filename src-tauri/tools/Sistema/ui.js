@@ -1039,7 +1039,7 @@ function renderStartupApps() {
     });
 }
 
-// ── Chequeo de salud ─────────────────────────────────────────────────────
+// ── Revisión de salud ─────────────────────────────────────────────────────
 async function doHealthCheck() {
     const btn = q("sis-health-btn");
     const wrap = q("sis-health-list");
@@ -1357,7 +1357,7 @@ registerRenderer("sistema", {
   <div class="sis-panel">
 
     <div class="sis-revert-bar">
-      <span class="sis-hint">Si algo de aquí abajo queda a medias (${isWindows() ? "filtro de color trabado, " : ""}pantalla que no vuelve a la normalidad…):</span>
+      <span class="sis-hint">Si algo de aquí abajo queda a medias (${isWindows() ? "filtro de color atascado, " : ""}pantalla que no vuelve a la normalidad…):</span>
       <button type="button" class="ui-btn sm dng sis-btn sis-btn-danger" id="sis-revert-btn">${icon("close")} Revertir todo</button>
     </div>
 
@@ -1541,7 +1541,7 @@ registerRenderer("sistema", {
 
     <div class="sis-tab-panel" data-tab-panel="salud">
       <div class="sis-section">
-        <div class="sis-section-header">${icon("health_and_safety")} Chequeo de salud</div>
+        <div class="sis-section-header">${icon("health_and_safety")} Revisión de salud</div>
         <div class="sis-section-body">
           <div class="sis-row">
             <button type="button" class="ui-btn pri sm sis-btn sis-btn-primary" id="sis-health-btn">${icon("health_and_safety")} Revisar todo</button>

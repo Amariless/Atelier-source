@@ -1,7 +1,7 @@
 {
   "name": "KDE Connect",
   "icon": "📱",
-  "description": "Conecta tu celular: notificaciones, portapapeles, compartir archivos y más",
+  "description": "Conecta tu teléfono: notificaciones, portapapeles, compartir archivos y más",
   "input": "kdeconnect",
   "persistent": true
 }

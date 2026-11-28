@@ -724,7 +724,7 @@ pub async fn cap_finish_region_capture(app: AppHandle, x: i32, y: i32, w: i32, h
         cap_close_windows(&app);
         let Some(frozen) = frozen else { return Err("No hay ninguna captura en curso".to_string()) };
         if w < 4 || h < 4 {
-            return Err("La selección es demasiado chica".to_string());
+            return Err("La selección es demasiado pequeña".to_string());
         }
         let local_x = x - frozen.origin_x;
         let local_y = y - frozen.origin_y;

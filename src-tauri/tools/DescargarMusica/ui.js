@@ -545,8 +545,8 @@ function renderSmartToggle() {
         return;
     }
     btn.title = S.smartSearch
-        ? "Búsqueda inteligente: ACTIVADA -- busca esta canción en YouTube/SoundCloud/Bandcamp y usa la fuente de mejor calidad real. Click para apagar."
-        : "Búsqueda inteligente: APAGADA -- descarga exactamente la fuente elegida, sin buscar una \"mejor\" en otro lado. Click para prender.";
+        ? "Búsqueda inteligente: ACTIVADA -- busca esta canción en YouTube/SoundCloud/Bandcamp y usa la fuente de mejor calidad real. Haz clic para desactivarla."
+        : "Búsqueda inteligente: APAGADA -- descarga exactamente la fuente elegida, sin buscar una \"mejor\" en otro lado. Haz clic para activarla.";
 }
 
 // Permite escribir "Artista - Canción" directo en la barra en vez de

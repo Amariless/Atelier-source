@@ -1,7 +1,7 @@
 {
   "name": "Sincronización",
   "icon": "🔄",
-  "description": "Sincroniza carpetas entre esta PC y otros dispositivos (celular incluido) con Syncthing, manejado directo por Atelier",
+  "description": "Sincroniza carpetas entre esta PC y otros dispositivos (teléfono incluido) con Syncthing, gestionado directamente desde Atelier",
   "input": "syncmanager",
   "persistent": true
 }

@@ -1418,7 +1418,7 @@
                 ${p ? `
                 <div class="sb-canvas-wrap" id="sb-canvas-wrap">
                   <canvas id="sb-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW}/${CH}"></canvas>
-                  <div class="sb-zoom-hint">Scroll: zoom · Click medio / Ctrl o Espacio+clic: mover · Alt+clic: gotero · F: tamaño de pincel</div>
+                  <div class="sb-zoom-hint">Scroll: zoom · Clic central / Ctrl o Espacio+clic: mover · Alt+clic: gotero · F: tamaño de pincel</div>
                   <div class="sb-zoom-bar">
                     <button type="button" class="ui-ib sb-zoom-btn" id="sb-zoom-out" title="Alejar">−</button>
                     <span id="sb-zoom-label">${Math.round(view.scale * 100)}%</span>

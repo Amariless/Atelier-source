@@ -500,7 +500,7 @@ registerRenderer("scene", (() => {
                   <div class="sc-ctrl-label">INCLUIR EN SUGERENCIA</div>
                   <div class="sc-checks">
                     <label class="sc-check"><input type="checkbox" id="sc-paleta" checked/><span>🖌 Paleta de color</span></label>
-                    <label class="sc-check sc-check--sub" title="Si está tildado, cada paleta generada trae una cantidad distinta de colores (3 a 7). Si no, siempre trae 5."><input type="checkbox" id="sc-paleta-rand"/><span>🎲 Tamaño aleatorio</span></label>
+                    <label class="sc-check sc-check--sub" title="Si está marcado, cada paleta generada trae una cantidad distinta de colores (3 a 7). Si no, siempre trae 5."><input type="checkbox" id="sc-paleta-rand"/><span>🎲 Tamaño aleatorio</span></label>
                     <label class="sc-check"><input type="checkbox" id="sc-hora" checked/><span>🕐 Hora del día</span></label>
                     <label class="sc-check"><input type="checkbox" id="sc-enfoque" checked/><span>📷 Enfoque de cámara</span></label>
                     <label class="sc-check"><input type="checkbox" id="sc-iluminacion"/><span>💡 Iluminación</span></label>

@@ -925,7 +925,7 @@ registerRenderer("syncmanager", {
           <div class="sm-my-id-wrap">
             <div class="sm-my-id" id="sm-my-id">-</div>
             <button class="ui-btn sm sm-btn sm-btn-small" id="sm-copy-id-btn">Copiar ID</button>
-            <div class="sm-hint">Desde el celular: abre Syncthing → Dispositivos → Agregar dispositivo remoto → Escanear código QR, y apuntale a este.</div>
+            <div class="sm-hint">Desde el teléfono: abre Syncthing → Dispositivos → Agregar dispositivo remoto → Escanear código QR, y apunta la cámara a este.</div>
           </div>
         </div>
       </div>
@@ -945,7 +945,7 @@ registerRenderer("syncmanager", {
         <div class="sm-section-header"><span>Dispositivos</span></div>
         <div class="sm-section-body" id="sm-devices-body"><div class="sm-empty">Sin dispositivos todavía</div></div>
         <div class="sm-add-row">
-          <input class="ui-inp sm-inp" id="sm-device-name" placeholder="Nombre (ej. Mi celular)">
+          <input class="ui-inp sm-inp" id="sm-device-name" placeholder="Nombre (ej. Mi teléfono)">
           <input class="ui-inp sm-inp" id="sm-device-id" placeholder="ID del dispositivo (7 grupos)">
           <button class="ui-btn pri sm sm-btn sm-btn-primary sm-btn-small" id="sm-add-device-btn">+ Agregar</button>
         </div>
