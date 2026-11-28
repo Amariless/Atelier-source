@@ -1169,6 +1169,29 @@ fn audio_format_flag(format: &str) -> &'static str {
     }
 }
 
+/// yt-dlp necesita ffmpeg y ffprobe para convertir y unir; los busca en el
+/// PATH y junto a su propio ejecutable. En Windows no vienen instalados.
+fn require_ffmpeg() -> Result<(), String> {
+    let mut dirs: Vec<PathBuf> =
+        std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect();
+    dirs.push(ytdlp_data_dir());
+    let found = |name: &str| {
+        let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
+        dirs.iter().any(|d| d.join(&file).is_file())
+    };
+    if found("ffmpeg") && found("ffprobe") {
+        return Ok(());
+    }
+    let how = if cfg!(windows) {
+        "Instálalo desde PowerShell con «winget install -e --id Gyan.FFmpeg» y vuelve a abrir Atelier."
+    } else if cfg!(target_os = "macos") {
+        "Instálalo desde la Terminal con «brew install ffmpeg» y vuelve a abrir Atelier."
+    } else {
+        "Instala el paquete «ffmpeg» con tu gestor de paquetes y vuelve a intentarlo."
+    };
+    Err(format!("Falta ffmpeg, necesario para convertir la descarga. {how}"))
+}
+
 async fn run_download(
     progress: Option<&ProgressCtx<'_>>,
     url: &str,
@@ -1177,6 +1200,7 @@ async fn run_download(
     out_tpl: &Path,
     format: &str,
 ) -> Result<(), String> {
+    require_ffmpeg()?;
     if format == "mp4" {
         return run_download_video(progress, url, out_tpl).await;
     }
