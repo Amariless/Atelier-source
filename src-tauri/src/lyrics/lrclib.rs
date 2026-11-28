@@ -30,11 +30,7 @@ struct LrcLibItem {
 }
 
 fn item_to_result(item: &LrcLibItem) -> Option<SourceLyrics> {
-    // FIX (mismo criterio que metadata.rs con lyrics.ovh/genius): se
-    // prioriza syncedLyrics aquí -- a diferencia del buscador de letra
-    // PLANA de Music Metadata Updater, este comando existe justamente para
-    // conseguir sincronía real, así que si hay syncedLyrics se usa esa
-    // aunque también exista plainLyrics.
+    // Aquí manda la letra sincronizada aunque también haya texto plano.
     if let Some(s) = item.synced_lyrics.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         let lines = parse_lrc(s);
         if !lines.is_empty() {
@@ -91,18 +87,8 @@ async fn try_search(artist: &str, title: &str) -> Option<SourceLyrics> {
     None
 }
 
-// FIX (bug real -- ej. "Michael Jackson - You Rock My World" con letra
-// sincronizada de sobra en LRCLIB, pero el comando no la encontraba):
-// LRCLIB tiene submissions de la comunidad, y puede haber más de una
-// entrada para la misma canción -- algunas solo con plainLyrics, otras con
-// syncedLyrics real. El primer intento en devolver ALGO (aunque sea solo
-// texto plano) cortaba la cadena aquí antes, sin darle nunca la
-// oportunidad a /api/search (que sí encontraba la entrada CON sincronía)
-// de correr. Ahora un resultado sólo-texto-plano se GUARDA como candidato
-// de respaldo pero NO corta la búsqueda -- se sigue probando el resto de
-// los intentos, y solo se vuelve al texto plano si NINGUNO de los cuatro
-// encontró sincronía real. Un resultado con sincronía sí corta de una,
-// porque no hay nada mejor que buscar después de eso.
+// LRCLIB puede tener varias entradas de una canción: un resultado solo con
+// texto plano queda de respaldo y se sigue buscando uno con sincronía.
 fn absorb(candidate: Option<SourceLyrics>, best_plain: &mut Option<SourceLyrics>) -> Option<SourceLyrics> {
     match candidate {
         Some(SourceLyrics::Synced(lines)) => Some(SourceLyrics::Synced(lines)),

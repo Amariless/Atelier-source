@@ -1,12 +1,8 @@
 // ui.js: Generador GDD (100% JavaScript)
 
-// registro global y genérico -- cada documento nuevo (guion.js,
-// guion-literario.js, diseno-sonoro.js, storyboard.js) se anota aquí con
-// su propio módulo self-contained ({ mount(container), unmount() }) sin
-// que este archivo (ya bastante grande de por sí) necesite saber nada de
-// su contenido interno. `window` (no una variable local) porque cada
-// archivo se concatena y ejecuta como su propio scope de nivel superior
-// -- ver get_tool_ui en lib.rs.
+// Registro global de documentos ({ mount(container), unmount() }). Va en window
+// porque cada archivo se ejecuta en su propio ámbito (ver get_tool_ui en
+// lib.rs).
 window.GDD_DOCS = window.GDD_DOCS || {
     modules: {},
     register(id, mod) { this.modules[id] = mod; },
@@ -16,18 +12,7 @@ window.GDD_DOCS = window.GDD_DOCS || {
     // tenía ui.js para sí mismo (ver slugFrom/strToBytes/bytesToStr más
     // abajo, IIFE-scoped, no accesibles desde afuera).
     utils: {
-        // NUEVO (bug reportado -- "el panel izquierdo con título/autor se
-        // va acumulando en cada pestaña"): antes CADA documento (guion,
-        // guion literario, diseño sonoro, storyboard) tenía su PROPIA caja
-        // de Título/Autor, independiente de la del Documento de Diseño --
-        // cuatro copias redundantes del mismo dato, una por pestaña, que
-        // es justo lo que se sentía como "acumulándose" al ir cambiando de
-        // pestaña. Los 4 documentos nuevos ya no tienen su propia caja
-        // editable -- leen el título/autor DE AQUÍ (el panel del Documento
-        // de Diseño, la pestaña "de siempre", que sigue siendo la única
-        // fuente editable) y lo muestran de solo lectura. El panel del
-        // Documento de Diseño en sí NO se tocó -- sigue siendo el mismo
-        // código de siempre, con su misma caja editable de toda la vida.
+        // Título y autor se editan en el Documento de diseño y se comparten.
         getProyectoMeta() {
             const t = document.getElementById("gdd-titulo");
             const a = document.getElementById("gdd-autor");
@@ -41,11 +26,8 @@ window.GDD_DOCS = window.GDD_DOCS || {
             const stripped = (str || "sin-titulo").toLowerCase().normalize("NFD").replace(/[\u0300-\u036F]/g, "");
             return stripped.replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "sin-titulo";
         },
-        // Misma carpeta base configurable que ya usa el GDD (Settings >
-        // Generador de GDD > "Carpeta de guardado") -- cada documento
-        // nuevo agrega su PROPIA subcarpeta adentro (Guiones/, etc.), así
-        // quedan todos organizados juntos si el usuario configuró una
-        // carpeta fuera de Atelier, pero nunca mezclados entre sí.
+        // Carpeta base configurable; cada tipo de documento usa su propia
+        // subcarpeta.
         async getBaseDir(subfolder) {
             let base = null;
             try {
@@ -62,14 +44,7 @@ window.GDD_DOCS = window.GDD_DOCS || {
             }
             return `${base}/${subfolder}`;
         },
-        // NUEVO (pedido del usuario -- "no uses ningún emoji, solo íconos
-        // reales"): mismo patrón que ya usa Sistema/KdeConnect -- SVG
-        // reales (Material Symbols, Apache 2.0) leídos una sola vez desde
-        // tools/GeneradorGDD/icons/ y cacheados en memoria. icon() es
-        // síncrono (lee de la caché ya cargada) para poder usarse directo
-        // adentro de un template string; preloadIcons() hay que esperarlo
-        // ANTES de armar el HTML que los usa, o el primer render sale sin
-        // ícono hasta el próximo repintado.
+        // Caché de íconos para que icon() sea síncrono.
         _iconCache: {},
         _toolsDirCache: null,
         async loadIcon(name) {
@@ -91,15 +66,7 @@ window.GDD_DOCS = window.GDD_DOCS || {
         icon(name, cls) {
             return `<span class="gdd-icon${cls ? " " + cls : ""}">${window.GDD_DOCS.utils._iconCache[name] || ""}</span>`;
         },
-        // NUEVO (pedido del usuario -- "que se puedan redimensionar los
-        // paneles de 'paneles'/'herramientas' a los costados"): agrega un
-        // tirador angosto en el borde indicado de `panelEl` -- arrastrarlo
-        // cambia el ancho (clampeado a min/max) y lo recuerda en
-        // localStorage por `key`, para que quede como lo dejó la próxima
-        // vez que abra esta herramienta. Compartido entre TODOS los
-        // documentos de esta herramienta (Guion/Guion Literario/Diseño
-        // Sonoro/Storyboard) -- cada uno solo le pasa su propio panel +
-        // una key distinta, en vez de reimplementar el drag cada vez.
+        // Paneles redimensionables que recuerdan su ancho por clave.
         makeResizable(panelEl, opts) {
             if (!panelEl || panelEl._resizeWired) return;
             panelEl._resizeWired = true;
@@ -138,13 +105,7 @@ window.GDD_DOCS = window.GDD_DOCS || {
                 document.addEventListener("mouseup", onUp);
             });
         },
-        // NUEVO (pedido del usuario -- "crea una notificación en la app
-        // cuando se descarga [...] y que diga la ruta (si es descargas que
-        // solo diga descargas). Esto va para todas las herramientas que
-        // tengan esto también"): mini sistema de notificaciones flotantes
-        // compartido -- vive en document.body (no en el panel de la
-        // herramienta) para que sobreviva a cualquier re-render y quede
-        // siempre visible arriba de todo, apilable si hay varias seguidas.
+        // Avisos flotantes en <body>.
         _toastStack: null,
         ensureToastStack() {
             if (this._toastStack && document.body.contains(this._toastStack)) return this._toastStack;
@@ -163,34 +124,14 @@ window.GDD_DOCS = window.GDD_DOCS || {
             requestAnimationFrame(() => el.classList.add("show"));
             setTimeout(() => { el.classList.remove("show"); setTimeout(() => el.remove(), 250); }, 3600);
         },
-        // Las descargas de esta herramienta usan <a download>, que guarda
-        // en la carpeta de descargas configurada del navegador/WebView --
-        // no hay forma de leer la ruta ya resuelta desde JS, así que se
-        // muestra el caso general (pedido explícitamente por el usuario:
-        // "si es descargas que solo diga descargas").
+        // Con <a download> JS no conoce la ruta final: se informa «descargas».
         notifyDownload(filename) {
             window.GDD_DOCS.utils.toast(`Se descargó "${filename}" a tu carpeta de Descargas`, "download");
         },
 
-        // ════════════════════════════════════════════════════════════
-        // NUEVO (pedido del usuario -- "añade la opción a la hora de
-        // guardar cualquier proyecto, de convertirlo en un proyecto
-        // 'general' que incluya 2 o más de las herramientas de diseño
-        // aquí... y podrán compartir información relevante entre ellos
-        // como personajes/escenarios... permite elegir si quiero añadir
-        // un archivo de guardado independiente al proyecto"):
-        //
-        // Un "proyecto combinado" es un manifiesto chico
-        // (ProyectosCombinados/<id>.combo.json) que solo GUARDA
-        // REFERENCIAS (tipo de documento + nombre de archivo) a guiones/
-        // guiones literarios/documentos de diseño sonoro/storyboards que
-        // YA existen como archivos independientes en sus propias
-        // carpetas -- nunca los duplica ni los mueve. Cada una de las 4
-        // herramientas (guion/guion-literario/diseno-sonoro/storyboard)
-        // llama a openCombinedModal() desde su propio botón "Proyecto
-        // combinado" -- toda la lógica vive aquí UNA sola vez en vez de
-        // reimplementarse 4 veces.
-        // ════════════════════════════════════════════════════════════
+        // ── Proyectos combinados ──
+        // Un proyecto combinado agrupa varios documentos que comparten
+        // personajes y escenarios; toda la lógica está aquí.
         DOC_TYPE_META: {
             guion:              { label: "Guion",            subfolder: "Guiones",           ext: "guion",     icon: "movie" },
             "guion-literario":  { label: "Guion Literario",   subfolder: "GuionesLiterarios",  ext: "litscript", icon: "menu_book" },
@@ -251,31 +192,13 @@ window.GDD_DOCS = window.GDD_DOCS || {
             await U.saveCombinedProjectManifest(proj);
             return proj;
         },
-        // NUEVO (pedido del usuario -- "las herramientas de preproducción
-        // no están bien conectadas, revisa todo el workflow"): antes la
-        // ÚNICA forma de saber si el documento abierto ya estaba
-        // vinculado a un proyecto combinado era abrir este modal a
-        // ciegas y buscarlo a mano en la lista. Esto lo busca directo por
-        // tipo+nombre de archivo -- lo usan los 4 documentos para pintar
-        // un cartelito junto al título (ver refreshComboBadge en cada
-        // uno) apenas se abren, sin que el usuario tenga que preguntar.
         async findLinkedProject(tipo, filename) {
             if (!filename) return null;
             const U = window.GDD_DOCS.utils;
             const projects = await U.listCombinedProjects();
             return projects.find(p => p.documentos && p.documentos[tipo] === filename) || null;
         },
-        // Salta a OTRA pestaña de Preproducción y abre ahí mismo
-        // el documento vinculado -- antes, para ver el storyboard de un
-        // guion que estabas editando, había que acordarte el nombre del
-        // archivo, ir a la pestaña de Storyboard a mano, y buscarlo en
-        // "Mis storyboards" uno por uno. Ahora el botón "Abrir" de cada
-        // casillero vinculado en este mismo modal lo hace directo.
-        // `window.GDD_DOCS.activateTab` lo expone registerRenderer("gdd",
-        // ...) en cuanto esa pestaña se monta la primera vez -- siempre
-        // va a estar disponible aquí porque este modal solo se puede abrir
-        // DESDE una de las 4 sub-pestañas, que ya implica que "gdd" está
-        // montado.
+        // Abre en otra pestaña el documento vinculado.
         async openLinkedDoc(tipo, filename) {
             const overlay = document.getElementById("gdd-combo-modal");
             if (overlay) overlay.remove();
@@ -367,11 +290,6 @@ window.GDD_DOCS = window.GDD_DOCS || {
                         const isHere = slotTipo === tipo;
                         let action;
                         if (linked && !isHere) {
-                            // Saltar directo a la otra pestaña con
-                            // ese documento ya cargado -- antes solo se
-                            // podía desvincular desde aquí, para VERLO
-                            // había que ir a mano a la otra herramienta y
-                            // buscarlo en su lista de guardados.
                             action = `<span class="gdd-combo-slot-file" title="${U.escAttr(linked)}">${U.esc(linked)}</span><button type="button" class="ui-btn sm gdd-mini-btn gdd-combo-open" data-tipo="${slotTipo}" data-filename="${U.escAttr(linked)}" title="Abrir en la pestaña de ${slotMeta.label}">${U.icon("folder")} Abrir</button><button type="button" class="ui-btn sm gdd-mini-btn gdd-combo-unlink" data-id="${p.id}" data-tipo="${slotTipo}">Desvincular</button>`;
                         } else if (linked) {
                             action = `<span class="gdd-combo-slot-file" title="${U.escAttr(linked)}">${U.esc(linked)}</span><button type="button" class="ui-btn sm gdd-mini-btn gdd-combo-unlink" data-id="${p.id}" data-tipo="${slotTipo}">Desvincular</button>`;
@@ -484,18 +402,9 @@ registerRenderer("gdd", (() => {
         try { localStorage.setItem(CUSTOM_TPL_KEY, JSON.stringify(S.customTemplates)); } catch (e) {}
     }
 
-    // ── Modelo de subsección ──────────────────────────────
-    // Antes el texto de ejemplo del catálogo ("¿Cómo se debe sentir
-    // jugar esto?", "- Género / Estilo:\n- Referencias:", etc.) se cargaba
-    // DIRECTO como contenido real -- el usuario tenía que borrarlo a mano
-    // si no lo quería, y si lo dejaba tal cual, esa pista terminaba en el
-    // documento exportado como si fuera contenido de verdad. Ahora solo se
-    // pre-carga como contenido real la estructura genuina (checklists y
-    // tablas -- son andamiaje del documento, no una pista para borrar); el
-    // texto libre tipo pista se guarda aparte como `placeholder` y se
-    // muestra en gris hasta que el usuario escriba algo encima (ver
-    // renderContentBlock/renderContentDisplay): si lo deja intacto,
-    // generarGdd ya lo trata como sección vacía.
+    // ── Modelo de subsección ──
+    // El texto de ejemplo del catálogo es solo marcador: una sección sin editar
+    // cuenta como vacía al generar.
     function mkSubFromCatalog(nombre) {
         const tpl = (GDD_CATALOG.contenido && GDD_CATALOG.contenido[nombre]) || "";
         const tplType = detectContentType(tpl).type;
@@ -593,11 +502,6 @@ registerRenderer("gdd", (() => {
         afterLeftChange();
     }
 
-    // Progreso visible del documento: antes era solo un texto chico
-    // "N/M con contenido" escondido en la barra de la lista de secciones.
-    // Ahora además hay una barra de progreso real arriba del documento (la
-    // parte que el usuario realmente mira mientras trabaja), con
-    // porcentaje, para saber de un vistazo qué tan completo está el GDD.
     function updateSetupSummary() {
         let total = 0, filled = 0;
         S.seleccionadas.forEach(sec => { total += sec.subsecciones.length; filled += seccionFilledCount(sec); });
@@ -1076,14 +980,7 @@ registerRenderer("gdd", (() => {
     // Línea de imagen de referencia como su propio bloque de markdown.
     const IMG_LINE_RE = /^!\[([^\]]*)\]\((data:image\/[a-zA-Z0-9+.-]+;base64,[A-Za-z0-9+/=]+|https?:\/\/\S+)\)$/;
 
-    // Antes una imagen se guardaba como una línea más dentro del
-    // mismo texto libre de la subsección -- al hacer clic para editar, se
-    // abría el textarea con TODO el contenido (incluyendo el data URL
-    // base64 de la imagen, que son cientos de "líneas" visuales). Ahora el
-    // contenido se parte en bloques alternados de texto/imagen: cada imagen
-    // se renderiza aparte (no editable como texto) y cada bloque de texto
-    // se edita solo, incluyendo uno vacío después de cada imagen para poder
-    // escribir la siguiente referencia debajo.
+    // Separa el contenido en bloques de texto e imagen.
     function parseContentBlocks(text) {
         const lines = (text || "").split("\n");
         const raw = [];
@@ -1886,42 +1783,11 @@ registerRenderer("gdd", (() => {
         }, true);
     }
 
-    // Switchea entre los 5
-    // paneles (mostrar/ocultar, nunca destruir -- mismo espíritu que las
-    // herramientas "persistentes" del resto de la app, pero aquí interno a
-    // esta sola herramienta) y monta el módulo externo correspondiente la
-    // PRIMERA vez que se abre su pestaña (guion.js/etc. -- ver GDD_DOCS
-    // arriba). El GDD de siempre (id "gdd") no pasa por aquí -- ya está
-    // montado de una en su propio panel apenas render() termina de armar
-    // el HTML. Esta herramienta NO es "persistente" (ver tool.json) -- cada
-    // vez que el usuario vuelve a abrirla, render() reconstruye TODO el
-    // HTML de cero (el de antes se destruyó al salir). El propio archivo
-    // .js, en cambio, solo se carga y ejecuta UNA vez por sesión de la
-    // app entera (ver _loadedUiScripts en main.js) -- así que si este Set
-    // se declarara una sola vez aquí afuera, una segunda visita a la
-    // herramienta lo encontraría con pestañas "ya montadas" que en
-    // realidad son paneles vacíos recién creados. Se resetea al principio
-    // de cada render() (ver más abajo) en vez de una sola vez aquí.
+    // Muestra un panel sin destruir los demás y monta cada documento la primera
+    // vez que se abre.
     let _mountedDocs = new Set(["gdd"]);
-    // NUEVO (pedido del usuario -- "que cuando cambio de herramienta, al
-    // volver, me ponga donde estaba"): esta herramienta no es
-    // "persistente" (ver tool.json) -- cada visita reconstruye TODO de
-    // cero, así que sin esto siempre se volvía a la primera pestaña
-    // (Documento de Diseño) sin importar en cuál se había quedado.
     const LAST_TAB_KEY = "alejo-gdd-last-tab";
-    // NUEVO (pedido del usuario -- "además del ícono para ocultar el panel
-    // a la izquierda, pon otro ícono para ocultar las pestañas arriba"):
-    // colapsa la tira de pestañas (Documento de Diseño/Guion/.../
-    // Storyboard) para ganar espacio vertical -- el botón para volver a
-    // mostrarla queda siempre visible.
     const TABS_COLLAPSED_KEY = "alejo-gdd-tabs-collapsed";
-    // NUEVO (pedido del usuario -- "las herramientas de preproducción no
-    // están bien conectadas, revisa todo el workflow para proyectos
-    // compartidos"): esto ERA el cuerpo de arriba del .onclick, en línea
-    // -- se separa a una función propia, async, para poder llamarla
-    // también desde afuera (ver window.GDD_DOCS.activateTab más abajo,
-    // que usa openLinkedDoc del modal de "Proyecto combinado" para saltar
-    // de una pestaña a otra con el documento correcto ya cargado).
     async function activateDocTab(id) {
         const btn = document.querySelector(`.gdd-doctab[data-doc="${id}"]`);
         if (!btn) return;
@@ -1971,19 +1837,6 @@ registerRenderer("gdd", (() => {
             initCatalog();
             loadCustomTemplates();
 
-            // NUEVO (pedido del usuario -- "añade pestañas con más
-            // documentos de diseño posible: guion, guion literario,
-            // diseño sonoro, storyboard"): esta herramienta pasó de ser
-            // UN documento (el GDD de siempre, más abajo) a una barra de
-            // pestañas con varios tipos de documento -- cada uno vive en
-            // su propio archivo (guion.js, guion-literario.js,
-            // diseno-sonoro.js, storyboard.js -- ver GDD_DOCS más abajo y
-            // get_tool_ui en lib.rs, que ahora también los carga) con su
-            // propio guardado/carga/exportado, completamente separados
-            // entre sí y del GDD. El GDD de toda la vida ES la primera
-            // pestaña -- su markup/lógica de aquí abajo no cambió en nada,
-            // solo quedó adentro de su propio panel (#gdd-doc-panel-gdd)
-            // en vez de ser directo el body entero.
             area.innerHTML = `
             <div class="gdd-tabs-root${localStorage.getItem(TABS_COLLAPSED_KEY) === "1" ? " tabs-collapsed" : ""}" id="gdd-tabs-root">
               <div class="gdd-doctabs-row tool-top-tabs">
@@ -2133,13 +1986,6 @@ registerRenderer("gdd", (() => {
                 area.querySelectorAll("[data-icon-slot]").forEach(el => { el.outerHTML = window.GDD_DOCS.utils.icon(el.dataset.iconSlot); });
             });
 
-            // El botón que oculta/muestra esta tira de pestañas ya
-            // no vive aquí adentro -- se movió al header genérico de la app
-            // (#tabs-hide-btn en main.js, "arriba junto al que esconde la
-            // barra izquierda", pedido del usuario), que manipula
-            // #gdd-tabs-root directamente y guarda el mismo
-            // TABS_COLLAPSED_KEY. Aquí ya no hace falta wiring propio.
-
             wireDocTabs();
 
             // Restaura la pestaña donde estabas -- reusa el mismo
@@ -2218,15 +2064,7 @@ registerRenderer("gdd", (() => {
                 const config = buildConfig();
                 const doc = generarGdd(config);
                 if (!doc.trim()) return;
-                // Copia con formato: antes solo se copiaba el
-                // markdown como texto plano, así que las imágenes de
-                // Referencias pegaban como un link/texto crudo en Notion en
-                // vez de aparecer embebidas. Ahora se escriben DOS formatos
-                // al portapapeles a la vez (texto plano + HTML real con
-                // <img>); Notion (y cualquier editor que lea el portapapeles
-                // enriquecido) toma el HTML y pega las imágenes ya
-                // embebidas, mientras que pegar en un editor de texto plano
-                // sigue trayendo el markdown de siempre.
+                // Se copia también como HTML para pegar con formato e imágenes.
                 const html = buildCleanHtmlForClipboard(config);
                 if (window.ClipboardItem) {
                     const item = new ClipboardItem({

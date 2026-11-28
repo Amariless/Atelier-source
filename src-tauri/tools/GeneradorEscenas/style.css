@@ -365,10 +365,6 @@
 }
 .sc-tag-icon { font-size: .75rem; }
 .sc-card:hover .sc-tag { color: var(--text-secondary); }
-/* Contenedor de acciones de la card (guardar + copiar): mismo
-   comportamiento hover-para-revelar que tenía antes el botón de copiar
-   solo. En las cards de "Guardados" (.sc-card-actions--saved) quedan
-   siempre visibles, ya que ahí SON el contenido principal de la fila. */
 .sc-card-actions {
     display: flex;
     flex-direction: column;
@@ -421,8 +417,7 @@
     border-color: var(--success);
     box-shadow: 0 0 0 2px var(--success);
 }
-/* ── NUEVO: tooltip de ayuda (usado en "Fuerza de la estética") ──
-   Ícono "?" con un pequeño globo explicativo al pasar el mouse por encima. */
+/* ── Tooltip de ayuda ── */
 .sc-info-tooltip-wrap {
     display: inline-flex;
     align-items: center;

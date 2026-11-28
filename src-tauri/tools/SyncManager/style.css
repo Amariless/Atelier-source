@@ -52,12 +52,7 @@
     font-weight: 700;
 }
 .sm-status-sub { font-size: 12px; color: var(--text-secondary); }
-/* Con Syncthing apagado, todo lo que no sea la barra de estado
-   (pendientes, conflictos, mi dispositivo, carpetas, dispositivos) queda
-   mostrando la última info conocida -- se grisa y se desactiva para que
-   quede claro que no está actualizado ni se puede tocar hasta prender de
-   nuevo. Selector por hijos directos de #sm-main-content salvo
-   .sm-status-bar -- ver toggle en renderStatusBar() (ui.js). */
+/* Con Syncthing apagado solo queda visible la barra de estado. */
 #sm-main-content.sm-off > *:not(.sm-status-bar) {
     opacity: .4;
     filter: grayscale(70%);
@@ -214,10 +209,6 @@
     display: flex; align-items: center; gap: 7px;
     font-size: 12px; color: var(--text-secondary,#ccc); cursor: pointer;
 }
-/* Switch de "Compartir con..." -- ver el FIX grande junto a su HTML
-   en ui.js. Más grande y con más peso visual que un checkbox nativo, y
-   con un spinner que se prende mientras el pedido a Syncthing está en
-   vuelo de verdad (no una animación de mentira con un setTimeout). */
 .sm-share-toggle-row {
     display: flex; align-items: center; gap: 9px;
     font-size: 12px; color: var(--text-secondary,#ccc); cursor: pointer;

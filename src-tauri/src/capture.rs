@@ -19,15 +19,7 @@ use tokio::process::Command;
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 
-// FIX (auditoría -- nombres de archivo temporal predecibles): antes cada
-// llamador armaba su propio nombre con SOLO el pid (ej.
-// "alejo-ocr-{pid}.png") -- predecible de punta a punta, así que en un
-// sistema multiusuario cualquier otro proceso podía adelantarse a crear
-// (o symlinkear) ese mismo nombre antes de que esta app llegara a
-// escribirlo. Mismo patrón que ya usa downloader.rs (temp_suffix, nanosegundos
-// del reloj en hexa) -- sin sumar una dependencia nueva (tempfile/rand)
-// solo para esto -- combinado con el pid para que dos llamados en el mismo
-// nanosegundo (improbable pero gratis de cubrir) tampoco choquen.
+// Nombre temporal impredecible, para que otro proceso no pueda anticiparlo.
 fn temp_capture_path(prefix: &str) -> std::path::PathBuf {
     use std::time::{SystemTime, UNIX_EPOCH};
     let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
@@ -96,13 +88,7 @@ mod gdi {
             if hdc_screen.is_invalid() {
                 return Err("GetDC falló".to_string());
             }
-            // FIX (auditoría -- robustez, no memory-unsafe pero silencioso):
-            // antes se seguía de largo con hdc_mem/hbitmap sin chequear si
-            // GDI de verdad los pudo crear -- en el caso normal siempre los
-            // crea, pero si alguna vez fallan (memoria agotada, límite de
-            // handles GDI del proceso...) esto seguía intentando dibujar
-            // sobre un handle inválido en vez de cortar aquí con un error
-            // claro.
+            // Si GDI no pudo crear los objetos, se corta con un error claro.
             let hdc_mem = CreateCompatibleDC(Some(hdc_screen));
             if hdc_mem.is_invalid() {
                 ReleaseDC(None, hdc_screen);
@@ -298,10 +284,8 @@ mod clip {
 pub struct WindowInfoOut {
     pub hwnd: i64,
     pub title: String,
-    // NUEVO (selector "pasa el mouse por encima para resaltar" en el modo
-    // de captura): coordenadas físicas absolutas -- el overlay de
-    // selección las usa para saber, mientras el mouse se mueve, sobre qué
-    // ventana está encima, y dibujar un resalte ahí mismo.
+    // Coordenadas físicas absolutas: el overlay las usa para resaltar la ventana
+    // bajo el puntero.
     pub x: i32,
     pub y: i32,
     pub w: i32,
@@ -336,12 +320,9 @@ pub fn cap_capture_window_to_clipboard(hwnd: i64) -> Result<(), String> {
     }
 }
 
-// ══════════════════════════════════════════════════════════════════════════
-//  Selección libre de pantalla -- overlay por monitor + recorte de un
-//  buffer congelado en el momento de "Suspender pantallas" (captura ANTES
-//  de mostrar cualquier overlay, para no terminar fotografiando nuestras
-//  propias ventanas negras/de selección por error).
-// ══════════════════════════════════════════════════════════════════════════
+// ── Selección libre de pantalla ──
+// Selección libre: overlay por monitor sobre un búfer capturado antes de mostrar
+// ninguna ventana propia.
 #[cfg(windows)]
 struct FrozenCapture {
     raw: Vec<u8>, // BGRA top-down de TODA la pantalla virtual
@@ -354,22 +335,11 @@ struct FrozenCapture {
 
 #[cfg(windows)]
 static FROZEN: Mutex<Option<FrozenCapture>> = Mutex::new(None);
-// NUEVO: sigue siendo genérico (no gateado a Windows) -- cap_close_windows
-// (llamada desde cap_cancel y cleanup_on_exit, ambas corren en cualquier
-// plataforma) la usa para saber qué ventanas cerrar. En Linux esta lista
-// simplemente nunca se llena (linux_capture::start no usa ventanas propias,
-// ver el módulo más abajo), así que cerrarla no hace nada -- inofensivo.
+// En Linux la lista queda vacía; cap_close_windows la usa en todas las
+// plataformas.
 static CAPTURE_WINDOWS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 #[cfg(windows)]
-// FIX (auditoría -- fallaba en silencio): esto devolvía un String siempre,
-// incluso cuando from_raw()/write_to() fallaban -- el resultado era una
-// data-URL con el payload VACÍO, sin ningún indicio de que la codificación
-// en sí había fallado. Como esto alimenta directo al OCR (ver
-// ocr_recognize, el único llamador), un fallo silencioso aquí terminaba en
-// un PNG vacío escrito a disco y OCR devolviendo "no se reconoció ningún
-// texto" -- un mensaje que no tiene nada que ver con la causa real. Ahora
-// devuelve Result<String, String> y el llamador ve el error de verdad.
 fn png_data_url(bgra_topdown: &[u8], w: i32, h: i32) -> Result<String, String> {
     use base64::Engine as _;
     let mut rgba = vec![0u8; bgra_topdown.len()];
@@ -390,24 +360,10 @@ fn png_data_url(bgra_topdown: &[u8], w: i32, h: i32) -> Result<String, String> {
     Ok(format!("data:image/png;base64,{b64}"))
 }
 
-// NUEVO (bug reportado -- "abrir las capturas se demora y abre como
-// página negra, hazlo instantáneo"): SOLO para la imagen de fondo de la
-// superposición de selección (nunca para lo que se termina guardando/
-// reconociendo -- eso sigue viniendo del buffer BGRA crudo, ver FROZEN).
-// JPEG codifica muchísimo más rápido que PNG para algo del tamaño de una
-// pantalla entera, y el resultado pesa una fracción -- ambas cosas
-// importan aquí porque esto corre ANTES del primer pintado de la ventana
-// (va adentro del script de inicialización), así que cuanto más chico y
-// más rápido de generar, antes se ve algo que no sea negro liso.
+// Solo para el fondo de la selección: JPEG codifica mucho más rápido que PNG. Lo
+// que se guarda sale del buffer crudo.
 #[cfg(windows)]
-// FIX (auditoría -- fallaba en silencio): a diferencia de png_data_url
-// (arriba), esto solo alimenta el fondo cosmético de la superposición de
-// selección -- no vale la pena propagar un Result por toda la cadena de
-// creación de esa ventana solo por esto. Se deja el mismo "mejor esfuerzo"
-// de siempre (una data-URL vacía en el peor caso no rompe nada, la
-// superposición simplemente se ve negra en vez de mostrar la captura de
-// fondo), pero ahora al menos queda un rastro en la consola en vez de
-// desaparecer sin dejar ninguna pista de qué falló.
+// Solo alimenta el fondo del overlay: si falla, se registra y se sigue.
 fn jpeg_data_url(bgra_topdown: &[u8], w: i32, h: i32) -> String {
     use base64::Engine as _;
     let mut rgb = vec![0u8; w as usize * h as usize * 3];
@@ -473,25 +429,13 @@ pub async fn cap_start_region_capture(app: AppHandle, mode: String) -> Result<()
                 .skip_taskbar(true)
                 .resizable(false)
                 .focused(true)
-                // FIX (bug reportado -- "se abre una pestaña en blanco por
-                // un segundo, como si se estuviera abriendo una app"): sin
-                // esto, WebView2 pinta un blanco liso hasta que termina de
-                // cargar capture.html y recién ahí aplica el fondo negro
-                // del <body> -- ese blanco de un instante es justo lo que
-                // se veía como "se abre una app". background_color fija el
-                // color de fondo NATIVO de la ventana (a nivel del propio
-                // WebView2, antes de que cargue una sola línea de HTML/CSS),
-                // así el primer frame que se llega a ver ya es negro, no
-                // blanco -- sin depender de ningún permiso ni de JS.
+                // Fondo nativo negro: evita un destello blanco antes de que
+                // cargue el HTML.
                 .background_color(tauri::window::Color(0, 0, 0, 255))
                 .visible(true)
                 .initialization_script(&format!(
-                    // NUEVO: se manda la posición ABSOLUTA del monitor (en
-                    // píxeles físicos, mismo espacio que usa GDI/GetSystemMetrics)
-                    // + su factor de escala -- capture.html arrastra en
-                    // píxeles CSS (lógicos), así que necesita el factor
-                    // para reconvertir a físicos antes de mandarle las
-                    // coordenadas de vuelta a cap_finish_region_capture.
+                    // Posición física y escala del monitor, para devolver
+                    // coordenadas correctas a cap_finish_region_capture.
                     "window.__ALEJO_CAPTURE_BG__={:?};window.__ALEJO_CAPTURE_POS__={{x:{},y:{}}};window.__ALEJO_CAPTURE_SF__={};window.__ALEJO_CAPTURE_MODE__={:?};",
                     data_url, pos.x, pos.y, sf, mode_for_ui
                 ))
@@ -652,14 +596,7 @@ mod linux_capture {
     }
 
     pub async fn start(app: AppHandle, mode: String) -> Result<(), String> {
-        // FIX (auditoría -- `mode` sin validar antes de usarlo para armar
-        // una ruta de archivo): el frontend siempre manda uno de estos tres
-        // valores (ver doCapture, Sistema/ui.js), pero cualquier comando
-        // Tauri es superficie de IPC -- nada obliga a que solo llegue lo
-        // que el frontend actual manda. Antes `mode` se pegaba tal cual en
-        // el nombre del archivo temporal; ahora se valida aquí, antes de
-        // tocar nada, y ya ni siquiera se usa para el nombre (ver
-        // temp_capture_path, arriba) -- doble cierre del mismo hueco.
+        // El modo llega por IPC: solo se aceptan los valores conocidos.
         if !matches!(mode.as_str(), "screenshot" | "ocr" | "qr") {
             return Err(format!("Modo de captura desconocido: {mode}"));
         }
@@ -749,13 +686,8 @@ mod linux_capture {
     }
 }
 
-// ══════════════════════════════════════════════════════════════════════════
-//  Selector de color de pantalla en Linux -- reemplazo de `window.EyeDropper`
-//  (API nativa del navegador que SOLO existe en Chromium/WebView2, ver el
-//  bug reportado "tu WebView no soporta el selector de color de pantalla"
-//  en GeneradorGDD/storyboard.js). WebKitGTK (el motor real detrás del
-//  WebView en Linux) no la implementa y no tiene fecha para hacerlo.
-// ══════════════════════════════════════════════════════════════════════════
+// ── Selector de color en Linux ──
+// Selector de color en Linux: WebKitGTK no implementa window.EyeDropper.
 #[cfg(not(windows))]
 #[tauri::command]
 pub async fn cap_pick_screen_color() -> Result<String, String> {
@@ -862,13 +794,8 @@ pub async fn cap_finish_region_capture(app: AppHandle, x: i32, y: i32, w: i32, h
         let local_y = y - frozen.origin_y;
         let crop = crop_bgra(&frozen.raw, frozen.width, frozen.height, local_x, local_y, w, h);
 
-        // NUEVO: la ventana de selección (la que originó este comando) ya
-        // se cerró un par de líneas más arriba (cap_close_windows) -- así
-        // que su propia promesa de invoke() puede no sobrevivir para
-        // mostrar el resultado. Se manda TAMBIÉN por evento, que la
-        // herramienta Sistema (ventana principal, sigue viva) escucha
-        // mientras está montada -- así el resultado de OCR/QR llega pase
-        // lo que pase con la ventanita de selección.
+        // La ventana de selección ya está cerrada: el resultado se envía a la
+        // principal.
         let result: Result<CaptureResult, String> = match frozen.mode.as_str() {
             "qr" => {
                 let text = decode_qr(&crop, w, h);

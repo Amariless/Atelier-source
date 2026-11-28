@@ -18,40 +18,27 @@ const S = {
     playlistTitle:   "",
     platform:        "",
     quality:         "320",
-    format:          "mp3",   // NUEVO: mp3 | m4a | opus | mp4
+    format:          "mp3",   // mp3 | m4a | opus | mp4
     url:             "",
     singles:         [],
     _plIdxToSingle:  null,  // mapeo idx_playlist → idx_singles durante descarga de playlist
-    customFolder:    "",    // NUEVO: carpeta de descarga desde Settings (vacío = Downloads)
+    customFolder:    "",    // carpeta de descarga desde Settings (vacío = Downloads)
     directDownload:  false, // true = las descargas caen directo en la carpeta de música
-    musicFolder:     "",    // NUEVO: carpeta de música desde Settings (vacío = Música del usuario)
-    // NUEVO (pedido del usuario -- "quiero poder desactivar la búsqueda
-    // que busca la misma canción en otros sitios con mejor calidad"): esa
-    // sustitución automática (find_best_candidate en downloader.rs) trajo
-    // dos veces una canción DISTINTA a la elegida -- una versión distinta
-    // de "Bella Ciao" y un tema totalmente ajeno para "Scatman". El
-    // emparejado por artista+título+duración es heurístico, no infalible.
-    // Prendido por default (mismo comportamiento de siempre); se guarda en
-    // localStorage para que la preferencia sobreviva entre sesiones, igual
-    // que el tema visual.
+    musicFolder:     "",    // carpeta de música desde Settings (vacío = Música del usuario)
+    // La preferencia de búsqueda inteligente se conserva entre sesiones.
     smartSearch:     localStorage.getItem("alejo-dl-smart-search") !== "off",
 };
 
 const q  = id  => document.getElementById(id);
 const convertFileSrc = p => window.__TAURI__.core.convertFileSrc(p);
 
-// Saber si el usuario está
-// mirando esta herramienta Y su pestaña "Descargar" ahora mismo, para no
-// avisarle de una descarga terminada que ya tiene delante. `ctx`
-// (window._toolCtx) es un parámetro que main.js le inyecta a todo ui.js --
-// ver loadToolUi. `window._mhActiveSubtab` lo mantiene ui-shell.js (mismo
-// scope de ejecución que este archivo, ver get_tool_ui en lib.rs).
+// ¿Está visible la pestaña «Descargar»? Si lo está, no hace falta avisar.
 function isOnDescargarTab() {
     if (typeof ctx === "undefined" || !ctx || !ctx.activeTool || ctx.activeTool.id !== "DescargarMusica") return false;
     return (window._mhActiveSubtab || "downloader") === "downloader";
 }
 
-// ── NUEVO: config.json de Settings ──────────────────────────────────────
+// ── Configuración ──
 async function loadDownloaderConfig() {
     try {
         const toolsDir = await invoke("get_user_data_dir");
@@ -61,20 +48,7 @@ async function loadDownloaderConfig() {
             const bytes = await invoke("fs_read_file", { path });
             const text = new TextDecoder().decode(new Uint8Array(bytes));
             const cfg = JSON.parse(text);
-            // FIX (bug reportado -- "la carpeta por defecto solo cuenta para
-            // Windows, falla en Linux, y creó una carpeta llamada
-            // 'C:\Users\User\Downloads' dentro de Alejo Tools"): el
-            // config.json de fábrica traía ese path de Windows como
-            // "carpeta guardada" -- en Linux, "C:\Users\User\Downloads" no
-            // es una ruta absoluta (no hay unidades con letra), así que
-            // std::fs::create_dir_all la trataba como un nombre de carpeta
-            // relativo LITERAL (con las barras invertidas y los dos puntos
-            // como parte del nombre) y la creaba tal cual, pegada a donde
-            // sea que la app tuviera el directorio de trabajo en ese
-            // momento. Antes esto se aceptaba sin más con tal de que no
-            // estuviera vacío -- ahora se descarta cualquier valor con
-            // pinta de ruta de Windows (letra de unidad + ":\" o ":/") si
-            // no estamos en Windows, igual que si el campo viniera vacío.
+            // Una ruta con forma de Windows en otro sistema se trata como vacía.
             const looksLikeWindowsPath = (v) => /^[a-zA-Z]:[\\/]/.test(v);
             const isWindows = navigator.platform && /win/i.test(navigator.platform);
             if (cfg.download_folder && cfg.download_folder.trim() && (isWindows || !looksLikeWindowsPath(cfg.download_folder.trim()))) {
@@ -93,9 +67,7 @@ async function loadDownloaderConfig() {
         // valores por defecto ya inicializados en S.
         console.warn("DescargarMusica: no se pudo cargar config.json:", e);
     }
-    // Si Settings no tiene una carpeta de música guardada, se usa la
-    // carpeta Música del usuario (misma que ya usa "♪ Música") para que la
-    // detección de duplicados funcione sin tener que configurar nada antes.
+    // Sin carpeta configurada se usa la carpeta Música del usuario.
     if (!S.musicFolder) {
         try { S.musicFolder = await invoke("dl_default_music_dir"); }
         catch (e) { /* sin carpeta Música accesible: se omite la detección */ }
@@ -147,12 +119,7 @@ let _previewBtn      = null;
 let _previewTrackEl  = null;
 let _previewFillEl   = null;
 let _previewStallTimer = null; // ver playPreviewFromUrl -- aviso si nunca llega a cargar
-// NUEVO (bug reportado -- "darle a play a una canción ya descargada
-// crashea la app directamente"): ver onCardPlayClick, el <audio> de un
-// archivo YA en disco ahora carga desde un Blob en vez del protocolo
-// asset:// -- este URL de objeto hay que liberarlo a mano (revokeObjectURL)
-// cuando se corta la reproducción, si no la memoria de ese archivo entero
-// queda viva para siempre.
+// Se libera al detener la reproducción.
 let _previewBlobUrl = null;
 
 function stopPreview() {
@@ -175,16 +142,6 @@ function stopPreview() {
 function stopPreviewIfCard(idx) {
     if (_previewBtn && _previewBtn === q(`yd-play-${idx}`)) stopPreview();
 }
-// `seekTarget`: número de card real (yd-progress-track-N / yd-progress-N,
-// ver onCardPlayClick) O directamente { track, fill } con los elementos ya
-// resueltos -- usado por las filas del desplegable de sugerencias (ver
-// onSuggestPlayClick), que no tienen un cardIdx real. NUEVO (ronda nueva):
-// antes solo el primer caso (número) armaba barra de reproducción -- la
-// vista previa desde la barra de búsqueda no tenía ninguna forma de
-// moverse por la canción.
-// Feedback visual cuando la preview no se puede cargar de ninguna
-// manera (ni con reintento) -- antes el botón volvía a "▶" en silencio,
-// que se sentía como "el clic se canceló solo" sin ninguna explicación.
 function flashPlayError(btn) {
     if (!btn) return;
     const prevTitle = btn.title;
@@ -207,14 +164,8 @@ function playPreviewFromUrl(btn, src, seekTarget, retryInfo) {
     btn.classList.add("playing");
     _previewAudio = new Audio(src);
 
-    // NUEVO (bug reportado -- "intenté reproducir una preview y el programa
-    // quedó congelado"): en Linux, si al sistema le falta algún plugin de
-    // GStreamer (ej. "gst-plugins-good", que trae souphttpsrc -- la fuente
-    // que WebKitGTK necesita para reproducir audio en red por https) el
-    // <audio> puede quedarse esperando para siempre sin disparar "error" ni
-    // rechazar play(). Sin ningún límite de tiempo, el botón quedaba
-    // trabado sin ninguna forma de salir -- este aviso le da una: si no
-    // arrancó en 8s, se trata como error de carga (mismo flashPlayError).
+    // Sin los plugins de GStreamer el <audio> puede quedarse cargando: a los 8 s
+    // se trata como error.
     _previewStallTimer = setTimeout(() => {
         if (_previewBtn === btn) { stopPreview(); flashPlayError(btn); }
     }, 8000);
@@ -253,21 +204,13 @@ function playPreviewFromUrl(btn, src, seekTarget, retryInfo) {
     }
 
     _previewAudio.addEventListener("ended", () => { if (_previewBtn === btn) stopPreview(); });
-    // Antes un error DESPUÉS de que play() ya había arrancado (el
-    // stream corta a mitad, la URL firmada vence) quedaba sin manejar -- el
-    // botón se quedaba trabado en "sonando" para siempre con el audio en
-    // realidad ya muerto.
     _previewAudio.addEventListener("error", () => {
         if (_previewBtn !== btn) return;
         stopPreview();
         flashPlayError(btn);
     });
     _previewAudio.play().catch(() => {
-        // Si la URL venía de la caché de stream URLs, puede haber
-        // vencido (son firmadas, con expiración) -- antes esto cancelaba la
-        // reproducción a la primera sin avisar (lo reportado: "a veces no
-        // puede cargar la preview... el clic la cancela inmediatamente").
-        // Se pide una URL fresca y se reintenta UNA vez antes de rendirse.
+        // La URL puede haber vencido: se pide una nueva y se reintenta una vez.
         if (retryInfo && !retryInfo.isRetry && retryInfo.url) {
             _streamUrlCache.delete(retryInfo.url);
             invoke("dl_get_stream_url", { url: retryInfo.url }).then(fresh => {
@@ -337,19 +280,8 @@ async function onSuggestPlayClick(btn, suggestion) {
         flashPlayError(btn);
     }
 }
-// FIX (bug reportado -- "darle a play a una canción ya descargada crashea
-// la app directamente"): esto le pasaba convertFileSrc(file_path) --
-// protocolo asset:// -- directo a un <audio>. En Linux (WebKitGTK) eso le
-// pide al proceso de WebKit que sirva el archivo con soporte de rangos
-// HTTP (necesario para que <audio> pueda buscar/conocer la duración) a
-// través del handler del protocolo -- confirmado con coredumpctl: un
-// SIGABRT real del proceso WebKitWebProcess (crashea la ventana entera,
-// no solo esta herramienta) al reproducir un archivo local así. En vez de
-// pedirle a WebKit que sirva el archivo por su cuenta, se lee AQUÍ (mismo
-// fs_read_file que ya usa medio codebase) y se arma un Blob con el
-// archivo ENTERO ya en memoria -- <audio> reproduce desde ahí sin pasar
-// por ningún protocolo custom ni pedir rangos, así que ese camino
-// (confirmado roto) queda evitado del todo.
+// Se reproduce desde un blob: el protocolo asset:// con peticiones de rango hace
+// fallar a WebKitGTK.
 async function onCardPlayClick(idx) {
     const btn = q(`yd-play-${idx}`);
     const entry = S.singles[idx];
@@ -365,13 +297,8 @@ async function onCardPlayClick(idx) {
         const blob = new Blob([new Uint8Array(bytes)], { type: mime });
         const blobUrl = URL.createObjectURL(blob);
         btn.disabled = false;
-        // playPreviewFromUrl empieza con su propio stopPreview() (para
-        // cortar lo que estuviera sonando antes) -- si _previewBlobUrl ya
-        // tuviera este mismo blobUrl ANTES de esa llamada, ese
-        // stopPreview() lo revocaría antes de que el <audio> llegue a
-        // usarlo. Por eso se asigna DESPUÉS -- playPreviewFromUrl es
-        // sincrónica de punta a punta (nada de await adentro), así que
-        // para cuando retorna el <audio> ya tiene el blob cargado.
+        // playPreviewFromUrl llama primero a stopPreview(): el blob se asigna
+        // después.
         playPreviewFromUrl(btn, blobUrl, idx);
         _previewBlobUrl = blobUrl;
     } catch (e) {
@@ -390,10 +317,7 @@ async function findDuplicateInMusicFolder(artist, title) {
     catch (e) { return null; }
 }
 
-// ── NUEVO: desplegable de sugerencias mientras se escribe "Artista -
-// Canción": busca en vivo (debounced) y muestra portada + botón de
-// reproducción por candidato; clic en la fila (fuera del botón) la elige y
-// dispara el análisis/descarga normal con esa URL.
+// ── Sugerencias mientras se escribe ──
 let _suggestDebounce = null;
 let _suggestSeq = 0;
 
@@ -402,11 +326,7 @@ function hideSuggestDropdown() {
     if (dd) { dd.style.display = "none"; dd.innerHTML = ""; }
 }
 
-// Antes el desplegable se quedaba vacío/oculto todo el rato que
-// tardaba yt-dlp en resolver -- sin ninguna señal de que el clic/tecleo
-// hizo algo, se sentía "colgado" un instante. Ahora se muestra un estado
-// de "Buscando…" apenas arranca la búsqueda de verdad (post-debounce), que
-// se reemplaza por los resultados reales o desaparece si no hay nada.
+// Estado «Buscando…» mientras responde yt-dlp.
 function showSuggestLoading() {
     const dd = q("yd-suggest-dropdown");
     if (!dd) return;
@@ -420,13 +340,8 @@ async function runSuggestSearch(query) {
     let results;
     try { results = await invoke("dl_search_suggestions", { query }); }
     catch (e) {
-        // FIX (pedido del usuario -- "escribo algo y aparece la barra por
-        // un milisegundo y desaparece"): esto tapaba el error de una --
-        // showSuggestLoading() ya puso "Buscando…" un instante antes, así
-        // que un fallo inmediato (ej. yt-dlp no instalado) se veía
-        // EXACTAMENTE como "parpadeó y se fue" sin ninguna pista de qué
-        // pasó. Ahora el error se muestra en el mismo lugar en vez de
-        // ocultar el desplegable de una.
+        // El error se muestra en el propio desplegable; ocultarlo parecería un
+        // parpadeo sin motivo.
         if (seq === _suggestSeq) {
             const dd = q("yd-suggest-dropdown");
             if (dd) {
@@ -454,10 +369,6 @@ function renderSuggestDropdown(items) {
           <div class="yd-suggest-info">
             <div class="yd-suggest-title">${escHtml(s.title || s.title_raw || "")}</div>
             <div class="yd-suggest-meta">${escHtml(s.channel || "")}${s.duration ? ` · ${escHtml(s.duration)}` : ""}</div>
-            <!-- NUEVO: barra de reproducción para la vista previa desde aquí
-                 -- antes solo las cards ya agregadas la tenían. Arranca
-                 vacía/invisible (ver .yd-progress-track sin "active") hasta
-                 que se toca ▶ en esta fila (ver playPreviewFromUrl). -->
             <div class="yd-progress-track yd-suggest-progress-track">
               <div class="yd-progress-fill"></div>
             </div>
@@ -473,10 +384,8 @@ function renderSuggestDropdown(items) {
             onSuggestPlayClick(btn, items[+btn.dataset.idx]);
         });
     });
-    // La fila ya no descarga al hacer clic -- arrastrar la barra de
-    // progreso de la vista previa (dentro de la misma fila) disparaba un
-    // click accidental sobre la fila y terminaba descargando la canción sin
-    // querer. Ahora la descarga solo se dispara desde este botón dedicado.
+    // La fila no descarga al hacer clic: arrastrar la barra de la vista previa
+    // lo haría sin querer.
     dd.querySelectorAll(".yd-suggest-download").forEach(btn => {
         btn.addEventListener("click", e => {
             e.stopPropagation();
@@ -549,7 +458,6 @@ function waveBars(seed) {
     for (let k = 0; k < 36; k++) out += `<i style="height:${3 + Math.round(Math.abs(Math.sin(k * 0.9 + seed) * Math.cos(k * 0.31 + seed)) * 11)}px"></i>`;
     return out;
 }
-// Cuerpo de una card con datos reales (mismos ids que antes; solo cambia la forma).
 function cardBodyHtml(idx, entry) {
     const seed = (idx + 1) * 1.7;
     entry.qlabel = entry.qlabel || qualityLabel();
@@ -606,37 +514,12 @@ function detectPlatform(url) {
     return "Web";
 }
 
-// NUEVO (pedido del usuario -- "el botón de búsqueda inteligente debería
-// tener un ícono real, no un emoji"): un destello de dos puntas (mismo
-// lenguaje visual que "auto/mágico" en cualquier app -- Material Symbols,
-// Gemini, etc.) dibujado a mano en vez de depender de un ícono vendorizado
-// que esta herramienta no tenía (a diferencia de Sistema/KdeConnect, aquí
-// no existía ningún sistema de íconos SVG propio -- para uno solo no vale
-// la pena montarlo entero, así que va inline).
-// El destello de dos puntas es EXACTAMENTE el ícono que Gemini/Copilot/etc.
-// usan para "esto es magia de IA" -- mala señal para algo que en realidad
-// es una búsqueda multi-fuente bastante literal (YouTube/SoundCloud/
-// Bandcamp) con una heurística de calidad, nada de modelos ni IA de por
-// medio. Lupa + una "medalla" de calidad (círculo con una marca) -- mismo
-// concepto ("buscar la mejor fuente") sin el lenguaje visual de IA.
 const SMART_SEARCH_ICON = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
   <circle cx="10" cy="10" r="6.5"/>
   <line x1="14.6" y1="14.6" x2="20.5" y2="20.5"/>
   <path d="M7.3 10 L9.1 11.8 L12.7 8.2" fill="none"/>
 </svg>`;
 
-// Refleja el estado actual en el botón -- prendido (por defecto) usa el color de
-// acento normal, apagado se ve atenuado, para que sea obvio de un vistazo
-// cuál de los dos modos está activo sin tener que leer el tooltip.
-// NUEVO (pedido del usuario -- "con los de video no hace falta usar
-// búsqueda inteligente"): mp4 es un video puntual, no una canción que
-// tenga sentido "buscar en otro sitio a mejor calidad" -- esa búsqueda
-// está pensada pura y exclusivamente para audio (find_best_candidate en
-// downloader.rs busca en YouTube/SoundCloud/Bandcamp, ninguno de los
-// cuales tiene sentido como fuente alternativa de UN video puntual). Con
-// mp4 elegido, el toggle se apaga y se deshabilita (no solo se ignora del
-// lado del backend -- se lo ve claramente apagado aquí), y el selector de
-// bitrate se oculta (no aplica a video).
 function applyFormatUI() {
     const isVideo = S.format === "mp4";
     const qWrap = q("yd-quality-wrap");
@@ -835,8 +718,6 @@ function wireCardEvents(card, idx, entry) {
             invoke("dl_move_file", { filePath: fp }).then(() => {
                 // éxito: la card ya desapareció con la animación
             }).catch(() => {
-                // El move falló: la animación ya corrió pero la card aún existe si
-                // llegamos aquí antes de que animationend haya limpiado el DOM.
                 const failCard = q(`yd-card-${idx}`);
                 if (failCard) {
                     const w = failCard.closest(".yd-fly-wrapper");
@@ -962,15 +843,7 @@ function wireCardEvents(card, idx, entry) {
     }
 }
 
-// Guarda el nuevo título en el archivo ya descargado (rename real en disco).
-// Si la canción TODAVÍA se está descargando (sin file_path
-// todavía), antes esto no hacía nada -- ni renombraba ni recordaba que
-// había un cambio pendiente, así que el título tecleado se perdía en
-// silencio y quedaba el nombre original al terminar la descarga. Ahora
-// guarda el título deseado en _pending_title_after_download; cuando la
-// descarga termina y llega el file_path real (ver handleProgressMsg),
-// se vuelve a llamar aquí con ese título pendiente para aplicarlo recién
-// ahí, sin que el usuario tenga que volver a tocar nada.
+// Renombra el archivo; si aún se descarga, el cambio queda pendiente.
 function commitTitleRename(idx, rawTitle) {
     const entry = S.singles[idx];
     if (!entry) return;
@@ -1000,9 +873,6 @@ function commitTitleRename(idx, rawTitle) {
     });
 }
 
-// Se llama justo después de que handleProgressMsg marca una
-// descarga como terminada (recién ahí hay file_path) -- si mientras
-// descargaba se tecleó un título nuevo, aquí es donde se aplica de verdad.
 function applyPendingRenameIfAny(idx) {
     const entry = S.singles[idx];
     if (!entry || !entry._pending_title_after_download) return;
@@ -1034,9 +904,8 @@ function setWave(idx, on) {
     if (w) w.classList.toggle("active", on);
 }
 
-// Barra de progreso real por card: antes solo había una animación
-// sin indicar cuánto faltaba. percent/eta llegan de yt-dlp vía dl-progress
-// (ver --progress-template en downloader.rs).
+// percent y eta llegan en dl-progress (ver --progress-template en
+// downloader.rs).
 function setCardProgress(idx, percent, eta) {
     const track = q(`yd-progress-track-${idx}`);
     const fill  = q(`yd-progress-${idx}`);
@@ -1217,14 +1086,6 @@ registerRenderer("downloader", {
   <div class="yd-body">
 
     <div class="yd-singles-area" id="yd-singles-area">
-      <!-- NUEVO (pedido del usuario -- "no tiene la caja vacía
-           predeterminada, quiero que esté ahí y simplemente se anime y le
-           aparezca la info cuando se ponga la primera canción"): antes
-           #yd-singles-list arrancaba literalmente vacío (sin ningún hijo)
-           hasta la primera card -- se sentía como que la herramienta no
-           había cargado nada, en vez de "todavía no pegaste ningún link".
-           Ver yd-empty-check/showQueueEmptyState más abajo para cuándo se
-           muestra/oculta esto. -->
       <div class="yd-singles-empty" id="yd-singles-empty">
         <div class="yd-singles-empty-icon">${ICN("music")}</div>
         <div class="yd-singles-empty-text">Pega un link o escribe una canción arriba para empezar</div>
@@ -1258,13 +1119,6 @@ registerRenderer("downloader", {
   </div>
 </div>`;
 
-        // NUEVO (pedido del usuario -- caja vacía predeterminada que "se
-        // anima" apenas se agrega la primera canción): un MutationObserver
-        // sobre la lista, en vez de tocar cada uno de los varios lugares
-        // que insertan/quitan cards (pushRealCard, pushSkeletonCard, los
-        // distintos "quitar de la lista"/"eliminar archivo"...) -- así
-        // esto queda correcto sin importar por dónde haya cambiado la
-        // lista, sin duplicar el chequeo en cada call site.
         (function wireQueueEmptyState() {
             const empty = q("yd-singles-empty");
             const list  = q("yd-singles-list");
@@ -1282,13 +1136,6 @@ registerRenderer("downloader", {
             const val = this.value.trim();
             clearTimeout(_suggestDebounce);
             if (!val || looksLikeUrl(val)) { hideSuggestDropdown(); return; }
-            // Antes eran 280ms -- ahora
-            // que el backend mata la búsqueda anterior en vez de dejarla
-            // compitiendo con la nueva por red/CPU (ver dl_search_suggestions
-            // en downloader.rs), bajar el debounce ya no genera 3-4 yt-dlp
-            // simultáneos, así que se puede arrancar antes sin pagar ese
-            // costo -- se siente más rápido para responder a lo que se
-            // termina de escribir.
             _suggestDebounce = setTimeout(() => runSuggestSearch(val), 160);
         });
         q("yd-url").addEventListener("keydown", e => { if(e.key==="Enter") { hideSuggestDropdown(); doFetch(); } });
@@ -1391,15 +1238,9 @@ registerRenderer("downloader", {
             }
         });
 
-        // NOTA: ya no se invoca run_tool aquí: no hay proceso persistente
-        // que arrancar. fetch_info/download/move/rename son comandos Tauri
-        // normales invocados bajo demanda (ver doFetch/doDownload*). Tampoco
-        // se pre-crea un skeleton vacío: doFetch() crea el primero cuando
-        // hace falta, evitando dejar una card fantasma sin usar.
     },
 
-    // main.js ya no despacha tool-output/tool-done para esta herramienta
-    // (nunca llamamos run_tool), así que estos quedan como no-op.
+    // Esta herramienta no usa run_tool.
     onOutput() {},
     onDone()   {},
 });
@@ -1479,9 +1320,6 @@ function handleProgressMsg(msg) {
                     S.singles[singleIdx].status    = "done";
                     S.singles[singleIdx].file_path = msg.file_path || null;
                     S.singles[singleIdx].last_saved_title = S.singles[singleIdx].title;
-                    // Recién aquí hay file_path -- si se
-                    // renombró mientras descargaba, esto aplica ese cambio
-                    // pendiente ahora que ya se puede.
                     applyPendingRenameIfAny(singleIdx);
                 }
                 if (msg.file_path) {
@@ -1503,11 +1341,7 @@ function handleProgressMsg(msg) {
             }
         }
     } else {
-        // Antes se asumía "la última card" -- ver
-        // el comentario grande junto a genToken() más abajo. Si el token
-        // no matchea ninguna card conocida (evento viejo/de sobra, o un
-        // llamado externo como el de Music Metadata Updater que no manda
-        // token), se ignora en vez de aplicárselo a cualquiera a ciegas.
+        // Un token que no corresponde a ninguna tarjeta se ignora.
         let cardIdx = msg.token ? S.singles.findIndex(s => s._dlToken === msg.token) : -1;
         if (cardIdx === -1) {
             if (msg.token) return; // token real que no matchea nada aquí -- no es para esta UI
@@ -1670,15 +1504,8 @@ function doFetch() {
         }
         if (activatedIdx >= 0) {
             setCardStatus(activatedIdx,"error"); setWave(activatedIdx,false);
-            // FIX (pedido del usuario -- "el descargador con link se queda
-            // pensando"): setCardStatus("error") solo pinta la palabra
-            // "error" en la placa, sin ningún rastro del motivo real (ej.
-            // "no se pudo iniciar yt-dlp -- ¿está instalado?") -- para
-            // alguien mirando la card, una placa de error minúscula sin
-            // texto se siente indistinguible de que se quedó pensando.
-            // Se guarda el mensaje real como tooltip de la placa Y como
-            // texto visible en la card (mismo lugar que ya usa el título)
-            // para que el motivo se vea sin tener que adivinar.
+            // El motivo del error se muestra en la tarjeta y como tooltip de la
+            // placa.
             const msg = (err && (err.message || err)) || "Error desconocido";
             const badge = q(`yd-status-${activatedIdx}`);
             if (badge) badge.title = String(msg);
@@ -1694,12 +1521,8 @@ function doFetch() {
     });
 }
 
-// Antes de arrancar la descarga de un single, se fija si ya existe
-// algo parecido en la carpeta de música: si es así, se pausa (no se
-// llama a doDownloadSingle todavía) y se muestra el prompt inline de la
-// card para que el usuario decida. `onSettled(ok)` es opcional: lo usa
-// window.AlejoDownloaderAPI (ver más abajo) para que otra herramienta
-// (Explorador de Canciones) sepa cuándo terminó/falló/se descartó.
+// Si ya existe algo parecido en la carpeta de música, se pregunta antes de
+// descargar.
 async function checkDuplicateAndProceed(cardIdx, onSettled) {
     const entry = S.singles[cardIdx];
     if (!entry) { if (onSettled) onSettled(false); return; }
@@ -1728,23 +1551,12 @@ function showDuplicatePrompt(cardIdx, existing, onSettled) {
     dup._onSettled = onSettled || null;
 }
 
-// Las descargas sueltas (no playlist) mandaban
-// siempre idx=0 al backend -- sin ningún significado real -- y el
-// frontend, sin nada mejor, asumía "la card MÁS NUEVA de la lista" para
-// decidir a cuál actualizarle el progreso. Eso deja de ser cierto en
-// cuanto hay más de una card en pantalla (re-descargar una que no es la
-// última, por ejemplo): el progreso de esa descarga terminaba
-// pisándole el relleno a la card equivocada, con porcentajes saltando
-// sin sentido -- la barra "parpadeando". Ahora cada card lleva su propio
-// token único (ver _dlToken) que viaja de ida y vuelta en cada evento
-// dl-progress, y el matching es por token, no por posición.
+// Token por descarga: los eventos de progreso se asocian a su tarjeta.
 function genToken() {
     return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 }
 
-// Descargas pedidas mientras otra sigue en curso (por ejemplo desde Explorar):
-// antes se descartaban sin aviso y la tarjeta se quedaba en "analizando…" para
-// siempre. Ahora esperan su turno y arrancan solas al terminar la anterior.
+// Las descargas pedidas mientras hay otra en curso esperan su turno.
 const _dlQueue = [];
 function drainDownloadQueue() {
     while (!S.downloading && _dlQueue.length) {
@@ -1845,14 +1657,7 @@ function parseDurationToSecs(s) {
     return parts.reduce((acc, n) => acc * 60 + n, 0);
 }
 
-// "Volver a descargar" llamaba a dl_download con la
-// MISMA url ya usada -- si esa fuente había resuelto a la canción
-// equivocada, redescargar con la lógica de siempre solo la traía nuevamente
-// igual de mal. Ahora usa dl_redownload_and_replace (el motor de búsqueda
-// multi-fuente que ya existía pero nunca se llamaba desde aquí -- estaba
-// muerto para este botón) pasándole excludeUrl con la fuente actual, así
-// el backend descarta esa URL de los candidatos y prueba con la siguiente
-// mejor opción real.
+// Redescarga excluyendo la fuente actual, para probar con otra.
 function reDownloadSingle(cardIdx) {
     if (S.downloading) return;
     S.downloading = true;
@@ -1903,9 +1708,7 @@ function doDownloadPlaylist() {
 
     const toDownload = S.tracks.filter(t => S.selected.has(t.idx));
 
-    // No reseteamos S.singles/list: las cards ya descargadas (de antes de
-    // pegar este link de playlist) deben seguir ahí para poder mandarlas
-    // a la carpeta de Música o eliminarlas.
+    // Las tarjetas anteriores se conservan al cargar una lista.
     S._plIdxToSingle = {};
     const list = q("yd-singles-list");
 
@@ -1976,26 +1779,12 @@ function doDownloadPlaylist() {
     });
 }
 
-// ── NUEVO: API pública mínima para que otra herramienta (Explorador de
-// Canciones) pueda mandar una descarga aquí y que aparezca como una card
-// real en esta lista, en vez de reimplementar su propia cola de descargas.
-// Todos los ui.js se cargan una sola vez al arrancar la app (ver
-// loadToolUi en main.js), así que esto ya existe apenas la app termina de
-// iniciar: no hace falta haber visitado esta herramienta primero.
+// ── API para otras herramientas ──
+// API para que otras herramientas (Explorar) envíen descargas aquí.
 window.AlejoDownloaderAPI = {
-    // entry: { title, title_raw?, channel, url, duration?, thumbnail_url? }
-    // Devuelve una Promise<boolean>: true si terminó bien, false si falló
-    // o el usuario la descartó por ser duplicada.
-    //
-    // Antes esto descargaba directo de entry.url tal cual (la URL de
-    // YouTube que trajo la herramienta que llamó) -- a diferencia de
-    // cuando pegas/escribes algo en esta herramienta, nunca pasaba por
-    // dl_fetch_info, así que se saltaba la búsqueda multi-fuente
-    // (find_best_candidate: YouTube + SoundCloud + Bandcamp en paralelo,
-    // se queda con la de mejor bitrate real) y bajaba la fuente que le
-    // tocara a esa URL puntual, sin comparar con nada. Ahora pasa por el
-    // mismo dl_fetch_info que usa el flujo normal, con una card skeleton
-    // mientras tanto -- misma calidad, venga de donde venga la descarga.
+    // entry: { title, title_raw?, channel, url, duration?, thumbnail_url? }.
+    // Pasa por dl_fetch_info como el flujo normal. Devuelve Promise<boolean>:
+    // false si falla o se descarta por duplicada.
     downloadFromExternal(entry) {
         return new Promise(resolve => {
             if (!S.tool) { resolve(false); return; }

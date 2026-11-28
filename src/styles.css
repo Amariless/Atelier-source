@@ -157,7 +157,7 @@ body.fs-active #titlebar { display: none; }
 #update-btn.has-update::after { content: ""; position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: var(--radius-sm); background: var(--tool); outline: 2px solid var(--bg-base); }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-/* Buscador: se achica antes de deformarse y nunca baja de un tamaño usable. */
+/* El buscador se achica antes de deformarse. */
 #palette-pill {
   flex: 0 1 320px; min-width: 120px; height: 30px; margin: 0 auto; padding: 0 10px;
   display: flex; align-items: center; gap: 8px; overflow: hidden; white-space: nowrap; text-align: left;

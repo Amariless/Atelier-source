@@ -24,19 +24,11 @@ use tokio::process::Command;
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 
-// FIX (auditoría -- duplicada literal con kdeconnect.rs): movida a
-// console_encoding.rs, un solo lugar para las dos.
 #[cfg(windows)]
 use crate::console_encoding::decode_console_bytes;
 
-// NUEVO (bug reportado -- "intenta usar PowerShell en Linux para los
-// drivers"): todo lo que habla PowerShell (WMI/CIM, Windows Update, Task
-// Scheduler) es inherentemente exclusivo de Windows -- no hay traducción
-// razonable a Linux. En vez de dejar que cada llamador intente igual
-// spawnear un binario "powershell" que no existe ahí (falla con un ENOENT
-// crudo, sin ningún contexto), esta función corta camino de una con un
-// error claro, y cada función que la usa para una funcionalidad exclusiva
-// de Windows queda gateada con #[cfg(windows)] para ni siquiera intentarlo.
+// PowerShell solo existe en Windows: lo que dependa de él queda tras
+// #[cfg(windows)].
 #[cfg(windows)]
 async fn run_powershell(script: &str) -> Result<String, String> {
     let mut cmd = Command::new("powershell");
@@ -53,28 +45,14 @@ async fn run_powershell(_script: &str) -> Result<String, String> {
     Err("Esto usa PowerShell, que solo existe en Windows".to_string())
 }
 
-// ══════════════════════════════════════════════════════════════════════════
-//  Monitor de recursos (CPU / RAM / discos / GPU)
-// ══════════════════════════════════════════════════════════════════════════
-// sysinfo necesita 2 lecturas separadas por un ratito para calcular % de
-// CPU real (la primera siempre da 0) -- se guarda una instancia PERSISTENTE
-// en vez de crear una nueva en cada pedido, así cada snapshot ya tiene una
-// lectura anterior de referencia (el usuario pide esto cada 1.5s más o
-// menos mientras la pestaña está abierta, ver ui.js).
+// ── Monitor de recursos ──
+// Instancia persistente: sysinfo necesita dos lecturas separadas para calcular
+// el uso de CPU.
 static SYS: Mutex<Option<sysinfo::System>> = Mutex::new(None);
 
-// ══════════════════════════════════════════════════════════════════════════
-//  Acceso directo al Administrador de tareas desde la bandeja -- NUEVO
-//  (pedido del usuario -- "añade un acceso directo al administrador de
-//  tareas desde el tray icon, eso no significa que quiero que esté activo
-//  siempre, simplemente poder abrirlo más fácil"). "Recordatorio" de una
-//  sola lectura -- tray.rs lo deja puesto ANTES de emitir el evento que
-//  abre/enfoca la ventana principal, y el frontend lo consulta por PULL
-//  (este comando), no por otro evento Tauri más -- render() de Sistema es
-//  asíncrono (precarga íconos antes de armar el DOM), así que un segundo
-//  evento que asuma "ya está todo armado" podría llegar antes de que en
-//  verdad lo esté. Consultar directo evita esa carrera por completo.
-// ══════════════════════════════════════════════════════════════════════════
+// ── Acceso desde la bandeja ──
+// Pestaña que la ventana debe abrir cuando se pide desde la bandeja; se consulta
+// una vez para evitar la carrera con el arranque de la interfaz.
 static PENDING_SISTEMA_TAB: Mutex<Option<String>> = Mutex::new(None);
 
 pub fn set_pending_sistema_tab(tab: &str) {
@@ -180,15 +158,8 @@ try {
     (percent, name)
 }
 
-// FIX (bug reportado -- "no detecta GPU/discos, aparecen como -"):
-// best-effort para GPUs NVIDIA vía nvidia-smi (el binario que el propio
-// driver propietario instala) -- no hay un equivalente tan directo para
-// AMD/Intel (necesitarían leer contadores específicos de cada driver en
-// /sys/class/drm, bastante más frágil entre versiones de kernel) así que
-// por ahora se cubre el caso más común de GPU dedicada en un escritorio
-// Linux. Si nvidia-smi no está instalado (no hay GPU NVIDIA, o son los
-// drivers open-source nouveau), se sigue devolviendo (None, None) como
-// antes -- la UI ya lo maneja mostrando "no disponible".
+// Uso y temperatura de GPUs NVIDIA vía nvidia-smi. Sin ellas se devuelve (None,
+// None).
 #[cfg(not(windows))]
 async fn gpu_snapshot() -> (Option<f32>, Option<String>) {
     let out = tokio::process::Command::new("nvidia-smi")
@@ -245,31 +216,15 @@ mod ddcci {
     };
 
     pub struct CachedMonitor {
-        // NUEVO: HANDLE envuelve un *mut c_void crudo -- no es Send/Sync
-        // por su cuenta, y esto vive en un Mutex `static` (que necesita
-        // Sync). Se guarda como isize (mismo bit pattern, un HANDLE de
-        // monitor físico no es más que eso por dentro) y se reconstruye el
-        // HANDLE recién al usarlo.
+        // HANDLE guardado como isize porque no es Send/Sync.
         pub handle_raw: isize,
     }
 
     // id (nombre corto, ej "ddc-0-1") -> handle físico ya abierto.
     static CACHE: Mutex<Option<HashMap<String, CachedMonitor>>> = Mutex::new(None);
 
-    // FIX (bug reportado -- "el brillo da saltos de la nada, a veces no
-    // responde ni en 0/100"): DDC/CI habla por un canal I2C físico del
-    // cable del monitor -- es un protocolo lento y frágil de verdad, NO
-    // pensado para comandos seguidos uno atrás del otro. Dos cosas lo
-    // rompían aquí: (1) el slider mandaba un pedido por CADA pixel de
-    // arrastre sin ningún límite (ver debounce en ui.js, ahora sí lo
-    // tiene), y (2) si dos pedidos (a este monitor u otro) le llegaban a
-    // la tarjeta gráfica casi al mismo tiempo, alguno se pisaba y fallaba
-    // sin ningún reintento. Este mutex serializa TODAS las llamadas DDC/CI
-    // (nunca hay dos al mismo tiempo, sin importar a qué monitor), y
-    // set_brightness ahora reintenta unas cuantas veces con una pausa
-    // corta antes de rendirse -- el mismo enfoque que usan las utilidades
-    // de brillo más conocidas (ej. Twinkle Tray) para esta misma frescura
-    // del protocolo.
+    // DDC/CI es un canal I2C lento y frágil: las operaciones se serializan y se
+    // reintentan.
     static DDC_LOCK: Mutex<()> = Mutex::new(());
 
     unsafe extern "system" fn enum_proc(hmonitor: HMONITOR, _hdc: HDC, _rect: *mut RECT, lparam: LPARAM) -> BOOL {
@@ -334,21 +289,12 @@ mod ddcci {
                 }
                 for (pi, pm) in physical.into_iter().enumerate() {
                     let id = format!("ddc-{mi}-{pi}");
-                    // NUEVO: PHYSICAL_MONITOR es un struct "packed" -- una
-                    // referencia directa a uno de sus campos puede terminar
-                    // desalineada (Rust no lo permite). Se copia el array a
-                    // una variable local primero (128 u16, barato) y se
-                    // referencia esa copia en cambio.
+                    // PHYSICAL_MONITOR es packed: se copia el campo antes de
+                    // referenciarlo.
                     let desc_buf: [u16; 128] = pm.szPhysicalMonitorDescription;
                     let desc = String::from_utf16_lossy(&desc_buf).trim_end_matches('\0').to_string();
-                    // FIX (bug reportado -- "detecta las 2 pantallas pero
-                    // les da el mismo nombre"): la descripción DDC/CI de
-                    // arriba viene genérica casi siempre -- se antepone
-                    // "Pantalla N" (siempre distinto) + el nombre de
-                    // dispositivo real (\\.\DISPLAY1/2/..., también
-                    // siempre distinto) para que dos monitores NUNCA
-                    // terminen mostrando el mismo texto, sea cual sea lo
-                    // que haya devuelto la descripción.
+                    // El nombre del dispositivo (DISPLAY1, 2…) distingue
+                    // monitores con la misma descripción.
                     let label = match &dev {
                         Some(d) if !desc.is_empty() => format!("Pantalla {}: {} ({})", mi + 1, desc, d),
                         Some(d) => format!("Pantalla {} ({})", mi + 1, d),
@@ -439,24 +385,15 @@ mod ddcci {
     }
 }
 
-// ══════════════════════════════════════════════════════════════════════════
-//  Brillo de pantalla en Linux -- panel interno vía sysfs (/sys/class/
-//  backlight), monitores externos vía `ddcutil` (DDC/CI real sobre I2C,
-//  igual que el módulo `ddcci` de Windows de arriba pero hablado por un
-//  binario externo en vez de Win32 directo -- no hay API DDC/CI nativa
-//  expuesta al espacio de usuario en Linux sin pasar por /dev/i2c-*, y
-//  `ddcutil` ya hace bien ese trabajo sucio incluyendo reintentos propios).
-// NUEVO: gateado #[cfg(not(windows))] -- Windows sigue usando el módulo
-// `ddcci` de arriba (Win32 directo, sin depender de un binario externo).
+// ── Brillo en Linux ──
+// Brillo en Linux: panel interno por sysfs (/sys/class/backlight) y monitores
+// externos por DDC/CI con ddcutil.
 #[cfg(not(windows))]
 mod linux_brightness {
     use std::process::Stdio;
     use tokio::process::Command;
 
-    /// Serializa TODOS los pedidos a `ddcutil` (igual que DDC_LOCK en el
-    /// módulo `ddcci` de Windows) -- I2C es un canal físico lento y frágil,
-    /// dos pedidos pisándose entre sí es la causa más común de que DDC/CI
-    /// falle sin motivo aparente.
+    /// Los pedidos a ddcutil se serializan: I2C es lento y frágil.
     static DDC_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
     async fn which(bin: &str) -> bool {
@@ -614,17 +551,7 @@ mod linux_brightness {
         Err(if last_err.is_empty() { "No se pudo cambiar el brillo de este monitor".to_string() } else { last_err })
     }
 
-    /// NUEVO (pedido del usuario -- "que apague la pantalla de verdad, no
-    /// solo un fondo negro"): VCP 0xD6 ("Power Mode") es el comando DDC/CI
-    /// que le dice al MONITOR (no a la tarjeta gráfica, a diferencia de
-    /// DPMS) que apague su panel/retroiluminación -- 0x05 = standby,
-    /// 0x01 = encendido normal. No todos los monitores lo soportan (es
-    /// parte opcional del estándar VESA MCCS), así que esto es
-    /// deliberadamente "mejor esfuerzo": si falla, sys_suspend_screens ya
-    /// puso igual la ventana negra por encima de todo, que es la garantía
-    /// real. Se usa SIN reintentos (a diferencia de brillo) -- si el
-    /// monitor no entiende D6 va a fallar rápido las 3 veces, no vale la
-    /// pena demorar "Suspender" esperando eso.
+    /// Apaga el panel por DDC/CI, sin reintentos largos.
     pub async fn set_power(bus: &str, on: bool) {
         let _guard = DDC_LOCK.lock().await;
         let _ = Command::new("ddcutil")
@@ -660,9 +587,7 @@ pub async fn sys_list_monitors() -> Vec<MonitorBrightness> {
 
     #[cfg(windows)]
     {
-        // NUEVO: refresh() habla DDC/CI (I2C real) -- se manda a un hilo
-        // de trabajo bloqueante en vez de correrlo directo en el hilo
-        // async, mismo motivo que sys_set_brightness más abajo.
+        // DDC/CI bloquea: va a un hilo de bloqueo.
         let entries = tokio::task::spawn_blocking(ddcci::refresh).await.unwrap_or_default();
         for (id, label, current) in entries {
             out.push(MonitorBrightness { id, label, brightness: current });
@@ -691,12 +616,6 @@ if ($b) { $b.CurrentBrightness } else { "" }
         }
     }
 
-    // NUEVO (bug reportado -- "no encuentra monitores para controlar el
-    // brillo en Linux"): panel interno vía sysfs (/sys/class/backlight,
-    // instantáneo) + monitores externos vía `ddcutil` (DDC/CI real por
-    // I2C, ver módulo linux_brightness arriba) -- antes esto ni se
-    // intentaba en Linux, la única entrada que existía dependía de
-    // PowerShell/WMI que no corre aquí.
     #[cfg(not(windows))]
     {
         out.extend(
@@ -728,10 +647,7 @@ pub async fn sys_set_brightness(id: String, value: u32) -> Result<(), String> {
             run_powershell(&script).await?;
             return Ok(());
         }
-        // NUEVO: set_brightness reintenta con pausas cortas (std::thread::sleep,
-        // ver la nota grande en ddcci) -- correrlo directo bloquearía un
-        // hilo async de tokio por hasta ~250ms en el peor caso. spawn_blocking
-        // lo manda a un hilo dedicado a trabajo bloqueante en cambio.
+        // Los reintentos duermen el hilo: va a spawn_blocking.
         return tokio::task::spawn_blocking(move || ddcci::set_brightness(&id, value))
             .await
             .map_err(|e| e.to_string())?;
@@ -751,17 +667,8 @@ pub async fn sys_set_brightness(id: String, value: u32) -> Result<(), String> {
     }
 }
 
-// ══════════════════════════════════════════════════════════════════════════
-//  Suspender pantallas -- ventana negra por monitor hasta hacer clic
-// ══════════════════════════════════════════════════════════════════════════
-// Una ventana Tauri sin bordes, siempre-encima, cubriendo CADA monitor
-// conectado -- no es que "apague" el monitor de verdad (eso lo despertaría
-// el primer movimiento del mouse, imposible de distinguir de un clic real
-// después), es una tapa opaca que absorbe cualquier clic/tecla sin dejar
-// que le llegue a lo que estuviera abierto debajo. Sale sola (todas juntas)
-// con el primer clic en cualquiera de las pantallas -- ver suspend.html,
-// que además espera un colchón breve antes de escuchar el clic para que el
-// mismo clic que disparó "Suspender" no la cierre de una.
+// ── Suspender pantallas ──
+// Suspender: ventana negra por monitor hasta hacer clic.
 static SUSPEND_WINDOWS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 #[tauri::command]
@@ -788,22 +695,11 @@ pub async fn sys_suspend_screens(app: AppHandle) -> Result<(), String> {
             .skip_taskbar(true)
             .resizable(false)
             .focused(true)
-            // Mismo arreglo que capture.rs -- fondo negro NATIVO desde
-            // antes de que cargue una sola línea de suspend.html, para que
-            // "poner la pantalla en negro" no empiece con un parpadeo
-            // blanco de un instante.
+            // Fondo nativo negro: evita un destello blanco.
             .background_color(tauri::window::Color(0, 0, 0, 255))
             .visible(true);
-        // FIX (bug reportado -- "no tapa la barra de tareas en Linux"):
-        // always_on_top por sí solo no basta contra los paneles/barras de
-        // KWin (viven en una capa propia, pensada para quedar arriba de
-        // cualquier ventana normal aunque esté "siempre encima") -- pedir
-        // el estado de pantalla completa de verdad sí hace que el
-        // compositor la trate como una capa por encima de esos paneles,
-        // igual que cualquier juego o reproductor de video en pantalla
-        // completa. Inofensivo en Windows también, pero ahí ya andaba bien
-        // sin esto -- se deja solo para Linux para no arriesgar ese caso
-        // que ya funcionaba.
+        // En Linux hace falta pantalla completa real para quedar por encima de
+        // los paneles.
         #[cfg(not(windows))]
         {
             builder = builder.fullscreen(true);
@@ -817,14 +713,7 @@ pub async fn sys_suspend_screens(app: AppHandle) -> Result<(), String> {
         *g = labels;
     }
 
-    // NUEVO (pedido del usuario -- "que apague la pantalla de verdad, no
-    // solo ponga un fondo negro (los paneles que no son OLED igual se ven
-    // por el brillo de fondo)"): mejor esfuerzo -- le pide a cada monitor
-    // externo detectado que apague su panel de verdad vía DDC/CI (ver
-    // linux_brightness::set_power). Si el monitor no soporta ese comando
-    // (parte opcional del estándar VESA), esto simplemente no hace nada;
-    // la ventana negra de arriba sigue siendo la garantía real en
-    // cualquier caso, así que no hace falta esperar esto para devolver Ok.
+    // Además se intenta apagar los monitores externos por DDC/CI, sin esperar.
     #[cfg(not(windows))]
     {
         for bus in linux_brightness::detected_buses().await {
@@ -859,24 +748,14 @@ pub async fn sys_dismiss_suspend(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-// ══════════════════════════════════════════════════════════════════════════
-//  Arreglar píxeles muertos -- ventana de ruido, siempre encima, arrastrable
-// ══════════════════════════════════════════════════════════════════════════
-// NUEVO (pedido del usuario). A propósito NO reinventa arrastrar/cerrar/
-// pantalla completa -- reutiliza start_dragging, close_window y
-// toggle_fullscreen (todos genéricos, ya resuelven "la ventana que invocó
-// esto" por sí solos, ver sus definiciones en lib.rs), los mismos tres
-// comandos que ya usa la ventana principal de la app. Ver deadpixel.html
-// para el ruido en sí y el cableado de doble clic/clic/espacio/Enter/Esc.
+// ── Píxeles muertos ──
+// Ventana de ruido para reactivar píxeles muertos. Reutiliza start_dragging,
+// close_window y toggle_fullscreen, que actúan sobre la ventana que los invoca.
 const DEAD_PIXEL_LABEL: &str = "sys-dead-pixel";
 
 #[tauri::command]
 pub fn sys_open_dead_pixel_fixer(app: AppHandle) -> Result<(), String> {
-    // Si ya hay una abierta, la trae al frente en vez de amontonar otra --
-    // mismo criterio que el resto de las ventanas sueltas de esta app.
-    // unminimize() de más -- ahora que tiene su propio botón de minimizar
-    // (ver deadpixel.html) también puede estar minimizada, no solo detrás
-    // de otra ventana.
+    // Si ya está abierta (o minimizada), se trae al frente.
     if let Some(w) = app.get_webview_window(DEAD_PIXEL_LABEL) {
         let _ = w.unminimize();
         let _ = w.set_focus();
@@ -888,19 +767,7 @@ pub fn sys_open_dead_pixel_fixer(app: AppHandle) -> Result<(), String> {
         .center()
         .decorations(false)
         .always_on_top(true)
-        // FIX (ahora que tiene su propio botón de minimizar, ver
-        // deadpixel.html): con skip_taskbar(true) minimizarla la hacía
-        // desaparecer sin ninguna forma de volver a traerla -- ni
-        // taskbar ni alt-tab. Se saca para que minimizar tenga a dónde
-        // volver.
-        // NUEVO (pedido del usuario -- "poder escalarlo de las esquinas"):
-        // sin bordes visibles igual se puede -- tao deja un margen
-        // invisible de unos pocos píxeles en cada borde/esquina de una
-        // ventana sin decoraciones para redimensionar, el mismo mecanismo
-        // que ya usa la ventana principal de esta app (ver
-        // #app-resize-zones, aunque ahí se implementó a mano porque esa
-        // ventana además necesita mostrar el cursor de redimensión -- aquí
-        // alcanza con lo que tao ya trae de fábrica).
+        // Visible en la barra de tareas para poder restaurarla tras minimizar.
         .resizable(true)
         .focused(true)
         .background_color(tauri::window::Color(0, 0, 0, 255))
@@ -973,15 +840,7 @@ mod magfx {
         MagColorEffect { transform: m }
     }
 
-    // NUEVO (pedido del usuario -- "añade un modo más de filtro de
-    // pantalla"): escala de grises INVERTIDA -- mismo peso de luminancia
-    // que grayscale() de arriba, pero además invertido (blanco pasa a
-    // negro y viceversa, quedando los grises intermedios dados vuelta).
-    // Es uno de los modos que trae de fábrica "Filtros de color" de
-    // Windows (por accesibilidad -- reduce fatiga visual en luz baja
-    // mucho más que la escala de grises normal), así que no es un
-    // capricho: cierra el conjunto de modos con el mismo criterio que ya
-    // usa el propio sistema operativo.
+    // Escala de grises invertida.
     fn grayscale_inverted() -> MagColorEffect {
         let (r, g, b) = (0.3f32, 0.59f32, 0.11f32);
         let mut m = identity_matrix();
@@ -1008,22 +867,8 @@ mod magfx {
         MagColorEffect { transform: m }
     }
 
-    // FIX (bug reportado -- "la primera vez me dio una advertencia de que
-    // no se pudo aplicar el filtro de color"): MagInitialize/
-    // MagSetFullscreenColorEffect son parte de una API con afinidad de
-    // hilo -- Microsoft las documenta como pensadas para llamarse siempre
-    // desde el mismo hilo que las inicializó. Cada comando Tauri async
-    // puede terminar corriendo en CUALQUIERA de los hilos del pool de
-    // tokio -- así que la llamada que hacía MagInitialize() y la llamada
-    // (en otro momento) que hacía MagSetFullscreenColorEffect() podían
-    // terminar en hilos de sistema operativo DISTINTOS, algo que esta API
-    // no tolera bien y que explica una falla justo la primera vez (antes
-    // de que hubiera "calentado" con algún hilo en particular). La
-    // solución: un único hilo del sistema operativo, dedicado, que se
-    // crea una sola vez, hace MagInitialize() ahí mismo, y por el que
-    // pasan TODOS los pedidos de ahí en más (por un canal) -- así la API
-    // siempre ve al mismo hilo, sin importar en qué hilo de tokio haya
-    // arrancado el comando de Tauri que lo pidió.
+    // La API de Magnification tiene afinidad de hilo: un hilo dedicado la
+    // inicializa y recibe las órdenes por un canal.
     enum MagCommand {
         Apply(String, tokio::sync::oneshot::Sender<Result<(), String>>),
         Shutdown,
@@ -1114,13 +959,9 @@ pub fn sys_get_color_mode() -> String {
     COLOR_MODE.lock().map(|g| g.clone()).unwrap_or_default()
 }
 
-// NUEVO (pedido del usuario -- "un botón para matar todos los cambios en
-// caso de que fallen cosas así"): deshace todo lo que esta herramienta
-// puede haber dejado activo -- filtro de color, "mantener despierta",
-// pantallas suspendidas y cualquier selección de captura en curso -- SIN
-// cerrar Atelier (a diferencia de cleanup_on_exit, que hace lo mismo
-// pero al salir). Útil como botón de pánico si algo quedó a medias -- no
-// hace falta reiniciar la app entera para volver todo a la normalidad.
+// Botón de pánico: deshace lo que la herramienta pueda haber dejado activo
+// (filtro de color, mantener despierta, pantallas suspendidas, captura en curso)
+// sin cerrar la app.
 #[tauri::command]
 pub async fn sys_revert_all(app: AppHandle) -> Result<(), String> {
     #[cfg(windows)]
@@ -1132,12 +973,6 @@ pub async fn sys_revert_all(app: AppHandle) -> Result<(), String> {
     }
     sys_set_keep_awake(false);
     let _ = crate::capture::cap_cancel(app.clone()).await;
-    // FIX (auditoría): esto se había quedado corto apenas se agregó la
-    // ventana de "Arreglar píxeles muertos" -- cleanup_on_exit (más abajo)
-    // ya la cierra al salir de la app entera, pero este botón de pánico
-    // (pensado para no tener que reiniciar la app si algo queda a medias)
-    // se olvidaba de ella. Si queda trabada en pantalla completa
-    // always-on-top, antes este botón no la salvaba.
     for w in app.webview_windows() {
         if w.0.starts_with("sys-suspend-") || w.0 == DEAD_PIXEL_LABEL {
             let _ = w.1.close();
@@ -1146,16 +981,9 @@ pub async fn sys_revert_all(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-// ══════════════════════════════════════════════════════════════════════════
-//  Mantener despierta la PC
-// ══════════════════════════════════════════════════════════════════════════
-// SetThreadExecutionState -- ni un registro ni una tarea programada, es un
-// estado que Windows asocia al HILO que lo pide (no al proceso ni al
-// sistema), así que se deshace solo apenas ese hilo termina (o el proceso
-// muere) -- exactamente el tipo de "no permanente" que pidió el usuario.
-// Se llama de nuevo cada vez que hace falta reafirmarlo (ver
-// keep_awake_ticker) porque el estado no es indefinido por sí solo en
-// todas las versiones si nadie más lo vuelve a pedir.
+// ── Mantener despierta ──
+// Mantener despierta: SetThreadExecutionState es un estado del hilo, se deshace
+// solo al terminar y hay que reafirmarlo (ver keep_awake_ticker).
 static KEEP_AWAKE: AtomicBool = AtomicBool::new(false);
 
 #[cfg(windows)]
@@ -1223,24 +1051,9 @@ pub fn start_keep_awake_ticker() {
     });
 }
 
-// ══════════════════════════════════════════════════════════════════════════
-//  Buscar drivers desactualizados -- Windows Update Agent (real, no un
-//  heurístico por fecha)
-// ══════════════════════════════════════════════════════════════════════════
-// Usa el mismo mecanismo que "Configuración > Windows Update >
-// actualizaciones opcionales > actualizaciones de controladores" --
-// COM (Microsoft.Update.Session), shelleado por PowerShell porque no vale
-// la pena sumar bindings COM propios en Rust para un comando que se usa una
-// vez cada tanto. No instala nada, solo busca y reporta -- instalar
-// actualizaciones de controladores sí requiere permisos elevados y queda
-// fuera de esto a propósito (el usuario decide desde Windows Update).
-// FIX (bug reportado -- "2 cajas de advertencia vacías"): mismo error que
-// StartupAppRaw más arriba -- un solo struct sirviendo de ida (leer el
-// JSON de PowerShell) y de vuelta (mandarle esto al frontend) hacía que el
-// JSON que le llegaba a ui.js tuviera las claves en Mayúscula
-// ("Title"/"Description"), pero el JS leía `d.title`/`d.description` en
-// minúscula -- undefined los dos, cajas con el ícono de advertencia pero
-// sin texto adentro.
+// ── Drivers ──
+// Drivers desactualizados mediante la API de Windows Update (COM) a través de
+// PowerShell.
 #[derive(Deserialize)]
 struct DriverUpdatePs {
     #[serde(rename = "Title")]
@@ -1264,16 +1077,7 @@ impl From<DriverUpdatePs> for DriverUpdate {
     }
 }
 
-// NUEVO (bug reportado -- "intenta usar PowerShell en Linux para los
-// drivers"): buscar/instalar actualizaciones de DRIVERS puntuales (a
-// diferencia de actualizar TODO el sistema) es un concepto que solo existe
-// en Windows -- la API de Windows Update (WUA/COM) que usa esto no tiene
-// equivalente en Linux, donde los drivers casi siempre vienen empaquetados
-// junto con el kernel/Mesa/etc. y se actualizan con el resto del sistema
-// vía el gestor de paquetes de la distro. En vez de fingir una traducción
-// que no existe, esto queda gateado #[cfg(windows)] y devuelve un error
-// claro en Linux -- el frontend (ver Sistema/ui.js) directamente oculta
-// toda la sección de drivers cuando detecta que no es Windows.
+// Los drivers de Windows Update no tienen equivalente en Linux.
 #[cfg(not(windows))]
 #[tauri::command]
 pub async fn sys_search_driver_updates() -> Result<Vec<DriverUpdate>, String> {
@@ -1318,27 +1122,8 @@ try {
     Ok(list.into_iter().map(DriverUpdate::from).collect())
 }
 
-// NUEVO (bug reportado -- "encuentra drivers pero no hay botón para
-// actualizarlos"): descarga + instala el driver puntual vía la misma API
-// COM (Windows Update Agent) que ya se usa para buscarlos -- se vuelve a
-// buscar por criterio (una sesión COM no se puede "guardar" entre llamadas
-// de PowerShell distintas) y se filtra por UpdateID para instalar SOLO el
-// que el usuario eligió, no todo lo pendiente. Instalar un driver requiere
-// privilegios de administrador -- si Atelier no corre elevado, la
-// propia API COM devuelve un error claro (no hace falta que este código
-// intente elevarse él solo); el frontend ofrece igual un botón para abrir
-// Windows Update de forma nativa como alternativa siempre disponible (ver
-// sys_open_windows_update), donde Windows pide la elevación él mismo.
-// FIX (bug reportado -- "no se pudo descargar el driver (código 4)"):
-// código 4 es OperationResultCode.orcFailed de la propia API de Windows
-// Update -- un número pelado ahí no dice nada útil. La causa más común de
-// que la DESCARGA en sí falle (no la instalación, que ya avisaba de la
-// elevación) es que instalar/descargar drivers por esta vía necesita
-// privilegios de administrador -- si Atelier no corre elevado, WUA
-// puede fallar en este paso silenciosamente en vez de tirar una excepción
-// clara. Ahora se chequea la elevación ANTES de intentar nada (evita
-// perder tiempo en un intento condenado) y, además, cualquier ResultCode
-// que sí llegue a devolver se traduce a texto en vez de mostrarse pelado.
+// Descarga e instala un driver con la API de Windows Update. La sesión COM no
+// sobrevive entre llamadas, así que se vuelve a buscar.
 #[cfg(not(windows))]
 #[tauri::command]
 pub async fn sys_install_driver_update(_update_id: String) -> Result<String, String> {
@@ -1470,22 +1255,8 @@ fn is_process_elevated() -> bool {
     false
 }
 
-// NUEVO (pedido implícito -- "actualizar drivers" y "verificar procesos
-// sospechosos" fallan silenciosamente sin admin): en vez de que el
-// usuario tenga que acordarse de cerrar Atelier y reabrirla a mano con
-// "Ejecutar como administrador" cada vez que hace falta, este botón lo
-// hace por él -- relanza el mismo .exe con el verbo "runas" (Windows
-// muestra el UAC de siempre) y cierra esta instancia. Si el usuario
-// cancela el UAC, Windows simplemente no abre la instancia nueva y esta
-// sigue como estaba -- no se cierra hasta confirmar que la nueva arrancó.
-// NUEVO: gateado a Windows -- relanzar TODA la app como administrador
-// (UAC) solo tenía sentido para la actualización de drivers de arriba, que
-// ahora es exclusiva de Windows. En Linux, cualquier operación puntual que
-// necesite privilegios (ej. instalar KDE Connect, ver kdeconnect::kc_install)
-// pide la elevación SOLO para ese comando puntual vía `pkexec` -- correr la
-// interfaz gráfica entera como root es mala práctica en Linux (rompe temas,
-// XDG_RUNTIME_DIR, y es un riesgo de seguridad innecesario), así que no se
-// intenta replicar este mecanismo ahí.
+// Relanza la app como administrador. En Linux no se replica: ejecutar una app
+// gráfica como root es mala práctica.
 #[cfg(not(windows))]
 #[tauri::command]
 pub async fn sys_restart_elevated(_app: AppHandle) -> Result<(), String> {
@@ -1522,9 +1293,8 @@ pub async fn sys_restart_elevated(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-// ══════════════════════════════════════════════════════════════════════════
-//  Info del sistema -- para copiar y pegar en un pedido de soporte
-// ══════════════════════════════════════════════════════════════════════════
+// ── Información del sistema ──
+// Información del sistema para copiar en un pedido de soporte.
 #[tauri::command]
 pub async fn sys_specs_text() -> Result<String, String> {
     let snap = sys_snapshot().await?;
@@ -1545,9 +1315,7 @@ $cs = Get-CimInstance Win32_ComputerSystem
             parts.next().unwrap_or("").trim().to_string(),
         )
     };
-    // NUEVO: equivalente Linux -- nada de esto necesita PowerShell/WMI, son
-    // todo archivos de texto lisos (DMI vía sysfs, expuesto por el kernel)
-    // o el propio binario `uname`, sin shellear nada exclusivo de Windows.
+    // Equivalente Linux: DMI por sysfs y uname.
     #[cfg(not(windows))]
     let (model, os_name, os_version) = {
         let read_dmi = |file: &str| -> String {
@@ -1616,19 +1384,11 @@ pub struct ProcInfo {
     pub path: Option<String>,
     pub cpu_percent: f32,
     pub mem_mb: f64,
-    // NUEVO (pedido del usuario -- columna de disco): KB/s de lectura+
-    // escritura, calculado como la diferencia entre esta lectura y la
-    // anterior -- None en la PRIMERA lectura de un proceso (todavía no
-    // hay "antes" con qué comparar) o si no se pudo abrir su handle
-    // (procesos protegidos del sistema, sin permisos suficientes).
+    // KB/s de lectura y escritura desde la lectura anterior; None en la primera
+    // o si el proceso está protegido.
     pub disk_kbps: Option<f64>,
     pub suspicious: bool,
     pub suspicious_reason: Option<String>,
-    // NUEVO (pedido del usuario -- "separa los procesos del sistema en
-    // una pestaña separada, para que no se mezclen con los procesos con
-    // los que uno sí suele trabajar"): heurística por plataforma -- ver
-    // is_system_process() más abajo. No es infalible (nada que dependa
-    // de nombres/UID lo es del todo), pero cubre bien el caso general.
     pub is_system: bool,
 }
 
@@ -1707,23 +1467,7 @@ fn check_suspicious(name: &str, path: &Option<String>) -> (bool, Option<String>)
     (false, None)
 }
 
-// NUEVO (pedido del usuario -- "separa los procesos del sistema en una
-// pestaña separada, para que no se mezclen con los procesos con los que
-// uno sí suele trabajar"): heurística de "esto es de fondo/del sistema
-// operativo" -- necesariamente distinta por plataforma, no hay una única
-// señal universal.
-//  - Windows: nombre conocido (misma lista que ya usa check_suspicious)
-//    o corre desde \Windows\ -- el mismo criterio de "esto no lo abriste
-//    vos a propósito" que separa Task Manager real en su pestaña
-//    "Procesos en segundo plano".
-//  - Linux: corre con OTRO usuario (root, un daemon con su propia cuenta
-//    de servicio) -- la señal más confiable de "no es tuyo, es del
-//    sistema" en un escritorio Linux normal, donde CASI todo lo que el
-//    usuario abre a propósito corre con su propia sesión. Si por lo que
-//    sea no se pudo leer el UID (proceso ya cerrado, /proc con permisos
-//    raros), se cae a mirar si corre desde una carpeta típica del
-//    sistema (/usr/lib, /usr/libexec, etc.) o si ni siquiera tiene un
-//    ejecutable resoluble (threads de kernel, como "[kworker/0:1]").
+// Heurística de «proceso del sistema», distinta en cada plataforma.
 #[cfg(windows)]
 fn is_system_process(_pid: u32, name: &str, path: &Option<String>) -> bool {
     let lower_name = name.to_lowercase();
@@ -1768,18 +1512,8 @@ fn is_system_process(pid: u32, _name: &str, path: &Option<String>) -> bool {
     }
 }
 
-// FIX (bug reportado -- "la info de CPU da saltos demasiado grandes cuando
-// no se ha abierto nada"): sysinfo devuelve cpu_usage() normalizado "a la
-// Linux/top" -- 100% es UN núcleo lleno, así que puede llegar a 100 ×
-// núcleos. Un proceso de fondo cualquiera (Windows Search, Defender,
-// telemetría, lo que sea) que ocupe un núcleo entero por una fracción de
-// segundo entre dos sondeos ya pinta un salto a 100% aunque en los hechos
-// sea un parpadeo insignificante en una máquina de varios núcleos -- el
-// Administrador de tareas de Windows, en cambio, siempre normaliza contra
-// el total de núcleos (100% = la máquina entera al palo), que es lo que
-// cualquier usuario espera ver y além se ve mucho menos "nervioso" por
-// construcción (la misma ráfaga de un núcleo entero se ve como ~8% en una
-// máquina de 12 hilos, no como 100%). Se replica esa misma convención aquí.
+// sysinfo da 100% por núcleo; se divide por el número de núcleos, como el
+// Administrador de tareas.
 static PROC_CPU_COUNT: once_cell::sync::Lazy<f32> =
     once_cell::sync::Lazy::new(|| sysinfo::System::new_all().cpus().len().max(1) as f32);
 
@@ -1819,9 +1553,7 @@ pub fn sys_list_processes() -> Vec<ProcInfo> {
         .collect();
     out.sort_by(|a, b| b.cpu_percent.partial_cmp(&a.cpu_percent).unwrap_or(std::cmp::Ordering::Equal));
 
-    // NUEVO: PIDs que ya no aparecieron esta vuelta (proceso cerrado) no
-    // tienen sentido dejarlos acumulando en el mapa de "lectura anterior"
-    // para siempre -- se podan cada refresco.
+    // Se descartan los PID que ya no existen.
     if let Ok(mut prev) = IO_PREV.lock() {
         let alive: std::collections::HashSet<u32> = out.iter().map(|p| p.pid).collect();
         prev.retain(|pid, _| alive.contains(pid));
@@ -1841,18 +1573,8 @@ pub fn sys_list_processes() -> Vec<ProcInfo> {
 static IO_PREV: once_cell::sync::Lazy<Mutex<std::collections::HashMap<u32, (u64, std::time::Instant)>>> =
     once_cell::sync::Lazy::new(|| Mutex::new(std::collections::HashMap::new()));
 
-// FIX (bug reportado -- "VirusTotal dice 'no se reconoce la ruta' en TODOS
-// los procesos sospechosos, cuando no habían cerrado"): sysinfo::Process::
-// exe() vuelve None bastante seguido en Windows -- no porque el proceso
-// haya cerrado, sino porque sysinfo internamente pide más acceso del que
-// hace falta (VM_READ) para resolverlo, algo que muchos procesos (sobre
-// todo los que corren con otro usuario/privilegio, justo el tipo que más
-// interesa poder verificar) no conceden. QueryFullProcessImageNameW es la
-// misma API que usa el propio Explorador de Windows para "Abrir ubicación
-// del archivo" en el Administrador de tareas -- solo necesita
-// PROCESS_QUERY_LIMITED_INFORMATION (el mismo permiso mínimo que ya usa
-// process_io_bytes de aquí abajo), así que sirve de red de seguridad
-// cuando sysinfo se queda corto.
+// sysinfo::Process::exe() suele devolver None en Windows porque pide más
+// permisos de los necesarios; este respaldo usa el acceso limitado.
 #[cfg(windows)]
 fn query_full_image_path(pid: u32) -> Option<String> {
     use windows::Win32::Foundation::CloseHandle;
@@ -1893,16 +1615,7 @@ fn process_io_bytes(pid: u32) -> Option<u64> {
         }
     }
 }
-// FIX (bug reportado -- "los procesos de disco no los detecta, aparecen
-// como -"): esto devolvía None siempre en Linux -- /proc/[pid]/io existe
-// para cualquier proceso PROPIO (y para procesos ajenos si Atelier
-// corre como el mismo usuario, que es el caso normal de escritorio;
-// procesos de otro usuario/root siguen devolviendo None aquí, mismo
-// criterio de "protegido, no se pudo leer" que ya tenía la versión de
-// Windows). read_bytes/write_bytes son los contadores de I/O real a
-// disco que el kernel reporta (a diferencia de rchar/wchar, que también
-// cuentan lecturas que salieron de caché sin tocar el disco) -- mismo
-// concepto que GetProcessIoCounters del lado de Windows.
+// read_bytes y write_bytes son E/S real a disco.
 #[cfg(not(windows))]
 fn process_io_bytes(pid: u32) -> Option<u64> {
     let text = std::fs::read_to_string(format!("/proc/{pid}/io")).ok()?;
@@ -1950,15 +1663,8 @@ struct GpuProcEntry {
     percent: f32,
 }
 
-// FIX (bug reportado -- "los procesos de GPU no los detecta, aparecen
-// como -"): best-effort para NVIDIA vía "nvidia-smi pmon" (mismo criterio
-// que gpu_snapshot de arriba) -- "-c 1" pide UNA sola muestra y termina
-// solo, no hay que matar ningún proceso colgado esperando. La columna
-// "sm" (uso del "streaming multiprocessor", el motor de cómputo/3D) es
-// el equivalente más cercano a lo que Windows llama "% de GPU" por
-// proceso. Sin nvidia-smi (no hay GPU NVIDIA, o drivers nouveau) se
-// devuelve un mapa vacío, igual que antes -- el frontend ya lo tolera
-// bien, simplemente no muestra ese dato para ningún proceso.
+// Uso de GPU por proceso con nvidia-smi pmon (una sola muestra). Sin NVIDIA
+// devuelve un mapa vacío.
 #[cfg(not(windows))]
 #[tauri::command]
 pub async fn sys_gpu_per_process() -> std::collections::HashMap<u32, f32> {
@@ -2057,17 +1763,8 @@ pub fn sys_open_file_location(path: String) -> Result<(), String> {
     Ok(())
 }
 
-// FIX (bug reportado -- "la función de abrir la carpeta del proceso no
-// funciona en Linux"): esto SIEMPRE shelleaba "explorer" (el Explorador
-// de archivos de Windows), que directamente no existe en Linux -- fallaba
-// con un ENOENT crudo cada vez. org.freedesktop.FileManager1 es el
-// estándar de verdad de freedesktop.org para "mostrame este archivo
-// seleccionado en tu administrador de archivos" -- lo implementan Dolphin
-// (KDE), Nautilus/Files (GNOME), Nemo (Cinnamon) y varios más, cada uno
-// como servicio DBus de sesión con esa misma interfaz. Si ninguno
-// responde (o dbus-send no está instalado), el respaldo es simplemente
-// abrir la carpeta CONTENEDORA con xdg-open -- no deja el archivo
-// puntual resaltado, pero funciona en cualquier escritorio.
+// FileManager1 (D-Bus) resalta el archivo; si no está disponible, xdg-open abre
+// la carpeta.
 #[cfg(not(windows))]
 #[tauri::command]
 pub fn sys_open_file_location(path: String) -> Result<(), String> {
@@ -2138,17 +1835,8 @@ fn temp_dirs() -> Vec<std::path::PathBuf> {
             dirs.push(std::path::PathBuf::from(w).join("Temp"));
         }
     }
-    // NUEVO (bug reportado -- "Impulsar no hace nada en Linux"): esto
-    // buscaba TEMP/WINDIR, variables que no existen en Linux -- temp_dirs()
-    // devolvía vacío, así que sys_scan_temp/sys_clean_temp no tenían nada
-    // para mostrar. El equivalente real (y SEGURO -- ver el porqué abajo)
-    // es ~/.cache: es justo la carpeta que la propia especificación XDG
-    // define para "datos no esenciales que cualquier app puede regenerar
-    // sola" -- cachés de navegador, miniaturas, paquetes descargados, etc.
-    // A propósito NO se toca /tmp: es compartida por TODO el sistema (no
-    // solo por este usuario), varias apps guardan ahí sockets/locks de
-    // procesos que siguen corriendo, y limpiarla a fondo puede romper algo
-    // que esté activo en ese momento -- un riesgo que ~/.cache no tiene.
+    // En Linux solo se limpia ~/.cache: borrar otras carpetas temporales con
+    // apps abiertas es arriesgado.
     #[cfg(not(windows))]
     {
         if let Some(cache) = dirs::cache_dir() {
@@ -2244,30 +1932,9 @@ pub async fn sys_clean_temp() -> TempScanResult {
     TempScanResult { total_mb: freed as f64 / 1024.0 / 1024.0, file_count: removed }
 }
 
-// Apps al iniciar Windows -- "deshabilitar" NO usa el mecanismo interno
-// (indocumentado) de Windows (StartupApproved) -- en cambio, se mueve el
-// valor de registro a un nombre con prefijo propio ("AlejoToolsDisabled_")
-// o el acceso directo a una subcarpeta propia ("Deshabilitado (Alejo
-// Tools)") -- así el mecanismo es 100% propio, reversible con solo mirar
-// este código, sin depender de un formato binario no documentado de
-// Windows que podríamos interpretar mal.
-//
-// BUG GRAVE (reportado -- "cada vez que enciendo el PC se abre sola una
-// carpeta"): esa subcarpeta de "deshabilitados" se creaba DENTRO de la
-// carpeta real de Inicio de Windows (Join-Path $startupFolder '...'). Eso
-// es exactamente lo que NO había que hacer -- Windows ejecuta CADA
-// elemento que encuentra directo adentro de esa carpeta al iniciar
-// sesión, sin importar si es un acceso directo, un programa o una
-// subcarpeta común -- y "ejecutar" una carpeta significa abrirla en el
-// Explorador. O sea: el propio mecanismo pensado para dejar accesos
-// directos inertes terminaba siendo, él mismo, una entrada de inicio más
-// (que encima no hace nada útil, solo abre una ventana molesta). Ahora la
-// carpeta de guardado vive en los datos propios de Atelier
-// (app_config_dir, ver disabled_startup_dir) -- afuera por completo de
-// cualquier carpeta que Windows recorra al iniciar sesión -- y
-// migrate_legacy_disabled_startup_folder() se encarga, una sola vez al
-// arrancar la app, de mover lo que haya quedado mal ubicado de instalaciones
-// anteriores a la ubicación nueva y correcta.
+// Apps al iniciar Windows. Deshabilitar no usa StartupApproved (sin documentar):
+// se renombra el valor de registro o se mueve el acceso directo a una carpeta
+// propia, de forma reversible.
 #[cfg(windows)]
 const STARTUP_DISABLED_PREFIX: &str = "AlejoToolsDisabled_";
 const STARTUP_DISABLED_FOLDER: &str = "Deshabilitado (Alejo Tools)";
@@ -2276,13 +1943,9 @@ fn disabled_startup_dir(app: &AppHandle) -> Option<std::path::PathBuf> {
     app.path().app_config_dir().ok().map(|d| d.join(STARTUP_DISABLED_FOLDER))
 }
 
-/// Corrige instalaciones donde la carpeta de "deshabilitados" haya
-/// quedado (por el bug de arriba) directo adentro de la carpeta de Inicio
-/// real de Windows -- mueve cada archivo a la ubicación nueva y correcta,
-/// y borra la subcarpeta vieja para que Windows deje de intentar
-/// "ejecutarla" (abrirla) en cada inicio de sesión. Se llama una vez al
-/// arrancar la app (setup() en lib.rs); no hace nada si no encuentra
-/// rastros del problema.
+/// Mueve a su ubicación correcta los accesos directos deshabilitados que
+/// versiones anteriores dejaron dentro de la carpeta de Inicio (Windows los abría
+/// en cada sesión).
 pub fn migrate_legacy_disabled_startup_folder(app: &AppHandle) {
     let Some(startup_dir) = dirs_startup_folder() else { return };
     let legacy = startup_dir.join(STARTUP_DISABLED_FOLDER);
@@ -2311,18 +1974,8 @@ fn dirs_startup_folder() -> Option<std::path::PathBuf> {
     })
 }
 
-// FIX (bug reportado -- "2 checks sin descripción, no se activan"): un
-// solo struct con #[serde(rename = "...")] en Mayúscula NO es "solo para
-// leer el JSON de PowerShell" -- serde aplica el rename en las DOS
-// direcciones (deserializar Y serializar), así que al mandarle esto de
-// vuelta al frontend por IPC, las claves del JSON que llegaba a ui.js eran
-// "Id"/"Name"/"Enabled"/"Source" (mayúscula), pero el JS leía `a.id`/
-// `a.name`/`a.enabled` (minúscula) -- todo undefined, de ahí las filas sin
-// nombre y los toggles que nunca "prendían" (mandaban `id: undefined` al
-// backend). Mismo error exacto se repetía en DriverUpdate e
-// InstalledProgram más abajo. Separar en dos structs -- uno solo para leer
-// el JSON de PowerShell (mayúscula), otro solo para mandarle al frontend
-// (minúscula, como el resto de la app) -- corta el problema de raíz.
+// Dos structs: serde aplica rename al leer y al escribir; uno lee las mayúsculas
+// de PowerShell y otro habla con el frontend.
 #[derive(Deserialize)]
 struct StartupAppPs {
     #[serde(rename = "Id")]
@@ -2344,11 +1997,7 @@ pub struct StartupApp {
     pub command: String,
     pub enabled: bool,
     pub source: String,
-    // NUEVO (pedido del usuario -- "añade un icono frente a cada app que
-    // inicia junto al sistema"): mismo criterio "pista, no el ícono ya
-    // extraído" que ya usa InstalledProgram.icon_source -- el frontend
-    // pide cada uno por separado con sys_program_icon a medida que la
-    // fila entra en pantalla.
+    // Pista para pedir el ícono aparte (sys_program_icon).
     pub icon_source: Option<String>,
 }
 
@@ -2517,20 +2166,8 @@ pub async fn sys_set_startup_app_enabled(_app: AppHandle, id: String, enabled: b
 #[cfg(windows)]
 #[tauri::command]
 pub async fn sys_list_startup_apps(app: AppHandle) -> Result<Vec<StartupApp>, String> {
-    // FIX (bug reportado -- "solo tiene 2 apps, no las que tengo realmente
-    // al iniciar Windows"): esto solo miraba las claves Run de 64 bits
-    // (HKCU/HKLM) y la carpeta de Inicio -- se quedaba afuera:
-    //   (a) HKLM\...\WOW6432Node\...\Run, donde se registran la MAYORÍA de
-    //       apps de 32 bits en un Windows de 64 bits (todavía muy común),
-    //   (b) las tareas programadas con un disparador "al iniciar sesión" --
-    //       desde hace años, la forma preferida de Windows para que una app
-    //       arranque sola (Steam, Discord, NVIDIA, OneDrive, impresoras,
-    //       etc. la usan en vez de una clave Run). Esto es justo lo mismo
-    //       que junta la pestaña "Aplicaciones de inicio" del Administrador
-    //       de tareas real -- se replica ese mismo criterio (tareas con
-    //       disparador de tipo logon, afuera de \Microsoft\Windows\ para no
-    //       inundar la lista con tareas de mantenimiento del propio sistema
-    //       que el usuario no puede ni querría tocar).
+    // Fuentes: claves Run de 64 y 32 bits, carpetas de Inicio y tareas
+    // programadas de inicio de sesión fuera de \Microsoft\Windows\.
     let script = format!(
         r#"
 $ErrorActionPreference = 'SilentlyContinue'
@@ -2579,11 +2216,8 @@ $out | ConvertTo-Json -Compress
 "#,
         disabled_prefix = STARTUP_DISABLED_PREFIX,
         prefix_len = STARTUP_DISABLED_PREFIX.len(),
-        // Ruta ABSOLUTA de verdad (no un nombre relativo a resolver con
-        // Join-Path adentro del propio Startup, como pasaba antes -- ver
-        // el comentario grande junto a STARTUP_DISABLED_PREFIX) -- vive en
-        // los datos propios de Atelier, afuera de cualquier carpeta
-        // que Windows recorra al iniciar sesión.
+        // Ruta absoluta, fuera de las carpetas que Windows recorre al iniciar
+        // sesión.
         disabled_folder = disabled_startup_dir(&app)
             .map(|p| p.to_string_lossy().replace('\'', "''"))
             .unwrap_or_default(),
@@ -2643,11 +2277,6 @@ if ($v) {{
             }
         }
         "folder" | "folder-disabled" => {
-            // FIX (bug reportado -- "se abre sola una carpeta al
-            // encender la PC"): $disabledFolder ahora es una ruta
-            // absoluta afuera de la carpeta real de Inicio (ver el
-            // comentario grande junto a STARTUP_DISABLED_PREFIX) -- ya no
-            // se arma con Join-Path adentro de $startupFolder.
             let disabled_folder = disabled_startup_dir(&app)
                 .map(|p| p.to_string_lossy().replace('\'', "''"))
                 .ok_or_else(|| "No se pudo resolver la carpeta de datos de Atelier".to_string())?;
@@ -2662,11 +2291,6 @@ if (Test-Path $src) {{ Move-Item -Path $src -Destination $dst -Force }}"#,
                 enabled_ps = if enabled { "$true" } else { "$false" }
             )
         }
-        // NUEVO: tareas programadas con disparador de inicio de sesión (ver
-        // el comentario grande en sys_list_startup_apps) -- a diferencia de
-        // las claves Run, Task Scheduler ya tiene su propio concepto nativo
-        // de habilitada/deshabilitada (Enable-ScheduledTask/Disable-
-        // ScheduledTask), no hace falta ningún truco de mover/renombrar.
         "task" => {
             let (task_path, task_name) = match name.split_once("::") {
                 Some((p, n)) => (p, n),
@@ -2694,21 +2318,12 @@ pub struct HealthItem {
     pub label: String,
     pub status: String, // "ok" | "warn" | "bad"
     pub detail: String,
-    // NUEVO (pedido del usuario -- "que al hacer clic me envíe a la
-    // herramienta para arreglar eso"): qué sección de la propia
-    // herramienta Sistema atiende este chequeo -- el frontend usa esto
-    // para hacer scroll + resaltar esa sección al hacer clic en la fila.
+    // Sección de Sistema que atiende este chequeo.
     pub category: String, // "recursos" | "impulsar" | "procesos"
 }
 
-// NUEVO: batería (si el equipo tiene una -- lee directo de
-// /sys/class/power_supply/BAT*, el mismo lugar del que se alimentan los
-// applets de batería de cualquier escritorio Linux, sin depender de
-// ningún gestor de energía puntual). Reporta carga actual + un
-// porcentaje de "salud" estimado (capacidad máxima real contra la de
-// fábrica -- toda batería de litio pierde capacidad con el tiempo, esto
-// es justo lo que "salud de la batería" mide en cualquier laptop/celular
-// moderno) cuando el driver expone esos contadores.
+// Batería desde /sys/class/power_supply: carga y salud estimada si el driver
+// expone los contadores.
 #[cfg(not(windows))]
 fn battery_health_check() -> Option<HealthItem> {
     let base = std::path::Path::new("/sys/class/power_supply");
@@ -2783,11 +2398,7 @@ pub async fn sys_health_check(app: AppHandle) -> Vec<HealthItem> {
         });
     }
 
-    // NUEVO (pedido del usuario -- "añade más funciones de chequeo de
-    // salud"): memoria SWAP -- uso alto y sostenido es la señal clásica
-    // de que la RAM física ya no alcanza (el sistema está "paginando" a
-    // disco, mucho más lento). Sin swap configurada (0 total) no tiene
-    // sentido reportar nada -- ni bien ni mal, directamente se omite.
+    // Sin swap configurada no se informa.
     {
         let mut guard = SYS.lock().ok();
         if let Some(guard) = guard.as_mut() {
@@ -2809,11 +2420,6 @@ pub async fn sys_health_check(app: AppHandle) -> Vec<HealthItem> {
         }
     }
 
-    // NUEVO: temperatura de CPU, si el sensor correspondiente está
-    // disponible (no todos los equipos lo exponen igual -- portátiles y
-    // placas de escritorio varían mucho aquí). Se toma la lectura MÁS ALTA
-    // entre todos los sensores con "cpu"/"core"/"package" en su nombre en
-    // vez de listar cada núcleo por separado, que sería ruido para esto.
     {
         let components = sysinfo::Components::new_with_refreshed_list();
         let hottest = components
@@ -2836,10 +2442,6 @@ pub async fn sys_health_check(app: AppHandle) -> Vec<HealthItem> {
         }
     }
 
-    // NUEVO: tiempo encendido sin reiniciar -- muchos problemas raros
-    // (fugas de memoria acumuladas, drivers colgados) se resuelven solos
-    // con un reinicio; no es "malo" tener uptime alto, pero vale la pena
-    // señalarlo como sugerencia después de varios días seguidos.
     {
         let uptime_days = sysinfo::System::uptime() as f64 / 86400.0;
         items.push(HealthItem {
@@ -2854,11 +2456,6 @@ pub async fn sys_health_check(app: AppHandle) -> Vec<HealthItem> {
         });
     }
 
-    // NUEVO: batería (si el equipo tiene una -- una PC de escritorio
-    // simplemente no reporta nada aquí). Lee directo de
-    // /sys/class/power_supply, el mismo lugar del que se alimentan los
-    // applets de batería de cualquier escritorio Linux -- no hace falta
-    // ninguna dependencia nueva para esto.
     #[cfg(not(windows))]
     if let Some(item) = battery_health_check() {
         items.push(item);
@@ -2898,16 +2495,9 @@ pub async fn sys_health_check(app: AppHandle) -> Vec<HealthItem> {
     items
 }
 
-// ══════════════════════════════════════════════════════════════════════════
-//  Desinstalación profunda -- lista programas instalados, dispara SU
-//  desinstalador (nunca uno silencioso propio -- cada instalador tiene su
-//  propia UI/pasos, no hay un "modo silencioso universal" seguro), y
-//  después busca restos (carpetas con nombre parecido en las ubicaciones
-//  típicas) para que el usuario decida qué limpiar.
-// ══════════════════════════════════════════════════════════════════════════
-// FIX (bug reportado -- "lista vacía, solo la caja gris de desinstalar"):
-// mismo error de rename-en-las-dos-direcciones que StartupAppRaw/
-// DriverUpdate más arriba.
+// ── Desinstalación profunda ──
+// Desinstalación profunda: lanza el desinstalador del propio programa y después
+// busca restos en las ubicaciones típicas.
 #[derive(Deserialize)]
 struct InstalledProgramPs {
     #[serde(rename = "DisplayName")]
@@ -2931,13 +2521,7 @@ pub struct InstalledProgram {
     pub version: Option<String>,
     pub install_location: Option<String>,
     pub uninstall_string: Option<String>,
-    // NUEVO (pedido del usuario -- "me gustaría que vaya cargando los
-    // íconos de cada app"): no se manda el ÍCONO ya extraído aquí (sería
-    // lento -- 100+ programas, cada uno con su propio .exe/.dll para leer)
-    // -- se manda solo esta "pista" de dónde sacarlo, y el frontend pide
-    // cada ícono por separado (ver sys_program_icon) a medida que la fila
-    // entra en pantalla, para que la lista aparezca al toque y los íconos
-    // se vayan viendo después.
+    // Pista para pedir el ícono aparte (sys_program_icon).
     pub icon_source: Option<String>,
 }
 
@@ -3019,9 +2603,7 @@ fn extract_icon_png(icon_source: &str) -> Option<String> {
             let _ = DestroyIcon(hicon);
             return None;
         }
-        // GetIconInfo() devuelve bitmaps propios (copias) que hay que
-        // liberar a mano cuando ya no hagan falta -- se guardan aquí para
-        // borrarlos al final, sea cual sea el resultado.
+        // GetIconInfo entrega copias de los bitmaps que hay que liberar.
         let color_bmp = info.hbmColor;
         let mask_bmp = info.hbmMask;
         let cleanup = |color_bmp: HBITMAP, mask_bmp: HBITMAP, hicon: HICON| {
@@ -3047,10 +2629,7 @@ fn extract_icon_png(icon_source: &str) -> Option<String> {
             return None;
         }
 
-        // FIX (auditoría -- mismo hueco que capture.rs: handles de GDI sin
-        // chequear antes de usarlos). No es memory-unsafe (GDI devuelve un
-        // handle inválido, no vuela memoria), pero sin este chequeo se
-        // seguía intentando dibujar sobre un DC que puede no existir.
+        // Se validan los handles de GDI antes de usarlos.
         let hdc_screen = GetDC(None);
         if hdc_screen.is_invalid() {
             cleanup(color_bmp, mask_bmp, hicon);
@@ -3111,23 +2690,10 @@ fn extract_icon_png(icon_source: &str) -> Option<String> {
         Some(format!("data:image/png;base64,{b64}"))
     }
 }
-// ══════════════════════════════════════════════════════════════════════════
-//  Ícono real de una app en Linux -- pedido del usuario ("añade los iconos
-//  de las apps también en desinstalación profunda", y reusado aquí también
-//  para los procesos del administrador de tareas y las apps de inicio, que
-//  pedían lo mismo). No hay nada parecido a "extraer el ícono embebido en
-//  el ejecutable" en Linux (los .exe/.dll de Windows lo llevan adentro,
-//  los binarios ELF no) -- la convención real es freedesktop.org: cada app
-//  que se instala con un .desktop declara su ícono ahí (Icon=, un nombre
-//  temático como "firefox" o directo una ruta absoluta), y ESE ícono se
-//  busca después en los directorios de temas de íconos estándar.
-//
-//  El índice de .desktop -> Icon se arma UNA sola vez por sesión (queda en
-//  memoria) -- recorrer /usr/share/applications entero en cada fila de una
-//  lista de 100+ programas sería lento sin necesidad; el costo de que no
-//  se entere de una app instalada DESPUÉS de abrir Atelier (hasta el
-//  próximo reinicio de la app) es un trade-off razonable.
-// ══════════════════════════════════════════════════════════════════════════
+// ── Íconos de apps en Linux ──
+// Íconos en Linux: se resuelven desde los archivos .desktop y los temas de
+// íconos. El índice se construye una vez; las apps instaladas después aparecen
+// al reiniciar.
 #[cfg(not(windows))]
 mod linux_icon {
     use std::collections::HashMap;
@@ -3212,10 +2778,7 @@ mod linux_icon {
         icon_value_to_path(&icon_value)
     }
 
-    /// Público a propósito -- StartupApp/InstalledProgram a veces ya
-    /// traen el valor CRUDO del campo Icon= de un .desktop propio (no un
-    /// nombre de app para buscar en el índice), así que extract_icon_png
-    /// necesita poder probar esto DIRECTO antes de caer al índice.
+    /// Valor de Icon= de un .desktop: puede ser una ruta directa.
     pub fn icon_value_to_path(icon_value: &str) -> Option<PathBuf> {
         let p = Path::new(icon_value);
         if p.is_absolute() {
@@ -3263,12 +2826,8 @@ mod linux_icon {
     }
 }
 
-// NUEVO: `icon_source` puede ser DOS cosas bien distintas según quién lo
-// mande -- un nombre de app/paquete/proceso a buscar en el índice de
-// .desktop (ProcInfo, InstalledProgram de pacman), o el valor CRUDO del
-// campo Icon= que un .desktop de autostart YA declaró (StartupApp) --
-// probar la resolución DIRECTA primero cubre el segundo caso sin
-// confundirlo con una búsqueda de nombre de app.
+// icon_source puede ser un nombre a buscar en el índice o un valor Icon= de un
+// .desktop.
 #[cfg(not(windows))]
 fn extract_icon_png(icon_source: &str) -> Option<String> {
     let path = linux_icon::icon_value_to_path(icon_source).or_else(|| linux_icon::resolve_icon_file(icon_source))?;
@@ -3352,12 +2911,6 @@ mod linux_packages {
                 }
             }
             if let Some(name) = name {
-                // NUEVO (pedido del usuario -- "añade los iconos de las
-                // apps también en desinstalación profunda"): el nombre
-                // del PAQUETE es la mejor pista que hay aquí para
-                // encontrar su ícono -- coincide con el nombre del
-                // .desktop en la enorme mayoría de los casos (ver
-                // linux_icon::resolve_icon_file, extract_icon_png).
                 let icon_source = Some(name.clone());
                 result.push(super::InstalledProgram {
                     uninstall_string: Some(format!("pacman:{name}")),
@@ -3377,13 +2930,8 @@ mod linux_packages {
         if !which("pkexec").await {
             return Err("Necesita \"pkexec\" (polkit) para pedir la contraseña de administrador -- no está instalado".to_string());
         }
-        // -Rns: el paquete + sus dependencias que ya no las necesita nadie
-        // más + los archivos de configuración que dejó (equivalente más
-        // cercano a "desinstalación profunda" que tiene pacman) --
-        // --noconfirm porque esto corre sin terminal detrás de pkexec (no
-        // hay dónde escribir "s" a una confirmación interactiva); la
-        // confirmación real ya pasó del lado del frontend antes de llamar
-        // a esto (ver el confirm() en Sistema/ui.js).
+        // -Rns elimina también dependencias huérfanas y configuración; la
+        // interfaz confirma antes.
         let status = Command::new("pkexec")
             .args(["pacman", "-Rns", "--noconfirm", name])
             .status()
@@ -3470,13 +3018,8 @@ fn leftover_roots() -> Vec<String> {
         .flatten()
         .collect()
     }
-    // NUEVO: los equivalentes de Linux a "carpetas donde un instalador
-    // pudo haber dejado algo" -- config, datos, y caché del USUARIO
-    // (~/.config, ~/.local/share, ~/.cache). A propósito no se incluyen
-    // rutas de todo el sistema (/etc, /usr/share) -- borrar ahí de forma
-    // masiva sin ser el propio gestor de paquetes es mucho más arriesgado
-    // que el peor caso en Windows, y desinstalar un paquete con pacman/apt/
-    // dnf YA se encarga de esos archivos correctamente.
+    // Carpetas de usuario donde pueden quedar restos. No se incluyen rutas del
+    // sistema: de eso se encarga el gestor de paquetes.
     #[cfg(not(windows))]
     {
         [dirs::config_dir(), dirs::data_dir(), dirs::cache_dir()]
@@ -3523,19 +3066,8 @@ pub fn sys_delete_leftover(path: String) -> Result<(), String> {
     }
 }
 
-// ══════════════════════════════════════════════════════════════════════════
-//  APAGAR EL EQUIPO EN X TIEMPO
-// ══════════════════════════════════════════════════════════════════════════
-// NUEVO (pedido del usuario -- botón en Sistema para apagar el PC en X
-// tiempo, con contador y opción de cancelar). A propósito NO es un timer
-// interno de esta app (setTimeout/tokio::sleep) que dispare el apagado él
-// mismo -- eso se perdería apenas cierras Atelier, que es exactamente lo
-// contrario de lo que alguien espera de "programar un apagado" (la gracia
-// es poder cerrar todo y que el equipo se apague solo más tarde). En cambio,
-// esto delega en el apagado programado que el propio sistema operativo ya
-// sabe hacer -- sigue en pie sin importar qué le pase a Atelier después.
-// El contador que se ve en la UI (Sistema/ui.js) es solo visual, calculado
-// contra la hora en la que se programó; cancelar de verdad pasa por aquí.
+// ── Apagado programado ──
+// Apagado programado del sistema.
 #[cfg(windows)]
 #[tauri::command]
 pub fn sys_schedule_shutdown(minutes: u32) -> Result<(), String> {
@@ -3558,14 +3090,7 @@ pub fn sys_cancel_shutdown() -> Result<(), String> {
     Ok(())
 }
 
-// FIX (Linux -- apagar de verdad, sin sudo): "shutdown -h" es el mismo
-// comando de systemd que ya usa el propio menú de apagado de KDE/GNOME --
-// en una sesión gráfica activa, la política de polkit por defecto
-// (org.freedesktop.login1.power-off) lo permite sin pedir contraseña, así
-// que no hace falta relanzar Atelier con privilegios para esto (a
-// diferencia de instalar drivers en Windows, ver sys_restart_elevated).
-// "+N" son minutos para systemd -- 0 no es un valor válido ahí, así que ese
-// caso puntual (apagar "ya") usa "now" en su lugar.
+// logind permite apagar sin contraseña; «ya» usa "now".
 #[cfg(not(windows))]
 #[tauri::command]
 pub fn sys_schedule_shutdown(minutes: u32) -> Result<(), String> {

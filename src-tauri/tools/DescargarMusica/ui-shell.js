@@ -1,19 +1,5 @@
-// ui-shell.js: Fusión de Audio Downloader + Explorador de Canciones
-// (pedido explícito del usuario) en una sola herramienta con 2 pestañas,
-// Descargar primero -- mismo patrón visual que ya usa Music Metadata
-// Updater con sus pestañas Actualizar/Escanear.
-//
-// Ni ui.js (Audio Downloader) ni ui-explorer.js (Explorador de Canciones)
-// se tocaron por dentro para esto: get_tool_ui (ver lib.rs) concatena los
-// tres archivos en el mismo scope de ejecución, así que sus respectivos
-// registerRenderer("downloader", ...) y registerRenderer("explorer", ...)
-// ya corrieron y quedaron guardados en el registro global apenas este
-// script arranca -- getRenderer(...) (recién agregado a los parámetros
-// que main.js inyecta, ver loadToolUi) los recupera aquí para dibujar cada
-// uno dentro de su propia pestaña.
-//
-// tool.json de esta carpeta ahora tiene "input": "musichub" -- por eso
-// hace falta este tercer renderer con esa clave exacta.
+// Contenedor con las pestañas Descargar y Explorar (input "musichub" en
+// tool.json).
 (function () {
 
 registerRenderer("musichub", {
@@ -41,12 +27,8 @@ registerRenderer("musichub", {
         // todavía no haya entrado a esa pestaña ni una vez.
         getRenderer("downloader").render(tool, dlPanel);
 
-        // Explorar, en cambio, se monta RECIÉN al entrar por primera vez a
-        // esa pestaña -- su render() dispara de una una búsqueda de
-        // recomendaciones (Last.fm/YouTube), y antes de la fusión eso solo
-        // pasaba si el usuario abría esa herramienta a propósito. Montarla
-        // de una aquí metería ese tráfico de red también para quien solo
-        // quiere descargar y nunca toca "Explorar".
+        // Explorar se monta al entrar por primera vez: al montarse ya consulta
+        // la red.
         let exMounted = false;
         function mountExplorerIfNeeded() {
             if (exMounted) return;

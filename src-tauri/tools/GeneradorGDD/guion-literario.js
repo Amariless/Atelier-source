@@ -13,10 +13,6 @@
         { id: "revision", label: "Revisión", abbr: "REV" },
         { id: "final", label: "Final", abbr: "FIN" },
     ];
-    // NUEVO (pedido del usuario -- "mejora el apartado de personajes...
-    // con subtítulos como historia, información personal, físico, vida,
-    // actitud, biografía... uno elige qué ponerle"): lista sugerida de
-    // secciones -- el usuario elige cuáles agregar, no son obligatorias.
     const SECCIONES_SUGERIDAS = ["Historia", "Información personal", "Físico", "Vida", "Actitud", "Biografía", "Motivación", "Arco narrativo", "Relaciones clave", "Secretos"];
 
     const S = {
@@ -41,7 +37,7 @@
         S.capitulos.forEach(c => {
             if (c.estado === undefined) c.estado = "borrador";
             if (c.notas === undefined) c.notas = "";
-            delete c.metaPalabras; // NUEVO: se eliminó "Meta" (pedido del usuario -- "quita eso de meta")
+            delete c.metaPalabras;
         });
         if (!Array.isArray(S.personajes)) S.personajes = [];
         S.personajes.forEach(p => { if (!Array.isArray(p.secciones)) p.secciones = []; if (p.imagen === undefined) p.imagen = null; });
@@ -362,9 +358,6 @@
         if (label) label.innerHTML = `${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? ": " + U.esc(S.autor) : "") : "Sin título -- configúralo en \"Documento de Diseño\""}`;
         refreshComboBadge();
     }
-    // NUEVO (pedido del usuario -- "las herramientas de preproducción no
-    // están bien conectadas"): ver la nota gemela en guion.js -- mismo
-    // cartelito de "vinculado a X" junto al título.
     async function refreshComboBadge() {
         const label = root && root.querySelector("#gl-proyecto-label");
         if (!label) return;
@@ -505,12 +498,6 @@
                 </div>
               </div>
               <div class="gn-right">
-                <!-- NUEVO: botón de modo enfoque flotante en posición FIJA
-                     (pedido del usuario -- "no debería moverse cuando se
-                     usa, antes debería volverse semitransparente y solo
-                     verse bien al acercar el mouse") -- vive afuera del
-                     flujo normal para no desplazarse cuando otros
-                     elementos se ocultan/aparecen. -->
                 <button type="button" class="gl-foco-fab" id="gl-foco-btn" title="Modo enfoque -- solo el texto, sin distracciones (Esc para salir)">${U.icon("fit_screen")}</button>
                 ${S.vista === "personajes" ? (p ? `
                 <div class="gl-pj-wrap">
@@ -697,10 +684,6 @@
                 else if (btn.dataset.saveact === "combinado") U.openCombinedModal({ tipo: "guion-literario", getCurrent: () => ({ filename: S.archivoActual, titulo: S.titulo || S.archivoActual }), onChange: refreshComboBadge });
             };
         });
-        // NUEVO (pedido del usuario -- "el sistema de guardado necesita
-        // también un botón de 'nuevo'"): a diferencia de "Eliminar", nunca
-        // toca el disco -- solo limpia lo que se está editando ahora,
-        // dejando cualquier guion literario ya guardado intacto.
         $("gl-new-btn").onclick = () => {
             if ((S.capitulos.length || S.personajes.length) && !confirm("¿Empezar un guion literario nuevo? Los cambios sin guardar del actual se pierden (esto no borra ningún archivo ya guardado).")) return;
             S.capitulos = []; S.personajes = []; S.relaciones = []; S.activaIdx = 0; S.archivoActual = null;
@@ -724,14 +707,8 @@
         };
     }
 
-    // NUEVO (pedido del usuario -- "permite compartir datos (listas de
-    // personajes...) entre documentos de un proyecto combinado"): mismo
-    // mecanismo que ya tiene guion.js -- suma (por nombre) el roster de
-    // personajes del proyecto combinado vinculado con el de aquí, sin
-    // pisar ni borrar ninguno de los dos lados. Antes esto existía SOLO en
-    // guion.js a pesar de que Guion Literario también tiene su propia
-    // lista de personajes -- quedaba fuera de la sincronización sin
-    // ningún motivo real.
+    // Fusiona por nombre los personajes del proyecto combinado con los de este
+    // documento.
     async function sincronizarPersonajesProyecto() {
         if (!S.archivoActual) { alert("Guarda este guion literario primero -- solo se puede sincronizar un documento ya guardado."); return; }
         const projects = await U.listCombinedProjects();

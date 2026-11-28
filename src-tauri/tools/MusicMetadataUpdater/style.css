@@ -174,10 +174,6 @@
     cursor: pointer;
     white-space: nowrap;
 }
-/* Desplegable de "Forzar re-búsqueda para" -- antes era una fila
-   fija con hasta 8 checkboxes siempre visibles, ahora un botón que abre un
-   panel flotante (mismo patrón visual que cualquier otro popover de la
-   app: absolute + sombra, se cierra solo al clickear afuera). */
 .md-force-dropdown { position: relative; }
 .md-force-panel {
     position: absolute; top: calc(100% + 4px); left: 0; z-index: 20;
@@ -289,18 +285,8 @@
 .md-artist-name { font-size: 13px; font-weight: 500; color: var(--text-primary,#e0e0e0); }
 .md-artist-count { font-family: var(--font-mono,'JetBrains Mono',monospace); font-size: 11px; color: var(--text-muted,#666); }
 /* ── Tabla canciones ── */
-/* La versión anterior apretaba columnas solo por debajo
-   de 820px de VIEWPORT (@media) -- pero @media mide la ventana ENTERA, no
-   el ancho real disponible aquí, que ya viene descontado por el sidebar de
-   herramientas (200px de mínimo, ver #sidebar en styles.css) y el padding
-   del panel. Con la ventana en su tamaño por defecto (900px), el viewport
-   nunca bajaba de 820px aunque el espacio real para la tabla fuera bastante
-   menor a eso -- el modo "apretado" nunca se activaba, y Año/Letra/Portada
-   quedaban afuera. Ahora el tamaño compacto es la base siempre (no depende
-   de ningún breakpoint de viewport), y min-width baja lo suficiente para
-   entrar en el ancho real disponible con la ventana en su tamaño de
-   fábrica. Si la ventana se achica más todavía, el scroll horizontal de
-   .md-detail-body sigue ahí como respaldo. */
+/* @media mide la ventana entera, no el ancho disponible: la tabla tiene un
+   ancho mínimo y desplazamiento horizontal. */
 .md-song-table { width: 100%; min-width: 600px; border-collapse: collapse; font-size: 12.5px; font-family: var(--font-mono,'JetBrains Mono',monospace); }
 /* Los encabezados llevan fondo sólido: al hacer scroll las filas pasan por debajo y no deben verse a través. */
 .md-song-table thead th {
@@ -426,9 +412,7 @@
 }
 .md-dup-del-btn:hover:not(:disabled) { background: rgba(224,82,82,.1); border-color: var(--error,#e05252); }
 .md-dup-del-btn:disabled { opacity: .4; cursor: not-allowed; }
-/* ══════════════════════════════════════════════════════════════
-   Marca de advertencia: ASCII "!" rojo (punto 4, reemplaza al ⚠️)
-══════════════════════════════════════════════════════════════ */
+/* Marca de advertencia. */
 .md-warn-mark {
     color: var(--error,#e05252);
     font-weight: 900;
@@ -449,7 +433,6 @@
 .md-size-th.sortable { cursor: pointer; user-select: none; }
 .md-size-th.sortable:hover { color: var(--theme-accent,#f0a500); }
 .md-size-th.filtered::after { content: " ●"; color: var(--theme-accent,#f0a500); font-size: 8px; }
-/* Mini menú de filtro por clic derecho en un encabezado (punto 7) */
 .md-ctx-menu {
     position: fixed; z-index: 2000;
     background: var(--bg-sidebar,#0e0e0e); border: 1px solid var(--border,#2a2a2a);
@@ -574,9 +557,6 @@
     place-items: center;
 }
 .md-modal-close:hover { color: var(--text-primary); background: var(--bg-hover); }
-/* Wrapper de búsqueda + cuerpo con scroll genéricos: usados por el modal
-   de selección de género (escáner #4); los modales de letra/portada tienen
-   su propio contenido a medida y no los necesitan. */
 .md-modal-search-wrap { padding: 10px 16px 0; flex-shrink: 0; }
 .md-modal-body {
     padding: 8px 0;
@@ -586,11 +566,9 @@
 }
 .md-modal-body::-webkit-scrollbar { width: 3px; }
 .md-modal-body::-webkit-scrollbar-thumb { background: var(--border,#2a2a2a); }
-/* ── Editor de letra con numeración de renglones (escáner #1) ──
-   El <textarea> y la columna de números tienen que compartir EXACTAMENTE
-   la misma font-family/font-size/line-height/padding vertical para que
-   cada número quede a la altura de su renglón -- cualquier diferencia ahí
-   los desalinea. */
+/* ── Editor de letra ── */
+/* El área de texto y la columna de números comparten fuente, tamaño e
+   interlineado o se desalinean. */
 .md-lyrics-editor {
     flex: 1; display: flex; min-height: 200px; max-height: 400px;
     overflow: hidden;
@@ -688,10 +666,7 @@
     font-family: var(--font-mono,'JetBrains Mono',monospace);
     font-size: 10px; color: var(--text-muted,#777); text-align: center;
 }
-/* ── Picker de fuentes para re-descargar una canción (metadata #5) ──
-   Mismo espíritu que el picker de portadas de arriba, pero en lista (no
-   grilla) porque cada fila necesita lugar para reproducir + una barra de
-   progreso, no solo una miniatura. */
+/* ── Selector de fuentes ── */
 .md-modal-wide { width: min(720px, 92vw); }
 .md-song-picker-body {
     display: flex; flex-direction: column; gap: 2px;
@@ -750,10 +725,8 @@
 }
 .md-song-replace-btn:hover { color: var(--theme-accent,#f0a500); border-color: var(--theme-accent,#f0a500); background: var(--bg-hover,#1a1a1a); }
 .md-song-replace-btn svg { width: 16px; height: 16px; fill: currentColor; }
-/* La vista grande de +2s de mouse encima ya NO es un
-   transform DENTRO de la grilla (quedaba recortada por el overflow del
-   modal, que es chico a propósito) -- es un overlay aparte, portado a
-   <body>, así nunca lo recorta ningún contenedor con scroll. */
+/* La vista ampliada va en <body> para que ningún contenedor con scroll la
+   recorte. */
 .md-cover-zoom-portal {
     position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%);
     z-index: 3000; pointer-events: none;
@@ -772,9 +745,7 @@
     max-height: 72vh;
     object-fit: contain;
 }
-/* ══════════════════════════════════════════════════════════════
-   Picker de género con buscador (escáner #4)
-══════════════════════════════════════════════════════════════ */
+/* ── Selector de género ── */
 .md-genre-row {
     padding: 7px 12px;
     font-size: 13px;
@@ -785,9 +756,7 @@
 }
 .md-genre-row:last-child { border-bottom: none; }
 .md-genre-row:hover { background: var(--bg-hover,#1a1a1a); color: var(--theme-accent,#f0a500); }
-/* ══════════════════════════════════════════════════════════════
-   Filtro genérico "columna < valor" de la pestaña Tamaño (escáner #7)
-══════════════════════════════════════════════════════════════ */
+/* ── Filtro por columna ── */
 .md-qf-group {
     display: flex; align-items: center; gap: 6px;
     padding: 3px 8px;

@@ -34,23 +34,10 @@ const S = {
     gpuPerProcess: {},
     gpuPollTimer: null,
     suspiciousOnly: false,
-    // NUEVO (pedido del usuario -- "que yo pueda hacer clic en cada
-    // columna para poder filtrar por esa columna en orden alfabético/
-    // menor a mayor o viceversa"): reemplaza el arrastrar-para-reordenar
-    // de antes (esa "mano" que aparecía al pasar el mouse era el cursor
-    // "grab" de esa función) -- un clic en un encabezado ordena por esa
-    // columna, otro clic invierte el sentido.
     procSortCol: "cpu",
     procSortDir: "desc", // "asc" | "desc"
-    // NUEVO (pedido del usuario -- "separa los procesos del sistema en
-    // una pestaña separada"): sub-pestaña DENTRO de "Procesos" -- ver
-    // p.is_system (systool.rs).
     procSubTab: "user", // "user" | "system"
-    // NUEVO (pedido del usuario -- "un panel visual que me permita ver
-    // los procesos en tiempo real... como el de Windows"): historial en
-    // memoria (últimos N puntos) de cada snapshot para dibujar las
-    // gráficas de Recursos -- se descarta al cerrar la app, no hace
-    // falta persistirlo en ningún lado.
+    // Historial para las gráficas; no se guarda.
     perfHistory: { cpu: [], mem: [], gpu: [], disk: [] },
     tempInfo: null,
     cleaningTemp: false,
@@ -73,18 +60,8 @@ function escHtml(s) {
     return (s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-// ══════════════════════════════════════════════════════════════════════════
-//  NUEVO (pedido del usuario -- "Impulsar" -- "haz que no funcione con esas
-//  notificaciones web"): alert()/confirm() son diálogos nativos del propio
-//  navegador -- en una app empaquetada con WebView2 se ven exactamente como
-//  lo que son, una alerta de página web (con su propio chrome, título,
-//  bloquea toda la ventana). toast()/confirmModal() son el reemplazo propio
-//  de la app -- una notificación chica en la esquina que aparece/desaparece
-//  con una animación, y un modal propio para confirmar, ambos con la
-//  misma paleta/estilo del resto de Atelier en vez de la del sistema
-//  operativo. Se usan primero en "Impulsar" (limpiar temporales, apps de
-//  inicio) que es donde se pidió explícitamente.
-// ══════════════════════════════════════════════════════════════════════════
+// ── Avisos y confirmaciones ──
+// Avisos propios en lugar de alert()/confirm() del webview.
 function toast(message, kind) {
     let host = document.getElementById("sis-toast-host");
     if (!host) {
@@ -97,9 +74,7 @@ function toast(message, kind) {
     el.className = `sis-toast sis-toast--${kind === "error" ? "error" : "ok"}`;
     el.innerHTML = `${icon(kind === "error" ? "warning" : "check_circle")}<span>${escHtml(message)}</span>`;
     host.appendChild(el);
-    // Fuerza un reflow antes de agregar la clase "show" -- si no, el
-    // navegador puede fusionar el estado inicial y el final en un solo
-    // frame y la transición de entrada nunca se ve.
+    // Fuerza un reflow para que la transición de entrada se vea.
     void el.offsetWidth;
     el.classList.add("sis-toast--show");
     setTimeout(() => {
@@ -170,17 +145,8 @@ function debounce(fn, ms) {
     };
 }
 
-// ══════════════════════════════════════════════════════════════════════════
-//  Pestañas -- NUEVO (pedido del usuario -- "hay tantas opciones en la
-//  herramienta de sistema, ordénalas en pestañas, como administrador de
-//  tareas, apariencia y demás"): todas las secciones existentes siguen
-//  siendo las mismas (mismos ids, mismo renderizado) -- lo único nuevo aquí
-//  es un panel por pestaña que las agrupa y un selector arriba, en vez de
-//  una sola columna larguísima con todo junto. Los íconos de las 8
-//  pestañas son todos reciclados de ICON_NAMES -- ya existía uno para cada
-//  tema (developer_board para recursos, list para procesos, etc.), no
-//  hizo falta agregar ninguno nuevo.
-// ══════════════════════════════════════════════════════════════════════════
+// ── Pestañas ──
+// Una pestaña por grupo de secciones.
 const TABS = [
     { id: "recursos", label: "Recursos", icon: "developer_board" },
     { id: "procesos", label: "Administrador de tareas", icon: "list" },
@@ -229,11 +195,7 @@ async function applyPendingTabJump() {
         if (pending && TABS.some(t => t.id === pending)) switchTab(pending);
     } catch (e) { /* no debería fallar nunca -- si pasa, simplemente se queda en la pestaña que ya tenía */ }
 }
-// Cubre el caso "Sistema YA era la herramienta activa cuando se clickeó
-// el acceso directo de la bandeja" -- ahí main.js corta camino en
-// selectTool() (activeTool?.id===tool.id) y ni render() ni onShow()
-// llegan a correr de nuevo, así que la única señal que SÍ llega es este
-// mismo evento que tray.rs ya manda para CUALQUIER "Abrir panel".
+// También se atiende si Sistema ya era la herramienta activa.
 let _trayTabListenerWired = false;
 function wireTrayTabListener() {
     if (_trayTabListenerWired) return;
@@ -247,15 +209,8 @@ function wireTrayTabListener() {
 function fmtGb(v) { return `${v.toFixed(1)} GB`; }
 function pctClass(p) { return p >= 90 ? "danger" : p >= 70 ? "warn" : ""; }
 
-// ══════════════════════════════════════════════════════════════════════════
-//  Gráficas en vivo -- NUEVO (pedido del usuario -- "un panel visual que me
-//  permita ver los procesos en tiempo real de cosas como la GPU (y su % de
-//  uso total), CPU, discos, etc. (Como el de Windows)"). Historial chico en
-//  memoria (S.perfHistory, ver arriba) -- se pierde al cerrar la pestaña,
-//  no hace falta guardarlo en ningún lado, es solo "los últimos minutos".
-//  Canvas simple a mano (sin ninguna librería de gráficos) -- una sola
-//  línea rellena por gráfica, exactamente lo que hace falta aquí.
-// ══════════════════════════════════════════════════════════════════════════
+// ── Gráficas en vivo ──
+// Gráficas en canvas con un historial corto en memoria.
 const PERF_HISTORY_MAX = 60; // ~90s a 1.5s por muestra (CPU/RAM/GPU) -- de sobra para ver una tendencia reciente
 const PERF_SERIES = [
     { key: "cpu", label: "CPU", color: "#4da3ff", fixedMax: 100, fmt: v => `${v.toFixed(0)}%` },
@@ -383,13 +338,8 @@ function startPolling() {
     S.pollTimer = setInterval(refreshSnapshot, 1500);
 }
 
-// NUEVO (pedido del usuario -- "que se apaguen/suspendan estos procesos en
-// segundo plano cuando la herramienta no está abierta"): solo para el par
-// de en vivo -- el monitor de recursos y la lista de procesos/GPU --, que
-// son los dos que sondean cada 1.3-5s SIN que el usuario los esté mirando.
-// A propósito NO toca el filtro de color, "mantener despierta" ni el
-// brillo: esos SÍ tienen que seguir activos aunque la pestaña esté oculta
-// (son el efecto que el usuario pidió, no un costo de fondo accidental).
+// Con la herramienta oculta solo se pausan los sondeos en vivo; filtro de color,
+// mantener despierta y brillo siguen activos.
 function stopPolling() {
     clearInterval(S.pollTimer);
     S.pollTimer = null;
@@ -427,17 +377,8 @@ function renderMonitors() {
         const slider = row.querySelector("[data-slider]");
         const pctLabel = row.querySelector("[data-pctlabel]");
         if (!slider) return;
-        // DDC/CI habla por un canal I2C físico -- mandarle un pedido por CADA
-        // pixel de arrastre (lo que hacía esto antes, "en vivo") lo
-        // satura y lo hace fallar/saltar. Ahora TODOS los sliders se
-        // debouncean -- el panel interno (WMI) un poco más relajado (cada
-        // llamada shellea PowerShell, ~200ms), el DDC/CI más ajustado
-        // (llamada Win32 directa, pero igual necesita respiro entre
-        // pedidos -- ver la nota grande junto a DDC_LOCK en systool.rs).
-        // "wmi-panel" (Windows) y "lddc-" (Linux, ddcutil) shellean un
-        // proceso externo por pedido -- necesitan más respiro que un
-        // llamado Win32 directo (los "ddc-" de Windows) o una escritura de
-        // archivo sysfs (los "bl-" de Linux).
+        // Los sliders se aplican con retardo: DDC/CI se satura con un pedido por
+        // cada píxel; WMI y ddcutil necesitan más margen.
         const isSlow = id === "wmi-panel" || id.startsWith("lddc-");
         const send = debounce(v => invoke("sys_set_brightness", { id, value: v }).catch(() => {}), isSlow ? 150 : 90);
         slider.addEventListener("input", () => {
@@ -467,14 +408,7 @@ async function doRevertAll() {
     if (btn) { btn.disabled = false; btn.innerHTML = `${icon("close")} Revertir todo`; }
 }
 
-// Chequea una sola vez al abrir la herramienta -- si no está
-// elevada, muestra la franja con el botón para reabrir como admin.
-// "reabrir como administrador" es un mecanismo de Windows (UAC) que
-// no tiene sentido en Linux -- relanzar TODA la interfaz gráfica como root
-// vía pkexec es mala práctica ahí (rompe temas/XDG_RUNTIME_DIR, riesgo de
-// seguridad innecesario) y de todos modos lo único que dependía de esto
-// (instalar drivers) ya no existe en Linux -- ver sys_restart_elevated en
-// systool.rs. La franja directamente no se muestra en esta plataforma.
+// Elevar permisos solo aplica a Windows.
 async function checkElevation() {
     const bar = q("sis-elevate-bar");
     if (!bar) return;
@@ -520,11 +454,6 @@ async function doSuspend() {
 const COLOR_MODES = [
     { id: "off", label: "Ninguno", icon: "close" },
     { id: "grayscale", label: "Escala de grises", icon: "contrast" },
-    // NUEVO (pedido del usuario -- "añade un modo más de filtro de
-    // pantalla"): mismo modo que trae de fábrica "Filtros de color" de
-    // Windows -- escala de grises pero invertida (blanco↔negro), pensado
-    // para reducir fatiga visual con poca luz más que la escala de grises
-    // normal.
     { id: "grayscale_inverted", label: "Escala de grises invertida", icon: "tune" },
     { id: "reading", label: "Modo lectura", icon: "menu_book" },
     { id: "invert", label: "Invertir colores", icon: "invert_colors" },
@@ -674,11 +603,8 @@ function renderDrivers() {
         list.innerHTML = `<div class="sis-empty">${icon("check_circle")} No se encontró ninguna actualización de driver pendiente según Windows Update.</div>`;
         return;
     }
-    // NUEVO (bug reportado -- "encuentra drivers pero no hay botón para
-    // actualizarlos"): botón "Instalar" por cada uno (ver
-    // sys_install_driver_update en systool.rs) + un link siempre visible a
-    // Windows Update de verdad como alternativa, ya que instalar un driver
-    // necesita permisos de administrador que Atelier puede no tener.
+    // Botón por driver y enlace a Windows Update: instalar requiere
+    // administrador.
     list.innerHTML = S.driverResults.map(d => `
         <div class="sis-driver-item" data-updateid="${escHtml(d.update_id)}">
             <div class="sis-driver-body">
@@ -851,12 +777,7 @@ async function refreshGpuPerProcess() {
     renderProcesses();
 }
 
-// NUEVO (bug reportado -- "demora alrededor de 2s entre cada
-// actualización"): bajado de 2500 a 1300ms -- se puede achicar sin miedo
-// porque el otro lado (sys_list_processes) ahora normaliza el % de CPU
-// contra el total de núcleos en vez de por núcleo individual (ver el
-// comentario junto a PROC_CPU_COUNT en systool.rs), así que sondear más
-// seguido ya no amplifica ruido, solo hace que la lista se sienta más viva.
+// El porcentaje de CPU ya llega normalizado por número de núcleos.
 function startProcessPolling() {
     clearInterval(S.procPollTimer);
     clearInterval(S.gpuPollTimer);
@@ -873,13 +794,6 @@ function stopProcessPolling() {
     S.gpuPollTimer = null;
 }
 
-// FIX (bug reportado -- "sale una mano al poner el mouse encima de un
-// proceso"): eso era el cursor "grab" del arrastrar-para-reordenar
-// columnas -- reemplazado por lo que el usuario pidió en su lugar: un
-// clic en un encabezado ordena la lista por esa columna (alfabético para
-// Nombre, numérico para el resto), otro clic invierte el sentido. El
-// orden de las columnas en sí queda fijo (ya no hace falta arrastrar
-// nada).
 function setProcSort(col) {
     if (S.procSortCol === col) {
         S.procSortDir = S.procSortDir === "asc" ? "desc" : "asc";
@@ -927,16 +841,6 @@ function paintProcessIcons(wrap) {
 function procCellHtml(p, col) {
     switch (col) {
         case "name":
-            // FIX (bug reportado -- "dice 'se parece mucho a' pero no dice a
-            // qué"): antes el motivo vivía DENTRO del mismo contenedor que ya
-            // tenía white-space:nowrap + text-overflow:ellipsis para el
-            // nombre -- con un nombre largo, apenas quedaba lugar y el texto
-            // del motivo se cortaba a los pocos caracteres (a veces justo
-            // después de la comilla de apertura, pareciendo vacío). Ahora
-            // nombre y motivo son dos líneas separadas, cada una con su
-            // propio recorte + el texto completo siempre disponible al
-            // pasar el mouse (title=), en vez de compartir una sola línea
-            // angosta entre los dos.
             return `<div class="sis-proc-name-cell">
                 <span class="sis-proc-icon" data-proc-icon="${escHtml(p.path || p.name)}">${icon("apps")}</span>
                 <div class="sis-proc-name-text">
@@ -988,10 +892,6 @@ function renderProcesses() {
     const filter = S.procFilter.trim().toLowerCase();
     let rows = S.processes.filter(p => !filter || p.name.toLowerCase().includes(filter));
     if (S.suspiciousOnly) rows = rows.filter(p => p.suspicious);
-    // NUEVO (pedido del usuario -- "separa los procesos del sistema en
-    // una pestaña separada"): sub-pestaña DENTRO de esta sección -- ver
-    // p.is_system (systool.rs) y el selector "Mis procesos"/"Procesos
-    // del sistema" en el HTML (render()).
     rows = rows.filter(p => (S.procSubTab === "system") === !!p.is_system);
     rows = [...rows].sort(compareProcesses);
     const susCount = rows.filter(p => p.suspicious).length;
@@ -1031,12 +931,7 @@ function renderProcesses() {
         };
     });
 
-    // NUEVO (pedido del usuario -- "alguna herramienta para verificar si
-    // ese proceso es real o no"): calcula el hash SHA256 del ejecutable
-    // aquí mismo (sin mandar el archivo a ningún lado) y abre su ficha en
-    // VirusTotal, que YA lo tiene indexado por hash si alguna vez lo vio
-    // -- si no lo conoce, VirusTotal ofrece subirlo ahí mismo, decisión
-    // del usuario, no algo que dispare esta app sola.
+    // Abre la ficha del archivo en VirusTotal por su hash; no se sube nada.
     wrap.querySelectorAll("[data-verifypid]").forEach(btn => {
         btn.onclick = async () => {
             const pid = parseInt(btn.dataset.verifypid, 10);
@@ -1113,9 +1008,6 @@ function renderStartupApps() {
         wrap.innerHTML = `<div class="sis-empty">No se encontró ninguna app configurada para iniciar junto con el sistema.</div>`;
         return;
     }
-    // NUEVO (pedido del usuario -- "añade un icono frente a cada app que
-    // inicia junto al sistema"): mismo mecanismo de siempre -- pista +
-    // caché compartida con Desinstalación/Procesos (_programIconCache).
     wrap.innerHTML = S.startupApps.map(a => `
         <div class="sis-startup-row">
             <button type="button" class="ui-btn sm sis-toggle-btn" data-toggle-id="${escHtml(a.id)}" title="${a.enabled ? "Deshabilitar" : "Habilitar"}">
@@ -1161,11 +1053,6 @@ async function doHealthCheck() {
     renderHealth();
 }
 
-// NUEVO (pedido del usuario -- "que al hacer clic me envíe a la
-// herramienta para arreglar eso"): cada fila lleva la "category" que
-// manda el backend (ver HealthItem en systool.rs) -- clickearla hace
-// scroll suave hasta esa sección y la resalta un instante para que quede
-// claro adónde saltó.
 function jumpToSection(sectionId) {
     // "sectionId" (recursos/impulsar/procesos) coincide
     // 1 a 1 con el id de la pestaña que contiene esa sección -- primero
@@ -1211,14 +1098,7 @@ async function loadInstalledPrograms() {
     renderInstalledPrograms();
 }
 
-// NUEVO (pedido del usuario -- "que vaya cargando los íconos de cada app,
-// además de que cada línea tenga intercalado un color ligeramente distinto
-// para que sea más fácil reconocerlo"): caché en memoria por "icon_source"
-// -- si dos programas apuntan al mismo .exe (poco común, pero pasa con
-// suites que instalan varios accesos directos desde el mismo lanzador), no
-// hace falta volver a leer el archivo dos veces; y si el usuario reabre
-// esta sección de nuevo en la misma sesión, los íconos ya extraídos no se
-// vuelven a pedir.
+// Caché de íconos de la sesión.
 const _programIconCache = {};
 
 function renderInstalledPrograms() {
@@ -1241,10 +1121,7 @@ function renderInstalledPrograms() {
             <button type="button" class="ui-btn sm dng sis-btn sis-btn-danger sis-btn-small" data-uninstall-i="${i}" ${p.uninstall_string ? "" : "disabled"}>${icon("delete")} Desinstalar</button>
         </div>`).join("");
 
-    // Los íconos se piden DESPUÉS de pintar la lista (no antes) -- así la
-    // lista aparece al toque con el ícono genérico de relleno, y cada
-    // ícono real se va reemplazando solo, uno por uno, a medida que
-    // termina de extraerse (nunca bloquea el resto de la fila).
+    // Los íconos se cargan después de pintar la lista.
     S.installedPrograms.forEach((p, i) => {
         if (!p.icon_source) return;
         const paint = dataUrl => {
@@ -1278,9 +1155,8 @@ function renderInstalledPrograms() {
                 await invoke("sys_launch_uninstaller", { uninstallString: p.uninstall_string });
                 S.selectedProgram = p.name;
                 if (isWindows()) {
-                    // El desinstalador de Windows sigue corriendo por su
-                    // cuenta después de que esto vuelve -- hay que darle
-                    // tiempo antes de preguntar si ya terminó.
+                    // El desinstalador sigue en marcha al volver: se espera
+                    // antes de preguntar.
                     setTimeout(() => {
                         if (confirm(`¿Ya terminaste de desinstalar "${p.name}"? Si confirmas, busco restos que haya dejado (carpetas con nombre parecido).`)) {
                             doFindLeftovers(p.name);
@@ -1368,14 +1244,7 @@ async function loadHotkey() {
     if (span) span.textContent = S.hotkey;
 }
 
-// NUEVO (pedido del usuario -- "no hagas que el usuario escriba el atajo a
-// mano, agrega un botón que detecte lo que presiona y sobreescriba el
-// binding viejo solo"): en vez de un campo de texto libre (que dejaba
-// escribir cualquier cosa, incluyendo combinaciones inválidas que recién se
-// descubrían al fallar el guardado), este botón escucha la PRÓXIMA
-// combinación de teclas real que el usuario presione y la guarda sola, sin
-// un paso de "Guardar" aparte -- exactamente como graban el atajo la
-// mayoría de los programas (OBS, Discord, etc).
+// Captura la siguiente combinación de teclas y la guarda.
 const HOTKEY_MODIFIER_KEYS = new Set(["Control", "Alt", "Shift", "Meta", "OS"]);
 function keyEventToHotkeyPart(e) {
     if (e.key.length === 1) return e.key.toUpperCase();
@@ -1492,23 +1361,11 @@ registerRenderer("sistema", {
       <button type="button" class="ui-btn sm dng sis-btn sis-btn-danger" id="sis-revert-btn">${icon("close")} Revertir todo</button>
     </div>
 
-    <!-- NUEVO (pedido del usuario -- "actualizar drivers" y "verificar
-         procesos sospechosos" fallaban sin decir por qué): Windows le
-         niega esas dos cosas a cualquier app que no corra elevada, sin
-         avisar con claridad -- esta franja aparece SOLO si hace falta
-         (sys_is_elevated devuelve false) y ofrece reabrir con un clic en
-         vez de que el usuario tenga que acordarse de hacerlo a mano cada
-         vez. -->
     <div class="sis-elevate-bar hidden" id="sis-elevate-bar">
       <span class="sis-hint">${icon("warning")} Atelier no está corriendo como administrador -- "Instalar" (drivers) y verificar algunos procesos protegidos no van a funcionar hasta que lo esté.</span>
       <button type="button" class="ui-btn sm sis-btn" id="sis-elevate-btn">Reabrir como administrador</button>
     </div>
 
-    <!-- NUEVO (pedido del usuario -- "hay tantas opciones en la
-         herramienta de sistema, ordénalas en pestañas, como administrador
-         de tareas, apariencia y demás"): selector de pestañas + un panel
-         por pestaña (ver TABS/switchTab más arriba) -- las secciones de
-         aquí abajo son las mismas de siempre, solo agrupadas. -->
     <div class="ui-tabs sis-tabs" id="sis-tabs"></div>
 
     <div class="sis-tab-panel" data-tab-panel="recursos">
@@ -1520,12 +1377,7 @@ registerRenderer("sistema", {
         </div>
       </div>
 
-      <!-- NUEVO (pedido del usuario -- "un panel visual que me permita ver
-           los procesos en tiempo real de cosas como la GPU (y su % total
-           de uso), CPU, discos, etc. (Como el de Windows)"): cuatro
-           gráficas en vivo, mismos datos que ya se pedían de todos modos
-           (sys_snapshot + la suma de disk_kbps de cada proceso) -- ver
-           pushPerfSample/renderPerfGraphs más arriba. -->
+      <!-- Gráficas en vivo con los datos de sys_snapshot y el disco por proceso. -->
       <div class="sis-section">
         <div class="sis-section-header">${icon("monitor")} Actividad en tiempo real</div>
         <div class="sis-section-body">
@@ -1585,10 +1437,6 @@ registerRenderer("sistema", {
       <div class="sis-section" id="sis-section-procesos">
         <div class="sis-section-header">${icon("list")} Procesos activos <span class="sis-badge hidden" id="sis-proc-susbadge"></span></div>
         <div class="sis-section-body">
-          <!-- NUEVO (pedido del usuario -- "separa los procesos del
-               sistema en una pestaña separada más abajo, para que no se
-               mezclen con los procesos con los que uno sí suele
-               trabajar"): sub-selector -- ver p.is_system (systool.rs). -->
           <div class="sis-segmented" id="sis-proc-subtabs">
             <button type="button" class="ui-btn sm sis-btn sis-btn-toggle active" id="sis-procsub-user" data-procsub="user">Mis procesos</button>
             <button type="button" class="ui-btn sm sis-btn sis-btn-toggle" id="sis-procsub-system" data-procsub="system">Procesos del sistema</button>
@@ -1625,14 +1473,6 @@ registerRenderer("sistema", {
           ${isWindows() ? `
           <div class="sis-hint">Filtro de color de pantalla (se apaga solo al cerrar Atelier):</div>
           <div class="sis-segmented" id="sis-color-modes"></div>` : ""}
-          <!-- NUEVO (pedido del usuario -- "arreglar píxeles muertos"): abre
-               una ventanita aparte, sin bordes y siempre encima (ver
-               sys_open_dead_pixel_fixer, systool.rs), con ruido de colores
-               cambiando todo el tiempo -- se arrastra tomándola de
-               cualquier punto (no solo un borde) para ponerla justo sobre
-               el píxel sospechoso, y con doble clic pasa a pantalla
-               completa de verdad (un clic, espacio o Enter la vuelve a
-               bajar). Ver deadpixel.html para el detalle. -->
           <div class="sis-hint" style="margin-top:6px;">Ruido de colores para intentar destrabar un píxel muerto/pegado:</div>
           <div class="sis-row">
             <button type="button" class="ui-btn sm sis-btn" id="sis-deadpixel-btn">${icon("monitor")} Arreglar píxeles muertos</button>
@@ -1652,13 +1492,8 @@ registerRenderer("sistema", {
         </div>
       </div>
 
-      <!-- NUEVO (pedido del usuario -- botón para apagar el PC en X tiempo,
-           con contador y opción de cancelar desde aquí mismo). A propósito
-           programa el apagado REAL del sistema operativo (ver
-           sys_schedule_shutdown, systool.rs) en vez de un timer interno de
-           esta app -- así sigue en pie aunque cierres Atelier antes de
-           que llegue la hora, que es todo el sentido de "programar" un
-           apagado. El contador de aquí es solo visual. -->
+      <!-- El apagado lo programa el sistema operativo y sigue aunque se cierre la
+           app; el contador es informativo. -->
       <div class="sis-section">
         <div class="sis-section-header">${icon("power_settings_new")} Apagar el equipo</div>
         <div class="sis-section-body">
@@ -1697,17 +1532,6 @@ registerRenderer("sistema", {
           </div>
           <div class="sis-field">
             <label class="sis-label">Apps al iniciar el sistema</label>
-            <!-- NUEVO (pedido del usuario -- "no sé si esto realmente se
-                 aplica a mi Linux, pues cuando enciendo el PC se reabren
-                 todas las apps que ya tenía abiertas"): esa reapertura es
-                 la RESTAURACIÓN DE SESIÓN de tu escritorio (KDE/GNOME/etc
-                 recuerdan qué tenías abierto y lo vuelven a abrir solos) --
-                 un mecanismo TOTALMENTE distinto de esta lista, que son
-                 las apps registradas para arrancar SOLAS vía el estándar
-                 de "autostart" (.desktop en autostart) sin depender de
-                 qué tenías abierto la vez anterior. Por eso esta lista
-                 puede verse corta/vacía aunque tu PC "abra todo de
-                 nuevo" -- son dos cosas separadas, no un error de aquí. -->
             <div class="sis-hint">Estas son las apps registradas para iniciar SOLAS junto con el sistema (el estándar "autostart" de Linux) -- si además notas que se reabren las apps que tenías abiertas la última vez, eso es la RESTAURACIÓN DE SESIÓN de tu escritorio (KDE/GNOME/etc.), un mecanismo aparte que no se controla desde aquí.</div>
             <div class="sis-startup-list" id="sis-startup-list"></div>
           </div>
@@ -1743,13 +1567,6 @@ registerRenderer("sistema", {
         <div class="sis-section-header">${icon("photo_camera")} Capturas, texto y códigos QR</div>
         <div class="sis-section-body">
           <div class="sis-hint">Todo va directo al portapapeles -- nunca se guarda un archivo en el disco (salvo un PNG temporal y efímero que el reconocimiento de texto necesita para leer la imagen, borrado apenas termina).</div>
-          <!-- NUEVO (pedido del usuario -- "no quiero tener que ir hasta la
-               herramienta para capturar una ventana"): la selección de
-               ventana ahora vive DENTRO de la superposición oscura misma
-               (capture.html) -- pasas el mouse por encima y se resalta, clic
-               para capturarla -- así que el desplegable aparte que había aquí
-               (elegir de una lista + botón "Copiar") quedó redundante, era
-               una segunda forma de hacer lo mismo pero más lenta. Se sacó. -->
           <div class="sis-row">
             <button type="button" class="ui-btn pri sm sis-btn sis-btn-primary" id="sis-cap-screenshot-btn" data-capbtn>${icon("photo_camera")} Capturar pantalla</button>
             <button type="button" class="ui-btn sm sis-btn" id="sis-cap-ocr-btn" data-capbtn>${icon("text_fields")} Escanear texto (OCR)</button>
@@ -1784,15 +1601,7 @@ registerRenderer("sistema", {
         S.activeTab = initialTab;
         renderTabBar();
         switchTab(initialTab);
-        // Sistema es una herramienta "persistente" -- este render() corre UNA sola
-        // vez por sesión, después de eso mostrar el panel de vuelta pasa
-        // por onShow() (ver más abajo), o directamente por NADA si ya
-        // estaba a la vista cuando se clickeó la bandeja (main.js corta
-        // camino ahí, ver selectTool). applyPendingTabJump() se llama
-        // aquí Y en esos otros dos casos para cubrir los tres -- es un
-        // PULL (sys_take_pending_tab), no un evento más, así que no
-        // importa el orden de llegada ni si esto corre antes de que la
-        // pestaña siquiera exista.
+        // render() se ejecuta una vez por sesión (herramienta persistente).
         applyPendingTabJump();
         wireTrayTabListener();
 
@@ -1859,15 +1668,7 @@ registerRenderer("sistema", {
     onOutput() {},
     onDone() {},
 
-    // NUEVO (pedido del usuario -- "que se apaguen/suspendan estos
-    // procesos en segundo plano cuando la herramienta no está abierta"):
-    // Sistema es una herramienta "persistente" (nunca se destruye al
-    // cambiar de pestaña, ver main.js), así que sin este par sus sondeos
-    // en vivo (CPU/RAM/disco cada 1.5s, procesos+GPU cada 1.3-5s) seguían
-    // corriendo de fondo estuviera a la vista o no. Se cortan aquí y se
-    // retoman al volver -- el resto (filtro de color, "mantener
-    // despierta", brillo) sigue como está, a propósito: eso SÍ tiene que
-    // seguir activo con la pestaña oculta.
+    // Herramienta persistente: los sondeos en vivo se pausan al ocultarla.
     onHide() {
         stopPolling();
         stopProcessPolling();

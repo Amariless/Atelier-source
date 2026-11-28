@@ -25,19 +25,10 @@ mod capture;
 /// se abre (ver open_mini_browser): Tauri exige labels únicos por ventana.
 static MINI_BROWSER_COUNTER: AtomicU32 = AtomicU32::new(0);
 
-/// Última posición/tamaño usada por una mini-ventana de búsqueda: se
-/// reaplica la próxima vez que se abre una (general #6).
+/// Última posición y tamaño de las mini ventanas.
 static MINI_BROWSER_BOUNDS: std::sync::Mutex<Option<(i32, i32, u32, u32)>> = std::sync::Mutex::new(None);
 
-/// NUEVO (punto 1 del usuario): solo puede existir UNA mini-ventana a la
-/// vez -- abrir algo nuevo reutiliza (navega) la que ya está abierta en vez
-/// de apilar ventanas nuevas. Se limpia sola cuando esa ventana se cierra
-/// (a mano, con su botón nativo), para que la siguiente búsqueda sepa que
-/// tiene que crear una ventana nueva en vez de intentar reusar una que ya
-/// no existe.
-// FIX (pedido del usuario -- varias ventanas de búsqueda a la vez, ver
-// open_mini_browsers_impl más abajo): antes era una sola ventana opcional
-// -- ahora es una lista, una por fuente abierta a la vez.
+/// Mini ventanas abiertas, una por fuente.
 static MINI_BROWSER: std::sync::Mutex<Vec<tauri::WebviewWindow>> = std::sync::Mutex::new(Vec::new());
 
 
@@ -51,36 +42,15 @@ pub struct ToolInfo {
     pub has_style:   bool,
     pub has_ui:      bool,
     pub ui:          Option<serde_json::Value>,
-    // NUEVO (auditoría: bug real encontrado): este campo faltaba por
-    // completo. tool.json de DescargarMusica/MusicMetadataUpdater/Reloj ya
-    // declaraba "persistent": true desde antes, pero list_tools() nunca lo
-    // leía ni lo incluía en el ToolInfo enviado al JS -- por lo tanto
-    // `tool.persistent` en main.js SIEMPRE era `undefined` (falsy) para
-    // estas tres herramientas, sin importar lo que dijera su tool.json.
-    // Consecuencia real: cada vez que se cambiaba de herramienta y se
-    // volvía, main.js las trataba como NO persistentes y las destruía /
-    // volvía a montar desde cero (ver selectTool() en main.js), perdiendo
-    // cualquier estado en memoria (resultados de espectro, escaneo activo,
-    // descargas en curso de Audio Downloader, temporizador de Reloj, etc.)
-    // Esto también es la causa raíz de que el botón "Analizar espectro de
-    // audio" pareciera "romperse" al cambiar de herramienta y volver: no es
-    // un problema de Python (esa función siempre fue 100% Rust), sino que
-    // toda la herramienta se recreaba de cero, reseteando el estado de JS.
+    // La herramienta no se destruye al cambiar de pestaña (ver "persistent" en
+    // tool.json).
     pub persistent:  bool,
-    // NUEVO (general #3): ícono propio subido por el usuario (ruta absoluta
-    // a un archivo en la carpeta de config de la app) -- si está presente,
-    // el sidebar muestra esta imagen en vez del emoji de "icon". None =
-    // sigue usando el emoji de siempre, comportamiento idéntico a antes.
     pub custom_icon: Option<String>,
 }
 
-// ══════════════════════════════════════════════════════
-//  ÍCONOS PERSONALIZADOS POR HERRAMIENTA (general #3)
-// ══════════════════════════════════════════════════════
-// Guardado aparte de tool.json (que vive dentro del proyecto/instalación y
-// se pisa en cada actualización) -- mismo patrón que api_keys.rs: un JSON
-// en la carpeta de config del usuario, por fuera de todo lo que "Compilar y
-// actualizar" reescribe.
+// ── Íconos propios ──
+// Íconos propios por herramienta, guardados fuera de tool.json (que una
+// actualización pisa).
 fn tool_icons_map_path(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -120,9 +90,8 @@ fn set_tool_icon(app: AppHandle, tool_id: String, source_path: String) -> Result
         .map_err(|e| e.to_string())?
         .join("tool_icons");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    // NUEVO: sufijo con la hora para que el navegador nunca sirva una copia
-    // en caché de un ícono viejo con el mismo nombre de archivo al
-    // reemplazarlo.
+    // Sufijo con la hora: evita que se sirva en caché un ícono anterior con el
+    // mismo nombre.
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
@@ -157,34 +126,7 @@ fn remove_tool_icon(app: AppHandle, tool_id: String) -> Result<(), String> {
 //  HELPERS
 // ══════════════════════════════════════════════════════
 
-// NUEVO (KDE Connect empaquetado): pub(crate) -- kdeconnect.rs (y en el
-// futuro syncthing.rs) necesitan resolver esta misma ruta para encontrar
-// sus binarios vendorizados en tools/<Herramienta>/vendor/, sin duplicar
-// la lógica de dev vs. release aquí.
-//
-// FIX (Linux -- "no tiene ninguna herramienta cuando la abro, a pesar de
-// tener la carpeta de tools" + "le faltan los iconos de la barra de
-// título"): app.path().resource_dir() de Tauri NO es "la carpeta de al
-// lado del ejecutable" en Linux salvo en casos muy puntuales (corriendo
-// desde target/debug|release durante desarrollo, o adentro de un
-// AppImage) -- para cualquier otro caso (justo el nuestro: copiaste el
-// .exe -- perdón, el binario -- + tools/ + resources/ juntos a mano a
-// donde quisiste, portable, como hace Instalar_Atelier.sh, MISMO
-// espíritu que la instalación de Windows) cae directo a un fijo
-// "/usr/lib/atelier" -- la ruta que usaría un paquete .deb/.rpm de
-// verdad instalado por el gestor de paquetes del sistema, que aquí nunca
-// existió. Esa ruta no existe, tools_dir() apuntaba a
-// "/usr/lib/atelier/tools" (que tampoco existe) y list_tools() se
-// quedaba sin nada que leer, en silencio. En Windows el mismo
-// resource_dir() SIEMPRE devuelve la carpeta del propio .exe sin importar
-// cómo llegó ahí (por eso ahí "simplemente andaba") -- para tratar Linux
-// igual (portable, al lado del binario) se resuelve directo desde
-// std::env::current_exe() en vez de confiar en resource_dir().
-//
-// FIX (AppImage -- "abre con Sin herramientas"): adentro del AppImage el
-// binario vive en usr/bin/ y Tauri empaqueta tools/ en usr/lib/<app>/tools,
-// así que al lado del ejecutable no hay nada. Si ahí no está, se usa
-// resource_dir(), que en el AppImage (y en un .deb) sí apunta a esa carpeta.
+// En AppImage y .deb las herramientas viven en la carpeta de recursos.
 pub(crate) fn tools_dir(app: &AppHandle) -> PathBuf {
     if cfg!(dev) {
         return PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tools");
@@ -233,9 +175,9 @@ fn copy_missing(from: &std::path::Path, to: &std::path::Path) {
     }
 }
 
-// Copia a la carpeta de datos lo que antes se guardaba dentro de tools/
-// (solo lo que falte; los originales no se borran). Se ejecuta en cada
-// arranque y es barato: si todo está ya copiado no hace nada.
+// Copia a la carpeta de datos lo que antes se guardaba dentro de tools/ (solo lo
+// que falte; los originales no se borran). Es barato ejecutarlo en cada
+// arranque.
 fn migrate_user_state(app: &AppHandle) {
     let src = tools_dir(app);
     let dst = user_data_dir(app);
@@ -314,9 +256,6 @@ fn list_tools(app: AppHandle) -> Vec<ToolInfo> {
             has_style:   path.join("style.css").exists(),
             has_ui:      path.join("ui.js").exists(),
             ui:          json.get("ui").cloned(),
-            // NUEVO: ahora sí se lee de tool.json. Default false si no está
-            // presente (comportamiento anterior para herramientas que nunca
-            // lo declararon).
             persistent:  json["persistent"].as_bool().unwrap_or(false),
         });
     }
@@ -378,17 +317,7 @@ fn get_tool_ui(app: AppHandle, tool_id: String) -> String {
         }
     }
 
-    // Scripts principales en orden fijo. ui-explorer.js/ui-shell.js
-    // (NUEVO): fusión de Audio Downloader + Explorador de Canciones en una
-    // sola herramienta con pestañas -- si el archivo no existe (cualquier
-    // otra herramienta) simplemente no se agrega nada, igual que ya pasa
-    // con engine.js hoy.
-    // NUEVO (Generador de GDD -- pestañas de más documentos de diseño):
-    // guion/guion-literario/diseno-sonoro/storyboard.js son opcionales
-    // (como todo lo de esta lista) -- cada documento nuevo vive en su
-    // propio archivo en vez de amontonar todo en ui.js, que ya era grande
-    // de por sí. Se cargan DESPUÉS de ui.js porque cada uno registra su
-    // propio módulo dentro de window.GDD_DOCS (definido en ui.js).
+    // Scripts en orden fijo: algunos registran módulos que otros usan.
     for name in [
         "engine.js", "ui.js", "ui-explorer.js", "ui-shell.js",
         "guion.js", "guion-literario.js", "diseno-sonoro.js", "storyboard.js",
@@ -437,9 +366,6 @@ fn pick_paths(folder: bool, multiple: bool, mode: Option<String>) -> Vec<String>
             );
         }
         "any" => {}
-        // NUEVO (general #3): selector de archivo para el ícono personalizado
-        // de una herramienta -- acepta .ico además de los formatos de imagen
-        // comunes.
         "icon" => {
             dialog = dialog.add_filter("Íconos e imágenes", &["ico","png","jpg","jpeg","webp","svg","bmp"]);
         }
@@ -597,31 +523,15 @@ async fn start_dragging(window: tauri::Window) -> Result<(), String> {
     window.start_dragging().map_err(|e| e.to_string())
 }
 
-// NUEVO (pedido del usuario -- "Arreglar píxeles muertos": "que la caja
-// esté siempre por encima de todo"): genérico, igual que start_dragging de
-// arriba -- resuelve solo la ventana que lo invoca. Se reafirma cada
-// pocos segundos desde deadpixel.html en vez de confiar en pedirlo una
-// sola vez al crear la ventana -- algunos gestores de ventanas de Linux
-// (KWin incluido) pueden "bajar" un always-on-top existente apenas otra
-// ventana pide el foco o su propio always-on-top, así que reafirmarlo
-// periódicamente es lo que de verdad lo mantiene ganando ese empate.
+// Siempre encima para la ventana que lo invoca. deadpixel.html lo reafirma
+// periódicamente porque otras ventanas pueden quitarle el primer plano.
 #[tauri::command]
 async fn set_always_on_top(window: tauri::Window, on: bool) -> Result<(), String> {
     window.set_always_on_top(on).map_err(|e| e.to_string())
 }
 
-// NUEVO (bug reportado -- "no aparece el cursor de cambiar tamaño al pasar
-// el mouse por los bordes de la ventana, solo después de hacer clic en la
-// esquina"): esto pasa porque decorations:false le saca a GTK toda la
-// lógica nativa de "zona sensible" en el borde (la que en una ventana CON
-// decoraciones muestra el cursor de redimensionar solo con pasar el mouse
-// cerca del borde) -- clickear medio a ciegas en la esquina puede llegar a
-// funcionar por pura suerte de coordenadas, pero no hay ningún cursor que
-// avise antes. La solución (igual que start_dragging de arriba, mismo
-// patrón) es manejarlo a mano: franjas invisibles en cada borde/esquina
-// (ver #app-resize-zones en index.html/styles.css) con el cursor CSS
-// correcto puesto A PROPÓSITO, que en mousedown piden al propio window
-// manager que tome la redimensión desde ahí.
+// Sin decoraciones nativas no hay bordes sensibles: las franjas del HTML piden
+// al gestor de ventanas que inicie el redimensionado.
 #[tauri::command]
 async fn start_resizing(window: tauri::Window, direction: String) -> Result<(), String> {
     use tauri_runtime::ResizeDirection;
@@ -774,17 +684,9 @@ fn open_url(url: String) -> Result<(), String> {
     open::that(url).map_err(|e| e.to_string())
 }
 
-// ══════════════════════════════════════════════════════════════════════════
-//  AUTOCOMPLETADO DE WEBVIEW2 (general #1)
-// ══════════════════════════════════════════════════════════════════════════
-// FIX: el truco de HTML en main.js (autocomplete="new-password" + quitar
-// "name" de cada <input>) no alcanza -- WebView2 sigue mostrando su propio
-// dropdown con "valores escritos antes" para inputs que conservan un "id"
-// estable (necesario para que el resto del JS de cada herramienta los siga
-// encontrando). No hay forma de apagar esto de forma confiable solo con
-// HTML/JS -- hay que apagarlo a nivel del motor, vía la API nativa de
-// WebView2 (ICoreWebView2Profile6), tanto para la ventana principal como
-// para cada mini-ventana de búsqueda que se abre (ver open_mini_browser).
+// ── Autocompletado de WebView2 ──
+// WebView2 ignora los trucos de HTML contra el autocompletado: se desactiva con
+// su API nativa en cada webview.
 #[cfg(windows)]
 fn disable_webview_autofill(win: &tauri::WebviewWindow) {
     use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2Profile6, ICoreWebView2_13};
@@ -818,24 +720,7 @@ fn disable_webview_autofill(win: &tauri::WebviewWindow) {
 #[cfg(not(windows))]
 fn disable_webview_autofill(_win: &tauri::WebviewWindow) {}
 
-// NUEVO (escáner #2): la mini-ventana de búsqueda (letras/portada/info)
-// abre sitios de terceros que suelen venir cargados de publicidad y
-// "también te puede interesar" -- al seleccionar/copiar la letra, todo eso
-// terminaba pegado en el medio del texto. Dos cosas, inyectadas en CADA
-// carga de página de esta ventana (persiste a través de .navigate(), no
-// solo la primera carga):
-//   1. Oculta con CSS los patrones de publicidad/pop-ups MÁS conocidos --
-//      a propósito una lista chica y concreta (dominios/nombres reales de
-//      ad networks), no "cualquier clase que contenga la palabra ad" --
-//      eso rompería media página por accidente (ej. "header", "gradient",
-//      "loader" contienen "ad" como substring).
-//   2. Agrega un botón flotante "Copiar texto limpio" que, en vez de
-//      confiar en que el usuario seleccione a mano y evite los anuncios,
-//      busca el bloque de texto más probable (primero patrones típicos de
-//      sitios de letras -- Genius usa data-lyrics-container, AZLyrics
-//      #lyrics-body-text, etc. -- si no encuentra nada así, el bloque con
-//      más texto y menos links de la página) y copia SOLO eso al
-//      portapapeles.
+// En las mini ventanas, copiar deja solo el texto, sin enlaces ni publicidad.
 const MINI_BROWSER_INIT_SCRIPT: &str = r#"
 (function() {
   if (window.__alejoMiniBrowserInit) return;
@@ -946,37 +831,9 @@ const MINI_BROWSER_INIT_SCRIPT: &str = r#"
 })();
 "#;
 
-// NUEVO (reconstrucción completa, 2da vuelta): abre una ventanita propia de
-// la app apuntando a una URL externa (letra, info de MusicBrainz/Wikipedia/
-// Google/etc.) en vez de mandar al navegador del sistema: así se siente
-// parte de la app y no interrumpe lo que el usuario tenga abierto afuera.
-//
-// El usuario pidió olvidarse por completo de cualquier sistema de "cerrarla
-// sola" (esa lógica causó varios bugs en rondas anteriores, incluyendo
-// tumbar la app entera). Ahora es mucho más simple: NO existe ningún cierre
-// automático. En cambio, solo puede haber UNA mini-ventana abierta a la
-// vez -- pedir una nueva simplemente navega/reemplaza el contenido de la
-// que ya está, en vez de apilar ventanas o cerrar nada. El usuario cierra
-// la ventana cuando quiere con su botón nativo (X) de siempre.
-//
-// Tampoco se le aplica disable_webview_autofill (manipulación insegura de
-// COM de WebView2) -- esta ventana es de solo lectura (páginas de
-// información/letras, sin formularios que autocompletar), así que ese hack
-// nunca hizo falta aquí y era la causa real de que cerrar esta ventana
-// pudiera tumbar el proceso de WebView2 COMPARTIDO por toda la app.
-// NUEVO (pedido del usuario -- "permite que en ese mini navegador, abrir
-// varias pestañas, pero que se sobreescriba todo igual al darle a un
-// metadata nuevo, no que se acumulen"): pestañas DE VERDAD (varios
-// webviews dentro de UNA sola ventana) necesitan la API "unstable" de
-// Tauri y manejar a mano el tamaño/posición de cada webview hijo -- justo
-// el tipo de complejidad que, en una vuelta anterior de este mismo
-// código, terminó tumbando la app entera (ver el comentario grande de
-// arriba sobre por qué se sacó todo sistema de "cerrarla sola"). En vez
-// de eso: varias VENTANAS nativas separadas, una por fuente -- se pueden
-// mover/comparar lado a lado como pestañas, pero sin ningún webview
-// compartido ni estado nuevo que gestionar a mano. "No acumular" se
-// resuelve cerrando TODAS las ventanas de una búsqueda anterior antes de
-// abrir las de la nueva.
+// Ventana propia para páginas externas (letra, fichas), en vez de abrir el
+// navegador del sistema. Las de una búsqueda anterior se cierran antes de abrir
+// las nuevas.
 struct MiniBrowserTab {
     url: String,
     title: String,
@@ -996,8 +853,6 @@ fn close_all_mini_browsers() {
 }
 
 fn open_mini_browsers_impl(app: &AppHandle, tabs: Vec<MiniBrowserTab>) -> Result<(), String> {
-    // Cierra TODAS las de la búsqueda anterior antes de abrir las nuevas --
-    // esto es lo que evita que se acumulen ventanas de búsquedas distintas.
     close_all_mini_browsers();
 
     let (base_x, base_y, w, h) = MINI_BROWSER_BOUNDS
@@ -1036,12 +891,8 @@ fn open_mini_browsers_impl(app: &AppHandle, tabs: Vec<MiniBrowserTab>) -> Result
             }
         };
 
-        // Guarda posición/tamaño cada vez que se mueve o redimensiona
-        // (general #6) -- con varias ventanas abiertas esto sencillamente
-        // recuerda la de la que se movió/redimensionó por última vez, que
-        // sigue siendo un punto de partida razonable para la próxima
-        // búsqueda. Al cerrar (a mano o por una búsqueda nueva) se saca
-        // sola de la lista, nunca toca las demás.
+        // Recuerda posición y tamaño de la última ventana movida; al cerrarse,
+        // cada una sale de la lista.
         let label_for_cleanup = win.label().to_string();
         win.on_window_event(move |event| match event {
             tauri::WindowEvent::Moved(pos) => {
@@ -1080,11 +931,6 @@ async fn open_mini_browser(app: AppHandle, url: String, title: Option<String>) -
     open_mini_browsers_impl(&app, vec![MiniBrowserTab { url, title: win_title }])
 }
 
-// NUEVO (pedido del usuario -- "que siempre busque en Google" + "abrir
-// varias pestañas"): esta es la entrada real de "abrir TODAS las fuentes
-// encontradas de una" -- ver openAlternateSource en ui.js (doble/triple
-// clic sobre un metadato). Mismo cierre-de-todo-lo-anterior que la de
-// una sola URL, arriba.
 #[tauri::command]
 async fn open_mini_browser_many(app: AppHandle, tabs: Vec<MiniBrowserTabInput>) -> Result<(), String> {
     let tabs = tabs
@@ -1097,9 +943,7 @@ async fn open_mini_browser_many(app: AppHandle, tabs: Vec<MiniBrowserTabInput>) 
     open_mini_browsers_impl(&app, tabs)
 }
 
-// NUEVO (general #3): F5/F12 se manejan desde main.js (recargar / abrir
-// inspector). Abrir el inspector en sí solo se puede hacer desde el lado
-// de Rust: requiere el feature "devtools" habilitado en Cargo.toml.
+// El inspector solo se puede abrir desde Rust (feature "devtools").
 #[tauri::command]
 fn toggle_devtools(webview_window: tauri::WebviewWindow) -> Result<(), String> {
     if webview_window.is_devtools_open() {
@@ -1110,9 +954,7 @@ fn toggle_devtools(webview_window: tauri::WebviewWindow) -> Result<(), String> {
     Ok(())
 }
 
-// NUEVO (Apariencia): pantalla completa nativa (F11 y el botón de modo
-// inmersivo junto al encabezado de la herramienta) -- ver fullscreen.rs
-// para el por qué de no usar window.setFullscreen() de Tauri directo.
+// Ver fullscreen.rs.
 #[cfg(windows)]
 #[tauri::command]
 fn toggle_fullscreen(window: tauri::WebviewWindow) -> Result<bool, String> {
@@ -1127,12 +969,6 @@ fn toggle_fullscreen(window: tauri::WebviewWindow) -> Result<bool, String> {
     Ok(!currently)
 }
 
-// FIX (auditoría -- fullscreen.rs pasó de un único estado global a uno por
-// ventana, ver el comentario grande ahí): este comando ahora también
-// necesita saber DE QUÉ ventana, así que toma `window` igual que
-// toggle_fullscreen -- nadie en el frontend lo llama todavía (comando
-// quedó sin uso desde que se agregó), así que cambiarle la firma no rompe
-// nada existente.
 #[tauri::command]
 fn is_fullscreen_state(window: tauri::WebviewWindow) -> bool {
     #[cfg(windows)]
@@ -1174,9 +1010,7 @@ fn set_screenshot_hotkey(app: AppHandle, hotkey: String) -> Result<(), String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 // La app se llamaba "Alejo Tools" (identifier com.alejo.tools). Al cambiar el
 // identifier, Tauri y el WebView buscan sus datos en otra carpeta; esto mueve
-// las carpetas viejas a las nuevas una sola vez, antes de que nada las lea
-// (llaves de API, almacenamiento del WebView, elementos de arranque
-// deshabilitados).
+// las carpetas viejas una sola vez, antes de que nada las lea.
 fn migrate_legacy_app_dirs() {
     const OLD: &str = "com.alejo.tools";
     const NEW: &str = "com.alejo.atelier";
@@ -1189,14 +1023,12 @@ fn migrate_legacy_app_dirs() {
     }
 }
 
-// Con el driver NVIDIA propietario (sobre todo en Wayland) WebKitGTK puede
-// cerrar la ventana al abrir o mostrar imágenes rotas, por su renderer
-// DMA-BUF y la composición por GPU. Se apagan solo cuando se detecta ese
-// driver, porque en el resto de equipos solo restan rendimiento.
-// Modo gráfico: "auto" (detecta), "safe" (siempre) o "default" (nunca). Se
-// elige en Configuración > General y se guarda en un archivo propio porque
-// hay que leerlo antes de que arranque WebKit. ATELIER_GRAPHICS lo pisa.
-// Una variable WEBKIT_* ya definida se respeta.
+// Con el driver NVIDIA propietario WebKitGTK puede cerrar la ventana o mostrar
+// imágenes rotas (renderer DMA-BUF y composición por GPU): se apagan solo con
+// ese driver, porque en el resto restan rendimiento. El modo ("auto" o el
+// elegido) se guarda en un archivo propio porque se lee antes de que arranque
+// WebKit; ATELIER_GRAPHICS lo reemplaza y una variable WEBKIT_* ya definida se
+// respeta.
 fn graphics_mode_file() -> Option<PathBuf> {
     dirs::config_dir().map(|d| d.join("com.alejo.atelier").join("graphics_mode"))
 }
@@ -1301,18 +1133,7 @@ pub fn run() {
 
 
     tauri::Builder::default()
-        // NUEVO (bug encontrado depurando KDE Connect -- ver el comentario
-        // grande junto a la dependencia en Cargo.toml): sin esto, abrir
-        // Atelier una segunda vez (doble clic de nuevo, un acceso
-        // directo, "Abrir con Windows" mientras ya está corriendo, etc.)
-        // arrancaba una instancia SEPARADA por completo -- con su propio
-        // reloj de fondo, su propio ícono de bandeja, su propio vigía de
-        // KDE Connect -- todas peleando entre sí sin enterarse una de la
-        // otra. Debe registrarse ANTES que el resto de los plugins (así lo
-        // pide tauri-plugin-single-instance). El callback corre en la
-        // instancia YA abierta cuando alguien intenta abrir una segunda --
-        // en vez de dejarla arrancar, se limita a mostrar/enfocar la
-        // ventana que ya existe.
+        // Una sola instancia: al abrir otra se muestra la ventana existente.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(win) = app.get_webview_window("main") {
                 let _ = win.show();
@@ -1325,24 +1146,10 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_clipboard_manager::init())
-        // NUEVO (Settings > Apariencia -- "Abrir con Windows"): el arranque
-        // automático en sí (agregar/sacar a Atelier del arranque de la
-        // sesión de Windows) lo maneja este plugin -- ver
-        // tray::get_autostart_enabled/set_autostart_enabled. Se registra
-        // SIEMPRE con el mismo argumento fijo "--autostart"; qué hacer con
-        // ese arranque (ventana visible o directo a la bandeja) es una
-        // preferencia nuestra aparte, leída más abajo en setup() (ver
-        // tray::get_startup_mode) -- así cambiarla no requiere volver a
-        // tocar el registro de Windows, solo reescribir nuestro propio
-        // JSON.
+        // Arranque con la sesión. El argumento es fijo; qué hacer al arrancar se
+        // decide en setup() (tray::get_startup_mode).
         .plugin(tauri_plugin_autostart::Builder::new().args(["--autostart"]).build())
-        // NUEVO (herramienta Sistema -- captura de pantalla al portapapeles):
-        // atajo global configurable (funciona aunque Atelier no tenga
-        // el foco) -- el handler dispara la MISMA selección libre que el
-        // botón de la herramienta, en modo "screenshot". Se registra un
-        // handler fijo aquí (Builder time); el atajo EN SÍ (qué combinación
-        // de teclas) se registra/cambia en runtime -- ver
-        // apply_screenshot_hotkey_at_startup y set_screenshot_hotkey.
+        // Atajo global de captura de pantalla.
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _shortcut, event| {
@@ -1357,39 +1164,17 @@ pub fn run() {
         )
         .setup(|app| {
             migrate_user_state(app.handle());
-            // NUEVO (ícono de bandeja): restaura el modo de cierre elegido
-            // en una sesión anterior (Settings > Apariencia, ver
-            // tray::set_close_mode) y arranca el ticker de fondo que
-            // mantiene el ícono (si existe) y su tooltip al día -- ver
-            // tray.rs para el detalle completo.
             tray::load_close_mode(app.handle());
-            // NUEVO (pedido del usuario -- "que el tray icon nunca se
-            // cierre pase lo que pase, a menos que el usuario lo haga a
-            // mano"): antes el ícono se creaba recién cuando Sync/KDE
-            // Connect/un temporizador se activaban -- ahora existe SIEMPRE,
-            // desde el arranque mismo, sin importar qué esté corriendo.
+            // El ícono de bandeja existe desde el arranque hasta que el usuario
+            // cierra la app.
             tray::create_tray(app.handle());
             tray::start_background_ticker(app.handle().clone());
             systool::start_keep_awake_ticker();
             apply_screenshot_hotkey_at_startup(app.handle());
-            // FIX (bug grave reportado -- "cada vez que enciendo el PC se
-            // abre sola una carpeta"): instalaciones de antes de este fix
-            // pueden tener la carpeta de "apps de inicio deshabilitadas"
-            // mal ubicada DENTRO de la carpeta real de Inicio de Windows
-            // (ver el comentario grande junto a STARTUP_DISABLED_PREFIX en
-            // systool.rs) -- Windows la "ejecuta" (la abre en el
-            // Explorador) en cada inicio de sesión. Se corrige una sola
-            // vez aquí, al arrancar, moviendo lo que haya a la ubicación
-            // nueva y correcta.
             systool::migrate_legacy_disabled_startup_folder(app.handle());
 
-            // NUEVO (Settings > Apariencia -- "Abrir con Windows"): si
-            // Windows lanzó la app con el argumento "--autostart" (ver el
-            // plugin de arriba) Y el usuario eligió "segundo plano" para
-            // ese arranque, la ventana principal arranca oculta -- solo
-            // ícono de bandeja, sin el parpadeo de mostrarla y esconderla
-            // de una. Cualquier otro arranque (doble clic normal, o
-            // "--autostart" con "primer plano") se muestra como siempre.
+            // Al arrancar con la sesión en segundo plano, la ventana empieza
+            // oculta.
             let launched_via_autostart = std::env::args().any(|a| a == "--autostart");
             let start_hidden = launched_via_autostart && tray::get_startup_mode(app.handle()) == "background";
 
@@ -1412,15 +1197,8 @@ pub fn run() {
                     let _ = win.show();
                     let _ = win.set_focus();
                 }
-                // NUEVO (ícono de bandeja): si al cerrar hay Syncthing o
-                // KDE Connect corriendo, un pomodoro/temporizador activo, o
-                // el usuario pidió "siempre minimizar a bandeja" (ver
-                // tray::should_always_background), la ventana se OCULTA en
-                // vez de cerrarse de verdad (prevent_close) y la app pasa a
-                // vivir como ícono de bandeja -- ver tray.rs. Si ninguna
-                // aplica, se deja seguir el cierre normal (mismo
-                // comportamiento de siempre, incluida la limpieza de la
-                // mini-ventana de búsqueda de más abajo).
+                // Según la configuración, cerrar oculta la ventana en la
+                // bandeja.
                 let app_handle = app.handle().clone();
                 let win_for_event = win.clone();
                 win.on_window_event(move |event| {
@@ -1439,21 +1217,12 @@ pub fn run() {
                             return;
                         }
                     }
-                    // NUEVO (punto 6, ya existente): si la ventana principal
-                    // se cierra DE VERDAD (o la mini-ventana de búsqueda del
-                    // escáner sigue abierta), esa mini-ventana no debe
-                    // quedar viva de fondo -- "cerrar Atelier" siempre
-                    // cierra TODO, sin procesos ni ventanas sueltas.
+                    // Las mini ventanas se cierran junto con la app.
                     if matches!(
                         event,
                         tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed
                     ) {
                         close_all_mini_browsers();
-                        // NUEVO (herramienta Sistema): filtro de color de
-                        // pantalla, "mantener despierta", y cualquier
-                        // pantalla "suspendida" (negra) no deben sobrevivir
-                        // al cierre real de la app -- ver
-                        // systool::cleanup_on_exit.
                         systool::cleanup_on_exit(&app_handle);
                         capture::cleanup_on_exit(&app_handle);
                     }

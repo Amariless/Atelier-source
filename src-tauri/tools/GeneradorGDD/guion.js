@@ -1,24 +1,5 @@
-// guion.js: Documento "Guion" (guion de diálogos por escena, formato de
-// videojuego/cine) dentro de Documentos de Diseño. Ver window.GDD_DOCS en
-// ui.js para el sistema de pestañas que carga este archivo.
-//
-// Modelo simple y plano a propósito -- una lista de escenas, cada una con
-// un encabezado (INT./EXT. - LUGAR - MOMENTO, convención estándar de
-// guion) y una secuencia de bloques (acción o diálogo). Exporta a
-// Fountain (formato de texto plano estándar de la industria -- cualquier
-// programa de guionismo lo lee), además de Notion/Obsidian/TXT.
-//
-// NUEVO (pedido del usuario -- "parece perezoso, mira las funciones
-// avanzadas que tienen herramientas como Story Architect"): se agregó lo
-// que un guionista realmente usa de ese tipo de herramientas más allá de
-// "escribir texto en cajas" --
-//   · roster de personajes (nombre + descripción/arco) con autocompletado
-//     en el campo PERSONAJE de cada diálogo,
-//   · estado por escena (Borrador/Revisión/Final) + color de rotulado,
-//   · notas/beat de la escena (separadas del contenido real, para planear
-//     antes de escribir),   · reordenar escenas arrastrando (igual que las columnas de Sistema),
-//   · duplicar escena,   · estimación de páginas/minutos de metraje (convención estándar de la
-//     industria: ~1 página = ~1 minuto de pantalla, ~235 palabras/página).
+// Documento «Guion»: diálogos por escena en formato de guion, con estimación de
+// páginas y minutos.
 (function () {
     const U = window.GDD_DOCS.utils;
     const AUTOSAVE_KEY = "alejo-gdd-guion-autosave";
@@ -38,19 +19,7 @@
         activaIdx: 0,
         archivoActual: null,
         formato: "notion",
-        // NUEVO (pedido del usuario -- "guion parece muy cuadriculada,
-        // se supone que es guion general"): el encabezado INT./EXT./LUGAR/
-        // MOMENTO es una convención específica de cine/TV -- para un
-        // proyecto que no es una película (un juego, un audiodrama, un
-        // cómic) obligar ese formato se siente rígido sin sentido. En modo
-        // "libre" cada escena es solo un título de texto simple.
         formatoEscena: "cine", // "cine" | "libre"
-        // NUEVO (pedido del usuario -- "esto se define por primera vez al
-        // crear el proyecto... y que todas las escenas después de esa
-        // estén con ese formato, no que puedan haber algunas en formato
-        // cine y otras en libre"): true en cuanto el usuario elige por
-        // primera vez -- antes de eso, crear la primera escena dispara un
-        // popup obligatorio (ver abrirModalFormatoInicial).
         formatoElegido: false,
     };
     let root = null;
@@ -80,8 +49,8 @@
         if (!Array.isArray(S.personajes)) S.personajes = [];
         if (S.vista !== "personajes") S.vista = "escenas";
         if (S.formatoEscena !== "libre") S.formatoEscena = "cine";
-        // guiones guardados ANTES de este cambio ya tienen escenas -- no
-        // tiene sentido volver a preguntarles el formato.
+        // Los guiones guardados sin formato ya tienen escenas: no se les
+        // pregunta.
         if (S.formatoElegido === undefined) S.formatoElegido = S.escenas.length > 0;
     }
     function abrirModalFormatoInicial(onDone) {
@@ -103,11 +72,7 @@
                 </div>
             </div>`;
         document.body.appendChild(overlay);
-        // FIX (bug reportado -- "no hay una X para cerrarlo sin añadir
-        // nada"): cerrar (X, Escape, o clic en el fondo) NO llama a
-        // onDone() -- no se crea la escena y no se fija S.formatoElegido,
-        // así que la próxima vez que se intente agregar una escena vuelve
-        // a preguntar en vez de quedar en un estado a medio elegir.
+        // Cerrar el modal no crea la escena ni fija el formato.
         const close = () => { overlay.remove(); document.removeEventListener("keydown", onKeydown); };
         function onKeydown(ev) { if (ev.key === "Escape") close(); }
         document.addEventListener("keydown", onKeydown);
@@ -333,13 +298,7 @@
         body.querySelectorAll("[data-del]").forEach(b => b.onclick = () => eliminarDisco(b.dataset.del));
     }
 
-    // NUEVO (bug reportado -- "el panel izquierdo con título/autor se va
-    // acumulando en cada pestaña"): ya no hay una caja editable propia aquí
-    // -- título/autor se leen de la pestaña "Documento de Diseño" (la
-    // única fuente editable, ver getProyectoMeta en ui.js) y se muestran
-    // de solo lectura. syncProyecto() los actualiza sin rehacer todo el
-    // panel (no hay que perder lo que el usuario esté escribiendo en el
-    // resto del panel solo porque cambió el título en otra pestaña).
+    // Actualiza solo título y autor, sin rehacer el panel.
     function syncProyecto() {
         const meta = U.getProyectoMeta();
         S.titulo = meta.titulo;
@@ -348,11 +307,7 @@
         if (label) label.innerHTML = `${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? ": " + U.esc(S.autor) : "") : "Sin título -- configúralo en \"Documento de Diseño\""}`;
         refreshComboBadge();
     }
-    // NUEVO (pedido del usuario -- "las herramientas de preproducción no
-    // están bien conectadas"): antes la única forma de saber si ESTE
-    // guion ya estaba vinculado a un proyecto combinado era abrir ese
-    // modal a ciegas. Este cartelito aparece solo, al lado del título,
-    // apenas detecta el vínculo -- y desaparece solo si se desvincula.
+    // Muestra si el documento pertenece a un proyecto combinado.
     async function refreshComboBadge() {
         const label = root && root.querySelector("#gn-proyecto-label");
         if (!label) return;
@@ -575,9 +530,6 @@
             });
         }
 
-        // Alternar entre formato de cine (INT./EXT./LUGAR/MOMENTO) y
-        // formato libre (solo título) -- pedido del usuario ("guion parece
-        // muy cuadriculada... se supone que es guion general").
         const fmtCineBtn = $("gn-fmt-cine"), fmtLibreBtn = $("gn-fmt-libre");
         if (fmtCineBtn) fmtCineBtn.onclick = () => { S.formatoEscena = "cine"; scheduleAutosave(); render(); };
         if (fmtLibreBtn) fmtLibreBtn.onclick = () => { S.formatoEscena = "libre"; scheduleAutosave(); render(); };
@@ -628,11 +580,6 @@
         };
         $("gn-projects-btn").onclick = abrirModalGuardados;
         $("gn-guardados-close").onclick = () => { $("gn-modal-guardados").style.display = "none"; };
-        // NUEVO (pedido del usuario -- "haz que sean más fáciles de leer
-        // con 3 botones (eliminar / mis [herramienta] / guardar), y que
-        // dentro de guardar uno elija si quiere que sea el proyecto en
-        // sí, o solo descargar el archivo, o crearlo como proyecto
-        // combinado"): "Guardar" pasó de un botón único a un menú.
         $("gn-save-btn").onclick = ev => { ev.stopPropagation(); $("gn-save-menu").classList.toggle("hidden"); };
         $("gn-save-menu").querySelectorAll("[data-saveact]").forEach(btn => {
             btn.onclick = () => {
@@ -642,14 +589,7 @@
                 else if (btn.dataset.saveact === "combinado") U.openCombinedModal({ tipo: "guion", getCurrent: () => ({ filename: S.archivoActual, titulo: S.titulo || S.archivoActual }), onChange: refreshComboBadge });
             };
         });
-        // NUEVO (pedido del usuario -- "el sistema de guardado necesita
-        // también un botón de 'nuevo'"): antes la ÚNICA forma de empezar
-        // de cero era "Eliminar" -- que además de vaciar el contenido sin
-        // guardar, si HABÍA un archivo guardado lo BORRABA de disco. Un
-        // "Nuevo" de verdad nunca toca el disco -- solo limpia lo que está
-        // editando ahora mismo, dejando cualquier guion ya guardado
-        // intacto (el próximo "Guardar" simplemente crea un archivo
-        // nuevo, ya que archivoActual queda en null).
+        // «Nuevo» no toca el disco: el próximo guardado crea otro archivo.
         $("gn-new-btn").onclick = () => {
             if ((S.escenas.length || S.personajes.length) && !confirm("¿Empezar un guion nuevo? Los cambios sin guardar del actual se pierden (esto no borra ningún archivo ya guardado).")) return;
             S.escenas = []; S.personajes = []; S.activaIdx = 0; S.archivoActual = null; S.formatoElegido = false;
@@ -699,22 +639,14 @@
         async mount(container) {
             root = container;
             root.classList.add("gn-container");
-            // Ya no se crea una primera escena automáticamente --
-            // eso pasaba por alto el popup de elegir formato. Ahora la
-            // lista arranca vacía y el primer clic en "+ Escena" es el que
-            // dispara el popup (ver abrirModalFormatoInicial).
+            // La primera escena se crea tras elegir formato.
             loadAutosave();
             normalizeAll();
             syncProyecto();
             await U.preloadIcons(ICONS);
             document.addEventListener("click", onDocClickCloseSaveMenu);
             render();
-            // syncProyecto() de arriba corrió ANTES de este render() (el
-            // template inicial ya arranca con el título/autor correctos
-            // sin necesitarlo) -- pero #gn-proyecto-label todavía no
-            // existía en ese momento, así que el cartel de proyecto
-            // combinado se perdió esa primera pasada. Se repite aquí, ya
-            // con el DOM armado.
+            // Se repite tras render(): la primera pasada ocurrió sin DOM.
             refreshComboBadge();
         },
         onShow: syncProyecto,

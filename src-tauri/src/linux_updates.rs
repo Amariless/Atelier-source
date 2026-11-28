@@ -23,7 +23,7 @@ pub struct UpdSource {
     pub detail: String,
     /// Comando que se va a ejecutar (solo para mostrarlo al usuario).
     pub command: String,
-    /// true = no hay forma de revisar antes, solo ejecutar (limpieza, Gentoo...).
+    /// true = no se puede consultar antes, solo ejecutar.
     pub run_only: bool,
     /// true = viene marcado por defecto.
     pub default_on: bool,
@@ -166,8 +166,7 @@ mod imp {
 
     fn reboot_required() -> bool {
         if std::path::Path::new("/var/run/reboot-required").exists() { return true; }
-        // Arch y derivadas: si el kernel en uso ya no tiene su carpeta de
-        // módulos, es que se actualizó por encima y falta reiniciar.
+        // Arch: si el kernel en uso ya no tiene sus módulos, falta reiniciar.
         if have("pacman") {
             if let Ok(rel) = std::fs::read_to_string("/proc/sys/kernel/osrelease") {
                 let rel = rel.trim();

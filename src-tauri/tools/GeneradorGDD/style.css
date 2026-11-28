@@ -18,9 +18,6 @@
 .gdd-rich:empty:before { content: attr(data-placeholder); color: var(--text-muted); pointer-events: none; }
 .gdd-rich ul, .gdd-rich ol { margin: 2px 0 2px 1.15em; padding: 0; }
 .gdd-rich li { margin: 1px 0; }
-/* Notificaciones flotantes compartidas (ver GDD_DOCS.utils.toast
-   en ui.js) -- pedido del usuario para avisar cuándo/dónde se guardó una
-   descarga, pensado para reusarse en cualquier herramienta de este grupo. */
 .gdd-toast-stack {
     position: fixed; right: 18px; bottom: 18px; z-index: 9999;
     display: flex; flex-direction: column; gap: 8px; pointer-events: none;
@@ -42,19 +39,8 @@
 .gdd-toast.show { opacity: 1; transform: translateY(0); }
 .gdd-toast--download { border-left: 3px solid var(--accent); }
 .gdd-toast--warn { border-left: 3px solid #f59e0b; }
-/* ══════════════════════════════════════════════════════════════════════
-   NUEVO (pedido del usuario -- pestañas de más documentos de diseño):
-   barra de pestañas de nivel superior (Documento de Diseño / Guion /
-   Guion Literario / Diseño Sonoro / Storyboard) + los 5 paneles que
-   contiene, uno visible a la vez.
-   ══════════════════════════════════════════════════════════════════════ */
+/* ── Avisos flotantes ── */
 .gdd-tabs-root { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; padding: 0; background: transparent; }
-/* FIX (bug reportado -- "las pestañas se ven extrañas, con un espacio
-   arriba y a la izquierda al principio"): el padding de arriba (6px) y de
-   la izquierda (8px) dejaban un margen visible antes de la primera
-   pestaña y antes del borde superior del panel -- quitado del todo, la
-   tira de pestañas ahora queda al ras contra el borde del panel como el
-   resto de la app (ver .stg-nav en Configuración, mismo criterio). */
 .gdd-doctabs-row { display: flex; align-items: stretch; flex-shrink: 0; background: none; border-bottom: 1px solid var(--border); margin: 0 16px; padding-top: 12px; }
 .gdd-doctabs {
     display: flex;
@@ -68,10 +54,6 @@
     overflow: visible;
     border: none;
 }
-/* Ícono para ocultar/mostrar la tira de pestañas -- ahora vive en
-   el header genérico de la app (#tabs-hide-btn, junto al que oculta el
-   panel lateral), ver main.js. Aquí solo queda la regla que de verdad
-   oculta la tira cuando ese botón le agrega "tabs-collapsed". */
 .gdd-tabs-root.tabs-collapsed .gdd-doctabs { display: none; }
 .gdd-doctab {
     margin: 0;
@@ -192,14 +174,7 @@
 }
 .gdd-block-actions { display: flex; gap: 5px; flex-shrink: 0; }
 .gdd-left-footer { flex-shrink: 0; display: flex; border-top: 1px solid var(--border); background: none; padding: 10px 12px; gap: 6px; flex-wrap: wrap; }
-/* Antes esta regla usaba el selector de clase ".gdd-clear-btn", con la
-   MISMA especificidad que ".gdd-mini-btn" (definida más abajo): al empatar,
-   ganaba la que apareciera después en el archivo (.gdd-mini-btn), así que
-   "Vaciar todo" terminaba con el look de píldora genérica (fondo, bordes
-   redondeados, padding chico) en vez de la franja plana del pie de página
-   que sí tenía "Mis GDDs" (que se salvaba porque su selector es un ID,
-   siempre más específico que una clase). Usar el ID aquí también empareja
-   la especificidad y ambos botones quedan consistentes. */
+/* Por id para ganar en especificidad a .gdd-mini-btn. */
 #gdd-clear-btn, #gdd-projects-btn {
     flex-shrink: 0; border-radius: 0; border: none; border-right: 1px solid var(--border);
     color: var(--text-secondary); font-size: .68rem; padding: 11px 10px;
@@ -333,12 +308,6 @@
 .gdd-sub-add-row { display: flex; gap: 5px; align-items: center; margin-top: 4px; flex-wrap: wrap; }
 .gdd-sub-select { flex: 1; font-size: .76rem; padding: 4px 6px; min-width: 0; padding-right: 26px; }
 .gdd-sub-input { flex: 1; font-size: .76rem; padding: 0 11px; min-width: 80px; height: 36px; }
-/* FIX (bug reportado -- "en los botones de las otras pestañas el texto
-   está desalineado al ícono"): un <span class="gdd-icon"> (inline-flex,
-   con su propia caja) no comparte automáticamente la línea base de un
-   nodo de texto vecino como sí lo hace un emoji suelto -- centrando todo
-   el botón con flexbox se soluciona para cualquier combinación de
-   ícono+texto, sin depender de la métrica del font. */
 .gdd-mini-btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 5px;
     background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius);
@@ -382,16 +351,8 @@
 }
 .gdd-search-nav:hover, .gdd-search-close:hover { color: var(--text-primary); background: var(--bg-hover); }
 .gdd-search-close { font-size: .75rem; }
-/* ══════════════════════════════════════════════════════════════
-   NUEVO: Exportar a PDF: reutiliza el diálogo de impresión nativo
-   ("Guardar como PDF" como impresora) en vez de armar un generador de PDF
-   propio. Esta hoja de estilos, al imprimir, oculta TODO el chrome de la
-   app (título, sidebar, barra de herramientas, buscador, botones de
-   edición) y deja solo el documento estilizado, en modo claro (forzando
-   las variables de color aquí para no perseguir cada selector suelto que
-   usa var(--text-primary) etc.) para no gastar tinta imprimiendo fondo
-   oscuro.
-══════════════════════════════════════════════════════════════ */
+/* ── Exportar a PDF ── */
+/* Exportar a PDF usa el diálogo de impresión del sistema. */
 @media print {
 #titlebar, #sidebar,
     .gdd-left, .gdd-result-toolbar, .gdd-search-bar, .gdd-progress-bar-wrap,
@@ -427,13 +388,7 @@
     text-align: center;
     padding: 0 30px;
 }
-/* FIX (bug reportado -- "el botón de Empezar del diseño sonoro queda
-   super alargado verticalmente"): .gdd-generate-btn trae "flex: 1" para
-   cuando vive en una barra HORIZONTAL (footer de guardar, etc.) y ese
-   flex:1 reparte ancho sobrante entre hermanos. Aquí el padre
-   (.gdd-result-empty) es una columna -- ese mismo flex:1 pasa a repartir
-   ALTO sobrante, y como es el único hijo flexible se come toda la altura
-   libre del panel entero, aplastando el centrado vertical. */
+/* En esta columna flex: 1 estiraría el botón a lo alto. */
 .gdd-result-empty .gdd-generate-btn { flex: 0 0 auto; }
 .gdd-empty-icon { font-size: 2.5rem; opacity: 1; width: 64px; height: 64px; border-radius: var(--radius-lg); display: grid; place-items: center; background: color-mix(in srgb, var(--tool, var(--accent)) 14%, transparent); color: var(--tool, var(--accent)); border: 1px dashed color-mix(in srgb, var(--tool, var(--accent)) 45%, transparent); }
 .gdd-empty-text { font-size: .82rem; color: var(--text-secondary); }
@@ -627,10 +582,7 @@
     font-family: var(--font); font-size: .7rem; padding: 3px 10px; cursor: pointer; margin: 4px 0 14px; transition: all .12s;
 }
 .gdd-pv-img-add:hover { color: var(--text-primary); border-color: var(--accent-dim); background: var(--bg-hover); }
-/* Contenido con imágenes intercaladas: cada imagen es su propio
-   bloque (no editable como texto) y cada tramo de texto se edita aparte,
-   así hacer clic en una imagen ya no abre un textarea gigante con el
-   base64 adentro. */
+/* Imágenes y texto son bloques separados, para no editar el base64. */
 .gdd-pv-blocks-wrap { display: flex; flex-direction: column; gap: 4px; }
 .gdd-pv-img-block { position: relative; display: inline-block; width: fit-content; max-width: 100%; }
 .gdd-pv-img-block .gdd-pv-img { margin: 6px 0 2px; }
@@ -671,12 +623,6 @@
 .gdd-std-row.already { opacity: .45; }
 .gdd-std-info { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 .gdd-std-name { font-size: .82rem; font-weight: 600; color: var(--text-primary); flex: 1; min-width: 0; }
-/* Modal de "Proyectos combinados" -- pedido del usuario ("añade la
-   opción de convertir un proyecto en uno 'general' que incluya 2 o más
-   herramientas... comparten personajes/escenarios... permite elegir si
-   agregar un documento independiente al proyecto"). Compartido entre las
-   4 herramientas (guion/guion-literario/diseño-sonoro/storyboard) -- ver
-   GDD_DOCS.utils.openCombinedModal en ui.js. */
 .gdd-combo-modal { width: 560px; max-height: 78vh; border-radius: var(--radius-lg); background: var(--bg-surface); border: 1px solid var(--border); box-shadow: 0 20px 50px rgba(0,0,0,.35); }
 .gdd-combo-current { font-size: .78rem; color: var(--text-secondary); background: var(--bg-hover); border-radius: var(--radius); padding: 8px 10px; }
 .gdd-combo-new-row { display: flex; gap: 8px; flex-shrink: 0; }
@@ -704,28 +650,9 @@
     outline: none; resize: vertical; min-height: 90px; width: 100%; box-sizing: border-box;
     margin-top: 4px; user-select: text;
 }
-/* ══════════════════════════════════════════════════════════════════════
-   NUEVO (pedido del usuario -- pestañas de más documentos de diseño):
-   layout compartido por Guion / Guion Literario / Diseño Sonoro -- mismo
-   patrón de dos columnas (lista a la izquierda, editor a la derecha) que
-   ya usaba el GDD, reutilizado para no reinventar la rueda 3 veces.
-   ══════════════════════════════════════════════════════════════════════ */
-/* FIX (bug reportado -- "se van apilando/acumulando al cambiar entre
-   documentos"): la causa real -- mount() de cada documento nuevo le agrega
-   esta clase al MISMO div que ya es ".gdd-doc-panel" (ver wireDocTabs en
-   ui.js), y esta regla traía su propio "display: flex". Dos clases con la
-   misma especificidad (una sola clase cada una) peleando por la misma
-   propiedad "display" en el MISMO elemento las gana la que esté más abajo
-   en la hoja de estilos -- que era esta, no ".gdd-doc-panel { display:
-   none }". En la práctica eso significaba: la PRIMERA vez que se visita
-   una pestaña (mount() corre una sola vez, ver _mountedDocs), esa pestaña
-   queda con "display: flex" para siempre, pase lo que pase con la clase
-   "active" -- nunca más se puede volver a ocultar. Visitar varias pestañas
-   las iba dejando todas visibles a la vez, apiladas una debajo de la otra.
-   El arreglo: esta regla ya NO toca "display" -- deja que sea
-   ".gdd-doc-panel"/".gdd-doc-panel.active" quien decida eso en exclusiva
-   (que además ya pone "display: flex; flex-direction: column" cuando está
-   activo, exactamente lo mismo que esta regla quería agregar de más). */
+/* ── Documentos ── */
+/* Sin display propio: el panel activo ya aporta flex y esta clase pisaría el
+   ocultado. */
 .gn-container { flex: 1; min-height: 0; flex-direction: column; overflow: hidden; }
 .gn-root { display: flex; flex-direction: row; flex: 1; min-height: 0; overflow: hidden; }
 .gn-left {
@@ -758,10 +685,6 @@
    rápido que el redibujado del ancho). */
 body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-select: none !important; }
 .gn-left-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px; gap: 12px; }
-/* NUEVO (bug reportado -- "el panel izquierdo con título/autor se va
-   acumulando en cada pestaña"): reemplaza la caja editable que tenía cada
-   documento por esta etiqueta de solo lectura -- el título/autor real se
-   edita una sola vez, en "Documento de Diseño". */
 .gn-proyecto-label {
     color: var(--text-secondary);
     padding: 6px 8px;
@@ -776,15 +699,6 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
     letter-spacing: .09em;
     text-transform: uppercase;
 }
-/* NUEVO (pedido del usuario -- "las herramientas de preproducción no
-   están bien conectadas"): cartelito que aparece solo, adentro de
-   .gn-proyecto-label, cuando ESTE documento ya está vinculado a un
-   proyecto combinado (ver refreshComboBadge en cada uno de los 4
-   documentos) -- antes la única forma de saberlo era abrir el modal de
-   "Proyecto combinado" a ciegas. white-space pasa a normal en el padre
-   (en vez de una sola línea con "…") porque el título YA se corta con
-   ellipsis por su cuenta si hace falta -- dejar que el cartel baje a su
-   propia línea evita que se lo coma el recorte del padre. */
 .gn-proyecto-label { white-space: normal; line-height: 1.5; }
 .gn-combo-tag {
     display: inline-flex; align-items: center; gap: 3px; margin-left: 2px;
@@ -792,20 +706,9 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
     color: var(--bg-base, #0c0c0c); font-size: .68rem; font-weight: 600; white-space: nowrap;
 }
 .gn-combo-tag .gdd-icon { width: 11px; height: 11px; }
-/* FIX (bug reportado -- "el botón de guardar queda comido por la ventana
-   donde está el canvas"): con 3 botones de texto completo (Reproducir /
-   Mis storyboards / Guardar) en una columna angosta de min 220px, sin
-   flex-wrap se desbordaban en una sola fila y el padre (.gn-left, que
-   tiene overflow:hidden) directamente los recortaba -- el de "Guardar"
-   quedaba invisible más allá del borde. Con flex-wrap pasan a una
-   segunda fila en vez de recortarse. */
+/* flex-wrap: en una columna estrecha los botones pasan a otra fila. */
 .gn-left-footer { flex-shrink: 0; display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--border); background: none; }
 .gn-left-footer > button { flex: 1 1 auto; min-width: 0; }
-/* NUEVO (pedido del usuario -- "haz que sean más fáciles de leer con 3
-   botones (eliminar / mis [herramienta] / guardar), y que dentro de
-   guardar uno elija..."): "Eliminar" es un botón chico solo-ícono (no
-   estira como los otros dos), y "Guardar" pasa a ser un menú desplegable
-   en vez de una acción única. */
 .gn-footer-del { flex: 0 0 auto !important; padding-left: 9px; padding-right: 9px; }
 .gn-footer-del:hover { color: var(--error, #f87171); border-color: var(--error, #f87171); }
 .gn-save-menu-wrap { position: relative; flex: 1 1 auto; min-width: 0; }
@@ -859,10 +762,6 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 .gn-esc-del:hover { opacity: 1; color: var(--warning, #f87171); }
 .gn-esc-del .gdd-icon, .gn-bloque-del .gdd-icon { width: 12px; height: 12px; }
 .gn-export-bar { flex-shrink: 0; flex-wrap: wrap; gap: 8px; border-bottom: 1px solid var(--border); background: none; padding: 10px 16px; }
-/* Alternar Escenas/Personajes + roster de personajes + metadata de
-   escena (estado/color/notas) + estimación de páginas/minutos -- pedido
-   del usuario ("mira las funciones avanzadas que tienen herramientas como
-   Story Architect"). */
 .gn-view-toggle { margin-bottom: 10px; width: 100%; }
 .gn-view-toggle .gdd-toggle-btn { flex: 1; }
 .gn-esc-badge {
@@ -906,9 +805,6 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 .gn-bloque-dlg-head { display: flex; gap: 6px; margin-bottom: 6px; }
 .gn-bloque-dlg-head .gn-personaje { flex: 0 0 40%; font-weight: 700; text-transform: uppercase; font-size: .76rem; }
 .gn-bloque-dlg-head .gn-acotacion { flex: 1; font-size: .74rem; font-style: italic; }
-/* Bloque de "Elección" (rama de diálogo estilo Twine/ink) --
-   pedido del usuario ("guion parece muy cuadriculada... se supone que es
-   guion general"), para guiones de juego con decisiones del jugador. */
 .gn-bloque--eleccion { border-left: 3px solid #a855f7; }
 .gn-bloque-elc-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
 .gn-bloque-elc-tag {
@@ -919,8 +815,6 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 /* Alternar entre formato de cine y formato libre. */
 .gn-formato-toggle { margin: 8px 0 12px; width: 100%; }
 .gn-formato-toggle .gdd-toggle-btn { flex: 1; }
-/* Popup obligatorio de elegir formato al crear la primera escena
-   (pedido del usuario -- "esto se define al crear el proyecto"). */
 .gn-formato-modal { width: 460px; }
 .gn-formato-modal-hint { font-size: .76rem; color: var(--text-muted); margin: 0 0 12px; }
 .gn-formato-opt {
@@ -954,11 +848,7 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
     color: var(--text-secondary); font-family: var(--font); font-size: .78rem; font-style: italic; padding: 7px 9px; outline: none;
 }
 .gl-progress-row { flex-shrink: 0; }
-/* NUEVO (pedido del usuario -- "el botón de modo enfoque no debería
-   moverse cuando se usa, antes debería volverse semitransparente y solo
-   verse bien al acercar el mouse"): flotante en posición FIJA, afuera del
-   flujo normal -- nunca se desplaza aunque otros elementos se
-   oculten/aparezcan a su alrededor. */
+/* Botón flotante en posición fija; semitransparente hasta acercar el puntero. */
 .gl-foco-fab {
     position: absolute; top: 10px; right: 10px; z-index: 10; width: 32px; height: 32px;
     display: flex; align-items: center; justify-content: center; border-radius: var(--pill);
@@ -989,9 +879,6 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 .gl-lectura-cap { max-width: 700px; margin: 0 auto 48px; }
 .gl-lectura-cap h2 { font-size: 1.3rem; margin: 0 0 16px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
 .gl-lectura-cap p { font-size: 1.02rem; line-height: 1.85; color: var(--text-primary); white-space: pre-wrap; }
-/* Fichas de personajes ricas (imagen + secciones a elección) +
-   mapa de relaciones -- pedido del usuario ("mejora el apartado de
-   personajes... como en Story Architect"). */
 .gn-right { position: relative; }
 .gl-pj-thumb { width: 26px; height: 26px; border-radius: var(--pill); object-fit: cover; flex-shrink: 0; background: var(--bg-hover); }
 .gl-pj-thumb--empty { display: flex; align-items: center; justify-content: center; color: var(--text-muted); }
@@ -1029,13 +916,7 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 .ds-cues-hint { flex: 1; min-width: 160px; font-size: .68rem; font-weight: 400; text-transform: none; letter-spacing: 0; opacity: .75; }
 .ds-rich-label { display: flex; flex-direction: column; gap: 3px; font-size: .68rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: .03em; flex-shrink: 0; }
 .ds-cat-notas { min-height: 44px; }
-/* NUEVO (pedido del usuario -- "hazlo más estilo Excel para que cada
-   sonido solo ocupe una línea, con el título arriba y que siempre se vea
-   aunque se haga scroll"): tabla real con encabezado sticky, una fila
-   compacta por cue en vez de una ficha larga -- las celdas de texto largo
-   siguen siendo "ricas" (Enter para multilínea, listas con "-"/"1.") pero
-   se ven recortadas a una línea en reposo y se expanden por encima de la
-   tabla al enfocarlas, sin romper la altura de la fila. */
+/* Las celdas se muestran en una línea y se expanden al enfocarlas. */
 .ds-table-wrap { flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-lg, var(--radius-lg)); }
 .ds-table { border-collapse: collapse; width: 100%; font-size: .78rem; }
 .ds-table th, .ds-table td { border-bottom: 1px solid var(--border); padding: 0; }
@@ -1047,10 +928,7 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 .ds-th-add, .ds-th-del, .ds-td-add, .ds-td-del { width: 26px; }
 .ds-row:hover { background: var(--bg-hover); }
 .ds-td-add { position: relative; }
-/*
-   cada campo ahora vive en su propia celda de tabla -- ya no hay dos
-   elementos peleando por el mismo espacio horizontal. El borrar-fila
-   también se movió a su propia columna fija al final. */
+/* Cada campo en su propia celda; borrar fila tiene columna propia. */
 .ds-row-add {
     width: 20px; height: 20px; display: flex; align-items: center; justify-content: center;
     background: var(--accent-dim, var(--bg-active)); border: 1px solid var(--border); border-radius: var(--pill);
@@ -1085,9 +963,6 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 }
 .ds-cell-select-multi { min-height: 30px; }
 .ds-cell-select:focus, .ds-cell-select-multi:focus { background: var(--bg-hover); }
-/* NUEVO (pedido del usuario -- "permite añadir/eliminar subcategorías a
-   cada una... elegir el tipo de input que reciben"): panel para armar los
-   campos de esta categoría/lista a medida, en vez de columnas fijas. */
 .ds-campos-modal-inner { width: 520px; }
 .ds-campos-panel { display: flex; flex-direction: column; gap: 8px; }
 .ds-campo-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius); }
@@ -1098,13 +973,7 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
     background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius);
     color: var(--text-primary); font-family: var(--font); font-size: .78rem; padding: 6px 8px; outline: none;
 }
-/* ══════════════════════════════════════════════════════════════════════
-   NUEVO: Storyboard -- lista de paneles con miniatura + editor de dibujo
-   por capas (pinceles, goma, relleno, lazo, formas, rueda de colores,
-   paleta guardada, variaciones de luz/sombra) con un panel lateral
-   derecho fijo (pero ocultable) para las herramientas/capas/color, al
-   estilo de cualquier programa de dibujo profesional.
-   ══════════════════════════════════════════════════════════════════════ */
+/* ── Storyboard ── */
 .sb-root { display: flex; flex-direction: row; flex: 1; min-height: 0; overflow: hidden; }
 .sb-panel-list { display: flex; flex-direction: column; gap: 4px; }
 .sb-panel-item {
@@ -1120,9 +989,6 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 .sb-right { gap: 10px; position: relative; padding-right: 14px; }
 .sb-tool-group { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .sb-tool-grid { display: grid; grid-template-columns: repeat(auto-fill, 36px); gap: 2px; margin-bottom: 8px; }
-/* FIX (pedido del usuario -- "haz más grande el icono de cada botón, no
-   se pueden leer bien"): botones de 30px con ícono de 16px pasan a 38px
-   con ícono de 21px. */
 .sb-tool-btn {
     width: 36px;
     height: 36px;
@@ -1140,11 +1006,6 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 .sb-tool-btn .gdd-icon { width: 18px; height: 18px; }
 .gdd-mini-btn .gdd-icon, .sb-zoom-btn .gdd-icon, .sb-dock-mini-btn .gdd-icon { width: 16px; height: 16px; }
 .sb-tool-btn.active { background: var(--accent); color: var(--accent-fg, #0c0f14); border: none; }
-/* NUEVO (pedido del usuario -- "reemplaza los 3 botones de formas por uno
-   que despliegue las opciones al mantenerlo presionado"): rect/ellipse/
-   line comparten UNA celda de la grilla -- el botón grande repite la
-   última forma usada, la flechita chiquita en la esquina abre el popover
-   con las 3 para elegir otra. */
 .sb-shape-flyout-wrap { position: relative; height: 36px; width: 36px; }
 .sb-shape-main-btn { width: 100%; height: 100%; }
 .sb-shape-caret {
@@ -1164,10 +1025,7 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 .sb-shape-flyout .sb-tool-btn { width: 38px; height: 38px; }
 .sb-size-label { display: flex; align-items: center; gap: 6px; font-size: .74rem; color: var(--text-muted); width: 100%; }
 .sb-size-label input[type="range"] { flex: 1; min-width: 0; }
-/* NUEVO (pedido del usuario -- "mejora estéticamente la barra de tamaño de
-   brocha y de opacidad de capa, muy predeterminada"): slider temático en
-   vez del control gris sin estilo del navegador -- mismo criterio en
-   WebKit/Blink y Firefox. */
+/* Sliders con el tema en WebKit/Blink y Firefox. */
 .sb-dock input[type="range"], .sb-wheel-pop input[type="range"] {
     -webkit-appearance: none; appearance: none; height: 4px; border-radius: var(--radius-sm);
     background: var(--bg-hover); outline: none; cursor: pointer; margin: 0;
@@ -1227,17 +1085,8 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 .sb-zoom-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
 #sb-zoom-label { min-width: 40px; text-align: center; font-size: .72rem; color: var(--text-muted); user-select: none; }
 .sb-zoom-hint { position: absolute; bottom: 8px; left: 8px; z-index: 5; font-size: .68rem; color: var(--text-secondary); background: color-mix(in srgb, var(--bg-surface) 80%, transparent); border: 1px solid var(--border); border-radius: var(--radius); padding: 3px 7px; pointer-events: none; opacity: .85; }
-/* Fila compacta de metadata (escena/plano/duración) + Acción/Voz
-   off como campos separados -- pedido del usuario ("añade la posibilidad
-   de poner el # de la escena, plano y demás cosas... como acción,
-   voiceover, etc"). */
 .sb-fields-grid { flex-shrink: 0; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
 .sb-dur-field input { width: 100%; }
-/* FIX (bug reportado -- "el botón de duración, al poner el mouse encima
-   salen esas flechas... quita eso, además la caja no muestra todo el
-   número, lo corta"): oculta el stepper nativo (que tapaba el valor en
-   una caja angosta) -- el valor sigue siendo editable escribiendo o con
-   las flechas del teclado. */
 .sb-no-spin::-webkit-outer-spin-button, .sb-no-spin::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .sb-no-spin { -moz-appearance: textfield; }
 .sb-caption {
@@ -1245,9 +1094,6 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
     background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius);
     color: var(--text-primary); font-family: var(--font); font-size: .82rem; padding: 8px 10px; outline: none;
 }
-/* Panel lateral derecho fijo (pero ocultable) con herramientas,
-   color y capas -- pedido del usuario ("un panel lateral derecho
-   permanente donde se pongan este tipo de cosas + capas + paleta"). */
 .sb-dock {
     width: 236px; flex-shrink: 0; display: flex; border-left: 1px solid var(--border);
     background: var(--bg-surface); position: relative; transition: width .15s;
@@ -1346,12 +1192,8 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
     align-items: center; justify-content: center; gap: 14px; background: color-mix(in srgb, var(--bg-base) 94%, transparent);
     border-radius: var(--radius-lg, var(--radius-lg));
 }
-/* FIX (pedido del usuario -- "haz que la caja que sale para reproducir la
-   preview de mi storyboard se adapte a la resolución de la ventana"):
-   más margen aprovechado (era 88%/68%, dejaba mucho espacio muerto) +
-   aspect-ratio explícito en el <img> (ver renderAnimOverlay en
-   storyboard.js) para que ocupe el máximo posible sin depender de que la
-   imagen ya haya terminado de cargar para calcular su tamaño. */
+/* aspect-ratio explícito para ocupar el máximo sin depender de que cargue la
+   imagen. */
 .sb-anim-stage { position: relative; display: flex; align-items: center; justify-content: center; max-width: 95%; max-height: 80%; flex: 1; min-height: 0; }
 .sb-anim-stage img { max-width: 100%; max-height: 100%; width: auto; height: auto; box-shadow: 0 4px 24px rgba(0,0,0,.4); background: #fff; border-radius: var(--radius-sm); object-fit: contain; }
 .sb-anim-caption { max-width: 70%; text-align: center; font-size: .82rem; color: var(--text-secondary); min-height: 1.2em; }

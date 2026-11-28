@@ -1,14 +1,3 @@
-// ui.js: Reloj (ex Pomodoro) (ADHD-friendly)
-// Migrado de main.js a herramienta independiente.
-//
-// La ciudad usada por la pestaña Clima ya no está hardcodeada a
-// Medellín: se lee de Reloj/pomodoro_config.json (weather_city_name,
-// weather_lat, weather_lon), editable desde Settings > Reloj. Si esos campos
-// no existen todavía en el config guardado, se usan los mismos valores de
-// siempre como fallback. _saveConfig() ahora también escribe esos tres
-// campos de vuelta, para no perderlos cuando el usuario cambia duraciones
-// desde la propia herramienta (que reescribe el mismo archivo).
-
 (function () {
 
 const { listen } = window.__TAURI__.event;
@@ -483,9 +472,7 @@ let _weatherCityName = "Medellín, Colombia";
 let _weatherLat = 6.2518;
 let _weatherLon = -75.5636;
 
-// Clima: cache en memoria: sobrevive a que el DOM del panel se
-// reconstruya cada vez que se vuelve a abrir la herramienta (el bug real
-// no era Python ni red: era esta bandera sin re-render sobre el DOM nuevo).
+// Caché en memoria: sobrevive a que se reconstruya el panel.
 let _climaData    = null;
 let _climaLoadedAt= 0;
 
@@ -498,10 +485,7 @@ let _alarmBreak    = null; // ruta mp3 para "fin de descanso" (pomodoro)
 let _alarmTimer    = null; // ruta mp3 para "fin de temporizador"
 
 let _cfg = { pomodoro: 25, short: 5, long: 15, interval: 4, timerMin: 10 };
-// Interruptor de notificaciones de escritorio (Settings > Reloj) -
-// el campo "notifications" ya se escribía en pomodoro_config.json desde
-// hace un tiempo pero nunca se leía de vuelta ni tenía un control en la UI
-// para cambiarlo; ahora sí se respeta.
+// Notificaciones de escritorio (Configuración > Reloj).
 let _notificationsEnabled = true;
 
 // Ícono de carpeta en SVG (currentColor): más discreto que el emoji 📁
@@ -516,34 +500,12 @@ function fmt(s) {
 function q(sel)    { return document.querySelector(sel); }
 function qAll(sel) { return document.querySelectorAll(sel); }
 
-// Saber si el usuario está
-// mirando esta herramienta ahora mismo, para no avisarle en el panel
-// lateral de algo que ya tiene delante (la notificación de escritorio de
-// abajo, sendDesktopNotification, es aparte -- esta es la nueva, para el
-// panel de notificaciones del sidebar). `ctx` (window._toolCtx) es un
-// parámetro que main.js le inyecta a todo ui.js -- ver loadToolUi.
 function isOnRelojTab() {
     return !!(typeof ctx !== "undefined" && ctx && ctx.activeTool && ctx.activeTool.id === "Reloj");
 }
 
-// A diferencia de Syncthing (que corre como proceso propio y Rust puede consultar solo),
-// el pomodoro/temporizador vive 100% aquí en JS -- sin este puente, el
-// handler de cierre de ventana en Rust no tenía ninguna forma de saber
-// "hay un temporizador corriendo". Solo pomodoro/temporizador cuentan (no
-// cronómetro/reloj/clima -- el pedido fue explícitamente "un
-// pomodoro/temporizador corriendo").
-//
-// FIX (bug reportado -- el tray se quedaba mostrando el tiempo máximo o
-// lo último que vio): antes esto mandaba un STRING ya armado ("12:34
-// restantes") en cada tick, re-enviado cada ~15s. El problema es que
-// Chromium throttlea agresivamente los setInterval de páginas/ventanas
-// OCULTAS -- apenas la ventana se minimizaba a la bandeja, ese reenvío
-// periódico dejaba de dispararse de forma confiable, y el tooltip se
-// quedaba pegado en lo último que había llegado antes de ocultarse. Ahora
-// se manda la fecha/hora ABSOLUTA de fin (epoch en ms) UNA SOLA VEZ por
-// arranque/resume -- Rust recalcula "cuánto falta" él solo con su propio
-// ticker de fondo (ver start_background_ticker en tray.rs), sin depender
-// para nada de que este JS siga corriendo mientras está oculta.
+// El temporizador vive en JS: se avisa a Rust para el cierre a bandeja; la
+// bandeja lo cuenta sola desde ahí.
 function pushTrayStatus(active) {
     if (!active) window.AtelierStatus?.set("pomo", null);
     if (!active) {
@@ -559,12 +521,7 @@ function pushTrayStatus(active) {
     invoke("reloj_set_active", { active: true, endEpochMs, label }).catch(() => {});
 }
 
-// Notificación de escritorio: antes solo sonaba un audio al
-// terminar una fase de pomodoro/temporizador, así que si la app estaba
-// minimizada o en otra ventana no había forma de enterarse sin volver a
-// mirarla. is_permission_granted/request_permission siguen el mismo
-// esquema en todas las plataformas que soporta Tauri aunque en Windows de
-// escritorio normalmente ya viene concedido de fábrica.
+// Notificación de escritorio al terminar una fase.
 let _notifyPermChecked = false;
 let _notifyPermOk = false;
 async function ensureNotifyPermission() {
@@ -640,19 +597,7 @@ function _enhanceNumberInputs(root) {
     });
 }
 
-// ════════════════════════════════════════════════════════════
-//  RENDERER
-// ════════════════════════════════════════════════════════════
-// NUEVO (pedido del usuario -- "que cada herramienta tenga sus campos
-// personalizados en el ícono de bandeja"): el menú de la bandeja (ver
-// rebuild_menu en tray.rs) manda este evento cuando el usuario clickea
-// "Detener" ahí -- sin tener que abrir la ventana principal primero.
-// Wireado una sola vez (render() de una herramienta persistente solo
-// corre al primer montaje). NOTA: no hay "Pausar" desde la bandeja a
-// propósito -- pausar ya marca is_timer_active()=false del lado de Rust
-// (ver pushTrayStatus/reloj_set_active), así que el submenú entero
-// desaparecería apenas se pausara, dejando un "Reanudar" fantasma sin
-// nada que lo muestre.
+// Atiende las acciones de la bandeja; se registra una sola vez.
 let _trayActionsWired = false;
 function wireTrayActions() {
     if (_trayActionsWired) return;
@@ -880,8 +825,7 @@ const RelojRenderer = {
     })();
   },
 
-  // Se llama al abandonar la herramienta (main.js: prev?.onLeave()) para no
-  // dejar intervalos corriendo de fondo sobre un DOM que ya no existe.
+  // Al salir de la herramienta se detienen los intervalos.
   onLeave() {
     clearInterval(_interval);
     clearInterval(_clockInterval);
@@ -986,8 +930,7 @@ const RelojRenderer = {
     if (!lbl) return;
     lbl.textContent = text;
     lbl.className = "pomo-phase-label" + (cls ? " " + cls : "");
-    // requestAnimationFrame para que el navegador registre el estado inicial
-    // (opacity 0) antes de animar a visible, si no, no hay transición.
+    // Dos fotogramas para que la transición se vea.
     requestAnimationFrame(() => requestAnimationFrame(() => lbl.classList.add("visible")));
   },
 
@@ -1139,10 +1082,6 @@ const RelojRenderer = {
     const r = this;
     clearInterval(_interval);
     _state = "idle";
-    // La fase terminó -- el pomodoro queda esperando un
-    // clic para la siguiente fase (_waitingClick), el temporizador queda
-    // en idle -- en los dos casos ya no hay una cuenta regresiva corriendo
-    // de verdad, así que ya no hace falta mantener la app viva por esto.
     pushTrayStatus(false);
     r._updateFocusMode(); // vuelve a mostrar cfg/sublabel: la info de "sesión completa" ya la da el sublabel
 
@@ -1184,7 +1123,6 @@ const RelojRenderer = {
         r._startNegCount(d);
         r._renderDots();
     } else {
-        // Temporizador: ahora con su propio sonido, igual que el pomodoro
         r._startSound("timer");
         const sub = q("#pomo-sublabel");
         if (sub) sub.textContent = "¡Tiempo! Pulsa Reiniciar";
@@ -1221,7 +1159,6 @@ const RelojRenderer = {
                    || (kind === "timer" && _alarmTimer);
     r._playAlarm(kind);
     if (!hasCustom) {
-        // sin mp3 propio elegido: repetir el beep como antes
         let count = 1;
         _soundInterval = setInterval(() => {
             r._playBeep(); count++;
@@ -1535,10 +1472,7 @@ const RelojRenderer = {
     const r = this;
     const FRESH_MS = 10 * 60 * 1000; // 10 min
 
-    // Si ya tenemos datos recientes en memoria, re-renderiza de inmediato
-    // sobre el DOM recién montado (esto es lo que fallaba antes: el panel
-    // se reconstruye cada vez que abres la herramienta, pero antes nunca
-    // se volvía a llamar a _renderClima sobre el nuevo DOM).
+    // Con datos recientes en memoria se pinta de inmediato.
     if (_climaData && !force && (Date.now() - _climaLoadedAt < FRESH_MS)) {
         r._renderClima(_climaData);
         return;
@@ -1553,8 +1487,6 @@ const RelojRenderer = {
     }
     if (contentEl) contentEl.style.display = "none";
 
-    // Coordenadas configurables desde Settings > Reloj (antes fijas a
-    // Medellín). _weatherLat/_weatherLon ya vienen cargados por _loadConfig().
     const LAT = _weatherLat, LON = _weatherLon;
     const url = `https://api.open-meteo.com/v1/forecast`
       + `?latitude=${LAT}&longitude=${LON}`

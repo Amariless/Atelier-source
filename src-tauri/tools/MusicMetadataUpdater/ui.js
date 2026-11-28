@@ -1,43 +1,8 @@
-// ui.js: Music Metadata Updater v10 (segunda ronda de auditoría)
-//
-// Cambios de esta revisión:
-// - Marca de advertencia: se cambió el emoji ⚠️ por un "!" en ASCII, rojo
-//   (punto 4), tanto en la columna de bitrate reportado como en la de
-//   estimado real. - Pestaña "Tamaño" reescrita por completo:
-//     · Encabezados de columna ordenables (clic = alterna asc/desc, con
-//       flecha ▲/▼ indicando la columna y dirección activas): punto 6.
-//     · Clic derecho en un encabezado (excepto "Archivo") abre un mini
-//       menú para filtrar por "menores a" / "mayores a" un valor: punto 7.
-//     · Selección múltiple por checkbox + botón "Redescargar seleccionadas"
-//      : punto 9/10.     · Cola de redescargas con límite de concurrencia (2 a la vez): las
-//       canciones en cola mientras el límite está ocupado muestran "En
-//       cola…" en gris; al empezar a descargar se reemplaza por una barra
-//       de progreso: puntos 8 y 10.
-//     · Las canciones en cola / descargando / recién redescargadas se
-//       separan en su propia sección arriba de la tabla principal, con los
-//       valores ya actualizados tras el re-escaneo: punto 9.
-//     · Al terminar una redescarga exitosa, se vuelve a analizar el
-//       espectro SOLO de esa canción automáticamente: punto 5.
-//     · Si la mejor fuente encontrada en línea no alcanza la calidad
-//       configurada, se muestra una advertencia explícita en vez de dejar
-//       los valores viejos sin explicación: punto 12.
-//
-// El resto del archivo (pestañas, tabla de canciones, edición inline,
-// renombrado de archivo, asterisco de re-búsqueda individual, modales de
-// letra/portada) queda igual que antes.
+// Editor de metadatos: pestañas, tabla de canciones, edición en línea y modales.
 
 (function () {
 
-// FIX (bug reportado -- "la carpeta por defecto solo cuenta para Windows,
-// falla en Linux, y creó una carpeta 'C:\Users\User\...' dentro de Alejo
-// Tools"): era un literal fijo de Windows -- en Linux ni existe esa ruta,
-// y si algo la usaba tal cual para crear/escribir algo, "C:\Users\User\..."
-// se trataba como un nombre de carpeta LITERAL (los dos puntos y las
-// barras invertidas no son especiales ahí) en vez de una ruta absoluta.
-// Ahora se resuelve de verdad al arrancar (mismo comando que ya usa Audio
-// Downloader, dl_default_music_dir -- ver downloader.rs, ya corregido con
-// la crate "dirs" para dar la carpeta de Música real de cualquier SO) --
-// el literal de Windows queda solo como último recurso si ni eso funciona.
+// Se resuelve al arrancar (dl_default_music_dir).
 let DEFAULT_FOLDER_FALLBACK = "";
 async function resolveDefaultFolderFallback() {
     try {
@@ -73,12 +38,12 @@ const S = {
     enabledFields: { album: true, year: true, genre: true, cover: true, lyrics: true, lyrics_sync: true },
     spectrumResults: {},   // path -> SpectrumResult
     spectrumBusy: false,
-    genreList: null,       // NUEVO: caché en memoria de los géneros de la whitelist (genres.json)
+    genreList: null,       // caché en memoria de los géneros de la whitelist (genres.json)
 
     // ── Estado de la pestaña "Tamaño" ──
     sizeSort: { col: null, dir: 1 },      // dir: 1 asc, -1 desc
     sizeFilters: {},                       // col -> { op: 'lt'|'gt', value }
-    sizeOnlyIrregular: false,              // NUEVO (escáner #7): filtro rápido "solo bitrate irregular"
+    sizeOnlyIrregular: false,              // filtro rápido "solo bitrate irregular"
     selectedSize: new Set(),               // paths marcados con checkbox
     redownloadQueue: [],                   // paths esperando turno
     redownloadState: {},                   // path -> { status, ... }
@@ -108,10 +73,6 @@ function debounce(fn, ms) {
     };
 }
 
-// Saber si el usuario está
-// mirando esta herramienta Y su pestaña "Actualizar" ahora mismo, para no
-// avisarle de algo que ya tiene delante. `ctx` (window._toolCtx) es un
-// parámetro que main.js le inyecta a todo ui.js -- ver loadToolUi.
 function isOnActualizarTab() {
     if (typeof ctx === "undefined" || !ctx || !ctx.activeTool || ctx.activeTool.id !== "MusicMetadataUpdater") return false;
     const t = document.querySelector('.md-tab[data-tab="update"]');
@@ -218,11 +179,7 @@ function Engine() {
     return eng;
 }
 
-// FIX (mismo bug que DescargarMusica -- ver el comentario grande junto a
-// DEFAULT_FOLDER_FALLBACK): un default_folder guardado con pinta de ruta
-// de Windows (letra de unidad + ":\" o ":/") no significa nada en Linux --
-// se trata igual que si el campo viniera vacío, y se cae al default real
-// en vez de arrastrar un valor que nunca va a existir en este sistema.
+// Una ruta con forma de Windows no sirve en otro sistema: se trata como vacía.
 function looksLikeWindowsPath(p) { return /^[a-zA-Z]:[\\/]/.test(p); }
 const _isWindowsPlatform = navigator.platform && /win/i.test(navigator.platform);
 
@@ -258,11 +215,7 @@ function fmtSize(kb) {
     return kb + " KB";
 }
 
-// Antes "solo faltantes" solo distinguía "falta ALGO" sin
-// importar qué campo estuviera elegido en el selector: ahora, si hay un
-// campo específico elegido, se filtra por ESE campo puntual. "genre" usa el
-// mismo criterio que las estadísticas del backend (canónico o crudo, lo que
-// exista) para no contradecir lo que ya se corrigió ahí.
+// «Solo faltantes» respeta el campo elegido.
 function isFieldMissing(song, field) {
     switch (field) {
         case "artist": return !song.artist;
@@ -280,15 +233,8 @@ function isFieldMissing(song, field) {
     }
 }
 
-// Deshacer el último cambio por canción: antes de cualquier
-// escritura de tags (edición manual, elegir género, o la re-búsqueda
-// automática del asterisco) se guarda una foto de artista/título/álbum/
-// género/año tal como estaban, para poder revertirlos con un clic si el
-// resultado no era el correcto. Deliberadamente NO cubre letra/portada -
-// mantener su contenido completo en memoria "por si acaso" en cada edición
-// sería demasiado costoso para lo poco frecuente que se necesitaría.
-// Un solo nivel de undo por canción (el snapshot se pisa con cada edición
-// nueva y se borra al usarlo), no una pila completa.
+// Un nivel de deshacer por canción: copia de las etiquetas antes de cada
+// escritura.
 const S_UNDO = new Map(); // path -> { artist, title, album, genre, year }
 
 function snapshotForUndo(path) {
@@ -332,9 +278,7 @@ const FORCE_FIELD_DEFS = [
 function populateForceFieldsDropdown() {
     const panel = q("#md-force-panel");
     if (!panel) return;
-    // Conserva lo que ya estaba tildado (ej. el usuario lo marcó antes de
-    // que config.json terminara de cargar) para no perder la selección al
-    // repoblar.
+    // Conserva lo marcado al repoblar.
     const prevChecked = new Set(Array.from(qa(".md-force-chk")).filter(c => c.checked).map(c => c.value));
     const visible = FORCE_FIELD_DEFS.filter(f => !f.gate || S.enabledFields[f.gate] !== false);
     panel.innerHTML = visible.map(f => `
@@ -400,17 +344,7 @@ registerRenderer("metadata", {
       </div>
     </div>
 
-    <!-- FIX (pedido del usuario -- "cambia el botón de rebúsqueda por un
-         desplegable con los checks individuales, para tener todo más
-         compacto, y que esto se adapte a los elegidos en config"): antes
-         era una fila fija con 8 checkboxes SIEMPRE visibles (bug real
-         aparte: ni siquiera respetaba qué campos estaban habilitados en
-         Settings). Ahora es un botón que despliega el panel -- se cierra
-         solo al elegir algo afuera, mismo patrón que los otros
-         desplegables de esta app (ver wireForceFieldsDropdown) -- y el
-         panel se repuebla con populateForceFieldsDropdown() usando
-         S.enabledFields (cargado en loadMetadataConfig), así que un campo
-         que desactivaste en Settings ni aparece aquí para forzarlo. -->
+    <!-- Los campos desactivados en Configuración no aparecen. -->
     <div class="md-options-row" id="md-force-row" style="align-items:center;">
       <div class="md-force-dropdown" id="md-force-dropdown">
         <button type="button" class="ui-btn sm md-btn-secondary" id="md-force-toggle">Forzar re-búsqueda para… <span id="md-force-count"></span></button>
@@ -563,13 +497,7 @@ registerRenderer("metadata", {
 
     populateForceFieldsDropdown();
     wireForceFieldsDropdown();
-    // DEFAULT_FOLDER_FALLBACK ya no es un literal fijo -- se resuelve
-    // de verdad (ver resolveDefaultFolderFallback/loadMetadataConfig) --
-    // así que los campos ya no se pueden completar de forma sincrónica aquí
-    // como antes. Se dejan vacíos un instante (loading) hasta que
-    // loadMetadataConfig termine de resolver el valor real, en vez de
-    // mostrar primero un valor viejo y compararlo después contra uno
-    // nuevo (esa comparación nunca iba a coincidir).
+    // La carpeta por defecto se resuelve de forma asíncrona.
     loadMetadataConfig().then(folder => {
         if (!q("#md-folder-path").value.trim()) q("#md-folder-path").value = folder;
         if (!q("#md-scan-path").value.trim())   q("#md-scan-path").value   = folder;
@@ -608,8 +536,6 @@ registerRenderer("metadata", {
     q("#md-folder-path").oninput = () => { q("#md-scan-path").value = q("#md-folder-path").value; updateRunBtn(); updateScanBtn(); };
     q("#md-scan-path").oninput   = () => { q("#md-folder-path").value = q("#md-scan-path").value; updateRunBtn(); updateScanBtn(); };
 
-    // Muestra "Deshacer última actualización" solo si hay copia de las etiquetas
-    // de esta carpeta (la guarda md_update_folder antes de tocar nada).
     const refreshUndo = async () => {
         const btn = q("#md-undo-update");
         if (!btn) return;
@@ -630,10 +556,8 @@ registerRenderer("metadata", {
     const updateScanBtn = () => { q("#md-run-scan").disabled   = S.busy || !q("#md-scan-path").value.trim(); };
     updateRunBtn(); updateScanBtn();
 
-    // El texto del filtro se guarda al toque
-    // (barato), pero el render (reconstruye toda la lista visible, puede
-    // ser 900+ canciones) se debounce -- ya no se repite en cada tecla,
-    // solo ~250ms después de que el usuario deja de escribir.
+    // El filtrado se pospone hasta dejar de escribir: la lista puede ser muy
+    // larga.
     const debouncedRenderScanDetail = debounce(() => { if (S.scanData) renderDetail(S.detailView); }, 250);
     q("#md-scan-search").oninput   = function() { S.scanFilter.text = foldAccents(this.value); debouncedRenderScanDetail(); };
     q("#md-filter-field").onchange = function() { S.scanFilter.field = this.value; if (S.scanData) renderDetail(S.detailView); };
@@ -675,8 +599,8 @@ registerRenderer("metadata", {
 
         const forceFields = Array.from(qa(".md-force-chk")).filter(c => c.checked).map(c => c.value);
 
-        // Antes de tocar nada: si algún archivo se renombró (o sus etiquetas
-        // cambiaron) por fuera, se pregunta qué manda en cada caso.
+        // Si hay archivos cuyo nombre y etiquetas discrepan, se pregunta antes
+        // de actualizar.
         let mismatchSummary = null;
         try {
             const mism = await eng.nameMismatches(folder);
@@ -689,7 +613,6 @@ registerRenderer("metadata", {
         S.busy = true;
         q("#md-update-log").innerHTML = "";
         if (mismatchSummary) {
-            // Nombres y etiquetas cambiaron: el escaneo anterior ya no vale.
             S.scanData = null;
             q("#md-scan-results").classList.add("hidden");
             const { name, tag, failed } = mismatchSummary;
@@ -697,11 +620,6 @@ registerRenderer("metadata", {
             if (tag) logLine(`Archivos renombrados según las etiquetas: ${tag}`, "success");
             if (failed) logLine(`No se pudieron resolver: ${failed}`, "error");
         }
-        // Reiniciar los contadores a 0 en cada
-        // corrida: antes se quedaban con el valor de la corrida anterior y
-        // solo se corregían al terminar (el evento "done" final sí escribe
-        // el total correcto, pero mientras tanto se veía la suma de la
-        // corrida vieja + la nueva).
         ["cnt-updated", "cnt-skipped", "cnt-notfound", "cnt-errors"].forEach(id => setCounter(id, 0));
         q("#md-counters").classList.add("hidden");
         q("#md-progress-wrap").classList.remove("hidden");
@@ -717,9 +635,6 @@ registerRenderer("metadata", {
             updateErr = e;
         }
 
-        // Solo avisa si el
-        // usuario no está mirando esta misma pestaña ahora mismo -- si ya
-        // está aquí, el log y los contadores de arriba ya se lo muestran.
         if (!isOnActualizarTab()) {
             if (updateErr) {
                 window.AlejoNotify?.push(`Error actualizando metadatos: ${updateErr.message || updateErr}`);
@@ -749,10 +664,7 @@ registerRenderer("metadata", {
         S.busy = false; updateRunBtn();
     };
 
-    // Permite forzar que la próxima actualización
-    // vuelva a buscar TODO desde cero, incluso los campos que el caché ya
-    // había marcado como "no encontrado" antes: ese estado quedaba
-    // pegado para siempre sin esto (ver punto 5 del escáner).
+    // Vacía la caché para volver a buscarlo todo.
     q("#md-clear-cache").onclick = async () => {
         if (S.busy) return;
         const folder = q("#md-folder-path").value.trim();
@@ -881,14 +793,8 @@ registerRenderer("metadata", {
   onOutput() {},
   onDone() {},
 
-  // NUEVO (mismo bug del overlay de portada flotando sobre otra
-  // herramienta): Metadata Editor es "persistent" -- cambiar de
-  // herramienta no destruye su DOM/JS, solo lo oculta (ver
-  // hideAllPersistentContainersExcept en main.js), así que la única capa
-  // realmente confiable para "se está por ir de esta herramienta" es
-  // este hook, sin importar si el cambio vino de un clic, del teclado o
-  // de la bandeja (ninguno de esos dos últimos dispara el "clic en
-  // cualquier lado" que usan las otras capas de seguridad).
+  // El overlay de portada vive en <body>: hay que ocultarlo al salir de la
+  // herramienta.
   onHide() { hideCoverZoomPortal(); },
 
 }); // registerRenderer
@@ -897,9 +803,6 @@ function onEngineEvent(msg, helpers) {
     const { setProgress, setCounter, incCounter, logLine } = helpers;
     switch (msg.type) {
         case "start":
-            // Redundante a propósito con el reinicio hecho antes de invocar
-            // updateFolder: "start" es el primer evento que manda el
-            // backend, garantizado antes de cualquier "progress"/"updated".
             ["cnt-updated", "cnt-skipped", "cnt-notfound", "cnt-errors"].forEach(id => setCounter(id, 0));
             q("#md-counters")?.classList.remove("hidden");
             setProgress(0, msg.total);
@@ -932,10 +835,6 @@ function onEngineEvent(msg, helpers) {
         case "skip":
             incCounter("cnt-skipped");
             return;
-        // Antes esto se mezclaba en "skip": ahora
-        // se distingue claramente una canción que SÍ se buscó en línea
-        // pero no dio resultados, de una que ni siquiera necesitaba
-        // búsqueda.
         case "not_found":
             logLine(`… ${msg.file}: se buscó en línea pero no se encontró nada nuevo`, "dim");
             incCounter("cnt-notfound");
@@ -1012,12 +911,7 @@ function renderDetail(view) {
     else renderDistView(body, songs, stats, view, fText, fMiss);
 }
 
-// Detector de duplicados: agrupa canciones por artista+título
-// normalizado (sin acentos/mayúsculas/puntuación) y muestra los grupos con
-// más de un archivo, ordenados de mejor a peor bitrate reportado, con la
-// mejor copia marcada y un botón para borrar las demás.
-// Le saca los acentos/diacríticos (y castea a string) para que el filtro
-// del escáner encuentre "boa" aunque el dato real diga "bôa".
+// Quita acentos para que «boa» encuentre «bôa».
 function foldAccents(s) {
     return String(s == null ? "" : s)
         .toLowerCase()
@@ -1170,8 +1064,6 @@ function renderArtistView(body, songs, stats, fText, fMiss) {
 
 function renderSongs(body, songs, fText, fField, fMiss) {
     let filtered = songs;
-    // Ahora "solo faltantes" respeta el campo elegido en
-    // el selector en vez de siempre exigir que falte "cualquier cosa".
     if (fMiss) filtered = filtered.filter(s => isFieldMissing(s, fField));
     if (fText && fField !== "lyrics" && fField !== "cover") {
         filtered = filtered.filter(s => {
@@ -1223,9 +1115,6 @@ function renderSongs(body, songs, fText, fField, fMiss) {
             : "";
         const filenameSpan = `<span class="md-filename-editable" data-path="${song.path}" title="Clic para renombrar el archivo">${song.file}</span>`;
 
-        // El género ya no se edita como texto libre -
-        // ahora que hay una whitelist, se elige de un picker con buscador
-        // para no volver a escribir algo que la whitelist no reconozca.
         const genreCell = song.genre
             ? `<span class="md-cell-val md-genre-pick" data-path="${song.path}" title="Clic para elegir género de la lista">${song.genre}</span>`
             : `<span class="md-cell-empty md-genre-pick" data-path="${song.path}" title="Clic para elegir género de la lista">✗</span>`;
@@ -1258,10 +1147,6 @@ function renderSongs(body, songs, fText, fField, fMiss) {
             }, 220);
         };
     });
-    // Clic derecho en artista/título/álbum/
-    // año -- tenga o no tenga valor puesto ya -- resuelve una página real
-    // (ver openMetadataSearch) en vez de abrir siempre el mismo sitio fijo.
-    // Doble clic (punto 5) se salta esa cadena y va directo a Google.
     body.querySelectorAll('.md-editable[data-field="artist"], .md-editable[data-field="title"], .md-editable[data-field="album"], .md-editable[data-field="year"]').forEach(el => {
         el.oncontextmenu = e => {
             e.preventDefault();
@@ -1369,17 +1254,8 @@ function startInlineEdit(el, field, path) {
     };
 }
 
-// "a veces al hacer clic para renombrar, el texto
-// desaparece" -- pasaba cuando se empezaba a editar una fila MIENTRAS el
-// guardado (async, por el await a renameFile) de una edición anterior
-// todavía no había terminado. Ese guardado viejo, al resolver, llamaba a
-// renderDetail() sin importar nada más -- reconstruyendo TODA la tabla de
-// nuevo y destruyendo el <input> de la edición nueva que ya estaba en
-// pantalla (volvía a texto plano de golpe, pareciendo que "se borró" lo
-// que se estaba por escribir). _editGeneration es un contador que se pisa
-// cada vez que arranca una edición nueva; el guardado viejo solo se anima
-// a redibujar si sigue siendo la edición más reciente -- si no, deja que
-// sea la edición nueva la que dispare su propio redibujado al terminar.
+// Solo la edición más reciente redibuja: un guardado anterior que termina tarde
+// borraría el campo que se está editando.
 let _editGeneration = 0;
 
 function startFilenameEdit(el, path) {
@@ -1390,14 +1266,8 @@ function startFilenameEdit(el, path) {
     const stem = song.file.replace(/\.[^.]+$/, "");
     const inp = ce("input", "ui-inp md-inline-inp");
     inp.value = stem;
-    // El <td class="md-cell-file"> recorta con
-    // overflow:hidden a 220px -- el.offsetWidth mide el ancho NATURAL (sin
-    // recortar) del span, que para casi cualquier "Artista - Título" real
-    // supera esos 220px. El input terminaba más ancho que la celda que lo
-    // contiene, y la parte donde el usuario seguía escribiendo quedaba
-    // recortada por ese overflow:hidden -- "el texto desaparece" al escribir.
-    // Se saca el recorte de la celda mientras se edita (clase md-editing) y
-    // el ancho del input ya no depende del span sin recortar.
+    // La celda recorta el texto: el ancho del campo se toma de la celda, no del
+    // span.
     const td = el.closest("td");
     if (td) td.classList.add("md-editing");
     inp.style.width = Math.max(Math.min(stem.length * 7.5, 340), 160) + "px";
@@ -1416,9 +1286,8 @@ function startFilenameEdit(el, path) {
             if (result && result.success && result.new_path) {
                 song.path = result.new_path;
                 song.file = result.new_path.split(/[\\/]/).pop();
-                // Si el nuevo nombre sigue el formato "Artista - Título",
-                // reflejar eso también en los tags -- evita que el nombre de
-                // archivo y la metadata queden desincronizados.
+                // Si el nombre sigue «Artista - Título», también se actualizan
+                // las etiquetas.
                 const idx = newName.indexOf(" - ");
                 if (idx > -1) {
                     const artist = newName.slice(0, idx).trim();
@@ -1442,10 +1311,7 @@ function startFilenameEdit(el, path) {
     inp.onblur = save;
     inp.onkeydown = e => {
         if (e.key === "Enter") { e.preventDefault(); inp.blur(); }
-        // Extra: Escape debía cancelar del todo, pero el blur que
-        // dispara el redibujado de abajo seguía llamando a save() con lo
-        // que hubiera tecleado -- terminaba renombrando igual pese a
-        // "cancelar". Sacarle el onblur antes de redibujar corta eso.
+        // Escape cancela: se quita onblur para que el redibujado no guarde.
         if (e.key === "Escape") {
             inp.onblur = null;
             if (_editGeneration === myGen) renderDetail(S.detailView);
@@ -1591,18 +1457,7 @@ async function pasteCoverFromClipboard() {
     loadImageBlobIntoCoverEditor(blob);
 }
 
-// ════════════════════════════════════════════════════════════
-//  PICKER DE PORTADAS (escáner: punto 3: varias fuentes a la vez)
-// ════════════════════════════════════════════════════════════
-// Clic derecho en la portada consulta iTunes/Deezer/Spotify/TheAudioDB/
-// Discogs EN PARALELO (find_cover_candidates, en Rust) y muestra todas las
-// que encontró en una grilla para que el usuario elija -- ninguna se aplica
-// a ciegas. Elegir una la precarga en el modal de portada de siempre (con
-// su botón "Guardar portada"), así la decisión final de escribir el tag
-// sigue siendo un clic explícito del usuario, igual que con una imagen
-// cargada a mano. Si ninguna fuente tuvo nada, cae al punto 2 (búsqueda de
-// Google) reutilizando exactamente el mismo camino que el resto de los
-// metadatos.
+// ── Selector de portadas ──
 function escAttr(s) {
     return String(s || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 }
@@ -1622,15 +1477,8 @@ async function openCoverPicker(song) {
     }
 
     if (!candidates.length) {
-        // Antes esto caía en openMetadataSearch, que
-        // termina en Wikipedia (o Discogs) -- páginas de INFORMACIÓN, no
-        // de imágenes, así que nunca daba una portada real para elegir a
-        // mano. Ahora abre Google Imágenes directamente, y la portada
-        // elegida se puede copiar (clic derecho -> copiar imagen en
-        // Google) y pegar con Ctrl+V en el modal de portada (ver
-        // wireCoverPaste) -- bytes reales de la imagen, sin volver a
-        // comprimirla ni perder calidad por tener que guardarla aparte
-        // primero.
+        // Google Imágenes: la imagen elegida se puede copiar y pegar en el modal
+        // de portada.
         window.AlejoNotify?.update(notifId, `Ninguna fuente tenía portada de "${title}": buscando en Google Imágenes`, "error");
         openGoogleImagesSearch(song);
         return;
@@ -1659,26 +1507,13 @@ function showCoverPicker(song, candidates) {
     }).join("");
     body.querySelectorAll(".md-cover-candidate").forEach((el, i) => {
         el.onclick = () => {
-            // Un clic ANTES de que se cumpliera el tiempo
-            // de espera dejaba el setTimeout todavía pendiente (solo se
-            // cancelaba en mouseleave, no en clic) -- ese timer disparaba
-            // solo unos segundos después, mostrando el overlay de zoom
-            // pegado a <body> encima de LO QUE SEA que estuviera abierto
-            // en ese momento (otra herramienta incluida, ya que el overlay
-            // vive fuera del contenedor de esta herramienta a propósito).
-            // Eso era exactamente el bug de "cambié de herramienta y
-            // apareció la portada tapando todo". Cancelar el timer aquí
-            // también, no solo en mouseleave, lo elimina de raíz.
+            // Un clic antes de cumplirse la espera debe cancelar la vista
+            // ampliada.
             clearTimeout(_coverHoverTimer);
             hideCoverZoomPortal();
             q("#md-cover-picker-modal").classList.add("hidden");
             loadCoverCandidateIntoEditor(song, candidates[Number(el.dataset.idx)]);
         };
-        // 1 segundo de mouse encima (antes 2) agranda la
-        // portada para verla mejor -- overlay pegado a <body>, fuera de
-        // cualquier contenedor con scroll/overflow que lo recorte. Sacar
-        // el mouse la cierra al toque; la miniatura sigue siendo
-        // clickeable en todo momento.
         el.addEventListener("mouseenter", () => {
             clearTimeout(_coverHoverTimer);
             _coverHoverTimer = setTimeout(() => showCoverZoomPortal(candidates[i]), 1000);
@@ -1691,23 +1526,8 @@ function showCoverPicker(song, candidates) {
     q("#md-cover-picker-modal").classList.remove("hidden");
 }
 
-// A pesar de cancelar el timer de
-// hover en cada lugar conocido (clic en candidata, mouseleave, botón
-// cerrar), seguía pasando que este overlay -- portado a <body> a propósito
-// para no quedar recortado por el modal chico -- quedaba visible al
-// cambiar de herramienta, tapando TODO (barra de herramientas incluida) y
-// obligando a relanzar la app. En vez de seguir parchando casos puntuales
-// uno por uno sin poder reproducirlo aquí para confirmar cuál faltaba, esto
-// ahora tiene TRES capas de seguridad independientes que no dependen de
-// adivinar la causa exacta:
-//   1) Un MutationObserver sobre el modal de la picker: en cuanto ese modal
-//      se oculta, SEA POR EL MOTIVO QUE SEA (incluso uno que no esté
-//      contemplado en el código de arriba), el overlay se oculta con él.
-//   2) Cualquier clic en CUALQUIER lugar de la página (fase de captura, así
-//      no importa si algo más cancela el evento) lo oculta también --
-//      cubre cambiar de herramienta por la barra lateral.
-//   3) Un límite de vida: nunca queda abierto más de 8 segundos aunque
-//      ninguna de las dos capas de arriba lo agarre.
+// El overlay en <body> puede quedar huérfano: se cierra al cambiar de
+// herramienta, con cualquier clic fuera y, como límite, a los 8 s.
 let _coverZoomEl = null;
 let _coverHoverTimer = null;
 let _coverZoomLifeTimer = null;
@@ -1739,22 +1559,7 @@ function showCoverZoomPortal(candidate) {
     _coverZoomLifeTimer = setTimeout(() => hideCoverZoomPortal(), 8000);
 }
 function hideCoverZoomPortal() {
-    // FIX (bug reportado -- "todavía existe el bug de que si busco una
-    // portada con clic derecho en el escáner, al entrar a otra
-    // herramienta, me puede aparecer esa portada en vez de la
-    // herramienta en sí"): las tres capas de arriba solo cancelaban
-    // _coverZoomLifeTimer (el que auto-oculta el overlay YA abierto), no
-    // _coverHoverTimer (el que arma el hover a 1s y recién crea/abre el
-    // overlay). Si el usuario pasaba el mouse sobre una candidata y
-    // cambiaba de herramienta ANTES de que se cumpliera ese segundo,
-    // ninguna de las tres capas cancelaba ese timer pendiente -- seguía
-    // corriendo de fondo y, ~1s más tarde, abría el overlay recién
-    // encima de lo que fuera que estuviera a la vista en ese momento
-    // (Metadata Editor es una herramienta "persistente": cambiar de
-    // pestaña solo la oculta con display:none, no destruye su JS ni
-    // cancela sus timers). Cancelarlo aquí, en el único punto por el que
-    // pasan las tres capas, lo cierra de raíz sin tener que repetir este
-    // clearTimeout en cada call site.
+    // También se cancela el temporizador de apertura pendiente.
     clearTimeout(_coverHoverTimer);
     clearTimeout(_coverZoomLifeTimer);
     if (_coverZoomEl) _coverZoomEl.classList.remove("open");
@@ -1802,13 +1607,7 @@ async function loadCoverCandidateIntoEditor(song, candidate) {
     }
 }
 
-// ════════════════════════════════════════════════════════════
-//  PICKER DE GÉNERO (escáner #4)
-// ════════════════════════════════════════════════════════════
-// Ahora que hay una whitelist de géneros (genres.json), en vez de dejar
-// escribir texto libre en la columna "Género" se abre un modal con
-// buscador que solo permite elegir entre los géneros reales reconocidos -
-// así se evita escribir algo que la whitelist termine rechazando.
+// ── Selector de género ──
 
 async function loadGenreList() {
     if (S.genreList) return S.genreList;
@@ -1873,15 +1672,7 @@ async function applyGenreChoice(genre) {
     }
 }
 
-// ════════════════════════════════════════════════════════════
-//  BÚSQUEDA DE PÁGINA EXTERNA (escáner: reconstrucción completa)
-// ════════════════════════════════════════════════════════════
-// Clic derecho en CUALQUIER metadato (artista/título/álbum/año/género,
-// tenga o no tenga valor ya puesto) resuelve del lado de Rust (ver
-// find_metadata_page / find_lyrics_page en metadata.rs) una cadena de
-// fuentes reales -- cada una consultada de verdad antes de abrirla, en
-// orden de menor a mayor publicidad -- y solo si NINGUNA tiene resultados
-// se avisa al usuario en vez de abrir una página vacía o equivocada.
+// ── Búsqueda de páginas externas ──
 async function openMetadataSearch(song, field) {
     if (!song) return;
     const artist = song.artist || "";
@@ -1935,17 +1726,7 @@ function fieldKeywordEn(field) {
         default: return "artist";
     }
 }
-// Antes doble clic siempre forzaba Google directo, saltándose la cadena de fuentes
-// verificadas por completo. Ahora doble clic busca TODAS las alternativas
-// reales (MusicBrainz/Wikipedia/Discogs/Google, ver find_metadata_page_all
-// -- Google ya viene incluido siempre ahí) y las abre TODAS DE UNA, cada
-// una en su propia ventanita, para poder compararlas lado a lado en vez de
-// ir clic a clic. La lista se busca una sola vez por canción+campo (caché
-// en memoria, dura lo que dure la sesión de escaneo) -- doble clics
-// siguientes sobre el MISMO campo reabren el mismo set sin volver a
-// golpear la red. Pedir esto para un campo/canción DISTINTO cierra las
-// ventanas de la búsqueda anterior antes de abrir las nuevas (ver
-// open_mini_browser_many en lib.rs) -- nunca se acumulan.
+// Doble clic: abre a la vez todas las fuentes alternativas verificadas.
 const _altSourceCache = new Map(); // "path::field" -> SourceLink[]
 async function openAlternateSource(song, field) {
     if (!song) return;
@@ -2184,44 +1965,23 @@ async function runRedownload(path) {
 
         let updated = null;
         let updateError = null;
-        // Antes el catch descartaba el error en silencio,
-        // así que si la re-búsqueda de metadatos fallaba (timeout, límite
-        // de alguna API, etc.) el archivo quedaba con lo poco que trajera
-        // el propio yt-dlp de fábrica, y el usuario nunca se enteraba de
-        // que la reasignación de metadatos había fallado.
+        // Si la nueva búsqueda de metadatos falla, hay que avisar.
         try { updated = await Engine().updateSingle(newPath); } catch(e) { updateError = e.message || String(e); }
         if (updated && S.scanData) {
             const idx = S.scanData.songs.findIndex(s => s.path === path);
             if (idx !== -1) S.scanData.songs[idx] = updated;
         }
 
-        // Punto 5: re-analizar espectro SOLO de esta canción tras redescargar,
-        // para comprobar de verdad qué tan exitosa fue la nueva descarga.
         delete S.spectrumResults[path];
         try {
             const specResults = await Engine().analyzeSpectrum([newPath]);
             if (specResults && specResults[0]) S.spectrumResults[newPath] = specResults[0];
         } catch(_) {}
 
-        // El aviso de "no se encontró una
-        // fuente de Xkbps" ya no tiene sentido -- ahora el usuario elige la
-        // fuente a mano viendo su calidad real ANTES de reemplazar (ver
-        // openSongPicker), así que un aviso posterior explicando lo mismo
-        // que ya vio es ruido, y encima era larguísimo. Solo queda el aviso
-        // de si falló la RE-BÚSQUEDA de metadatos, que sigue siendo útil
-        // porque no es algo que el usuario ya supiera de antemano.
         let warning = null;
 
-        // Red de seguridad -- si el
-        // usuario eligió una fuente que mostraba un bitrate real de X kbps
-        // pero el archivo que quedó en disco (medido con lo que ya usa esta
-        // pestaña: análisis de espectro si corrió bien, si no el bitrate
-        // reportado por el tag) resulta muy por debajo de eso, algo salió
-        // mal entre el sondeo del menú y la descarga real -- yt-dlp puede
-        // resolver un formato distinto entre esos dos momentos, o remuxear
-        // sin recodificar si la fuente ya venía en mp3, ignorando la
-        // calidad pedida. Mejor avisar de una vez que dejar que se entere
-        // recién al re-escanear la carpeta más tarde.
+        // Aviso si el archivo final queda muy por debajo del bitrate que
+        // anunciaba la fuente.
         if (chosenAbr) {
             const spec = S.spectrumResults[newPath];
             const realBitrate = (spec && typeof spec.estimated_bitrate_kbps === "number")
@@ -2243,15 +2003,7 @@ async function runRedownload(path) {
     renderDetail("size");
 }
 
-// ── Menú de candidatas para re-descargar una canción (metadata #5) ──
-// Mismo espíritu que openCoverPicker (ver más abajo): en vez de que el
-// backend elija una fuente a ciegas, se buscan varias candidatas en
-// paralelo (YouTube/SoundCloud/Bandcamp -- dl_find_song_candidates) con
-// duración y bitrate REAL sondeado, y el usuario elige a mano cuál usar.
-// Cada candidata se puede escuchar antes de decidir, con una barra para
-// moverse por la canción -- reutiliza el mismo patrón de <audio> compartido
-// + barra de progreso arrastrable que ya usa Audio Downloader para sus
-// propios candidatos de búsqueda.
+// ── Candidatas para redescargar ──
 let _songCandidates = [];
 let _songPreviewAudio = null;
 let _songPreviewIdx = null;
@@ -2289,10 +2041,6 @@ async function toggleSongPreview(idx) {
         streamUrl = await invoke("dl_get_stream_url", { url: candidate.url });
     } catch(e) {
         btn.disabled = false;
-        // Esto no es "buscar"
-        // (whitelist punto 4), es una preview que falló -- no entra en la
-        // lista curada de notificaciones del panel lateral. Se avisa en el
-        // botón mismo (mismo lugar donde se clickeó) en vez de un toast.
         btn.textContent = "✕";
         btn.title = "No se pudo obtener el audio de esa fuente";
         setTimeout(() => { btn.textContent = "▶"; btn.title = ""; }, 1600);
@@ -2303,12 +2051,8 @@ async function toggleSongPreview(idx) {
     btn.textContent = "‖";
     btn.classList.add("playing");
     _songPreviewAudio = new Audio(streamUrl);
-    // NUEVO (bug reportado -- "intenté reproducir una preview y el programa
-    // quedó congelado"): sin un GStreamer completo (falta "gst-plugins-good"
-    // -- souphttpsrc, la fuente que WebKitGTK necesita para audio en red
-    // por https) el <audio> puede quedarse esperando para siempre sin
-    // disparar ni "error" ni rechazar play() -- el botón quedaba trabado
-    // sin salida. Si no arranca en 8s, se trata como fuente no disponible.
+    // Sin los plugins de GStreamer el <audio> puede quedarse cargando: pasado el
+    // plazo se trata como no disponible.
     _songPreviewStallTimer = setTimeout(() => {
         if (_songPreviewIdx === idx) {
             stopSongPreview();
@@ -2340,18 +2084,13 @@ async function toggleSongPreview(idx) {
         fill.style.width = `${(_songPreviewAudio.currentTime / _songPreviewAudio.duration) * 100}%`;
     });
     _songPreviewAudio.addEventListener("ended", () => { if (_songPreviewIdx === idx) stopSongPreview(); });
-    // Un error DESPUÉS de que play() ya había arrancado (el stream
-    // corta a mitad, la URL firmada vence) antes quedaba sin manejar aquí.
+    // El flujo puede cortarse a mitad de la reproducción.
     _songPreviewAudio.addEventListener("error", () => { if (_songPreviewIdx === idx) stopSongPreview(); });
     _songPreviewAudio.play().catch(() => { if (_songPreviewIdx === idx) stopSongPreview(); });
 }
 
-// Tanto el botón individual como
-// "Redescargar seleccionadas" usan este mismo picker -- para varias
-// canciones, se resuelve una promesa por cada una (ver closeSongPicker) así
-// startRedownloadSequence puede esperar la decisión del usuario antes de
-// mostrar la siguiente, en vez de mostrarlas todas encimadas o descargar
-// solas sin preguntar.
+// Con varias canciones, el selector se muestra de una en una y se espera cada
+// elección.
 let _songPickerResolve = null;
 
 function closeSongPicker(action) {
@@ -2370,12 +2109,7 @@ async function openSongPicker(song, btn) {
         alert("Falta artista o título: corrige el nombre del archivo primero.");
         return "invalid";
     }
-    // La búsqueda de candidatas puede
-    // tardar varios segundos (yt-dlp resolviendo varias fuentes en
-    // paralelo) y antes el único indicio de que algo pasaba era la
-    // notificación global -- fácil de no ver, y el botón se quedaba quieto,
-    // pareciendo roto. Ahora el propio botón queda deshabilitado con un
-    // texto de "Buscando…" mientras dura la búsqueda.
+    // El botón queda deshabilitado mientras dura la búsqueda.
     const originalLabel = btn ? btn.textContent : null;
     if (btn) { btn.disabled = true; btn.textContent = "Buscando…"; }
     const notifId = window.AlejoNotify?.push(`Buscando fuentes de "${song.title}"…`);
@@ -2431,12 +2165,8 @@ function showSongPicker(song, candidates) {
     return new Promise(resolve => { _songPickerResolve = resolve; });
 }
 
-// "Redescargar seleccionadas" mostraba
-// antes el mismo picker automático (sin elegir fuente) para cada canción a
-// la vez, en cola. Ahora muestra el menú de candidatas UNA canción a la
-// vez, en orden -- recién pasa a la siguiente cuando el usuario elige una
-// fuente o la salta. Cerrar el picker con la X cancela el resto de la
-// cola (no sigue preguntando por las que faltan).
+// Redescarga en secuencia, eligiendo fuente para cada una; cancelar detiene el
+// resto.
 async function startRedownloadSequence(paths) {
     for (const path of paths) {
         const song = S.scanData?.songs.find(s => s.path === path);
@@ -2508,8 +2238,7 @@ function renderSizeView(body, songs, fText) {
     let filtered = songs;
     if (fText) filtered = filtered.filter(s => [s.file, s.artist, s.title].some(v => v && foldAccents(v).includes(fText)));
 
-    // Las que están en el flujo de redescarga se muestran arriba, aparte -
-    // no se duplican en la tabla principal (punto 9).
+    // Las que se están redescargando se muestran aparte.
     const redlPaths = new Set(Object.keys(S.redownloadState));
     const mainList = filtered.filter(s => !redlPaths.has(s.path));
 
@@ -2539,10 +2268,6 @@ function renderSizeView(body, songs, fText) {
 
     renderRedownloadSection(body);
 
-    // Filtro rápido "solo bitrate irregular": cubre
-    // tanto el flag calculado al escanear (bitrate reportado fuera de los
-    // valores estándar) como el mismatch del análisis de espectro si ya
-    // se corrió.
     let mainListFiltered = mainList;
     if (S.sizeOnlyIrregular) {
         mainListFiltered = mainListFiltered.filter(s => s.quality_flag || (S.spectrumResults[s.path] && S.spectrumResults[s.path].mismatch));
@@ -2628,11 +2353,6 @@ function renderSizeView(body, songs, fText) {
             const tdAction = ce("td");
             if (showRedownload) {
                 const btn = ce("button", "ui-btn sm md-btn-secondary md-redownload-btn", "↓ Redescargar");
-                // En vez de encolar a ciegas la primera
-                // fuente que el backend rankee, abre el mismo tipo de menú
-                // que ya existe para portadas -- varias candidatas con
-                // duración/calidad real/sitio de origen, reproducibles antes
-                // de decidir, con un botón explícito para reemplazar.
                 btn.onclick = () => openSongPicker(song, btn);
                 tdAction.appendChild(btn);
             }
@@ -2659,10 +2379,6 @@ function renderSizeView(body, songs, fText) {
         renderDetail("size");
     };
 
-    // Filtro genérico "columna < valor" con botón -
-    // reutiliza el mismo S.sizeFilters que ya usaba el menú de clic
-    // derecho en los encabezados, solo que ahora también es accesible como
-    // control visible en la barra en vez de estar escondido.
     q("#md-qf-apply").onclick = () => {
         const col = q("#md-qf-col").value;
         const val = parseFloat(q("#md-qf-value").value);

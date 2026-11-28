@@ -19,10 +19,7 @@
   }
   canvas { display: block; width: 100%; height: 100%; }
 
-  /* NUEVO (pedido del usuario -- mini menú de minimizar/maximizar/cerrar
-     que aparece al mover el mouse sobre la ventana y desaparece solo tras
-     un par de segundos quieto): flotante en la esquina, no ocupa espacio
-     de layout -- así nunca se mete con el ruido de fondo. */
+  /* Minimenú de ventana: aparece al mover el mouse y se oculta solo. */
   #mini-menu {
     position: fixed; top: 6px; left: 6px;
     display: flex; gap: 2px;
@@ -59,11 +56,7 @@
   var toggling = false;
   var armed = false;
 
-  // FIX (pedido del usuario -- "le sale un menú web con clic derecho"):
-  // mismo fix que ya usa main.js para la ventana principal -- sin esto,
-  // WebKitGTK/WebView2 muestran su propio menú contextual de navegador
-  // (Recargar/Inspeccionar/Atrás), que no tiene ningún sentido en una
-  // ventana que no es una página web de verdad.
+  // Sin menú contextual del navegador.
   document.addEventListener("contextmenu", e => e.preventDefault());
 
   function resize() {
@@ -71,9 +64,6 @@
     canvas.width = Math.max(1, Math.round(window.innerWidth * dpr));
     canvas.height = Math.max(1, Math.round(window.innerHeight * dpr));
     img = null; // fuerza recrear el ImageData al nuevo tamaño (ver
-                // sys_open_dead_pixel_fixer -- ahora es redimensionable
-                // desde las esquinas/bordes, así que esto puede pasar en
-                // cualquier momento, no solo al abrir la ventana).
   }
   var img = null;
   window.addEventListener('resize', resize);
@@ -102,21 +92,11 @@
   // pensado para un clic real del usuario ya con la ventana en foco.
   setTimeout(function () { armed = true; }, 400);
 
-  // NUEVO (pedido del usuario -- "por encima de todo"): always_on_top al
-  // crear la ventana (ver sys_open_dead_pixel_fixer) no siempre alcanza
-  // contra otras ventanas que también piden estar arriba o que roban el
-  // foco después -- reafirmarlo cada pocos segundos es lo que de verdad
-  // gana ese empate en varios gestores de ventanas de Linux.
+  // Se reafirma «siempre encima»: otras ventanas pueden robarle el sitio.
   setInterval(function () {
     invoke('set_always_on_top', { on: true }).catch(function () {});
   }, 3000);
 
-  // NUEVO (pedido del usuario -- mini menú de minimizar/maximizar/cerrar):
-  // aparece con CUALQUIER movimiento del mouse sobre la ventana y se
-  // esconde solo si el mouse queda quieto ahí un par de segundos (mismo
-  // patrón que los controles de un reproductor de video en pantalla
-  // completa) -- no tiene sentido mientras está en pantalla completa de
-  // verdad (ver isFullscreen), así que no se muestra ahí.
   var miniMenu = document.getElementById('mini-menu');
   var miniMenuIdle = null;
   function showMiniMenu() {
@@ -162,20 +142,8 @@
     });
   }
 
-  // FIX (bug reportado -- "no se le puede hacer doble clic para pantalla
-  // completa"): la causa real era el drag -- start_dragging() en CADA
-  // mousedown (como se hacía antes) le entrega el puntero al gestor de
-  // ventanas para una operación de "mover" nativa, así que WebKitGTK
-  // nunca llega a ver el mouseup/click correspondiente -- el clic quedaba
-  // "comido" por el drag incluso cuando el mouse no se movía un pixel, y
-  // sin un click de verdad tampoco hay dblclick. La solución: NO llamar a
-  // start_dragging en el mousedown en sí -- esperar a que el mouse se
-  // mueva más que un umbral chico (DRAG_THRESHOLD, mismo margen que
-  // cualquier sistema operativo usa para distinguir "clic" de "arrastre")
-  // ANTES de recién ahí pedirle al gestor de ventanas que tome el
-  // arrastre. Un clic/doble clic real casi no mueve el mouse entre
-  // down y up, así que nunca cruza el umbral y el evento de click llega
-  // normal.
+  // Iniciar el arrastre en cada mousedown se traga los clics: solo empieza al
+  // superar un umbral.
   var DRAG_THRESHOLD = 4;
   var downX = 0, downY = 0, dragging = false;
 

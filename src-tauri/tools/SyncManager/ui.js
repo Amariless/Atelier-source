@@ -1,34 +1,12 @@
-// ui.js: Sincronización (panel de control de Syncthing)
-//
-// Syncthing corre como proceso propio manejado por Atelier (ver
-// src-tauri/src/syncthing.rs) -- no depende de tener SyncTrayzor abierto.
-// Reutiliza la misma carpeta de configuración de Syncthing que SyncTrayzor
-// ya usaba (identidad, carpetas y pares existentes se conservan), pero con
-// un binario propio siempre actualizado (el que trae SyncTrayzor puede
-// quedar viejo y no poder leer un config.xml más nuevo -- pasó de verdad
-// al probar esto).
+// Sincronización: panel de control de Syncthing (ver
+// src-tauri/src/syncthing.rs).
 
 (function () {
 
-// Q/qa/ce NO son helpers globales de la app -- cada
-// herramienta los define localmente (ver el mismo patrón exacto en
-// MusicMetadataUpdater/ui.js) porque loadToolUi() en main.js ejecuta el
-// código de cada herramienta con "new Function(...)" y una lista fija de
-// parámetros (ctx, registerRenderer, invoke, el, lbl, ...) que NO incluye
-// q/qa/ce. Sin esto, la primera línea que llamaba a q(...) tiraba
-// "ReferenceError: q is not defined" justo después de armar el HTML --
-// como #sm-download-prompt y #sm-main-content arrancan con class="hidden"
-// y ese error cortaba render() antes de llegar a refreshAll() (que es lo
-// que decide cuál de los dos mostrar), las dos quedaban ocultas: pantalla
-// en blanco.
 function q(sel)    { return document.querySelector(sel); }
 function qa(sel)   { return document.querySelectorAll(sel); }
 function ce(t,c,x) { const e=document.createElement(t); if(c) e.className=c; if(x) e.textContent=x; return e; }
 
-// Saber si el usuario está
-// mirando esta misma herramienta ahora mismo, para no avisarle de algo que
-// ya tiene delante. `ctx` (window._toolCtx) es un parámetro que main.js le
-// inyecta a todo ui.js -- ver loadToolUi.
 function isOnSyncTab() {
     return !!(typeof ctx !== "undefined" && ctx && ctx.activeTool && ctx.activeTool.id === "SyncManager");
 }
@@ -43,8 +21,8 @@ const S = {
     folderStatus: {},   // id -> estado de sync
     connections: {},    // deviceID -> conectado/no
     pending: {},         // id -> { offeredBy: { deviceID: {label,...} } }
-    conflicts: [],        // NUEVO: grupos de archivos en conflicto (ver st_list_conflicts)
-    duplicates: null,     // NUEVO: null = todavía no se buscó (ver st_find_duplicate_files); [] = se buscó y no había
+    conflicts: [],        // grupos de archivos en conflicto (ver st_list_conflicts)
+    duplicates: null,     // null = todavía no se buscó (ver st_find_duplicate_files); [] = se buscó y no había
     scanningDuplicates: false,
     folderIcons: {},     // id -> nombre de ícono (cosmético, propio de Atelier)
     openFolderMenu: null,
@@ -57,13 +35,8 @@ const S = {
     busy: false,
 };
 
-// Set de íconos reales (SVG de
-// Material Symbols, licencia Apache 2.0 -- ver icons/LICENSE.txt), bajados
-// UNA sola vez a mano y guardados en tools/SyncManager/icons/ dentro del
-// proyecto. El usuario nunca los descarga en tiempo de ejecución -- ui.js
-// solo lee estos archivos locales (mismo mecanismo que ya usa el genres.json
-// de MusicMetadataUpdater: get_tools_dir + fs_read_file). Música y Libros
-// están sí o sí pedidos; el resto son categorías típicas de más.
+// Íconos de Material Symbols (Apache 2.0, ver icons/LICENSE.txt), leídos del
+// disco.
 const ICON_FILES = [
     ["folder", "General"],
     ["music_note", "Música"],
@@ -138,10 +111,7 @@ async function refreshStatus() {
         S.binaryInstalled = st.binary_installed;
         S.myId = st.my_id || S.myId;
         S.version = st.version;
-        // Guardado aparte del de refreshAll() -- esto se
-        // sabe apenas Syncthing responde (o no), sin depender de que
-        // también esté prendido, así la próxima vez que se abra la
-        // herramienta el primer dibujado ya no asume "no instalado".
+        // El estado de instalación se guarda en cuanto se conoce.
         saveCachedState({ binaryInstalled: S.binaryInstalled });
     } catch (e) {
         S.running = false;
@@ -150,13 +120,7 @@ async function refreshStatus() {
     renderGate();
 }
 
-// Antes, si Syncthing estaba apagado, refreshAll() cortaba
-// con un "return" temprano y ninguno de los render*() de abajo llegaba a
-// correr -- ID, QR, carpetas y dispositivos quedaban en blanco aunque ya
-// se supieran de una vuelta anterior. Ahora el fetch en vivo solo se hace
-// si está prendido, pero los render*() siempre corren al final, usando lo
-// último conocido (cacheado en localStorage, ver loadCachedState/
-// saveCachedState) cuando está apagado.
+// Con Syncthing apagado se muestran los últimos datos conocidos.
 async function refreshAll() {
     await refreshStatus();
     if (S.running) {
@@ -238,15 +202,7 @@ function loadCachedState() {
         S.folders = cached.folders || [];
         S.devices = cached.devices || [];
         S.folderIcons = cached.folderIcons || {};
-        // Esto faltaba -- binaryInstalled arrancaba SIEMPRE
-        // en `false` (el default de S) hasta que la primera llamada a
-        // st_status() resolviera, y renderGate() corre ANTES de eso (ver
-        // render()) -- así que la primera vez que se abría la herramienta
-        // en cada sesión siempre se veía el cartel de "Descargar Syncthing"
-        // un instante, aunque ya estuviera instalado. Si esa primera
-        // llamada además tardaba o fallaba en silencio (ver refreshStatus,
-        // que no toca binaryInstalled en el catch), el cartel se quedaba
-        // pegado ahí. Ahora arranca con el último valor real conocido.
+        // Arranca con el último valor conocido para no parpadear.
         S.binaryInstalled = !!cached.binaryInstalled;
     } catch (e) {}
 }
@@ -355,10 +311,7 @@ function folderStateBadge(f) {
     return `<span class="sm-badge">${state || "-"}</span>`;
 }
 
-// Las carpetas que otro dispositivo ofrece pero que
-// todavía no se aceptaron aquí (Syncthing nunca sincroniza nada hasta que
-// el lado que recibe elige una carpeta local a mano) -- antes esto era
-// invisible en Atelier, aunque la GUI real de Syncthing sí lo mostraba.
+// Carpetas ofrecidas por otro dispositivo, pendientes de aceptar.
 function renderPending() {
     const section = q("#sm-pending-section");
     const body = q("#sm-pending-body");
@@ -429,16 +382,7 @@ function renderPending() {
         };
     });
 
-    // "Elegir…" y "Confirmar" fallaban seguido porque solo
-    // se cableaban UNA VEZ, dentro del clic de "Aceptar" -- pero el
-    // sondeo automático (cada 5s, ver startPolling) vuelve a llamar a
-    // renderPending() y reconstruye este HTML de cero, creando botones
-    // <button> NUEVOS que quedaban sin ningún onclick. Si el usuario
-    // tardaba más de 5s en elegir la carpeta o en confirmar (lo normal,
-    // abrir un diálogo de Windows lleva su tiempo), el botón que tenía
-    // en pantalla ya era uno "muerto". Ahora se recablean aquí, sin
-    // condición, cada vez que esta función corre -- pase lo que pase con
-    // el sondeo, el botón que el usuario ve siempre tiene su handler.
+    // Se conecta en cada redibujado: el sondeo reconstruye la lista.
     const pickBtn = q("#sm-accept-pick-btn");
     if (pickBtn) {
         pickBtn.onclick = async () => {
@@ -527,15 +471,6 @@ function renderFolderMenu(f) {
         </label>
 
         <span class="sm-share-hint">Compartir con...</span>
-        <!-- FIX (pedido del usuario -- "cambia el check de compartir con...
-             a algo más contundente, que haga sentir al usuario que de
-             verdad está haciendo algo, con una mini animación de carga"):
-             un checkbox nativo cambia de estado instantáneo, sin ningún
-             indicio de que hay un pedido de verdad viajando a Syncthing
-             (st_share_folder es async, puede tardar un rato en redes
-             lentas) -- ahora es un switch más grande + un spinner mientras
-             el await de abajo está en vuelo (NO es una animación falsa --
-             es el tiempo real del pedido, ver wireShareToggles). -->
         ${otherDevices.length ? otherDevices.map(d => `
             <label class="sm-share-toggle-row">
                 <span class="ui-sw sm-share-toggle" data-share="${f.id}" data-device="${d.deviceID}" data-checked="${shared.has(d.deviceID) ? "1" : "0"}">
@@ -877,18 +812,8 @@ async function doDownload() {
     }
 }
 
-// FIX (bug reportado -- "trabajando" se quedaba trabado hasta
-// cambiar de herramienta y volver). st_start() reintenta un ping HTTP cada
-// 500ms hasta 30 veces antes de rendirse -- si Syncthing tarda en
-// responder (o algo de red/firewall hace que cada intento individual
-// tarde varios segundos en fallar en vez de fallar rápido), la suma puede
-// estirarse bastante más de lo que parece razonable esperando en pantalla.
-// Iba a resolverse solo tarde o temprano (nunca quedaba REALMENTE
-// infinito), pero cambiar de pestaña y volver "lo arreglaba" solo porque
-// para cuando volvías ya había terminado por su cuenta -- una coincidencia
-// de timing, no un arreglo real. Este timeout del lado del frontend
-// garantiza que "Trabajando" nunca se quede así por más de 25s pase lo que
-// pase del otro lado.
+// Límite en el frontend para que «Trabajando» no se quede fijo si Syncthing no
+// responde.
 function withTimeout(promise, ms, label) {
     return Promise.race([
         promise,
@@ -949,11 +874,7 @@ async function doAddDevice() {
 registerRenderer("syncmanager", {
 
   async render(tool, area) {
-    // Antes de tocar el DOM siquiera, se carga lo último
-    // conocido (si lo hay) para que el primer dibujado ya tenga algo que
-    // mostrar -- ver renderStatusBar/renderMyDevice/renderFolders/
-    // renderDevices más abajo, que ahora se llaman de una SIN esperar
-    // ningún invoke().
+    // Primero se pinta con lo último conocido.
     loadCachedState();
 
     toolOutput.style.display = "none";
@@ -995,8 +916,6 @@ registerRenderer("syncmanager", {
 
       <div class="sm-section hidden" id="sm-conflicts-section">
         <div class="sm-section-header"><span>Conflictos de sincronización</span></div>
-        <!-- NUEVO: ayuda contextual -- solo se ve cuando de verdad hay algo
-             que resolver, que es cuando de verdad importa explicarlo. -->
         <div class="sm-hint">Esto pasa cuando el mismo archivo se edita en dos dispositivos sin que se hayan podido sincronizar entre sí (por ejemplo, uno estuvo offline). Para evitarlo: deja que ambos dispositivos terminen de sincronizar antes de editar en el otro, y evita tener el mismo archivo abierto y editándose a la vez en más de un lugar.</div>
         <div class="sm-section-body" id="sm-conflicts-body"></div>
       </div>
@@ -1034,14 +953,6 @@ registerRenderer("syncmanager", {
         </div>
       </div>
 
-      <!-- NUEVO: archivos duplicados (protección aparte de los conflictos
-           de arriba -- aquí no hay ningún ".sync-conflict-" de por medio,
-           son archivos con contenido idéntico duplicados dentro de la
-           misma carpeta). Es una revisión bajo demanda (botón), no
-           automática -- recorrer y hashear archivos puede tardar en
-           carpetas grandes, no tiene sentido hacerlo en cada actualización
-           de estado. Al final de todo (pedido del usuario) -- es la
-           sección menos usada del día a día. -->
       <div class="sm-section" id="sm-duplicates-section">
         <div class="sm-section-header">
           <span>Archivos duplicados</span>
@@ -1061,11 +972,6 @@ registerRenderer("syncmanager", {
     q("#sm-refresh-btn").onclick = () => refreshAll();
     q("#sm-copy-id-btn").onclick = () => {
         if (!S.myId) return;
-        // Esto no entra en la
-        // whitelist de notificaciones del panel lateral -- copiar el ID ya
-        // es una acción que el usuario ve confirmada al instante (clic aquí
-        // mismo), así que basta con un flash breve en el propio botón en
-        // vez de un toast en otro lado de la pantalla.
         const btn = q("#sm-copy-id-btn");
         window.AtelierClipboard.writeText(S.myId).then(() => {
             if (!btn) return;
@@ -1092,10 +998,6 @@ registerRenderer("syncmanager", {
     q("#sm-add-device-btn").onclick = doAddDevice;
     q("#sm-scan-duplicates-btn").onclick = doScanDuplicates;
 
-    // Dibuja YA MISMO con lo que ya se tiene en S (cache de
-    // localStorage, si había) -- sin esperar ningún invoke(). Antes,
-    // esperar a preloadIcons() (12 lecturas de archivo) ANTES de siquiera
-    // decidir qué mostrar dejaba la pantalla en blanco ese rato.
     renderStatusBar();
     renderGate();
     renderMyDevice();

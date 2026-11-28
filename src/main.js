@@ -1,5 +1,5 @@
-// Migración única desde el nombre anterior (Alejo Tools): las preferencias
-// guardadas como "alejo-tools-*" pasan a "atelier-*" antes de leerlas.
+// Las preferencias del nombre anterior ("alejo-tools-*") pasan a "atelier-*"
+// antes de leerlas.
 try {
     for (let i = localStorage.length - 1; i >= 0; i--) {
         const k = localStorage.key(i);
@@ -23,17 +23,9 @@ const toolView      = document.getElementById("tool-view");
 const toolInputArea = document.getElementById("tool-input-area");
 const toolOutput    = document.getElementById("tool-output");
 
-// ════════════════════════════════════════════════════════
-//  NOTIFICACIONES GLOBALES (junto al título "tools" del sidebar)
-// ════════════════════════════════════════════════════════
-// NUEVO: pensado para avisos breves de cualquier herramienta sin tener que
-// tenerla abierta para verlos -- por ahora lo usa el Explorador de
-// Canciones para las descargas que dispara (ver window.AlejoNotify).
-// Vive aquí (no en el CSS/DOM de una herramienta puntual) porque el
-// indicador tiene que verse sin importar qué herramienta esté activa, y
-// styleOverride se pisa por completo cada vez que se cambia de
-// herramienta (ver selectTool) -- el CSS de esto va en styles.css, que
-// nunca se reemplaza.
+// ── Notificaciones globales ──
+// Notificaciones globales (window.AlejoNotify): avisos breves de cualquier
+// herramienta sin tenerla abierta.
 (function () {
     const dot   = document.getElementById("global-notif-dot");
     const panel = document.getElementById("global-notif-panel");
@@ -150,19 +142,8 @@ function getOrCreatePersistentContainer(tool) {
     return entry;
 }
 
-// NUEVO (pedido del usuario -- "cuando la herramienta no está abierta
-// quiero que se apaguen/suspendan los procesos en segundo plano que
-// pueden consumir recursos innecesariamente"): "persistente" siempre
-// significó "nunca se destruye, solo se oculta" -- pero nada le avisaba
-// a la herramienta oculta que dejó de estar a la vista, así que sus
-// setInterval (Sistema sondeando CPU/procesos/GPU cada pocos segundos,
-// por ejemplo) seguían corriendo igual de seguido estuviera visible o no.
-// onHide/onShow son opcionales -- una herramienta que no los define (Sync,
-// Reloj, KDE Connect) sigue funcionando exactamente igual que antes, con
-// todo corriendo de fondo sin importar la pestaña activa (a propósito:
-// una descarga o una sincronización en curso SÍ tiene que seguir estén
-// mirándola o no). Sistema es la única que hoy define estos dos -- ver
-// registerRenderer("sistema", ...) en su ui.js.
+// Las herramientas persistentes solo se ocultan. onHide/onShow son opcionales:
+// sirven para pausar sondeos sin cortar descargas ni sincronizaciones.
 function hideAllPersistentContainersExcept(keepId) {
     Object.entries(persistentTools).forEach(([id, entry]) => {
         if (id === keepId) return;
@@ -285,11 +266,8 @@ async function loadToolUi(tool) {
             "toolOutput","toolInputArea",
             code
         );
-        // NUEVO (general #1, fusión Audio Downloader + Explorador de
-        // Canciones): getRenderer se agrega aquí para que un tool.js pueda
-        // delegarle su render() a OTRO renderer ya registrado (ver
-        // DescargarMusica/ui-shell.js) -- antes solo se exponía
-        // registerRenderer (para dar de alta el propio), nunca el getter.
+        // getRenderer permite que una herramienta delegue en otra ya registrada
+        // (ver DescargarMusica/ui-shell.js).
         fn(window._toolCtx, registerRenderer, getRenderer, invoke, el,
            toolOutput, toolInputArea);
         _loadedUiScripts.add(tool.id);
@@ -301,11 +279,8 @@ async function loadToolUi(tool) {
 // ════════════════════════════════════════════════════════
 async function init() {
     tools = await invoke("list_tools");
-    // NUEVO (general #3): ícono propio subido por el usuario (ver
-    // set_tool_icon/remove_tool_icon en lib.rs, y el panel "Apariencia" de
-    // Configuración) -- list_tools ya manda la ruta absoluta en
-    // custom_icon; aquí se convierte a una URL que el <img> pueda cargar.
-    // icon_image es lo que renderSidebar()/selectTool() ya esperaban leer.
+    // custom_icon llega como ruta absoluta; icon_image es la URL que puede
+    // cargar un <img>.
     tools.forEach(t => { t.icon_image = t.custom_icon ? convertFileSrc(t.custom_icon) : null; });
     // El CSS de cada herramienta se precarga EN PARALELO con su ui.js (no
     // uno después del otro) -- ver loadToolStyle más arriba para el
@@ -325,12 +300,7 @@ async function init() {
     window.AtelierShell.refresh();
     renderSidebar();
 
-    // NUEVO (ícono de bandeja): cuando la app volvió desde la bandeja
-    // (clic en el ícono o "Abrir" del menú), el lado Rust manda esto con
-    // el id de la herramienta que conviene mostrar (Sync si estaba
-    // sincronizando, Reloj si lo único activo era el temporizador -- ver
-    // tray.rs). Sin este listener la ventana volvía a aparecer donde sea
-    // que haya quedado, sin saltar a lo que en realidad importa ahora.
+    // La bandeja pide abrir una herramienta concreta.
     await listen("tray-open-tool", e => {
         const toolId = e.payload;
         const tool = tools.find(t => t.id === toolId);
@@ -381,10 +351,7 @@ function renderSidebar() {
     document.querySelectorAll(".tool-item").forEach(e => e.classList.toggle("active", e.dataset.id === activeTool?.id));
 }
 
-// NUEVO (general #3): Configuración cambia el ícono de una herramienta
-// desde su propia pestaña ("Apariencia") -- como esa herramienta corre en
-// un contexto separado y `tools` aquí solo se cargó una vez al arrancar,
-// necesita un gancho para avisarle a esta vista que se actualizó algo.
+// Permite que Configuración refresque los íconos del riel sin reiniciar.
 window.AlejoRefreshToolIcons = async function() {
     try {
         const fresh = await invoke("list_tools");
@@ -513,33 +480,9 @@ document.getElementById("tabs-hide-btn")?.addEventListener("click", () => {
 // ── Helpers ────────────────────────────────────────────
 function el(tag,props={}){ const e=document.createElement(tag); Object.assign(e,props); return e; }
 
-// ── Autocompletado deshabilitado globalmente ────────────
-// El webview recuerda lo último escrito en cada <input> y lo sugiere en un
-// dropdown nativo al volver a hacer clic. Como cada herramienta inyecta sus
-// propios inputs de forma dinámica (ver loadToolUi / persistentTools), un
-// autocomplete="off" puesto una sola vez al cargar el documento no alcanza
-// para los inputs que aparecen después: hace falta aplicarlo también a
-// cualquier input nuevo que se agregue al DOM en cualquier momento, sin que
-// cada herramienta tenga que acordarse de ponerlo por su cuenta.
-//
-// FIX: autocomplete="off" no basta: Chromium/WebView2 lo ignoran a
-// propósito para inputs que su heurística interna cree que son de
-// nombre/dirección/búsqueda, y siguen mostrando el dropdown con lo último
-// escrito ahí. "new-password" es el único valor que Chromium respeta sin
-// excepciones (es un workaround ampliamente documentado, se usa aunque el
-// campo no sea una contraseña). Además, un atributo name/id estable es lo
-// que el navegador usa para "recordar" un campo entre sesiones: como esta
-// app no usa <form> reales en ningún lado, quitar el name no rompe nada.
-// FIX (punto 3, downloader y "ninguna herramienta"): quitar el "name" del
-// todo no alcanzaba -- WebView2 puede seguir mostrando el dropdown de
-// "cosas que escribiste antes aquí" (búsquedas pasadas, en el caso del
-// downloader) usando alguna otra clave interna (id, placeholder, posición
-// en la página) cuando no hay name, y encima ya había historial guardado
-// de ANTES de que existiera este fix. La forma a prueba de balas de
-// asegurar que nunca aparezca nada guardado, sea cual sea la clave real
-// que use el navegador por dentro, es ponerle un name ALEATORIO Y DISTINTO
-// cada vez que el input se agrega al DOM -- así nunca puede coincidir con
-// ninguna entrada de historial ya guardada.
+// ── Autocompletado desactivado ──
+// Autocompletado: el webview ignora autocomplete="off"; se usa "new-password" y
+// un name aleatorio en cada input que aparezca en el DOM.
 function _disableAutocomplete(root) {
     const scope = root && root.querySelectorAll ? root : document;
     scope.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"])').forEach(inp => {
@@ -563,22 +506,11 @@ new MutationObserver(mutations => {
     }
 }).observe(document.documentElement, { childList: true, subtree: true });
 
-// ── Menú contextual nativo deshabilitado (general #2) ───
-// El WebView (Chromium por debajo) muestra su propio menú de clic derecho
-// con "Actualizar", "Imprimir", "Inspeccionar", etc.: no tiene sentido en
-// una app de escritorio. Se bloquea globalmente aquí; los elementos que sí
-// quieren ofrecer un menú propio (ver clic derecho en artista/título/letra
-// en MusicMetadataUpdater_ui.js) llaman a su propio preventDefault() en su
-// handler de contextmenu, que corre ANTES de que el evento burbujee hasta
-// este listener: no hay conflicto entre ambos.
+// ── Menú contextual nativo desactivado ──
+// Sin menú contextual del webview (Actualizar, Inspeccionar...).
 document.addEventListener("contextmenu", e => e.preventDefault());
 
-// ── F5 recarga / F12 abre el inspector (general #3) ─────
-// "Actualizar" ya no está disponible en el menú de clic derecho (ver
-// arriba): se reasigna al lugar donde cualquier usuario de escritorio
-// esperaría encontrarlo. F12 pide al lado de Rust que abra/cierre el
-// inspector (toggle_devtools en lib.rs: requiere el feature "devtools"
-// habilitado en Cargo.toml).
+// ── F5 recarga, F12 inspector ──
 document.addEventListener("keydown", e => {
     if (e.key === "F5") {
         e.preventDefault();
@@ -587,31 +519,17 @@ document.addEventListener("keydown", e => {
         e.preventDefault();
         invoke("toggle_devtools").catch(() => {});
     } else if (e.key === "F11") {
-        // NUEVO (Apariencia): pantalla completa nativa -- ver
-        // toggle_fullscreen en lib.rs / fullscreen.rs (Win32 a mano, no
-        // window.setFullscreen() de Tauri, por un bug real ya resuelto en
-        // otro proyecto con el mismo approach).
+        // Pantalla completa propia (ver toggle_fullscreen en lib.rs).
         e.preventDefault();
         invoke("toggle_fullscreen").then(applyFullscreenVisual).catch(() => {});
     } else if (e.key === "Escape" && _isFullscreen) {
-        // NUEVO (Apariencia): Escape también sale de pantalla completa,
-        // igual que en cualquier reproductor/navegador. Ojo: esto NO
-        // detiene la propagación del evento, así que si hay algo más
-        // escuchando Escape en el elemento enfocado (cancelar un renombre,
-        // cerrar un modal) sigue disparando igual además de esto -- no
-        // debería importar en la práctica, pero es la razón por la que un
-        // Escape puede "hacer dos cosas a la vez" si el usuario estaba
-        // editando algo mientras estaba en pantalla completa.
+        // Escape también sale de pantalla completa (sin detener la propagación).
         invoke("toggle_fullscreen").then(applyFullscreenVisual).catch(() => {});
     }
 });
 
-// NUEVO (Apariencia): la ventana no tiene decoraciones nativas
-// (decorations:false en tauri.conf.json) -- #titlebar ES el chrome, así
-// que "pantalla completa" tiene que ocultarlo a mano además de pedirle a
-// Windows el rectángulo del monitor entero (eso ya lo hace toggle_fullscreen
-// del lado de Rust). _isFullscreen se usa para que el Escape de arriba solo
-// actúe cuando de verdad hace falta.
+// Sin decoraciones nativas, en pantalla completa también hay que ocultar la
+// barra de título.
 let _isFullscreen = false;
 function applyFullscreenVisual(isFullscreen) {
     _isFullscreen = !!isFullscreen;
@@ -662,11 +580,6 @@ window.AtelierDialog = {
     },
 };
 
-// FIX (auditoría de diseño -- set de íconos propio): antes cada estado
-// pisaba el textContent del botón con un glifo suelto (…, ✓, ✗, ⟳), cada
-// uno con su propio grosor. Mismo SVG de refresh que el estado inicial en
-// index.html para "recargando"/"al día"/"error" -- solo cambia el ícono
-// interno (check/x) y si gira o no, currentColor sigue el color del tema.
 const UPDATE_ICON_REFRESH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>';
 const UPDATE_ICON_SPIN    = '<svg class="spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>';
 const UPDATE_ICON_CHECK   = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><path d="M20 6 9 17l-5-5"/></svg>';
@@ -772,9 +685,6 @@ document.getElementById("titlebar")?.addEventListener("mousedown", e => {
     invoke("start_dragging");
 });
 
-// NUEVO: franjas de redimensión de los bordes (ver #app-resize-zones,
-// index.html/styles.css) -- start_resizing (lib.rs) es el mismo patrón que
-// start_dragging de arriba, solo que le pasa una dirección.
 document.querySelectorAll("#app-resize-zones .rz").forEach(zone => {
     zone.addEventListener("mousedown", e => {
         if (e.button !== 0) return;
@@ -782,18 +692,8 @@ document.querySelectorAll("#app-resize-zones .rz").forEach(zone => {
     });
 });
 
-// NUEVO (pedido del usuario -- "que se pueda scrollear con la rueda del
-// mouse sobre los sliders"): ningún motor basado en Chromium/WebKit mueve
-// un <input type="range"> con la rueda del mouse por su cuenta (a
-// diferencia de Firefox, que sí) -- se agrega aquí, UNA sola vez, delegado
-// a nivel documento (así aplica a los sliders de CUALQUIER herramienta,
-// incluso los que todavía no existen, sin que cada una tenga que
-// implementarlo por su cuenta). Dispara "input" Y "change" -- lo mismo que
-// ya escucha cada slider existente (varios, como el brillo de pantalla en
-// Sistema, debouncean su propio oninput -- eso sigue funcionando igual,
-// esto solo simula el mismo evento que ya manejan). Una herramienta puntual
-// puede optar afuera con la clase "no-wheel-scroll" si algún slider
-// concreto no debería reaccionar a esto.
+// Rueda del mouse sobre los sliders (el motor no lo hace solo). La clase
+// "no-wheel-scroll" lo desactiva.
 document.addEventListener("wheel", e => {
     const el = e.target.closest('input[type="range"]');
     if (!el || el.disabled || el.classList.contains("no-wheel-scroll")) return;

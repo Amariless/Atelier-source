@@ -319,9 +319,8 @@ pub async fn kc_list_devices() -> Result<Vec<KcDevice>, String> {
         .filter_map(|l| parse_device_line(l).map(|(id, name, paired)| KcDevice { id, name, paired, reachable: false }))
         .collect();
 
-    // Cruza contra los que están accesibles AHORA -- --list-devices trae
-    // todos los que conoce (vinculados o no), pero no dice cuáles están
-    // prendidos/en la misma red en este momento.
+    // --list-devices incluye dispositivos desconectados: se cruza con
+    // --list-available.
     if let Ok((code2, out2, _)) = run_kc(&["--list-available", "--id-only"], 10).await {
         if code2 == 0 {
             let available: HashSet<String> = out2.lines().map(|l| l.trim().to_string()).filter(|s| !s.is_empty()).collect();

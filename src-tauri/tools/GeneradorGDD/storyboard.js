@@ -1,28 +1,7 @@
-// storyboard.js: Documento "Storyboard": una secuencia de paneles, cada
-// uno con un dibujo por capas (canvas propio, con pinceles, goma, gotero,
-// relleno, lazo, formas, rueda de colores, paleta guardada y variaciones
-// de color) más metadata de escena/plano/acción/voz off. Ver
-// window.GDD_DOCS en ui.js.
-//
-// Cada panel guarda sus capas como PNG embebido (data URL) dentro del
-// mismo JSON del proyecto -- nada de archivos sueltos que se puedan
-// perder o desincronizar del proyecto.
-//
-// NOTA para el futuro (pedido del usuario -- "que este sistema pueda ser
-// usado después para una herramienta sola de dibujo"): todo el motor de
-// dibujo (capas, pinceles, formas, paleta, rueda de colores) vive en
-// funciones separadas de la lógica específica de "panel de storyboard"
-// (metadata de escena/plano/duración) a propósito, para poder extraerlo
-// más adelante sin tener que desenredar demasiado.
 (function () {
     const U = window.GDD_DOCS.utils;
     const AUTOSAVE_KEY = "alejo-gdd-storyboard-autosave";
-    // NUEVO (pedido del usuario -- "permite elegir la resolución del panel
-    // en pantalla"): antes era una constante fija -- ahora es por
-    // proyecto (S.resolucion), con presets + tamaño a medida. Cambiarla
-    // reescala automáticamente lo ya dibujado (cada capa se recarga desde
-    // su PNG guardado, que ya se estira al tamaño que tenga el canvas en
-    // ese momento).
+    // Resolución interna del lienzo; al cambiarla se reescala lo dibujado.
     let CW = 480, CH = 270; // resolución interna de cada panel
     const RES_PRESETS = [
         ["480x270", 480, 270, "480×270 (16:9)"], ["640x360", 640, 360, "640×360 (16:9)"], ["960x540", 960, 540, "960×540 (16:9)"],
@@ -57,18 +36,10 @@
     let panning = false, panStartX = 0, panStartY = 0, panOrigOX = 0, panOrigOY = 0;
     let spaceHeld = false, altHeld = false;
 
-    // Redimensionar el pincel sosteniendo F -- moviendo el mouse
-    // cambia el tamaño (con un círculo de previsualización alrededor del
-    // cursor), clic izquierdo o F de nuevo confirma, clic derecho cancela.
+    // Mantener F y mover cambia el tamaño del pincel; clic o F confirma, clic
+    // derecho cancela.
     const resizeBrush = { active: false, startX: 0, startSize: 14 };
 
-    // NUEVO (pedido del usuario -- "reemplaza los 3 botones de formas por
-    // uno que despliegue las opciones al mantenerlo presionado"): rect/
-    // ellipse/line pasan a compartir UN espacio en la grilla -- el botón
-    // principal siempre repite la última forma usada (clic directo = usar
-    // esa de nuevo, sin abrir nada), y una flechita chiquita al lado abre
-    // un popover angosto para elegir otra. Mismo criterio que el selector
-    // de forma de Photoshop/GIMP.
     const SHAPE_TOOLS = ["rect", "ellipse", "line"];
     let lastShapeTool = "rect";
 
@@ -132,8 +103,7 @@
     function nuevoPanel() {
         return { layers: [nuevaCapa("Capa 1")], activeLayer: 0, escena: "", plano: "", accion: "", vozOff: "", duracion: 2 };
     }
-    // Migración de paneles guardados con el modelo viejo (un solo
-    // "imagen" plano, sin capas, con "caption" genérico) al modelo nuevo.
+    // Migra paneles del formato antiguo (una imagen sin capas).
     function migratePanel(p) {
         if (!p.layers || !p.layers.length) {
             const capa = nuevaCapa("Capa 1");
@@ -297,12 +267,8 @@
         c.drawImage(srcCnv, sx, sy, size, size, dx, dy, size, size);
         c.restore();
     }
-    // FIX (bug reportado -- "al mover el cursor rápido mientras se dibuja
-    // se ven círculos individuales"): getCoalescedEvents() devuelve TODAS
-    // las posiciones intermedias que el sistema operativo registró entre
-    // un pointermove y el anterior -- sin esto, un movimiento rápido
-    // "salta" directo al último punto y la interpolación entre dos puntos
-    // muy separados deja huecos visibles entre estampados del pincel.
+    // getCoalescedEvents devuelve las posiciones intermedias: sin ellas quedan
+    // huecos en el trazo.
     function interpStamp(fn, x0, y0, x1, y1) {
         const dist = Math.hypot(x1 - x0, y1 - y0);
         const step = Math.max(0.75, tool.size / 6);
@@ -387,11 +353,6 @@
         window.AtelierStatus?.setContext("GeneradorGDD",
             `Storyboard · ${cnv.width}×${cnv.height} px · zoom ${Math.round(view.scale * 100)}%`);
     }
-    // FIX (pedido del usuario -- "el botón que reinicia el zoom, cámbialo
-    // de que pase al 100%, a que simplemente ocupe toda la pantalla
-    // exacta"): en vez de solo volver a scale=1 (que depende de qué tan
-    // grande sea la ventana en ese momento), mide el tamaño real del
-    // contenedor y calcula el factor exacto para llenarlo por completo.
     function fitToScreen(cnv, wrap) {
         view.scale = 1; view.offsetX = 0; view.offsetY = 0;
         cnv.style.transform = "none";
@@ -787,11 +748,7 @@
             }
             if (ev.altKey) { sampleColorFromCanvas(cnv, ev); return; }
 
-            // FIX (bug reportado -- "cuando una capa se desactiva con el
-            // ojo, ya no se puede editar de ninguna forma... da una
-            // advertencia y no dibuja nada"): antes se podía seguir
-            // dibujando en una capa oculta sin darse cuenta -- ahora se
-            // bloquea con un aviso, como en cualquier programa de dibujo.
+            // No se dibuja sobre una capa oculta o bloqueada.
             if (isActiveLayerLocked()) {
                 U.toast("Esta capa está oculta -- activa el ojo para poder dibujar en ella.", "warn");
                 return;
@@ -1059,9 +1016,6 @@
         cnv.onpointerdown = ev => { picking = true; pick(ev); };
         cnv.onpointermove = ev => { if (picking) pick(ev); };
         window.addEventListener("pointerup", () => { picking = false; });
-        // FIX (bug reportado -- "el slider de brillo no parece hacer
-        // nada"): antes solo se leía al hacer clic de nuevo en la rueda --
-        // ahora reacciona en vivo sobre el matiz/saturación ya elegidos.
         valueSlider.oninput = () => {
             const v = (valueSlider.value || 100) / 100;
             const [r2, g2, b2] = hsvToRgb(wheelBaseHS.h, wheelBaseHS.s, v);
@@ -1088,11 +1042,6 @@
         resizeBrush.startSize = tool.size;
         const prev = root && root.querySelector("#sb-resize-preview");
         if (prev) prev.classList.remove("hidden");
-        // FIX (bug reportado -- "el círculo que crece con la F no está bien
-        // centrado en el mouse"): antes se dejaba el círculo donde haya
-        // quedado la última vez (o sin posición ninguna, la primera vez)
-        // hasta el próximo movimiento del mouse -- ahora se posiciona de
-        // una, en el mismo lugar donde está el cursor al apretar F.
         updateResizePreview(cnv, startX, startY);
     }
     function updateResizePreview(cnv, clientX, clientY) {
@@ -1415,9 +1364,6 @@
         if (label) label.innerHTML = `${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? ": " + U.esc(S.autor) : "") : "Sin título -- configúralo en \"Documento de Diseño\""}`;
         refreshComboBadge();
     }
-    // NUEVO (pedido del usuario -- "las herramientas de preproducción no
-    // están bien conectadas"): ver la nota gemela en guion.js -- mismo
-    // cartelito de "vinculado a X" junto al título.
     async function refreshComboBadge() {
         const label = root && root.querySelector("#sb-proyecto-label");
         if (!label) return;
@@ -1430,15 +1376,8 @@
     // ── Render ───────────────────────────────────────────────────────
     function render() {
         if (!root) return;
-        // NUEVO (bug reportado -- "el panel de color queda escondido/
-        // cortado dentro de su caja"): .sb-wheel-pop y .sb-shades-pop
-        // "flotan" fuera de la caja mientras están abiertos (ver
-        // openFloatingPopover más abajo) reparentándose a <body> -- si
-        // render() se vuelve a llamar mientras uno estaba abierto (cambio
-        // de panel, autosave, etc.), el de <body> queda huérfano (ya no es
-        // el que trae el HTML nuevo del dock). Se limpia aquí, ANTES de
-        // pisar root.innerHTML, así nunca queda un popover flotando de un
-        // estado viejo.
+        // Los popovers flotantes se reparentan a <body>: se eliminan antes de
+        // volver a pintar.
         document.querySelectorAll('.sb-wheel-pop[data-floating], .sb-shades-pop[data-floating], .sb-shape-flyout[data-floating]').forEach(el => el.remove());
         const p = S.paneles[S.activaIdx];
         const proyectoTxt = S.titulo ? `${U.esc(S.titulo)}${S.autor ? ": " + U.esc(S.autor) : ""}` : "Sin título -- configúralo en \"Documento de Diseño\"";
@@ -1571,11 +1510,6 @@
                 <button type="button" class="ui-btn sm gdd-mini-btn" id="sb-adj-gray">Grises</button>
               </div>
             </section>
-            <!-- NUEVO (pedido del usuario -- "la resolución debería vivir en
-                 su propio panel, no mezclada con las herramientas"): sección
-                 propia, separada de "Herramientas" -- antes vivía pegada
-                 debajo del botón "Vaciar capa" sin ninguna separación visual
-                 real más que un subtítulo chico. -->
             <section class="sb-dock-section">
               <div class="sb-dock-title">Resolución del panel</div>
               <div class="sb-res-row">
@@ -1659,17 +1593,8 @@
             </div>`;
     }
 
-    // NUEVO (bug reportado -- "el panel de color queda escondido/cortado
-    // dentro de su caja"): .sb-wheel-pop/.sb-shades-pop son "position:
-    // absolute" adentro de .sb-dock-section, que a su vez vive dentro de
-    // .sb-dock-body -- esa tiene "overflow-y: auto" (para poder scrollear
-    // el panel de herramientas cuando no entra todo), y overflow recorta
-    // CUALQUIER descendiente que se salga de su caja, sea cual sea su
-    // position (absolute/fixed no escapan de esto -- solo mudarse de
-    // verdad afuera del subárbol recortado lo logra). Mismo arreglo que ya
-    // usa el panel de notificaciones globales (ver la nota grande en
-    // main.js): mientras está abierto, el popover se muda a <body> con
-    // "position: fixed" y se posiciona a mano contra su botón.
+    // overflow recorta cualquier descendiente: el popover se saca a <body> con
+    // position: fixed.
     function openFloatingPopover(pop, anchor) {
         document.body.appendChild(pop);
         pop.dataset.floating = "1";
@@ -1681,9 +1606,6 @@
     function positionFloatingPopover(pop, anchor) {
         const r = anchor.getBoundingClientRect();
         const pr = pop.getBoundingClientRect();
-        // Se intenta abrir hacia la izquierda del botón (mismo lugar que
-        // antes, right:100%+8px) -- si no entra (dock pegado al borde
-        // izquierdo de la ventana), se abre hacia la derecha en cambio.
         let left = r.left - pr.width - 8;
         if (left < 4) left = r.right + 8;
         let top = r.top;
@@ -1702,11 +1624,7 @@
     function wire() {
         const $ = id => document.getElementById(id);
         U.makeResizable(root.querySelector(".gn-left"), { key: "alejo-gdd-panelwidth-storyboard-left", edge: "right", min: 220, max: 420 });
-        // El dock colapsado ("collapsed", 34px fijos vía CSS) no se
-        // hace redimensionable -- el ancho que fija makeResizable es
-        // "inline" y le ganaría a esa clase, rompiendo el colapso. Cuando
-        // el usuario lo vuelve a abrir, wire() corre de nuevo (otro
-        // render()) y ahí sí se vuelve a enganchar.
+        // El dock plegado no se redimensiona: el ancho en línea anularía el CSS.
         const dockEl = root.querySelector(".sb-dock");
         if (dockEl && !dockEl.classList.contains("collapsed")) {
             U.makeResizable(dockEl, { key: "alejo-gdd-panelwidth-storyboard-dock", edge: "left", min: 200, max: 420 });
@@ -1773,9 +1691,6 @@
             $("sb-escena").oninput = e => { p.escena = e.target.value; scheduleAutosave(); syncPanelListItem(); };
             $("sb-plano").oninput = e => { p.plano = e.target.value; scheduleAutosave(); syncPanelListItem(); };
             $("sb-panel-dur").onchange = e => { p.duracion = Math.max(0.2, parseFloat(e.target.value) || 2); scheduleAutosave(); };
-            // FIX (pedido del usuario -- "que la preview de la descripción
-            // se actualice en tiempo real mientras se escribe"): antes solo
-            // se refrescaba al cambiar de panel (render() completo).
             $("sb-accion").oninput = e => { p.accion = e.target.value; scheduleAutosave(); syncPanelListItem(); };
             $("sb-vozoff").oninput = e => { p.vozOff = e.target.value; scheduleAutosave(); syncPanelListItem(); };
             function syncPanelListItem() {
@@ -1817,13 +1732,8 @@
             $("sb-size").oninput = e => { tool.size = parseInt(e.target.value, 10); };
             $("sb-color-hex").oninput = e => setColor(e.target.value);
             $("sb-eyedrop-btn").onclick = async () => {
-                // NUEVO (bug reportado -- "tu WebView no soporta el
-                // selector de color de pantalla"): window.EyeDropper es
-                // una API de Chromium (funciona en WebView2/Windows) que
-                // WebKitGTK (el motor real detrás del WebView en Linux) no
-                // implementa -- ahí se usa cap_pick_screen_color en su
-                // lugar (arrastras un recuadro chiquito sobre el color con
-                // spectacle, se promedia lo que quedó adentro).
+                // EyeDropper no existe en WebKitGTK: en Linux se usa
+                // cap_pick_screen_color (recuadro sobre el color, se promedia).
                 if (window.EyeDropper) {
                     try { const res = await new window.EyeDropper().open(); setColor(res.sRGBHex); } catch (e) {}
                     return;
@@ -1953,9 +1863,6 @@
             });
             root.querySelectorAll("[data-layervis]").forEach(btn => btn.onclick = () => { const i = parseInt(btn.dataset.layervis, 10); p.layers[i].visible = !p.layers[i].visible; scheduleAutosave(); compositeLayers(); render(); });
             root.querySelectorAll("[data-layername]").forEach(inp => inp.oninput = () => { p.layers[parseInt(inp.dataset.layername, 10)].nombre = inp.value; scheduleAutosave(); });
-            // NUEVO (pedido del usuario -- "permite cambiar el orden de las
-            // capas arrastrándolas, no con las flechitas"): mismo patrón de
-            // arrastre que la lista de paneles/escenas.
             let dragLayerIdx = null;
             root.querySelectorAll(".sb-layer-row[draggable]").forEach(row => {
                 row.addEventListener("dragstart", ev => { dragLayerIdx = parseInt(row.dataset.layer, 10); row.classList.add("dragging"); ev.stopPropagation(); });
@@ -2061,9 +1968,7 @@
                 else if (btn.dataset.saveact === "combinado") U.openCombinedModal({ tipo: "storyboard", getCurrent: () => ({ filename: S.archivoActual, titulo: S.titulo || S.archivoActual }), onChange: refreshComboBadge });
             };
         });
-        // NUEVO (pedido del usuario -- "el sistema de guardado necesita
-        // también un botón de 'nuevo'"): nunca toca el disco -- solo
-        // vacía el storyboard que se está editando ahora mismo.
+        // «Nuevo» no toca el disco.
         $("sb-new-btn").onclick = () => {
             saveActiveLayerToPanel(); // vuelca la capa activa a p.layers[].imagen antes de revisar si hay algo dibujado
             const tieneContenido = S.paneles.some(p => p.layers.some(l => l.imagen)) || S.paneles.length > 1;

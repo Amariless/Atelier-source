@@ -326,9 +326,6 @@
         if (label) label.innerHTML = `${U.icon("folder")} ${S.titulo ? U.esc(S.titulo) + (S.autor ? ": " + U.esc(S.autor) : "") : "Sin título -- configúralo en \"Documento de Diseño\""}`;
         refreshComboBadge();
     }
-    // NUEVO (pedido del usuario -- "las herramientas de preproducción no
-    // están bien conectadas"): ver la nota gemela en guion.js -- mismo
-    // cartelito de "vinculado a X" junto al título.
     async function refreshComboBadge() {
         const label = root && root.querySelector("#ds-proyecto-label");
         if (!label) return;
@@ -382,19 +379,8 @@
         </div>`;
     }
 
-    // NUEVO (bug reportado -- "el diseño sonoro se queda trabado en el
-    // botón gigante de 'Empezar', no pasa a ningún lado"): si algo dentro
-    // de renderImpl() tira una excepción (un campo con datos corruptos de
-    // una carga vieja, lo que sea) a mitad de armar el HTML nuevo,
-    // root.innerHTML nunca llega a reasignarse -- lo que queda en pantalla
-    // es lo último que SÍ se pintó bien, que la primera vez es
-    // exactamente ese botón de "Empezar" (root.innerHTML del branch de
-    // arriba, que si SE reasigna bien porque es HTML fijo sin nada
-    // dinámico que pueda fallar) -- y como el error queda solo en la
-    // consola de DevTools, se ve como si el botón "no hiciera nada" en vez
-    // de como el error real que es. Esta envoltura garantiza que CUALQUIER
-    // falla de aquí en más se vea en pantalla (con un botón para
-    // reintentar) en vez de quedar en silencio.
+    // Cualquier excepción al pintar se muestra en pantalla con opción de
+    // reintentar.
     function render() {
         if (!root) return;
         try {
@@ -407,8 +393,6 @@
         }
     }
     function renderImpl() {
-        // Documento nuevo, sin tipo elegido todavía -- pedirlo antes de
-        // mostrar cualquier otra cosa.
         if (S.tipoProyecto === null) {
             root.innerHTML = `<div class="gdd-result-empty"><div class="gdd-empty-icon">${U.icon("folder")}</div><div class="gdd-empty-text">Elige cómo organizar este documento para empezar</div><button type="button" class="ui-btn pri gdd-generate-btn" id="ds-elegir-tipo-btn" style="margin-top:10px">Empezar</button></div>`;
             const btn = document.getElementById("ds-elegir-tipo-btn");
@@ -588,9 +572,7 @@
                 else if (btn.dataset.saveact === "combinado") U.openCombinedModal({ tipo: "diseno-sonoro", getCurrent: () => ({ filename: S.archivoActual, titulo: S.titulo || S.archivoActual }), onChange: refreshComboBadge });
             };
         });
-        // NUEVO (pedido del usuario -- "el sistema de guardado necesita
-        // también un botón de 'nuevo'"): nunca toca el disco -- vuelve a la
-        // pantalla de "elegir tipo de proyecto" sin borrar nada guardado.
+        // «Nuevo» no toca el disco.
         $("ds-new-btn").onclick = () => {
             if (S.categorias.length && !confirm("¿Empezar un diseño sonoro nuevo? Los cambios sin guardar del actual se pierden (esto no borra ningún archivo ya guardado).")) return;
             S.tipoProyecto = null; S.categorias = []; S.activaIdx = 0; S.archivoActual = null;

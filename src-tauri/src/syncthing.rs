@@ -1,21 +1,4 @@
-// syncthing.rs: panel de control para Syncthing, manejado 100% por Atelier
-// (no depende de tener SyncTrayzor corriendo).
-//
-// Reutiliza la MISMA carpeta "home" de Syncthing que ya usa SyncTrayzor
-// (%LOCALAPPDATA%\Syncthing, la que Syncthing usa por default si no se le
-// pasa --home) -- así conserva la identidad del dispositivo, carpetas y
-// pares que el usuario ya haya configurado antes con SyncTrayzor, en vez
-// de arrancar de cero.
-//
-// El binario de Syncthing en sí NO se reutiliza del de SyncTrayzor --
-// probado en vivo contra la instalación real, el syncthing.exe que trae
-// SyncTrayzor es una versión vieja que no puede leer el config.xml ya
-// existente (v52) porque solo entiende hasta v51 ("config file version is
-// newer than supported version"). En vez de depender de que SyncTrayzor
-// esté actualizado, Atelier descarga y administra su PROPIA copia
-// (siempre la última versión oficial de GitHub), guardada en su propia
-// carpeta de datos -- así esto no depende de SyncTrayzor para nada, ni
-// para correr ni para estar al día.
+// Control de Syncthing gestionado por Atelier, sin depender de SyncTrayzor.
 
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -34,15 +17,6 @@ static HTTP_ST: once_cell::sync::Lazy<reqwest::Client> = once_cell::sync::Lazy::
 
 const ST_BASE: &str = "http://127.0.0.1:8384";
 
-// FIX (compatibilidad Linux): antes leía SIEMPRE %LOCALAPPDATA% (que en
-// Linux no existe -- std::env::var devuelve Err, unwrap_or_default() lo
-// deja vacío, y el resultado era una ruta relativa sin sentido tipo
-// "Syncthing" en el directorio de trabajo actual). En Linux, Syncthing
-// real usa $HOME/.local/state/syncthing como carpeta home por default
-// desde hace varias versiones (antes era $HOME/.config/syncthing) -- se
-// usa esa para poder reusar una instalación de Syncthing que el usuario
-// ya tenga corriendo en el sistema, mismo espíritu que en Windows
-// (reusar la carpeta de SyncTrayzor, ver el comentario grande arriba).
 #[cfg(windows)]
 fn syncthing_home_dir() -> PathBuf {
     let local_appdata = std::env::var("LOCALAPPDATA").unwrap_or_default();
@@ -62,21 +36,6 @@ fn our_syncthing_dir(app: &AppHandle) -> PathBuf {
         .join("syncthing")
 }
 
-// NUEVO (empaquetado nativo, por pedido del usuario -- mismo trato que
-// KDE Connect, ver kdeconnect.rs): antes SIEMPRE dependía de haber
-// descargado Syncthing en tiempo de ejecución (our_syncthing_dir, la
-// carpeta de config de la app) la primera vez que se abría esta
-// herramienta. Ahora se prioriza una copia vendorizada dentro del propio
-// build (tools/SyncManager/vendor/syncthing.exe -- afuera de git, ver
-// .gitignore, pero SÍ se empaqueta en el bundle final vía el mismo
-// mecanismo de "resources" que ya sirve tools/) -- si está, se usa esa
-// directo, sin ninguna descarga. Si no está (build viejo, o se corrió
-// antes de vendorizar esto), cae al comportamiento de siempre: la copia ya
-// descargada en la carpeta de datos del usuario, o (si tampoco existe)
-// nada -- st_ensure_binary la descarga recién ahí.
-// FIX (compatibilidad Linux): el nombre del binario vendorizado/descargado
-// tenía ".exe" fijo -- en Linux el binario real de Syncthing se llama
-// simplemente "syncthing" (sin extensión, formato ELF).
 #[cfg(windows)]
 const SYNCTHING_BIN_NAME: &str = "syncthing.exe";
 #[cfg(not(windows))]
@@ -86,13 +45,7 @@ fn vendored_syncthing_path(app: &AppHandle) -> PathBuf {
     crate::tools_dir(app).join("SyncManager").join("vendor").join(SYNCTHING_BIN_NAME)
 }
 
-// NUEVO (compatibilidad Linux): en Linux, Syncthing casi siempre ya está
-// instalado como paquete del sistema (apt/dnf/pacman/etc.) -- a diferencia
-// de Windows, donde no hay ningún gestor de paquetes universal y por eso
-// esta app se encarga de vendorizar/descargar su propia copia. Se agrega
-// esta tercera vía (buscar "syncthing" en el PATH, vía `which`) ANTES de
-// intentar descargar nada -- reusar el syncthing del sistema es lo
-// esperable ahí, no una copia aparte.
+// En Linux se prefiere el Syncthing del sistema.
 #[cfg(not(windows))]
 fn system_syncthing_path() -> Option<PathBuf> {
     let out = std::process::Command::new("which").arg("syncthing").output().ok()?;
@@ -277,20 +230,7 @@ async fn download_and_extract_syncthing(dest_dir: &Path) -> Result<PathBuf, Stri
     Err("No se encontró syncthing.exe dentro del zip descargado".to_string())
 }
 
-// NUEVO (compatibilidad Linux -- "no es posible descargar Syncthing en
-// Linux dentro de Atelier?"): esto devolvía un error fijo pidiendo
-// instalar Syncthing con el gestor de paquetes de la distro, porque
-// escribir esto sin poder probarlo de verdad contra Linux hubiera sido
-// arriesgarse a código roto en silencio. Ya con una instalación Linux
-// real a mano: el release de GitHub publica un .tar.gz para Linux (no un
-// .zip como Windows) -- confirmado contra el release real
-// ("syncthing-linux-amd64-vX.Y.Z.tar.gz"). Adentro, el binario vive en
-// "<carpeta-versionada>/syncthing" -- junto a un puñado de scripts de
-// ejemplo (systemd, firewall, etc.) que TAMBIÉN se llaman "syncthing" pero
-// viven en subcarpetas "etc/..." -- por eso el match de abajo no es un
-// simple "termina en syncthing" (como sí alcanza para "termina en
-// syncthing.exe" en Windows, donde no hay ese choque de nombres): hace
-// falta el nombre de archivo exacto Y que no esté dentro de "etc/".
+// El binario viene dentro de la carpeta de la versión (no el que hay en etc/).
 #[cfg(not(windows))]
 async fn download_and_extract_syncthing(dest_dir: &Path) -> Result<PathBuf, String> {
     std::fs::create_dir_all(dest_dir).map_err(|e| e.to_string())?;
@@ -308,9 +248,7 @@ async fn download_and_extract_syncthing(dest_dir: &Path) -> Result<PathBuf, Stri
         .get("assets")
         .and_then(|v| v.as_array())
         .ok_or("La respuesta de GitHub no trae assets")?;
-    // NUEVO: "linux-amd64" alcanza para distinguirlo de "linux-386"/
-    // "linux-arm64"/etc -- son nombres separados por guiones, ninguno de
-    // esos otros contiene la subcadena "amd64" como palabra propia.
+    // "linux-amd64" no coincide con ninguna otra arquitectura.
     let asset = assets
         .iter()
         .find(|a| {
@@ -335,10 +273,7 @@ async fn download_and_extract_syncthing(dest_dir: &Path) -> Result<PathBuf, Stri
         .await
         .map_err(|e| e.to_string())?;
 
-    // NUEVO: extracción manual entrada por entrada (no archive.unpack()
-    // del tar completo) -- mismo espíritu que el zip de Windows de arriba,
-    // solo interesa UN archivo del paquete, no todo el resto (systemd
-    // units, licencias, firma .metadata, etc.).
+    // Solo se extrae el binario.
     let cursor = std::io::Cursor::new(bytes);
     let gz = flate2::read::GzDecoder::new(cursor);
     let mut archive = tar::Archive::new(gz);
@@ -387,12 +322,7 @@ pub async fn st_ensure_binary(app: AppHandle) -> Result<(), String> {
 //  ARRANCAR / PARAR / ESTADO
 // ══════════════════════════════════════════════════════════════════════════
 
-// NUEVO (ícono de bandeja): chequeo SINCRÓNICO de "¿lo prendimos nosotros y
-// seguimos sin haberlo apagado?" -- a diferencia de st_status (que hace un
-// ping HTTP real, async), esto solo mira si seguimos con el Child
-// guardado. Lo usa el handler de cierre de ventana (ver on_window_event en
-// lib.rs), que no puede ser async -- no hace falta 100% de precisión ahí,
-// solo saber "¿lo prendió esta sesión de la app y no lo apagó?".
+// ¿Lo inició esta sesión y sigue en marcha?
 pub fn is_running() -> bool {
     SYNCTHING_CHILD.lock().map(|g| g.is_some()).unwrap_or(false)
 }
@@ -530,11 +460,7 @@ pub async fn st_set_folder_paused(id: String, paused: bool) -> Result<(), String
     st_put(&format!("/rest/config/folders/{id}"), &folder).await
 }
 
-// NUEVO (punto 4): tipo de carpeta (enviar y recibir / solo enviar / solo
-// recibir) y el vigilante de cambios (fsWatcherEnabled) -- un solo comando
-// genérico que lee la config actual de la carpeta, pisa solo los campos
-// que vinieron, y la guarda. `None` en cualquiera de los dos significa
-// "no tocar ese campo".
+// Lee la configuración de la carpeta y cambia solo los campos que llegan.
 #[tauri::command]
 pub async fn st_update_folder(id: String, folder_type: Option<String>, fs_watcher_enabled: Option<bool>) -> Result<(), String> {
     let mut folder = st_get(&format!("/rest/config/folders/{id}")).await?;
@@ -547,17 +473,9 @@ pub async fn st_update_folder(id: String, folder_type: Option<String>, fs_watche
     st_put(&format!("/rest/config/folders/{id}"), &folder).await
 }
 
-// ══════════════════════════════════════════════════════════════════════════
-//  SOLICITUDES PENDIENTES (punto 2: recibir carpetas ofrecidas por otro
-//  dispositivo -- ej. el celular "manda" una carpeta)
-// ══════════════════════════════════════════════════════════════════════════
-// Syncthing NUNCA empieza a sincronizar una carpeta que otro dispositivo
-// ofrece sin que el lado que la recibe la acepte explícitamente primero
-// (elige una ruta local) -- mientras tanto queda "pendiente", visible en
-// la GUI real de Syncthing (por eso ahí sí se veía) pero invisible en
-// Atelier hasta ahora, que nunca consultaba este endpoint. Confirmado
-// en vivo: probando esto apareció de verdad una carpeta "Libros" ofrecida
-// desde el celular, pendiente de aceptar.
+// ── Solicitudes pendientes ──
+// Carpetas ofrecidas por otro dispositivo: Syncthing no las sincroniza hasta que
+// se aceptan con una ruta local.
 #[tauri::command]
 pub async fn st_pending_folders() -> Result<serde_json::Value, String> {
     st_get("/rest/cluster/pending/folders").await
@@ -708,17 +626,8 @@ pub async fn st_device_id_offline(app: AppHandle) -> Result<String, String> {
     Err("No se pudo leer el ID de este dispositivo".to_string())
 }
 
-// ══════════════════════════════════════════════════════════════════════════
-//  ÍCONOS DE CARPETA (punto 4 -- puramente cosmético, propio de Atelier)
-// ══════════════════════════════════════════════════════════════════════════
-// Syncthing no tiene ningún concepto de "ícono de carpeta" en su config --
-// esto es 100% de Atelier, guardado aparte (mismo patrón que
-// api_keys.rs: un JSON en la carpeta de config de la app, por fuera de
-// Syncthing) como un mapa {folder_id: emoji}. Se usa un emoji fijo por
-// categoría en vez de bajar imágenes reales de internet -- consistente con
-// que TODA la app (íconos de herramienta, badges, etc.) ya usa emoji en
-// vez de archivos de imagen, y evita depender de una descarga que puede
-// fallar/tardar solo para un detalle cosmético.
+// ── Íconos de carpeta ──
+// Íconos de carpeta: propios de Atelier, Syncthing no los conoce.
 use std::collections::HashMap;
 
 fn folder_icons_path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -932,8 +841,6 @@ pub async fn st_list_conflicts() -> Result<Vec<ConflictGroup>, String> {
                 });
             }
             if variants.len() < 2 {
-                // El original ya no existe y solo queda una copia sola --
-                // no hay nada que "elegir" de verdad, se omite.
                 continue;
             }
             variants.sort_by(|a, b| b.modified_secs.cmp(&a.modified_secs));

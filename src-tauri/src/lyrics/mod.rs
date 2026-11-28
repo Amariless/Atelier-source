@@ -13,17 +13,9 @@
 //    2. netease.rs    : NetEase Cloud Music (endpoints públicos no
 //                         oficiales, pero estables y muy usados).
 //
-//  QUITADO (pedido del usuario): había una tercera fuente, musixmatch.rs,
-//  con endpoints PRIVADOS reverse-engineered (fuera de los términos de uso
-//  de Musixmatch) -- se sacó por completo, archivo incluido.
-//
-//  DISEÑO IMPORTANTE (aprendido de un bug real en Sonora, la app hermana):
-//  una sincronía INVENTADA (repartida pareja a lo largo de la duración
-//  porque ninguna fuente tenía timestamps reales) NUNCA debe tratarse con
-//  la misma prioridad que una sincronía REAL. Por eso se prueban TODAS las
-//  fuentes de la lista antes de resignarse al reparto sintético -- ver el
-//  cuerpo de get_synced_lyrics más abajo -- y el resultado siempre trae
-//  is_real_sync para que el frontend pueda mostrarlo distinto si hace falta.
+//  Una sincronía repartida artificialmente nunca tiene la prioridad de una
+//  real: se agotan todas las fuentes antes de recurrir a ella, y el
+//  resultado indica cuál es con is_real_sync.
 // ══════════════════════════════════════════════════════════════════════════
 
 mod lrclib;
@@ -206,13 +198,8 @@ where
     tokio::time::timeout(std::time::Duration::from_secs(12), fut).await.map_err(|_| ())
 }
 
-// NUEVO (Settings > Metadata Editor -- toggle "letra sincronizada" en
-// "enabled_fields"): mismo config.json que ya usa Music Metadata Updater
-// (MusicMetadataUpdater/config.json) -- se lee aquí en vez de duplicar el
-// struct EnabledFields de metadata.rs, para no acoplar este módulo al
-// resto de la app más de lo necesario. Default true si el archivo no
-// existe o el campo no está presente (nunca se pidió esto antes de este
-// cambio, así que no hay comportamiento previo que romper).
+// Respeta el interruptor «letra sincronizada» del editor de metadatos
+// (activado si no hay configuración).
 fn lyrics_sync_enabled(app: &tauri::AppHandle) -> bool {
     let path = crate::user_data_dir(app).join("MusicMetadataUpdater").join("config.json");
     let Ok(s) = std::fs::read_to_string(&path) else { return true };

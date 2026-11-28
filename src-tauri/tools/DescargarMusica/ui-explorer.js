@@ -1,55 +1,9 @@
-// ui-explorer.js: Explorador de Canciones (motor Rust)
-//
-// Esta herramienta se fusionó con Audio
-// Downloader en una sola, con pestañas (Descargar primero, Explorar
-// segundo) -- pedido explícito del usuario, mismo patrón que ya usa Music
-// Metadata Updater con sus pestañas Actualizar/Escanear. Este archivo es
-// el ui.js original de "Explorador de Canciones" tal cual, sin tocar su
-// lógica interna -- get_tool_ui (ver lib.rs) lo concatena después de
-// ui.js en el mismo scope de ejecución, y ui-shell.js (el nuevo
-// coordinador) llama a su render() por separado para la segunda pestaña.
-// Sigue registrado bajo la clave "explorer" (registerRenderer más abajo);
-// ya no hay ningún tool.json con input:"explorer" que la dispare
-// directamente, pero ui-shell.js sí sabe pedirla por ese nombre.
-//
-// Recomienda canciones a partir de tu carpeta de música (fuente principal),
-// ampliada con artistas similares de Last.fm/Spotify (si hay API keys en
-// Settings) y lo que YouTube devuelve como más relevante para cada uno. La
-// validación de "es una canción de verdad" (duración razonable, no es un
-// documental/ensayo/canal roto) y el descarte de lo que ya tienes se hacen
-// en el backend (ver explorer.rs).
-//
-// Descargar no abre nada de Audio Downloader -- manda la orden directo al
-// motor (dl_download) y avisa aquí con una notificación chica junto al
-// título "tools" del sidebar (ver window.AlejoNotify en main.js).
-//
-// Caché: la última tanda de recomendaciones se guarda en localStorage y se
-// pinta apenas se abre la herramienta, sin esperar a nada de red -- de
-// fondo se pide una tanda fresca para actualizar. Las URLs de audio de la
-// página visible se precargan en cuanto se pintan, así "reproducir" casi
-// nunca tiene que esperar a yt-dlp.
-//
-// Paginación: se acumula todo en S.pool y se pagina en el cliente. El
-// único filtro que de verdad excluye algo es "ya está en tu biblioteca"
-// (más la validación de que sea una canción real) -- repetir una canción
-// entre páginas distintas está bien, así que no hay más "se agotaron las
-// recomendaciones" prematuro.
+// Pestaña «Explorar»: recomendaciones a partir de la biblioteca (el motor está
+// en explorer.rs). Una canción puede repetirse entre páginas.
 (function () {
 
-// FIX (pedido del usuario -- "el explorador siempre recomienda la misma
-// pestaña al abrir, mostrando las mismas canciones... haz que sea más
-// variado con un algoritmo complejo de verdad"): seedOffset arrancaba
-// SIEMPRE en 0 -- Rust elige las 6 semillas ciclando tu biblioteca desde
-// ese offset (ver expl_get_recommendations en explorer.rs), así que "0"
-// significa literalmente "los mismos primeros artistas de siempre", cada
-// vez que abres la herramienta. excludeUrls (S_recentShown, ver más abajo)
-// evita repetir una CANCIÓN puntual ya mostrada, pero nunca cambiaba DE
-// QUÉ ARTISTAS se parte -- por eso "ya la tengo"/"no me interesa" en una
-// canción puntual no movía la aguja: la próxima tanda seguía viniendo de
-// las mismas semillas. Arrancar desde un punto al azar del ciclo (en vez
-// de siempre 0) hace que cada apertura explore una porción distinta de tu
-// biblioteca como semilla real -- sin tocar la lógica de "cargar más"
-// (que sigue avanzando de a 6 en orden, secuencial, desde donde arrancó).
+// Desplazamiento aleatorio: cada apertura parte de otras semillas de la
+// biblioteca.
 function randomSeedOffset() { return Math.floor(Math.random() * 100000); }
 
 const S = {
@@ -129,18 +83,9 @@ function countBandToMinMax(band) {
     }
 }
 
-// ── Caché del último pool visto: primer pintado instantáneo ───────────
-// Antes esto usaba localStorage, pero seguía sintiéndose igual de
-// lento en cada arranque -- localStorage en el webview de Tauri no está
-// garantizado que persista igual que en un navegador normal según cómo
-// esté configurado el perfil. Se guarda como archivo de verdad (mismo
-// mecanismo que ya usa config.json de cada herramienta), así la
-// persistencia entre reinicios no depende de eso.
-//
-// Este cache vive ahora en la MISMA
-// carpeta de herramienta que Audio Downloader (ya no hay una carpeta
-// "ExploradorCanciones" aparte) -- pool_cache.json se migró junto con
-// este archivo.
+// ── Caché de recomendaciones ──
+// Caché en disco del último grupo de recomendaciones para pintar al instante
+// (localStorage no es fiable entre arranques).
 let _poolCachePath = null;
 async function getPoolCachePath() {
     if (!_poolCachePath) {
@@ -170,16 +115,8 @@ async function loadPoolCache() {
     } catch (e) { return null; }
 }
 
-// ── NUEVO: historial de "mostradas recientemente": antes solo se evitaba
-// repetir una canción DENTRO del pool actual (S.pool, que se vacía por
-// completo cada vez que se hace "Actualizar"/reiniciar), así que apenas se
-// reiniciaba, las mismas canciones de siempre volvían a aparecer primero.
-// Ahora se guarda (en disco, como pool_cache.json) una lista corta de las
-// últimas URLs mostradas -- FIFO, con tope -- y se le suma a exclude_urls
-// en cada pedido de recomendaciones normales/por género. A propósito tiene
-// un tope chico (no una blacklist para siempre): si fuera ilimitada,
-// bibliotecas chicas se quedarían sin candidatos nuevos y volveríamos al
-// bug de "no se encontraron recomendaciones" que se acaba de arreglar.
+// ── Mostradas recientemente ──
+// Historial de canciones mostradas hace poco, para no repetirlas.
 const RECENT_SHOWN_CAP = 90;
 let S_recentShown = [];
 let _recentShownPath = null;
@@ -332,9 +269,6 @@ function wireSeekDrag(track, getAudio, isMine) {
     });
 }
 
-// Feedback visual cuando la preview no se puede cargar de ninguna
-// manera (ni con reintento) -- antes el botón volvía a "▶" en silencio,
-// que se sentía como "el clic se canceló solo" sin ninguna explicación.
 function flashPlayError(btn) {
     if (!btn) return;
     const prevTitle = btn.title;
@@ -361,17 +295,8 @@ function playPreviewFromUrl(rowEl, btn, src, s, isRetry) {
     if (curEl) curEl.textContent = "0:00";
     if (fillEl) fillEl.style.width = "0%";
 
-    // NUEVO (bug reportado -- "intenté reproducir una preview y el programa
-    // quedó congelado"): en Linux, si al sistema le falta algún plugin de
-    // GStreamer (ej. "gst-plugins-good", que trae souphttpsrc -- la fuente
-    // que WebKitGTK necesita para reproducir audio en red por https) el
-    // <audio> puede quedarse esperando para siempre SIN disparar "error" ni
-    // rechazar play() -- simplemente nunca llega a "loadedmetadata". Sin
-    // ningún límite de tiempo, el botón (y a veces la ventana entera, si el
-    // hilo de GStreamer bloquea al del WebView) se quedaba trabado sin
-    // ninguna forma de salir. Este aviso de 8s le da una salida: si para
-    // entonces no hay metadata todavía, se lo trata como error de carga
-    // igual que cualquier otro (mismo flashPlayError de siempre).
+    // Sin los plugins de GStreamer el <audio> puede quedarse cargando para
+    // siempre: pasados unos segundos se trata como error.
     _previewStallTimer = setTimeout(() => {
         if (_previewBtn === btn) { stopPreview(); flashPlayError(btn); }
     }, 8000);
@@ -388,22 +313,13 @@ function playPreviewFromUrl(rowEl, btn, src, s, isRetry) {
         if (curEl) curEl.textContent = fmtTime(_previewAudio.currentTime);
     });
     _previewAudio.addEventListener("ended", () => { if (_previewBtn === btn) stopPreview(); });
-    // Antes un error DESPUÉS de que play() ya había arrancado (el
-    // stream corta a mitad de golpe, la URL firmada vence) quedaba sin
-    // manejar -- el botón se quedaba trabado en "sonando" para siempre con
-    // el audio en realidad ya muerto.
+    // El flujo puede cortarse a mitad de la reproducción (URL firmada vencida).
     _previewAudio.addEventListener("error", () => {
         if (_previewBtn !== btn) return;
         stopPreview();
         flashPlayError(btn);
     });
     _previewAudio.play().catch(() => {
-        // Si la URL venía de la caché de stream URLs, puede haber
-        // vencido (son firmadas, con expiración) -- antes esto cancelaba la
-        // reproducción a la primera sin avisar (lo reportado: "a veces no
-        // puede cargar la preview... el clic la cancela inmediatamente").
-        // Ahora se pide una URL fresca y se reintenta UNA vez antes de
-        // darse por vencido del todo.
         if (!isRetry && s && s.url) {
             _streamUrlCache.delete(s.url);
             invoke("dl_get_stream_url", { url: s.url }).then(fresh => {
@@ -418,9 +334,7 @@ function playPreviewFromUrl(rowEl, btn, src, s, isRetry) {
     });
 }
 
-// Clic en la que ya está sonando ahora pausa/reanuda en el mismo
-// lugar en vez de cortarla del todo -- "detener" (perder la posición) ya
-// no tiene sentido cuando lo que se quiere es poder seguir donde estaba.
+// Clic en la que suena: pausa o reanuda sin perder la posición.
 async function onPlayClick(rowEl, btn, s) {
     if (_previewBtn === btn && _previewAudio) {
         if (_previewAudio.paused) {
@@ -449,18 +363,7 @@ async function onPlayClick(rowEl, btn, s) {
     }
 }
 
-// ── Descarga: la manda a Audio Downloader (misma card, mismo motor de
-// búsqueda multi-fuente que ya usa esa herramienta -- no se limita a la
-// fuente de YouTube que trajo la sugerencia) y avisa aquí con una
-// notificación.
-//
-// Antes esto necesitaba window.ensureToolMounted("DescargarMusica") para garantizar que esa
-// herramienta (separada) ya hubiera corrido su render() al menos una vez.
-// Ahora que las dos viven en el mismo tool.json con dos pestañas, el
-// render() de la pestaña "Descargar" corre SIEMPRE junto con el de esta
-// (ver ui-shell.js) -- window.AlejoDownloaderAPI ya está listo para
-// cuando esta pestaña puede recibir un clic, así que ese paso de más ya
-// no hace falta.
+// ── Descarga ──
 async function onDownloadClick(btn, s) {
     if (btn.disabled) return;
     btn.disabled = true;
@@ -526,11 +429,7 @@ async function fetchBatch(forceRescan) {
                 excludeTitles: S.pool.map(s => s.title),
             });
         } else if (S.filters.genre) {
-            // El modo género pagina distinto al browsing normal (una
-            // página de Last.fm por pedido, no de a 6 en 6) -- antes esto
-            // compartía S.seedOffset con el browsing normal y la cuenta no
-            // daba: la mayoría de los reintentos terminaban pidiendo la
-            // misma página de vuelta antes de avanzar a la siguiente.
+            // El modo género pagina de una en una.
             results = await invoke("expl_get_recommendations", {
                 musicFolder: S.musicFolder || null,
                 genreFilter: S.filters.genre,
@@ -711,9 +610,7 @@ function wireRowEvents(list, pageItems) {
         if (track)   wireSeekDrag(track, () => _previewAudio, () => row === _previewRow);
         if (cover && s.thumbnail_url) {
             cover.title = "Clic derecho para ver en grande";
-            // stopPropagation: sin esto, el clic derecho aquí TAMBIÉN
-            // disparaba el menú de descartar de la fila entera (ver abajo)
-            // -- ahora clic derecho en la portada es solo "ver en grande".
+            // Sin stopPropagation se abriría también el menú de la fila.
             cover.addEventListener("contextmenu", e => { e.preventDefault(); e.stopPropagation(); openLightbox(s.thumbnail_url); });
         }
         // Clic derecho en cualquier otra parte de la fila -- menú
@@ -725,20 +622,13 @@ function wireRowEvents(list, pageItems) {
     });
 }
 
-// ── NUEVO: descartar una sugerencia -- "ya la tengo" (blando, solo saca
-// esta card de la lista actual, para cuando el filtro de "ya está en tu
-// biblioteca" se le escapa una que en realidad ya tienes -- pasa seguido
-// con nombres ligeramente distintos) vs "no me interesa" (duro, además
-// manda la canción a una blacklist persistente en disco -- ver
-// expl_blacklist_song en explorer.rs -- para que el algoritmo nunca más
-// la vuelva a sugerir, ni en esta sesión ni en una futura). ─────────────
+// ── Descartar sugerencias ──
+// Descartar: «ya la tengo» solo quita la tarjeta; «no me interesa» además la
+// excluye para siempre.
 function discardSong(s, hard) {
     if (!s) return;
     const idx = S.pool.findIndex(p => p && p.url === s.url);
     if (idx !== -1) S.pool.splice(idx, 1);
-    // En los dos casos se recuerda para que tampoco reaparezca enseguida
-    // en un lote nuevo (para "no me interesa" el blacklist del backend ya
-    // alcanza por sí solo, pero no está de más).
     rememberShown([s]);
     if (hard) {
         invoke("expl_blacklist_song", { artist: s.artist || "", title: s.title || "" }).catch(() => {});
@@ -751,8 +641,7 @@ function discardSong(s, hard) {
     }
 }
 
-// ── NUEVO: menú contextual chico para las 2 acciones de arriba -- se abre
-// pegado al cursor, se cierra solo con un clic afuera.
+// ── Menú contextual ──
 function closeExContextMenu() {
     const m = document.getElementById("ex-ctxmenu");
     if (m) m.remove();
@@ -959,10 +848,7 @@ async function renderRadioTrack(startAt) {
     let streamUrl;
     try { streamUrl = await resolveStreamUrl(s); }
     catch (e) {
-        // Antes esto solo reactivaba el botón y se quedaba mudo ahí
-        // -- en un reproductor tipo radio eso se siente como que se
-        // colgó. Si no se puede reproducir esta, se salta sola a la
-        // siguiente en vez de dejar todo en silencio.
+        // En modo radio, si falla se pasa a la siguiente.
         if (S.mode !== "radio" || currentList()[S.radioIndex] !== s) return;
         const titleEl = q("ex-radio-title");
         if (titleEl) titleEl.textContent = "No se pudo reproducir, pasando a la siguiente…";
@@ -986,9 +872,6 @@ async function renderRadioTrack(startAt) {
         if (cur) cur.textContent = fmtTime(_radioAudio.currentTime);
     });
     _radioAudio.addEventListener("ended", () => radioNext());
-    // Un error DESPUÉS de que play() ya había arrancado (stream que
-    // corta a mitad, URL firmada que vence) antes se quedaba sin manejar --
-    // la radio se quedaba muda en esa canción para siempre, sin saltar.
     _radioAudio.addEventListener("error", () => {
         if (S.mode !== "radio" || currentList()[S.radioIndex] !== s) return;
         const titleEl = q("ex-radio-title");
@@ -998,10 +881,6 @@ async function renderRadioTrack(startAt) {
     _radioAudio.play()
         .then(() => { if (playBtn) { playBtn.disabled = false; playBtn.textContent = "‖"; } })
         .catch(() => {
-            // Antes esto solo reactivaba el botón y se quedaba mudo
-            // ahí -- mismo problema que el catch de resolveStreamUrl más
-            // arriba, se salta sola a la siguiente en vez de dejar todo en
-            // silencio sin avisar.
             if (playBtn) { playBtn.disabled = false; playBtn.textContent = "▶"; }
             if (S.mode === "radio" && currentList()[S.radioIndex] === s) {
                 const titleEl = q("ex-radio-title");
@@ -1025,20 +904,15 @@ function renderCurrentMode() {
 function setMode(newMode) {
     if (S.mode === newMode) return;
 
-    // Si en Modo Lista había algo sonando, pasar a Modo Radio
-    // retoma esa misma canción en el mismo punto en vez de cortarla --
-    // esto tiene que capturarse ANTES de frenar el audio.
+    // Se captura antes de detener el audio, para retomar la misma canción en
+    // modo radio.
     let carrySuggestion = null, carryTime = 0;
     if (newMode === "radio" && S.mode === "list" && _previewAudio && _previewSuggestion) {
         carrySuggestion = _previewSuggestion;
         carryTime = _previewAudio.currentTime || 0;
     }
 
-    // Antes solo se frenaba el audio del modo que se estaba dejando
-    // en una de las dos direcciones (list->radio no frenaba la vista
-    // previa de la lista), así que podían sonar dos canciones a la vez.
-    // Frenar los dos siempre, sin importar hacia dónde se cambia, es lo
-    // único que garantiza que nunca queden sonando juntas.
+    // Se detienen los dos reproductores para que nunca suenen a la vez.
     stopPreview();
     stopRadioAudio();
     S.mode = newMode;
@@ -1157,9 +1031,6 @@ registerRenderer("explorer", {
   </div>
 
   <div class="ex-radio" id="ex-radio" style="display:none">
-    <!-- NUEVO: descartar canción -- ver discardSong(). En modo radio, a
-         diferencia de lista (menú contextual), son botones fijos a la
-         derecha porque aquí no hay "fila" sobre la que hacer clic derecho. -->
     <div class="ex-radio-discard-rail">
       <button type="button" class="ui-btn sm ex-radio-discard-btn" id="ex-radio-discard-soft" title="Ya la tengo: quitar de esta lista">✓</button>
       <button type="button" class="ui-btn sm dng ex-radio-discard-btn ex-radio-discard-btn--danger" id="ex-radio-discard-hard" title="No me interesa: no volver a sugerirla">✕</button>

@@ -458,9 +458,7 @@ const ESTADO_CLIMA = [
     "bruma que se aferra al suelo", "escarcha que se forma en segundos",
 ];
 
-// Lista plana de los 60 estilos visuales "de siempre": ya no fuerzan nada
-// en el prompt, solo sirven como tag decorativo opcional e independiente
-// (checkbox "Estilo visual (aleatorio)").
+// Estilos visuales: solo etiqueta decorativa opcional.
 const ESTILOS_VISUALES_LEGACY = [
     "Realista", "Fotorrealismo", "Hyperrealistic", "Cinematic 3D",
     "Low Poly", "Voxel", "Pixel Art 3D", "Retro PSX", "N64 / PS1",
@@ -826,21 +824,7 @@ const ESTETICAS = {
 
 const ESTETICA_IDS = Object.keys(ESTETICAS);
 
-// NUEVO (pedido del usuario -- "sigue añadiendo aún más paletas de
-// colores, estudia cada estética y añade todas las que puedas, haz el
-// archivo gigante si hace falta"): cada estética ya tenía 3 variantes
-// curadas a mano -- en vez de tipear a mano decenas más de arrays de hex
-// (altísimo riesgo de errores de tipeo en códigos de color, y muy poco
-// mantenible en un archivo de casi mil líneas), cada variante original se
-// expande aplicando 6 transformaciones de humor DISTINTAS entre sí y
-// deliberadas (no es ruido: cada una mueve el mismo matiz base a un lugar
-// con sentido -- más oscura y tenue, más vívida, virada a cálido, virada
-// a frío, desaturada/apagada, versión nocturna) -- de 3 variantes por
-// estética pasa a 3 + 3×6 = 21, siempre las mismas 21 en cada carga de la
-// app (no aleatorias), y sobre ESAS 21 es que pickHex() todavía aplica su
-// propio remix aleatorio en cada generación individual -- la variedad
-// efectiva termina siendo enorme sin sacrificar que cada paleta siga
-// leyéndose coherente con su estética.
+// Cada paleta base se expande con transformaciones de ánimo.
 function moodDarker(hex) { const [h, s, l] = hexToHsl(hex); return hslToHex(h, Math.min(1, s * 1.05), Math.max(0.03, l * 0.6)); }
 function moodVivid(hex) { const [h, s, l] = hexToHsl(hex); return hslToHex(h, Math.min(1, s * 1.35 + 0.08), l); }
 function moodWarm(hex) { const [h, s, l] = hexToHsl(hex); return hslToHex(h - 18, s, l); }
@@ -871,14 +855,7 @@ expandPaletteVariants();
 let CUSTOM_VOCAB = {};
 function setCustomVocab(v) { CUSTOM_VOCAB = v || {}; }
 
-// Evitar repeticiones dentro del mismo lote: antes solo el lugar
-// no se repetía en un lote de varias escenas; el resto de categorías
-// (paleta, atmósfera, complemento, etc.) podían salir varias veces en el
-// mismo lote por pura casualidad. Ahora cada categoría lleva su propio Set
-// de "ya usados" durante la generación de un lote (ver generarEscena), y
-// poolCategoria/pickCategoria/pickSimple lo filtran automáticamente: si
-// filtrar dejara el pool vacío (lote muy grande, pool muy chico), se cae de
-// vuelta al pool completo en vez de trabarse.
+// Se evita repetir valores dentro del mismo lote mientras queden opciones.
 function poolCategoria(general, esteticaId, categoria, fuerza, customExtra, usedSet) {
     const withCustom = (customExtra && customExtra.length) ? general.concat(customExtra) : general;
     const est = ESTETICAS[esteticaId];
@@ -951,23 +928,6 @@ function pickEstado(genero, esteticaId, fuerza, usedSet) {
     return chosen;
 }
 
-// #2 (pedido del usuario -- "las paletas de colores por estética
-// siguen pareciendo bastante limitadas... añade una cantidad increíble de
-// paletas... permite poner aleatoriedad (para que cambie cuántos colores
-// tiene cada prompt)"): tener 3 variantes fijas por estética seguía
-// sintiéndose repetitivo con el uso real -- en vez de intentar escribir a
-// mano cientos de arrays de hex por estética (poco mantenible y con alto
-// riesgo de error tipeando hex a mano), cada llamada ahora:
-//   1) elige una de las variantes curadas como "semilla",
-//   2) la remezcla con una variación aleatoria de matiz/saturación/luz
-//      (acotada para que el resultado siga reconociéndose dentro de la
-//      estética -- no es ruido puro, es una variación tipo "take" nuevo
-//      de la misma paleta base), y
-//   3) devuelve una CANTIDAD de colores también aleatoria (3 a 7) en vez
-//      de siempre la misma -- generando colores adicionales por rotación
-//      armónica de matiz cuando hacen falta más de los que trae la base.
-// Esto multiplica la variedad efectiva de "3 por estética" a, en la
-// práctica, miles de combinaciones distintas por estética.
 function hexToHsl(hex) {
     const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex) || [];
     const r = parseInt(m[1] || "80", 16) / 255, g = parseInt(m[2] || "80", 16) / 255, b = parseInt(m[3] || "80", 16) / 255;
@@ -1003,13 +963,6 @@ function jitterHex(hex, hueJitter, satJitter, lightJitter) {
     const l2 = Math.max(0.03, Math.min(0.97, l + (Math.random() * 2 - 1) * lightJitter));
     return hslToHex(h2, s2, l2);
 }
-// NUEVO (pedido del usuario -- "no pongas de predeterminado el aleatorio
-// de tamaños de la paleta, pon un icono de aleatorio junto a 'paleta de
-// color' y permite checkearlo"): la cantidad de colores es FIJA (5) salvo
-// que el usuario tilde explícitamente "tamaño aleatorio" -- el remix de
-// matiz/saturación/luz sobre la variante elegida sigue pasando siempre
-// (eso no lo pidió desactivar, es lo que le da variedad real a la
-// paleta en sí).
 function pickHex(esteticaId, randomSize) {
     const est = ESTETICAS[esteticaId];
     const variants = (est && est.paletaHex) || [["#888888", "#cccccc", "#444444", "#aaaaaa"]];
@@ -1183,12 +1136,6 @@ function generarEscena(opts = {}) {
         escena.estetica = est.nombre;
         escena.esteticaIcono = est.icono;
 
-        // Antes, cada "extra" (paleta, hora,
-        // enfoque...) tenía además una probabilidad de aparecer aunque su
-        // checkbox estuviera marcado: el usuario podía activar "Paleta de
-        // color" y aun así recibir escenas sin paleta. Ahora, si el check
-        // está activo, el campo SIEMPRE se genera; el checkbox es la única
-        // condición.
         if (extras.paleta !== false) {
             escena.paleta = capitalize(pickCategoria(PALETAS, esteticaId, "paletas", fuerza, CUSTOM_VOCAB.paletas, usados.paletas));
             escena.paletaHex = pickHex(esteticaId, !!extras.paletaTamanoAleatorio);
@@ -1218,15 +1165,7 @@ function generarEscena(opts = {}) {
     return escenas;
 }
 
-// ════════════════════════════════════════════════════════════
-//  SUJETOS: Personajes / Criaturas / Props (NUEVO, pedido del usuario)
-// ════════════════════════════════════════════════════════════
-// "El de personajes, criaturas y props pueden ser una sola [herramienta],
-// uno simplemente elige qué quiere generar" -- comparte por completo el
-// sistema de ESTETICAS + paleta (pickHex) + iluminación/enfoque con el
-// generador de escenas; lo único nuevo es el vocabulario propio de cada
-// tipo de sujeto (no tiene sentido reusar "modificadores de lugar" para
-// describir la anatomía de una criatura, por ejemplo).
+// ── Sujetos: personajes, criaturas y objetos ──
 
 const RASGOS_PERSONAJE = [
     "mirada penetrante", "sonrisa enigmática", "una cicatriz distintiva en el rostro", "ojos de color inusual",

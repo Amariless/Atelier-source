@@ -54,22 +54,7 @@
    especificidad, la que aparece DESPUÉS en el CSS gana pase lo que pase, y
    .stg-subview vive más abajo en este archivo. */
 .stg-subview.stg-subview-wide { max-width: none; }
-/* ── Apariencia: ícono propio por herramienta (general #3) ──
-   Tarjetas compactas que se acomodan solas (flex-wrap) según el ancho de
-   la ventana, centradas como grupo -- en vez de una fila por herramienta
-   ocupando TODO el ancho con el botón pegado al borde derecho. */
-/* FIX (bug reportado -- "el selector de íconos de herramientas se ve raro,
-   con filas/columnas descolocadas"): esto era flex-wrap con flex:1 1 220px
-   en cada fila -- flex-grow en un contenedor que envuelve hace que la
-   ÚLTIMA fila (la que no llega a llenarse del todo) estire sus pocos
-   elementos para ocupar el ancho sobrante, así que ninguna fila termina
-   con las mismas columnas alineadas que la de arriba. Grid con columnas de
-   ancho fijo (auto-fill/minmax) no tiene ese problema -- cada celda mide
-   siempre lo mismo, se alineen o no perfecto con la fila de arriba. */
-/* FIX (pedido del usuario -- ícono editable "en el menú de cada
-   herramienta específica, a la izquierda del título" en vez de una lista
-   centralizada): reemplaza lo que antes era .stg-tool-icon-list/-row/etc
-   (la lista en Apariencia) -- ver backHeader/wireHeaderIcon en ui.js. */
+/* ── Íconos por herramienta ── */
 .stg-subview-icon-btn {
     width: 28px; height: 28px; flex-shrink: 0; padding: 0;
     display: flex; align-items: center; justify-content: center;
@@ -227,20 +212,7 @@
 .apikeys-save-msg.ok { color: var(--success, #4ade80); }
 .apikeys-save-msg.err { color: var(--error, #e05252); }
 /* ── Settings v2: landing + subvistas ── */
-/* En ventanas grandes/pantalla completa esto se quedaba en una
-   sola columna de 640px pegada a la izquierda, con todo el resto de la
-   ventana vacío. Ahora es una grilla que se acomoda sola según el ancho
-   disponible -- en ventanas chicas sigue viéndose como una lista de una
-   columna (una tarjeta no entra dos veces en 280px+gap), en ventanas
-   grandes usa 2-3 columnas. */
-/* ══════════════════════════════════════════════════════════════════════
-   NUEVO (rework visual -- panel de navegación persistente): antes toda la
-   herramienta era una sola columna que se reemplazaba entera por cada
-   sección -- ahora es un riel fijo a la izquierda (icono + nombre de cada
-   sección, siempre visible) más un panel de contenido a la derecha que es
-   lo único que cambia, mismo patrón que Configuración de Windows o
-   Preferencias del Sistema de macOS. Ver registerRenderer("settings",...)
-   en ui.js. ══════════════════════════════════════════════════════════ */
+/* ── Navegación ── */
 .stg-nav {
     width: clamp(170px, 22%, 232px);
     flex-shrink: 0;
@@ -285,17 +257,8 @@
 }
 .stg-nav-item-badge.hidden { display: none; }
 .stg-nav-sep { height: 1px; background: var(--border); margin: 8px 6px; flex-shrink: 0; opacity: .6; }
-/* FIX (bug reportado -- "hay una barra que empuja los iconos reales y les
-   da como 1/5 del espacio"): "min-width: 0" es un truco de flexbox común
-   (deja que el elemento se achique más allá de su contenido natural, para
-   que el texto pueda hacer ellipsis en vez de forzar overflow) -- pero
-   sin ningún piso, si la ventana/panel alguna vez queda angosto (ventana
-   chica, panel lateral de la app ocupando más espacio del habitual), este
-   panel de contenido no tiene NINGUNA protección y se deja empujar hasta
-   quedar en una fracción minúscula al lado del riel de navegación fijo.
-   Un mínimo razonable (320px) hace que el contenido nunca quede
-   ilegible -- si de verdad no entra todo, el panel entero (ver
-   .stg-main más abajo) hace scroll horizontal en vez de aplastar esto. */
+/* Ancho mínimo: si no cabe, el panel se desplaza en horizontal en vez de
+   aplastar el contenido. */
 .stg-content { flex: 1; min-width: 320px; overflow-y: auto; padding: 22px 28px; }
 .stg-landing-title { color: var(--text-primary); margin-bottom: 4px; font: 800 26px var(--font-display); letter-spacing: -.02em; }
 .stg-landing-sub { font-size: .78rem; color: var(--text-muted); margin-bottom: 18px; }
@@ -333,10 +296,7 @@
 .stg-card-desc { font-size: .76rem; color: var(--text-muted); margin-top: 2px; }
 .stg-card-arrow { font-size: 1.3rem; color: var(--text-muted); flex-shrink: 0; }
 .stg-card:hover .stg-card-arrow { color: var(--text-primary); }
-/* 640px fijo también se quedaba corto en ventanas grandes -- ahora
-   crece un poco más (hasta 760px) antes de toparse, y sigue respetando
-   ventanas angostas via el % (min() se queda con el que sea más chico).
-   .stg-subview-wide (Apariencia) sigue sin límite, ver esa regla más abajo. */
+/* Crece hasta 760px. */
 .stg-subview { max-width: min(760px, 94%); }
 .stg-subview-header { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; border-bottom: 1px solid var(--border); padding-bottom: 12px; }
 .stg-back-btn {
@@ -385,10 +345,6 @@
 .stg-save-msg.err { color: var(--error, #e05252); }
 .stg-loading, .stg-empty { font-size: .8rem; color: var(--text-muted); padding: 10px 0; font-style: italic; }
 .stg-checks { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
-/* NUEVO (Metadata Editor -- lista unificada de metadatos activos, ver el
-   FIX grande junto a renderMetaFieldsList en ui.js): chips en fila, los
-   fijos (Artista/Título) sin X y con acento apagado para que se lean como
-   "esto no se toca", el resto con su X para sacarlos. */
 .stg-metafields-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .stg-metafield {
     display: flex;

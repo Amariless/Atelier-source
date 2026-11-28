@@ -1,21 +1,4 @@
-// ══════════════════════════════════════════════════════════════════════════
-//  downloader.rs: Audio Downloader, motor 100% Rust
-//
-//  NUEVO (auditoría: punto 12, redescargas desde Music Metadata Updater):
-//  dl_redownload_and_replace ANTES tomaba a ciegas el primer resultado de
-//  "ytsearch1:{artist} {title}" -- si YouTube devolvía como primer resultado
-//  una subida de baja calidad (128kbps, por ejemplo), la "redescarga" no
-//  mejoraba nada aunque el usuario hubiera configurado 320kbps, porque la
-//  lógica de run_download YA estaba diseñada (a propósito) para no inflar
-//  artificialmente el bitrate por encima de lo que la fuente realmente
-//  tiene -- si la única fuente encontrada era mala, el resultado seguía
-//  siendo malo. Ahora find_best_candidate() busca hasta 5 resultados
-//  (ytsearch5) y sondea el bitrate REAL de cada uno en paralelo (igual que
-//  probe_source_abr ya hacía para una sola URL), quedándose con el de mayor
-//  bitrate disponible. dl_redownload_and_replace también devuelve ese
-//  bitrate encontrado (source_abr) para que la UI pueda avisar al usuario
-//  si ni siquiera la mejor fuente disponible alcanza la calidad configurada.
-// ══════════════════════════════════════════════════════════════════════════
+// Descarga de audio y video con yt-dlp.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -121,11 +104,8 @@ static TOPIC_CHANNEL: Lazy<Regex> = Lazy::new(|| {
         .expect("TOPIC_CHANNEL regex inválido")
 });
 
-// NUEVO (downloader #2): el campo %(artist)s de yt-dlp para tracks de
-// YouTube Music suele venir como una lista de TODOS los artistas asociados
-// a la canción ("Bad Bunny, Rauw Alejandro, Chencho Corleone"), incluyendo
-// colaboradores/productores que no tienen que ver con quién publicó el
-// tema. Solo el primero de esa lista es el artista principal.
+// En %(artist)s YouTube Music lista a todos los participantes; solo el primero
+// es el principal.
 static MULTI_ARTIST_SEP: Lazy<Regex> = Lazy::new(|| Regex::new(r"\s*[,;]\s*|\s+/\s+").unwrap());
 
 fn primary_artist(s: &str) -> String {
@@ -271,9 +251,9 @@ fn strip_artist_prefix<'a>(title: &'a str, artist: &str) -> &'a str {
     }
 }
 
-/// Artista y canción deducidos de lo que publica el sitio, antes de
-/// confirmarlos contra un catálogo. `confident` indica si se puede componer
-/// "Artista - Canción" aunque ningún catálogo la reconozca.
+/// Artista y canción deducidos de lo que publica el sitio, antes de confirmarlos
+/// contra un catálogo. `confident` indica si se puede confiar en «Artista -
+/// Canción» aunque ningún catálogo la reconozca.
 #[derive(Debug, PartialEq)]
 struct NameGuess {
     artist: String,
@@ -411,24 +391,13 @@ pub(crate) fn na_or_empty(s: &str) -> String {
 //  RUTAS DE USUARIO
 // ══════════════════════════════════════════════════════════════════════════
 
-// FIX (Linux -- "las playlists siguen vacías, no muestran ninguna
-// canción"): USERPROFILE es una variable de entorno EXCLUSIVA de Windows;
-// en Linux no existe, así que esto siempre fallaba y dl_default_music_dir
-// (el valor por defecto de "carpeta de música" del Explorador) nunca tenía
-// nada que ofrecer -- ver el comentario grande junto a la dependencia
-// "dirs" en Cargo.toml. dirs::home_dir() resuelve HOME real en cualquier
-// SO (USERPROFILE en Windows, $HOME en Linux/macOS).
 fn user_home() -> Result<PathBuf, String> {
     dirs::home_dir().ok_or_else(|| "No se pudo determinar la carpeta de usuario".to_string())
 }
 
 fn downloads_dir() -> Result<PathBuf, String> {
-    // dirs::download_dir() usa la carpeta de Descargas real del sistema
-    // (en Linux, la que esté configurada en XDG_DOWNLOAD_DIR -- que puede
-    // NO ser literalmente "~/Downloads", ej. "~/Descargas" en español).
-    // Si por lo que sea no se puede resolver (perfil mínimo sin XDG
-    // configurado), se cae al join manual de antes en vez de fallar del
-    // todo.
+    // Carpeta de descargas del sistema (XDG en Linux), con ~/Downloads de
+    // respaldo.
     Ok(dirs::download_dir().unwrap_or(user_home()?.join("Downloads")))
 }
 
@@ -440,32 +409,14 @@ fn music_dir() -> Result<PathBuf, String> {
     Ok(dirs::audio_dir().unwrap_or(user_home()?.join("Music")))
 }
 
-// ══════════════════════════════════════════════════════════════════════════
-//  yt-dlp: descarga y administración del binario propio
-// ══════════════════════════════════════════════════════════════════════════
-// NUEVO (pedido del usuario -- "quiero que Atelier lo descargue solo"):
-// antes esto asumía "yt-dlp" instalado y en PATH sin más -- si no estaba
-// (nunca viene de fábrica en ninguna distro/Windows), todo lo que dependía
-// de él fallaba con un error de "no se pudo iniciar yt-dlp" sin que la app
-// hiciera nada al respecto. Mismo espíritu que ya usa syncthing.rs para
-// Syncthing (ver la nota grande ahí) -- Atelier baja y administra su
-// PROPIA copia, siempre la última versión oficial de GitHub, SIN pedirle
-// nada al usuario (ni un clic de "Descargar" aparte, a diferencia de
-// Syncthing): ensure_ytdlp() se llama sola la primera vez que hace falta
-// correr yt-dlp para lo que sea, y solo descarga si todavía no hay ninguna
-// copia disponible (ni la nuestra, ni una del sistema).
-//
-// A diferencia de Syncthing (que necesita una carpeta "home" ligada a la
-// identidad de ESTE dispositivo), yt-dlp no tiene ningún estado propio --
-// es un binario suelto sin configuración -- así que no hace falta ningún
-// AppHandle para resolver dónde vive: una carpeta de datos fija alcanza,
-// y evita tener que pasar AppHandle a través de toda la cadena de
-// funciones que terminan llamando a yt-dlp (varias, sin ese parámetro hoy).
+// ── yt-dlp ──
+// yt-dlp: se descarga y actualiza en una carpeta de datos propia; si no está, se
+// usa el del PATH.
 fn ytdlp_data_dir() -> PathBuf {
     let base = dirs::data_dir().unwrap_or_else(std::env::temp_dir);
     let dir = base.join("atelier");
-    // Antes la carpeta se llamaba "alejo-tools": se mueve una sola vez para
-    // no volver a bajar yt-dlp.
+    // La carpeta se llamaba "alejo-tools": se mueve una vez para no volver a
+    // descargar yt-dlp.
     let legacy = base.join("alejo-tools");
     if !dir.exists() && legacy.exists() {
         let _ = std::fs::rename(&legacy, &dir);
@@ -505,10 +456,7 @@ fn resolved_ytdlp_path() -> Option<PathBuf> {
     if ours.exists() { Some(ours) } else { None }
 }
 
-/// Serializa la descarga -- si dos búsquedas dispararan esto casi al mismo
-/// tiempo la primera vez (antes de que exista ninguna copia todavía), esto
-/// evita bajar el binario dos veces en paralelo y pisarse entre sí a medio
-/// escribir el archivo.
+/// Evita que dos descargas simultáneas del binario se pisen.
 static YTDLP_DOWNLOAD_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 async fn download_ytdlp() -> Result<PathBuf, String> {
@@ -580,12 +528,7 @@ async fn download_ytdlp() -> Result<PathBuf, String> {
     Ok(dest)
 }
 
-/// Punto de entrada único -- toda función de aquí abajo que necesite correr
-/// yt-dlp llama esto primero para conseguir la ruta lista para usar. Solo
-/// descarga la PRIMERA vez que hace falta (nunca de nuevo mientras el
-/// archivo siga estando ahí) -- nada de esto le pide un clic al usuario,
-/// pasa solo, en segundo plano, la primera vez que intenta buscar o
-/// descargar algo.
+/// Descarga yt-dlp la primera vez que hace falta.
 pub(crate) async fn ensure_ytdlp() -> Result<PathBuf, String> {
     if let Some(p) = resolved_ytdlp_path() {
         return Ok(p);
@@ -647,9 +590,9 @@ pub fn dl_cancel(job: String) -> bool {
 // ══════════════════════════════════════════════════════════════════════════
 
 /// Proceso de yt-dlp listo para lanzar: salida capturada, sin entrada, UTF-8
-/// forzado (el binario congelado decide su codificación antes de leer el
-/// entorno, de ahí también `--encoding` en cada llamada), sin ventana en
-/// Windows y en su propio grupo de procesos para poder matarlo entero.
+/// forzado (el binario congelado decide su codificación antes de leer el entorno,
+/// de ahí también `--encoding` en cada llamada), sin ventana en Windows y en su
+/// propio grupo de procesos para poder matarlo entero.
 fn ytdlp_command(bin: PathBuf) -> Command {
     let mut cmd = Command::new(bin);
     cmd.arg("--no-warnings").arg("--encoding").arg("utf-8");
@@ -882,8 +825,8 @@ async fn search_candidates(extractor_prefix: &str, count: u32, artist: &str, tit
 
 const SEARCH_SECS: u64 = 12;
 
-/// Candidato de búsqueda con el título/canal que mostró el sitio, para poder
-/// puntuar cuánto se parece a la canción pedida antes de sondear bitrate.
+/// Candidato con el título y canal del sitio, para puntuar el parecido antes de
+/// sondear la calidad.
 #[derive(Clone)]
 struct RawCandidate {
     url: String,
@@ -972,16 +915,8 @@ fn duration_close(c: &RawCandidate, expected: u64, ratio: f64, floor: u64) -> bo
     c.duration.is_some_and(|d| d.abs_diff(expected) <= tolerance)
 }
 
-// NUEVO (metadata #4): la búsqueda de bandcamp.com/search está detrás de un
-// desafío anti-bots (comprobado directamente: sin ejecutar JS devuelve una
-// página de "Client Challenge" vacía), pero las páginas de ARTISTA no lo
-// están, y las URLs de track de Bandcamp siguen un patrón predecible
-// (artista.bandcamp.com/track/titulo). Si el artista efectivamente publica
-// ahí -- típico en artistas independientes, mucho menos en lanzamientos de
-// sello grande -- esto puede desbloquear calidad sin pérdida que YouTube o
-// SoundCloud (sin cuenta) nunca van a tener. Es solo una adivinanza: si la
-// URL no existe (el caso más común, sobre todo para artistas mainstream),
-// yt-dlp devuelve 404 rápido y no cuesta prácticamente nada.
+// La búsqueda de Bandcamp exige JavaScript, pero las URL de sus pistas son
+// predecibles (artista.bandcamp.com/track/titulo): se prueba esa.
 fn bandcamp_slug(s: &str) -> String {
     let folded: String = s
         .chars()
@@ -1029,8 +964,8 @@ async fn gather_candidates(artist: &str, title: &str) -> Vec<RawCandidate> {
     candidates
 }
 
-/// Sondea los candidatos más parecidos en paralelo y devuelve los que hayan
-/// respondido antes del plazo, sin las muestras.
+/// Sondea los candidatos más parecidos en paralelo y devuelve los que respondan
+/// antes del plazo, sin las muestras.
 async fn probe_candidates(mut pool: Vec<RawCandidate>, artist: &str, title: &str, secs: u64) -> Vec<(RawCandidate, i32, Probe)> {
     pool.sort_by_cached_key(|c| std::cmp::Reverse(candidate_score(c, artist, title)));
     let mut set = JoinSet::new();
@@ -1107,14 +1042,8 @@ async fn find_best_candidate(artist: &str, title: &str, expected_duration_secs: 
     pick_best(probe_candidates(pool, artist, title, 25).await).map(|(c, _, p)| (c.url, p))
 }
 
-// ══════════════════════════════════════════════════════════════════════════
-//  dl_find_song_candidates: usado por Music Metadata Updater para el
-//  "menú de re-descarga" (metadata #5): en vez de que find_best_candidate
-//  elija una fuente a ciegas, esto devuelve TODAS las candidatas plausibles
-//  (con duración, bitrate real sondeado y de qué sitio salió cada una) para
-//  que el usuario elija a mano cuál usar -- mismo espíritu que
-//  find_cover_candidates para portadas.
-// ══════════════════════════════════════════════════════════════════════════
+// ── Fuentes alternativas ──
+// Candidatas para elegir a mano la fuente de una redescarga.
 #[derive(Serialize, Clone)]
 pub struct SongCandidate {
     pub source: String,
@@ -1231,22 +1160,7 @@ pub async fn dl_find_song_candidates(
     Ok(out)
 }
 
-// NUEVO (pedido del usuario -- "añade la función de descargar en más
-// formatos, mp4, m4a y todos los que sean fáciles de implementar"): hasta
-// aquí TODO se bajaba re-codificado a mp3 sí o sí, sin importar qué eligiera
-// el usuario. "Fáciles de implementar" en la práctica son los que yt-dlp
-// ya sabe producir con un solo flag más, sin post-procesamiento propio:
-//   - mp3 (el de siempre, re-codificado, con control de bitrate)
-//   - m4a (AAC) -- YouTube casi siempre entrega el audio nativo YA en AAC,
-//     así que esto puede terminar siendo un simple remux sin recodificar,
-//     más rápido y sin pérdida extra
-//   - opus -- el formato nativo de audio de YouTube en sí (dentro de un
-//     contenedor WebM) -- la MEJOR calidad posible sin ninguna
-//     recompresión, cuando el reproductor de destino lo soporta
-//   - mp4 (video) -- un camino totalmente distinto: no se extrae audio,
-//     se pide el mejor video+audio y se mezclan a un .mp4 -- el control de
-//     bitrate de audio no aplica aquí (por eso effective_quality se ignora
-//     en esta rama).
+// mp3 se recodifica; m4a y opus suelen copiarse sin pérdida desde el origen.
 fn audio_format_flag(format: &str) -> &'static str {
     match format {
         "m4a" => "m4a",
@@ -1292,11 +1206,7 @@ async fn run_download(
         "--audio-format".into(), audio_format_flag(format).into(),
     ];
     if progress.is_some() {
-        // NUEVO (downloader #3): --progress-template imprime una línea por
-        // cada actualización en vez del progress bar de una sola línea (que
-        // usa \r, pensado para pintarse sobre sí mismo en una terminal real)
-        //: --newline fuerza eso incluso cuando yt-dlp detecta que no hay
-        // una terminal real adjunta.
+        // Una línea por actualización, aunque no haya terminal.
         args.push("--newline".into());
         args.push("--progress-template".into());
         args.push("download:PROGRESS|%(progress._percent_str)s|%(progress._eta_str)s".into());
@@ -1305,11 +1215,7 @@ async fn run_download(
     }
     args.extend([
         "--no-part".into(),
-        // NUEVO (downloader #2): antes, cualquier fallo de red puntual
-        // (timeout, hipo de conexión, un 403 esporádico) tumbaba la
-        // descarga entera de una: el usuario tenía que notar el error y
-        // volver a pulsar "Analizar" a mano para reintentar. yt-dlp trae
-        // su propia lógica de reintento, pero no estaba activada.
+        // Reintentos propios de yt-dlp ante fallos puntuales de red.
         "--retries".into(), "6".into(),
         "--fragment-retries".into(), "6".into(),
         "--retry-sleep".into(), "3".into(),
@@ -1325,12 +1231,8 @@ async fn run_download(
     run_ytdlp_with_retry(progress, args).await
 }
 
-// NUEVO: video (mp4) -- nada de extracción de audio ni control de
-// bitrate, se pide el mejor video+audio disponibles y se mezclan a un
-// .mp4 con ffmpeg (el mismo que ya trae yt-dlp para el resto del
-// pipeline). "bestvideo+bestaudio/best" con fallback a "best" cubre el
-// caso de fuentes que ya entregan un único stream combinado (algunas
-// plataformas no separan video/audio).
+// Video: mejor imagen y audio unidos en mp4; "best" cubre fuentes con un solo
+// flujo.
 async fn run_download_video(
     progress: Option<&ProgressCtx<'_>>,
     url: &str,
@@ -1360,15 +1262,8 @@ async fn run_download_video(
     run_ytdlp_with_retry(progress, args).await
 }
 
-// NUEVO (downloader #2): --retries de yt-dlp solo cubre reintentos DENTRO
-// de una misma invocación una vez que ya empezó a bajar el stream.
-// Algunos fallos ocurren ANTES de eso (falla al extraer la info de la
-// página, error puntual de la API de YouTube) y esos --retries no los
-// cubren: de ahí que en la práctica siguiera fallando seguido pese a
-// tener reintentos internos. Se agrega un reintento extra a nivel de la
-// app completa, con una pequeña espera entre intentos. Compartido por
-// audio (run_download) y video (run_download_video) -- misma lógica de
-// reintento/parseo de error para los dos.
+// --retries no cubre fallos previos a la descarga (extraer la página): se
+// reintenta la invocación entera.
 async fn run_ytdlp_with_retry(progress: Option<&ProgressCtx<'_>>, args: Vec<String>) -> Result<(), String> {
     let mut last_err = String::new();
     for attempt in 0..3 {
@@ -1402,18 +1297,8 @@ async fn run_ytdlp_with_retry(progress: Option<&ProgressCtx<'_>>, args: Vec<Stri
 //  dl_fetch_info
 // ══════════════════════════════════════════════════════════════════════════
 
-// NUEVO (pedido del usuario -- "quiero poder desactivar la búsqueda que
-// busca la misma canción en otros sitios"): dos casos reales donde la
-// sustitución automática por find_best_candidate() (más abajo) trajo una
-// canción DISTINTA a la elegida -- "Manu Pilas - Bella Ciao" trajo otra
-// versión, y "Scatman John - Scatman" trajo un tema completamente ajeno.
-// El emparejado por artista+título+duración es heurístico, no perfecto --
-// cuando el usuario pegó o eligió puntualmente UN video, a veces lo mejor
-// es respetar exactamente esa fuente en vez de arriesgarse a que la
-// "mejora automática" adivine mal. `smart_search=Some(false)` apaga esa
-// sustitución para esta consulta puntual; None o Some(true) mantienen el
-// comportamiento de siempre (compatible con llamadas viejas sin el
-// parámetro).
+// La búsqueda de otra fuente se puede desactivar: a veces trae una versión
+// distinta de la elegida.
 #[tauri::command]
 pub async fn dl_fetch_info(url: String, smart_search: Option<bool>, job: Option<String>) -> Result<serde_json::Value, String> {
     run_job(job.unwrap_or_else(|| "fetch".to_string()), fetch_info(url, smart_search)).await
@@ -1597,22 +1482,11 @@ async fn verify_playlist_names(tracks: &mut [serde_json::Value]) {
     }
 }
 
-// ══════════════════════════════════════════════════════════════════════════
-//  dl_search_suggestions: desplegable de resultados mientras se escribe
-//  "Artista - Canción" (downloader #6). A diferencia de find_best_candidate
-//  (que sondea bitrate real de varios candidatos, pensado para elegir la
-//  MEJOR fuente al descargar), esto solo necesita ser rápido: un
-//  --flat-playlist sobre ytsearchN no descarga ni extrae cada video a fondo,
-//  así que devuelve título/canal/miniatura/duración en un segundo o dos,
-//  suficiente para un desplegable tipo buscador.
-// ══════════════════════════════════════════════════════════════════════════
+// ── Sugerencias de búsqueda ──
+// Sugerencias mientras se escribe «Artista - Canción».
 
-// NUEVO: en modo --flat-playlist (usado aquí y por el explorador de
-// canciones para que la búsqueda sea rápida), yt-dlp casi nunca resuelve
-// %(thumbnail)s -- ese campo requiere una extracción completa por video,
-// justo lo que --flat-playlist evita a propósito por velocidad. YouTube
-// sirve miniaturas en una URL predecible a partir del ID del video, así
-// que se arma directo sin ninguna llamada de red extra.
+// --flat-playlist no trae miniaturas; las de YouTube se deducen del id del
+// video.
 pub(crate) fn youtube_thumbnail_from_url(url: &str) -> Option<String> {
     let id = if let Some(idx) = url.find("watch?v=") {
         url[idx + 8..].split(['&', '?']).next()?.to_string()
@@ -1629,24 +1503,12 @@ pub(crate) fn youtube_thumbnail_from_url(url: &str) -> Option<String> {
     Some(format!("https://i.ytimg.com/vi/{id}/hqdefault.jpg"))
 }
 
-// NUEVO: si una URL de YouTube no tiene pinta de video real (watch/short/
-// youtu.be), no vale la pena tratarla como canción -- evita que un
-// resultado de búsqueda que por error apunte a un canal o una playlist
-// termine mostrándose como si fuera una pista descargable.
+// Descarta URLs de canales o listas que --flat-playlist mezcla con videos.
 pub(crate) fn is_probably_video_url(url: &str) -> bool {
     url.contains("watch?v=") || url.contains("youtu.be/") || url.contains("/shorts/")
 }
 
-// NUEVO (velocidad del autocompletado): antes cada tecleo (pasado el
-// debounce del frontend) lanzaba un yt-dlp nuevo sin matar el anterior --
-// si el usuario escribía rápido, terminaban 2-3 procesos yt-dlp de
-// sugerencias corriendo A LA VEZ, compitiendo entre ellos por red/CPU, así
-// que el que de verdad importaba (el último, el único que el frontend
-// termina usando -- ver runSuggestSearch, que descarta resultados de
-// búsquedas viejas) tardaba MÁS por esa competencia en vez de menos. Ahora
-// se recuerda el PID de la búsqueda en vuelo y, antes de lanzar una nueva,
-// se mata la anterior si seguía corriendo -- nunca hay más de una búsqueda
-// de sugerencias viva.
+// Solo una búsqueda de sugerencias viva: al lanzar otra se mata la anterior.
 static SEARCH_SUGGEST_PID: Lazy<std::sync::Mutex<Option<u32>>> = Lazy::new(|| std::sync::Mutex::new(None));
 
 #[tauri::command]
@@ -1655,9 +1517,7 @@ pub async fn dl_search_suggestions(query: String) -> Result<Vec<serde_json::Valu
     if q.is_empty() {
         return Ok(vec![]);
     }
-    // FIX: 8 candidatos tardaban notablemente más que 6 en resolver (más
-    // extracción de metadata por yt-dlp) para 2 filas extra que casi nunca
-    // se llegan a mirar en un desplegable que se re-arma en cada tecleo.
+    // Seis candidatos: más tardan notablemente más y casi no se miran.
     let search_query = format!("ytsearch6:{q}");
 
     if let Ok(mut guard) = SEARCH_SUGGEST_PID.lock() {
@@ -1667,14 +1527,8 @@ pub async fn dl_search_suggestions(query: String) -> Result<Vec<serde_json::Valu
     }
 
     let mut cmd = ytdlp_command(ensure_ytdlp().await?);
-    // FIX (velocidad, ronda nueva): sin esto, yt-dlp usa sus reintentos por
-    // defecto (10, con backoff) ante cualquier hipo de red -- para un
-    // desplegable que se re-arma en cada tecleo eso es exactamente lo
-    // contrario de lo que hace falta: si esta búsqueda puntual falla o
-    // tarda, es mejor que falle rápido y deje que la siguiente tecla
-    // dispare una nueva (que además mata a esta si sigue viva, ver
-    // SEARCH_SUGGEST_PID más arriba) en vez de reintentar sola varias
-    // veces con esperas crecientes.
+    // Sin reintentos: es preferible fallar rápido y que la siguiente pulsación
+    // busque de nuevo.
     cmd.args([
         "--flat-playlist",
         "--socket-timeout", "5",
@@ -1698,11 +1552,7 @@ pub async fn dl_search_suggestions(query: String) -> Result<Vec<serde_json::Valu
     let awaited = tokio::time::timeout(Duration::from_secs(15), child.wait_with_output()).await;
     if matches!(awaited, Ok(Ok(_))) { tree.disarm(); }
 
-    // Si nadie más ya lo reemplazó (una búsqueda más nueva empezó mientras
-    // esta esperaba), limpiar el PID guardado -- ya terminó, no hace falta
-    // que una futura búsqueda intente matar un proceso que ya no existe
-    // (kill_process_tree no rompe nada si lo hiciera, pero así queda
-    // prolijo).
+    // Limpia el PID solo si ninguna búsqueda más nueva lo reemplazó.
     if let (Some(pid), Ok(mut guard)) = (my_pid, SEARCH_SUGGEST_PID.lock()) {
         if *guard == Some(pid) { *guard = None; }
     }
@@ -1751,12 +1601,7 @@ pub async fn dl_search_suggestions(query: String) -> Result<Vec<serde_json::Valu
     Ok(results)
 }
 
-// NUEVO (downloader #6): URL de audio directa para escuchar un candidato
-// ANTES de descargarlo (o una canción ya descargada por su propia ruta
-// local -- ver dl_get_stream_url en el frontend, que para archivos locales
-// usa convertFileSrc en vez de esto). "-g" le pide a yt-dlp que resuelva la
-// URL real del stream sin descargar nada; el <audio> del frontend la
-// reproduce directo desde la fuente.
+// URL directa del audio para escuchar un resultado sin descargarlo.
 #[tauri::command]
 pub async fn dl_get_stream_url(url: String) -> Result<String, String> {
     let url = clean_url(&url);
@@ -1813,18 +1658,7 @@ fn emit_progress(
     emit_progress_tok(app, idx, "", title, status, current, total, file_path, message, percent, eta, None);
 }
 
-// FIX (downloader #1/#2): las descargas sueltas (no playlist) emitían
-// siempre idx=0 -- un placeholder sin ningún significado real, nunca pensado
-// para identificar DE VERDAD a qué card le pertenece cada evento. El
-// frontend, sin nada mejor, asumía "la última card de la lista" -- que deja
-// de ser cierto en cuanto hay más de una card en pantalla (por ejemplo, al
-// re-descargar una card que NO es la última: los eventos de esa descarga
-// terminaban escribiéndole el progreso a la card equivocada, hasta
-// pisándole el 100% ya puesto de una descarga anterior con porcentajes que
-// suben y bajan sin sentido -- la "barra que parpadea"). Ahora cada
-// descarga suelta lleva un token único generado en el frontend (ver
-// ui.js), que viaja de ida y vuelta en cada evento -- el frontend matchea
-// por token, no por posición.
+// El token identifica la tarjeta de cada descarga suelta.
 #[allow(clippy::too_many_arguments)]
 fn emit_progress_tok(
     app: &AppHandle,
@@ -1858,13 +1692,8 @@ fn emit_progress_tok(
     );
 }
 
-// NUEVO (downloader #5): deja artista/título/portada ya escritos en el
-// archivo apenas termina de descargarse, reutilizando el mismo motor de
-// tags que usa Music Metadata Updater (write_song_tags) -- así el archivo
-// no queda "en blanco" si el usuario todavía no pasó por esa herramienta.
-// Es deliberadamente best-effort: si algo falla aquí (portada no
-// descargable, tag corrupto, etc.) NO debe tumbar la descarga, que ya
-// terminó bien -- por eso no devuelve Result y sus errores se ignoran.
+// Escribe artista, título y portada. Es opcional: un fallo aquí no anula la
+// descarga.
 async fn embed_basic_tags(path: &Path, artist: &str, title_full: &str, thumbnail_url: Option<&str>) {
     let bare_title = strip_artist_prefix(title_full, artist).to_string();
 
@@ -1923,7 +1752,7 @@ async fn download_one(
 ) -> Result<Option<String>, String> {
     let mut safe = sanitize_filename(title);
     // Descarga directa a la carpeta de música: si ya hay un archivo con ese
-    // nombre se conserva y el nuevo recibe un sufijo, en vez de pisarlo.
+    // nombre se conserva y el nuevo recibe un sufijo.
     if keep_existing && !safe.is_empty() {
         let ext = if format == "mp4" { "mp4" } else { audio_format_flag(format) };
         if downloads.join(format!("{safe}.{ext}")).exists() {
@@ -1942,10 +1771,7 @@ async fn download_one(
     if !safe.is_empty() {
         let ext = if format == "mp4" { "mp4" } else { audio_format_flag(format) };
         let final_path = downloads.join(format!("{safe}.{ext}"));
-        // NUEVO: las etiquetas ID3/MP4-atom (artista/título/portada) tienen
-        // sentido para audio -- para un .mp4 de video no aplica lo mismo
-        // (ni es lo que el usuario está pidiendo al elegir descargar el
-        // video), así que se salta.
+        // Las etiquetas solo aplican al audio.
         if format != "mp4" {
             embed_basic_tags(&final_path, artist, title, thumbnail_url).await;
         }
@@ -2037,14 +1863,7 @@ async fn download_inner(
     custom_folder: Option<String>,
     artist: Option<String>,
     thumbnail_url: Option<String>,
-    // NUEVO (downloader #1/#2): identificador que el frontend genera por
-    // card para descargas sueltas (no playlist) -- ver comentario junto a
-    // emit_progress_tok. Las playlists no lo necesitan (track.idx ya es un
-    // identificador real), así que se ignora en esa rama.
     token: Option<String>,
-    // NUEVO (pedido del usuario -- "descargar en más formatos"): "mp3"
-    // (de siempre) si no se manda nada, para que llamadas viejas del
-    // frontend sigan funcionando igual sin tocarlas.
     format: Option<String>,
     // Modo "directo a la carpeta de música": nunca pisa un archivo existente.
     keep_existing: Option<bool>,
@@ -2064,18 +1883,7 @@ async fn download_inner(
         ).await {
             Ok(final_path) => {
                 emit_progress_tok(&app, 0, &tok, &title_clean, "done", 1, 1, final_path.clone(), None, None, None, Some(url.clone()));
-                // FIX (downloader, ronda nueva): antes esto devolvía la
-                // carpeta de descargas genérica en vez de la ruta real del
-                // archivo -- el frontend nunca usaba este valor de
-                // resuelto (confiaba 100% en el evento "dl-progress" de
-                // arriba para enterarse), pero eso significaba que si ESE
-                // evento se perdía por lo que sea, la card se quedaba
-                // pegada en "Analizando"/"Descargando" PARA SIEMPRE aunque
-                // el archivo ya estuviera bien descargado en disco (el
-                // usuario reportó justo esto). Ahora el resultado de
-                // invoke() mismo también trae la ruta real, así el
-                // frontend puede confirmar el estado sin depender
-                // exclusivamente de ese segundo canal.
+                // Devuelve la ruta real, por si se pierde el evento dl-progress.
                 Ok(final_path.unwrap_or_else(|| downloads.to_string_lossy().to_string()))
             }
             Err(e) => {
@@ -2142,9 +1950,7 @@ async fn download_inner(
     }
 }
 
-// NUEVO: expone la carpeta Música del usuario al frontend: usada como
-// valor por defecto de "carpeta de música" (detección de duplicados y
-// destino de "♪ Música") cuando Settings todavía no tiene una guardada.
+// Carpeta Música del usuario, valor por defecto de la carpeta de música.
 #[tauri::command]
 pub fn dl_default_music_dir() -> Result<String, String> {
     Ok(music_dir()?.to_string_lossy().to_string())
@@ -2416,16 +2222,9 @@ fn rename_file_impl(old_path: &str, new_title: &str) -> Result<String, String> {
     Ok(new_path.to_string_lossy().to_string())
 }
 
-// ══════════════════════════════════════════════════════════════════════════
-//  dl_redownload_and_replace: usado por Music Metadata Updater (pestaña
-//  "Tamaño") para reemplazar un archivo de baja calidad real con una nueva
-//  descarga a la calidad configurada en Settings > Metadata Editor.
-//
-//  Descarga primero a un archivo TEMPORAL en la misma carpeta que el
-//  original. Solo si la descarga tiene éxito se borra el archivo viejo y se
-//  renombra el nuevo -- así nunca queda un duplicado, y si la descarga
-//  falla el archivo original nunca se toca.
-// ══════════════════════════════════════════════════════════════════════════
+// ── Redescarga ──
+// Sustituye un archivo por una descarga nueva; el anterior se conserva hasta que
+// la nueva está completa.
 
 #[derive(Serialize)]
 pub struct RedownloadResult {
@@ -2435,10 +2234,6 @@ pub struct RedownloadResult {
     /// lo compara contra la calidad configurada para avisar al usuario
     /// cuando ni la mejor fuente disponible alcanza el objetivo.
     pub source_abr: Option<u32>,
-    /// NUEVO (downloader #2): la URL que terminó usándose de verdad -- el
-    /// frontend la recuerda para poder excluirla la PRÓXIMA vez que se pida
-    /// "probar otra fuente" (ver exclude_url más abajo), sin repetir la
-    /// misma una y otra vez.
     pub source_url: String,
 }
 
@@ -2450,36 +2245,14 @@ pub async fn dl_redownload_and_replace(
     artist: String,
     title: String,
     quality: String,
-    // NUEVO (metadata #1): duración original en segundos, si se conoce -
-    // permite descartar candidatos de duración totalmente distinta antes
-    // de rankear por bitrate (ver find_best_candidate). Opcional para no
-    // romper llamadas viejas: sin esto, simplemente no se filtra por
-    // duración (comportamiento anterior).
     duration_secs: Option<u64>,
-    // NUEVO (downloader #2): si se pasa, esa URL se descarta de los
-    // candidatos ANTES de rankear -- así "probar otra fuente" nunca puede
-    // volver a elegir exactamente la misma que ya se probó.
+    // URL descartada al «probar otra fuente».
     exclude_url: Option<String>,
-    // NUEVO (downloader #1/#2): token para reportar progreso en vivo a una
-    // card específica del Audio Downloader (ver emit_progress_tok). Music
-    // Metadata Updater no lo manda -- queda "" y simplemente no escucha
-    // estos eventos, comportamiento idéntico a antes.
     token: Option<String>,
-    // NUEVO (metadata #5): si el usuario ya eligió una fuente específica en
-    // el menú de candidatas (ver dl_find_song_candidates), esa URL se usa
-    // directamente en vez de que find_best_candidate vuelva a buscar y
-    // rankear por su cuenta -- "reemplazar" tiene que bajar EXACTAMENTE la
-    // fuente que se mostró y previsualizó, no una elegida a ciegas de nuevo.
+    // Si llega una URL elegida, se usa tal cual: reemplaza con lo que se
+    // previsualizó.
     chosen_url: Option<String>,
-    // NUEVO (metadata #4, ronda nueva): el bitrate ya sondeado que se le
-    // mostró al usuario en el menú de candidatas (dl_find_song_candidates
-    // sondea con probe_source_abr en ESE momento). Antes, al usar
-    // chosen_url, se volvía a sondear la URL DE NUEVO aquí dentro de
-    // run_download -- un segundo sondeo por separado, unos segundos/minutos
-    // después, que puede devolver una respuesta distinta (YouTube/SoundCloud
-    // no siempre resuelven exactamente el mismo formato dos veces). Pasar
-    // el valor ya conocido evita ese sondeo redundante y la posibilidad de
-    // que el resultado final no coincida con lo que el usuario vio y eligió.
+    // Bitrate ya sondeado de la URL elegida, para no volver a sondear.
     chosen_abr: Option<u32>,
 ) -> Result<RedownloadResult, String> {
     let tok = token.unwrap_or_default();

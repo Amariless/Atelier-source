@@ -1,37 +1,6 @@
-// fullscreen.rs: pantalla completa "a mano" con Win32 nativo, en vez de
-// window.setFullscreen() de Tauri/tao.
-//
-// Por qué no usar el de Tauri: probado en vivo en otro proyecto (Sonora,
-// reproductor de música con Tauri 2 + Rust): al pedir fullscreen mientras
-// la ventana ya estaba MAXIMIZADA, quedaba una franja negra del alto de la
-// barra de tareas en un borde del monitor. Causa raíz: tao intenta
-// "desmaximizar" primero llamando a unmaximize() (ShowWindow(SW_RESTORE)
-// por dentro): esa llamada devuelve el control de inmediato, pero DWM
-// sigue animando la restauración en otro hilo un instante más. El pedido
-// de fullscreen llegaba antes de que esa animación terminara, así que
-// Windows todavía tenía datos viejos del tamaño/posición real y calculaba
-// mal el rectángulo final.
-//
-// Solución (la misma que se aplicó en Sonora):
-//   1. Si la ventana está maximizada, restaurarla con SetWindowPlacement
-//      (no ShowWindow(SW_RESTORE)): cambia el estado de una sola vez, de
-//      forma síncrona y SIN ninguna animación de por medio (es lo mismo
-//      que usa Windows para restaurar sesiones o en Alt+Tab).
-//   2. Leer el estilo de la ventana (GWL_STYLE) DESPUÉS de ese restore, no
-//      antes: si se reusara el estilo capturado antes, todavía tendría el
-//      bit WS_MAXIMIZE prendido, y al sacarle los bordes se "reintroduce"
-//      el estado maximizado justo en ese momento: Windows termina
-//      corrigiendo la ventana al área de trabajo (rcWork, que excluye la
-//      barra de tareas) en vez de al monitor completo.
-//   3. Sacarle a mano los bits de estilo de bordes/título/barra de sistema
-//      (WS_CAPTION, WS_THICKFRAME, WS_MINIMIZEBOX, WS_MAXIMIZEBOX,
-//      WS_SYSMENU).
-//   4. SetWindowPos contra el rectángulo COMPLETO del monitor (rcMonitor),
-//      no el área de trabajo (rcWork): así cubre la barra de tareas de
-//      verdad en vez de depender de que Windows/tao decidan bien el
-//      tamaño.
-// El estado anterior (estilo, posición/tamaño, si estaba maximizada) se
-// guarda para devolver la ventana exactamente a como estaba al salir.
+// Pantalla completa con Win32 nativo: setFullscreen() de tao deja una franja sin
+// cubrir si la ventana estaba maximizada. Se guarda estilo, posición y estado
+// para restaurarlos al salir.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -52,17 +21,8 @@ struct SavedState {
     placement: WINDOWPLACEMENT,
 }
 
-// FIX (auditoría -- bug real: estado global compartido entre ventanas):
-// esto era Mutex<Option<SavedState>>, un único casillero para TODA la app.
-// Mientras solo la ventana principal pedía pantalla completa (el único caso
-// que existía cuando se escribió esto) andaba bien -- pero ahora deadpixel.html
-// también usa toggle_fullscreen (ver systool.rs/lib.rs), así que dos
-// ventanas distintas pueden terminar compartiendo el mismo casillero: si A
-// ya está en pantalla completa y B pide entrar, is_fullscreen() (antes sin
-// argumento, global) daba true y B quedaba ignorada -- o peor, si B pedía
-// togglear, exit(B) le aplicaba el estilo/posición GUARDADOS DE A. Ahora es
-// un mapa por label de ventana -- cada una tiene su propio casillero,
-// totalmente independiente de las demás.
+// Un estado guardado por ventana: varias pueden pedir pantalla completa a la
+// vez.
 static SAVED: Mutex<Option<HashMap<String, SavedState>>> = Mutex::new(None);
 
 fn get_hwnd(win: &WebviewWindow) -> Result<HWND, String> {
@@ -90,8 +50,7 @@ pub fn enter(win: &WebviewWindow) -> Result<(), String> {
         };
         GetWindowPlacement(hwnd, &mut placement).map_err(|e| e.to_string())?;
 
-        // Paso 1: restaurar SÍNCRONO (sin animación) si estaba maximizada,
-        // ANTES de tocar nada de estilo.
+        // Restaura sin animación si estaba maximizada, antes de tocar el estilo.
         if placement.showCmd == SW_SHOWMAXIMIZED.0 as u32 {
             let mut restore = placement;
             restore.showCmd = SW_SHOWNORMAL.0 as u32;
@@ -143,10 +102,7 @@ pub fn exit(win: &WebviewWindow) -> Result<(), String> {
 
     unsafe {
         SetWindowLongPtrW(hwnd, GWL_STYLE, saved.style);
-        // SetWindowPlacement (no ShowWindow) -- misma razón que al entrar:
-        // cambia todo de una, sin animación, evitando que un pedido
-        // posterior (ej. el usuario vuelve a pedir fullscreen enseguida)
-        // encuentre a Windows a mitad de una restauración.
+        // SetWindowPlacement aplica todo de una vez, sin animación.
         let _ = SetWindowPlacement(hwnd, &saved.placement);
         let _ = SetWindowPos(
             hwnd,

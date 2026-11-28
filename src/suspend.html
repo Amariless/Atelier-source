@@ -2,21 +2,8 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<!-- suspend.html: pantalla negra de "Suspender pantallas" (herramienta
-     Sistema). Una copia de esta página se abre por cada monitor conectado
-     (ver sys_suspend_screens en systool.rs), sin bordes y siempre encima,
-     así que cualquier clic la toca a ELLA primero -- nada de lo que hubiera
-     abierto debajo puede recibirlo por error.
-
-     Espera un colchón breve antes de escuchar el clic real de cierre --
-     no por el clic que disparó "Suspender" en sí (esta ventana ni existe
-     todavía cuando eso pasa), sino como margen extra por si el mouse sigue
-     en movimiento justo cuando aparece.
-
-     FIX (mismo mojibake que se encontró en capture.html): sin
-     <meta charset="UTF-8">, cualquier tilde/ñ que se agregue aquí se
-     rompería igual -- se declara explícito por las dudas, aunque el texto
-     actual ("Clic para continuar") no tenga acentos. -->
+<!-- Pantalla negra de «Suspender pantallas»: una copia por monitor, siempre
+     encima. -->
 <title>Sistema: pantallas suspendidas</title>
 <style>
   html, body {

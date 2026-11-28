@@ -14,9 +14,7 @@
     // dedicado solo para esto).
     function isWindows() { return /win/i.test(navigator.platform || navigator.userAgent || ""); }
 
-    // ═══════════════════════════════════════════════════════
-    //  TEMAS (idéntico a antes)
-    // ═══════════════════════════════════════════════════════
+    // ── Temas ──
     const applyTheme = id => window.AtelierPrefs.set("atelier-theme", id);
     const loadSavedTheme = () => window.AtelierThemes.resolve(window.AtelierPrefs.get("atelier-theme"));
     // Colores con los que se dibuja la miniatura de un tema: se leen de un
@@ -178,9 +176,7 @@
         };
     }
 
-    // ═══════════════════════════════════════════════════════
-    //  CLAVES DE API (igual que antes, reutilizado dentro de Metadata)
-    // ═══════════════════════════════════════════════════════
+    // ── Claves de API ──
     const KNOWN_APIS = [
         { key: "DISCOGS_TOKEN", name: "Discogs", provides: "álbumes, portadas", url: "https://www.discogs.com/settings/developers" },
         { key: "LASTFM_KEY", name: "Last.fm", provides: "género", url: "https://www.last.fm/api/account/create" },
@@ -306,19 +302,9 @@
     }
 
     let _area = null;
-    let _onLanding = true;   // NUEVO: ver wireEscBack más abajo
+    let _onLanding = true;   // ver wireEscBack más abajo
     let _toolId = null;
 
-    // Escape navega hacia atrás -- de una subvista (Apariencia, un
-    // panel de una herramienta puntual, etc.) vuelve a la lista de
-    // secciones, igual que tocar "← Volver". No hace nada si ya estás en la
-    // lista (nada de qué "volver"), y no hace nada si Settings no es la
-    // herramienta activa en este momento (el listener queda wireado una
-    // sola vez a nivel documento, así que tiene que autodescartarse cuando
-    // el usuario está en otra herramienta). Wireado una sola vez (guardia
-    // `_escWired`) porque render() se vuelve a llamar cada vez que se abre
-    // esta herramienta -- sin la guardia se apilaría un listener nuevo por
-    // cada apertura.
     let _escWired = false;
     function wireEscBack() {
         if (_escWired) return;
@@ -387,26 +373,12 @@
         } catch (e) { return false; }
     }
 
-    // NUEVO (rework visual -- panel de navegación persistente tipo
-    // "Configuración" de una app de escritorio real): marca cuál ítem del
-    // riel de la izquierda está activo -- "__overview" es el resumen
-    // (antes la única "landing"), cualquier otro id es una sección real.
     function selectNavItem(id) {
         document.querySelectorAll("#stg-nav .stg-nav-item").forEach(el => {
             el.classList.toggle("active", el.dataset.nav === id);
         });
     }
 
-    // NUEVO (pedido del usuario -- "saca el resumen, el panel de la
-    // izquierda ya cubre la navegación -- pon ajustes generales de la app
-    // en su lugar"): esto ERA una grilla de tarjetas, una por sección, que
-    // no hacía nada que el propio riel de navegación no hiciera ya (y
-    // encima duplicado -- dos formas de llegar a lo mismo). En su lugar,
-    // el primer ítem del riel ahora es "General": los ajustes que son de
-    // TODA la app (no de una herramienta puntual) -- cerrar ventana,
-    // arranque automático, carpeta de desarrollo. Estos tres vivían antes
-    // mezclados adentro de "Apariencia" (que ahora quedó solo con lo
-    // visual: escala, acento, posición del panel, íconos de herramientas).
     async function renderLanding() {
         _onLanding = true;
         try { localStorage.setItem(LAST_SECTION_KEY, "__overview"); } catch (e) {}
@@ -541,22 +513,6 @@
         };
     }
 
-    // Con el riel de navegación siempre visible a la izquierda, un
-    // botón "← Volver" adentro del contenido es redundante (ninguna app de
-    // configuración "de verdad" lo tiene cuando ya hay un nav persistente)
-    // -- el encabezado de cada sección ahora es solo ícono + título.
-    // wireBack() se deja como no-op seguro (ya no hay #stg-back en el DOM)
-    // en vez de tocar cada una de las render*View que todavía la llaman.
-    // FIX (pedido del usuario -- "quiero que la opción para cambiar cada
-    // ícono aparezca en el menú de cada herramienta específica, no en una
-    // general con todos los iconos, que esté a la izquierda del título"):
-    // reemplaza la lista centralizada que vivía en Apariencia (ver más
-    // abajo, "Íconos de herramientas" quitada de renderAparienciaView) --
-    // el ícono que YA se mostraba aquí, a la izquierda del título de cada
-    // herramienta, pasa a ser el botón para cambiarlo. Solo las 5
-    // secciones que son de verdad una herramienta (ver SECTION_TOOL_ID)
-    // quedan clickeables -- "Temas"/"Apariencia" no son herramientas, así
-    // que su ícono se queda como decoración fija, igual que antes.
     function backHeader(sectionId, title) {
         const section = SECTIONS.find(s => s.id === sectionId);
         const icon = sectionIconHtml(sectionId, section ? section.icon : "");
@@ -601,11 +557,6 @@
         if (b) b.onclick = () => renderLanding();
     }
 
-    // NUEVO (pedido del usuario -- "que al volver a una herramienta me
-    // ponga donde estaba"): Configuración tampoco es "persistente" -- cada
-    // visita reconstruye todo de cero y volvía siempre al Resumen, sin
-    // importar qué sección tenías abierta antes de irte a otra
-    // herramienta.
     const LAST_SECTION_KEY = "alejo-settings-last-section";
     function openSection(id) {
         _onLanding = false;
@@ -796,16 +747,6 @@
                     </div>
                 </div>
 
-                <!-- NUEVO: "Al cerrar la ventana"/arranque automático/carpeta
-                     de desarrollo se mudaron a General (primer ítem del
-                     riel) -- no son ajustes "visuales", no pintaban aquí.
-                     FIX (pedido del usuario -- "que la opción para cambiar
-                     cada ícono aparezca en el menú de cada herramienta
-                     específica, no en una general con todos los iconos"):
-                     la lista de "Íconos de herramientas" que vivía aquí se
-                     sacó -- ahora el ícono a la izquierda del título de
-                     cada herramienta (ver backHeader/wireHeaderIcon) es el
-                     que se clickea para cambiarlo. -->
             </div>`;
         wireBack();
 
@@ -875,10 +816,7 @@
             if (p) document.getElementById("stg-dl-music-folder").value = p;
         };
         document.getElementById("stg-dl-save").onclick = async () => {
-            // Antes esto sobreescribía TODO el config.json con solo
-            // estos dos campos: si algo más llegara a guardarse ahí (o
-            // si el archivo tenía campos de una versión anterior), se
-            // perdía sin aviso. Se fusiona con lo que ya había guardado.
+            // Se fusiona con lo ya guardado para no perder otras claves.
             const merged = await loadJson("DescargarMusica/config.json", cfg);
             const data = {
                 ...merged,
@@ -895,12 +833,7 @@
             { download_folder: "", default_quality: "192", music_folder: "" }, renderDownloaderView);
     }
 
-    // ── Metadata Editor ──
-    // Qué metadatos se buscan/actualizan automáticamente (uno puede
-    // desactivar, por ejemplo, la letra si no le interesa) -- lo lee
-    // metadata.rs (ver EnabledFields/read_enabled_fields) antes de cada
-    // corrida de "Actualizar" y también lo consulta get_synced_lyrics
-    // (lyrics_sync) antes de salir a buscar nada en línea.
+    // ── Editor de metadatos ──
     const ENABLED_FIELDS_DEFAULT = {
         album: true, year: true, genre: true, track: true,
         cover: true, lyrics: true, lyrics_sync: true,
@@ -909,19 +842,8 @@
         ["album", "Álbum"], ["year", "Año"], ["genre", "Género"], ["track", "N.º de pista"],
         ["cover", "Portada"], ["lyrics", "Letra"], ["lyrics_sync", "Letra sincronizada (reproductor)"],
     ];
-    // Metadatos extra que un mp3 puede llegar a guardar, aparte de
-    // los de siempre -- apagados por defecto (son un universo grande y la
-    // mayoría de la gente no los necesita). Por ahora esto solo GUARDA cuáles
-    // te interesan; todavía no hay una fila propia para cada uno en la tabla
-    // de Metadata Editor -- eso queda para cuando se pida esa vista.
-    // FIX (pedido del usuario -- "hay algunos datos que no tienen nada que
-    // ver, asegúrate que todos sean datos que se puedan conseguir online"):
-    // se sacaron 3 que nunca tuvo sentido "buscar" en ningún lado --
-    // "comentario" (¿comentario de quién? no es un dato objetivo de la
-    // canción), "calificación" (la pone el propio usuario a mano, no algo
-    // que exista en MusicBrainz/Discogs/etc.), y "codificado por" (un dato
-    // técnico del RIPEO -- "LAME3.100", el nombre de quién lo subió a
-    // internet -- no de la canción en sí, nada que buscar online tiene).
+    // Campos extra opcionales, desactivados por defecto. Solo se guarda la
+    // preferencia.
     const EXTRA_FIELDS_LIST = [
         ["composer", "Compositor"], ["conductor", "Director/Conductor"], ["lyricist", "Letrista"],
         ["remixer", "Remixer"], ["publisher", "Editorial / sello"], ["copyright", "Copyright"],
@@ -960,17 +882,8 @@
                 </div>
                 <div class="stg-field">
                     <label class="stg-label">Qué metadatos buscar/actualizar automáticamente</label>
-                    <!-- FIX (pedido del usuario -- "haz el sistema para
-                         añadir/eliminar metadata de manera más intuitiva y
-                         visual, con un dropdown... título y artista siempre
-                         al principio sin botón para quitarlos"): antes eran
-                         dos bloques separados (7 checkboxes fijos + un
-                         <select multiple>) -- ahora es UNA lista con
-                         título/artista fijos primero (sin X -- existen solo
-                         para que la lista nunca pueda quedar vacía) y el
-                         resto de los campos activos con su X, más un
-                         desplegable abajo para agregar cualquiera de los
-                         que falten. Ver wireMetadataFieldsList. -->
+                    <!-- Lista única de campos: título y artista fijos, el resto se
+                         quita o se añade. -->
                     <div class="stg-metafields-list" id="stg-md-fields-list"></div>
                     <div class="stg-metafields-add">
                         <select class="stg-select" id="stg-md-fields-add-select"></select>
@@ -988,8 +901,7 @@
         wireBack();
         wireHeaderIcon("metadata", "Metadata Editor");
 
-        // ── Lista unificada de metadatos activos (ver el FIX grande junto
-        // al HTML de arriba) ─────────────────────────────────────────────
+        // ── Metadatos activos ──
         const CORE_KEYS = ENABLED_FIELDS_LABELS.map(([k]) => k);
         const coreLabel  = k => (ENABLED_FIELDS_LABELS.find(([kk]) => kk===k) || [null,k])[1];
         const extraLabel = k => (EXTRA_FIELDS_LIST.find(([kk]) => kk===k) || [null,k])[1];
@@ -1271,11 +1183,6 @@
         }, renderSceneView);
     }
 
-    // NUEVO (pedido del usuario -- "añade los típicos atajos de teclado
-    // para cada herramienta [del Storyboard], y permite configurarlas
-    // desde config"): un atajo por herramienta de dibujo, una sola letra
-    // cada uno -- se guardan en el mismo config.json de Documentos de
-    // Diseño (storyboard.js los lee al montar).
     const STORYBOARD_SHORTCUTS_DEFAULT = {
         "brush-soft": "b", "brush-hard": "h", smudge: "m", eraser: "e",
         bucket: "g", lasso: "l", rect: "r", ellipse: "o", line: "v",
@@ -1368,44 +1275,8 @@
         async render(tool, area) {
             const _out = document.getElementById('tool-output');
             if (_out) _out.style.display = "none";
-            // Antes esto era una sola
-            // columna que se reemplazaba entera por cada sección (landing
-            // O subvista, nunca las dos a la vez). Ahora es un panel de
-            // navegación fijo a la izquierda (como el de cualquier app de
-            // escritorio "de verdad" -- Configuración de Windows, Ajustes
-            // del Sistema de macOS, etc.) + un panel de contenido a la
-            // derecha que es lo único que cambia -- _area pasa a apuntar a
-            // ESE panel de contenido en vez de a toda el área, así que
-            // ninguna de las render*View de abajo necesitó tocarse: siguen
-            // haciendo _area.innerHTML = ... como siempre, solo que ahora
-            // eso cae adentro del panel de contenido, no de la pantalla
-            // entera. FIX (bug reportado -- riel de navegación empujando el
-            // contenido real a una fracción del espacio): "overflow:hidden"
-            // a secas RECORTABA en silencio cualquier exceso horizontal en
-            // vez de dejarlo accesible -- con .stg-content ahora protegido
-            // por un min-width (ver style.css), una ventana genuinamente
-            // angosta necesita poder hacer scroll horizontal en vez de que
-            // ese contenido quede inalcanzable.
-            // FIX (bug reportado varias veces -- "hay una barra rara que
-            // empuja el contenido"/"la ui de config sigue dañada", ahora
-            // confirmado con una captura real): el CSS genérico de
-            // #tool-input-area (styles.css, el que usa CUALQUIER
-            // herramienta simple) le pone flex-direction:column de fondo.
-            // area.style.cssText REEMPLAZA el atributo style ENTERO --
-            // pero solo pisa las propiedades que efectivamente lista aquí;
-            // "flex-direction" nunca estuvo entre ellas, así que sin
-            // querer se dejaba colar el "column" de la hoja de estilos
-            // genérica. Resultado: el riel de navegación y el panel de
-            // contenido, en vez de ir lado a lado (fila), se apilaban uno
-            // debajo del otro (columna) -- el riel angosto arriba con un
-            // hueco vacío a su derecha, y el contenido real más abajo
-            // ocupando todo el ancho. "flex-direction: row" explícito aquí
-            // es lo único que faltaba.
+            // Navegación fija a la izquierda y panel de contenido.
             area.style.cssText = "flex:1;min-height:0;overflow-y:hidden;overflow-x:auto;padding:0;display:flex;flex-direction:row;";
-            // Ícono propio por herramienta
-            // (ver Apariencia) -- se carga una sola vez aquí antes de pintar
-            // nada, así tanto el riel de navegación como el resumen ya lo
-            // pueden usar sin tener que volver a pedirlo.
             await loadIconOverrides();
             _toolId = tool && tool.id;
 
@@ -1442,9 +1313,6 @@
                     else openSection(el.dataset.nav);
                 };
             });
-            // Mismo puntito de "ya lo personalizaste" que antes solo vivía
-            // en la tarjeta del resumen -- ahora también en el riel, para
-            // que se vea sin tener que volver al resumen primero.
             SECTIONS.forEach(s => {
                 isCustomized(s.id).then(yes => {
                     if (!yes) return;

@@ -12,11 +12,7 @@
   <script src="appearance.js"></script>
 </head>
 <body>
-<!-- NUEVO (bug reportado -- "no aparece el cursor de cambiar tamaño al
-     pasar el mouse por los bordes de la ventana"): decorations:false le
-     saca a GTK la zona sensible nativa de los bordes -- estas franjas
-     invisibles la reemplazan a mano (ver start_resizing en lib.rs y el
-     CSS/JS de #app-resize-zones). -->
+<!-- Franjas para redimensionar: sin decoraciones nativas no hay bordes sensibles. -->
 <div id="app-resize-zones">
   <div class="rz rz-n"  data-dir="North"></div>
   <div class="rz rz-s"  data-dir="South"></div>

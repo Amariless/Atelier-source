@@ -1,24 +1,3 @@
-// ui.js: Scene Generator (100% JavaScript, sin proceso Python)
-// v2: control "Estética" + fuerza + checkbox de estilo visual aleatorio +
-// swatches de paleta con copia de HEX.
-//
-// v3 (esta revisión):
-// - FIX: todo el panel de opciones (.sc-left) scrollea como una sola
-//   columna: cantidad, densidad, checks, botón de generar e historial
-//   (incluidas las entradas nuevas) quedan siempre alcanzables sin
-//   necesidad de agrandar la ventana (ver style.css).
-// - La estética seleccionada ahora se muestra en un banner propio arriba
-//   del prompt de cada tarjeta, separado visualmente del resto de tags.
-// - Se quitó "(aleatorio)" del checkbox de Estilo visual y "(recomendado)"
-//   de la opción "Aleatoria" en el selector de Estética.
-// - Tooltip explicativo al pasar el mouse sobre "Fuerza de la estética".
-//
-// Cantidad, densidad y sugerencias activas predeterminadas ya no
-// están hardcodeadas: se leen de tools/GeneradorEscenas/config.json
-// (editable desde Settings > Generador de Escenas). Si el archivo no existe
-// todavía, se usan los mismos valores de siempre (5 escenas, densidad 0.7,
-// paleta/hora/enfoque activadas por defecto).
-
 registerRenderer("scene", (() => {
 
     let _history = [];
@@ -32,11 +11,6 @@ registerRenderer("scene", (() => {
     // manual.
     let _saved = [];
     let _activeView = "gen"; // "gen" | "saved"
-    // NUEVO (pedido del usuario -- "el de personajes, criaturas y props
-    // pueden ser una sola [herramienta], uno simplemente elige qué quiere
-    // generar"): un segundo modo de generación que comparte estética,
-    // fuerza, paleta e iluminación/enfoque con el de escenas, pero con su
-    // propio vocabulario (ver generarSujeto en engine.js).
     let _modo = "escena"; // "escena" | "sujeto"
     let _tipoSujeto = "personaje"; // "personaje" | "criatura" | "prop"
 
@@ -88,7 +62,7 @@ registerRenderer("scene", (() => {
 
     function alive() { return !!$("sc-gen-btn"); }
 
-    // ── NUEVO: config.json de Settings ──────────────────────────────────
+    // ── Configuración ──
     async function loadSceneConfig(toolId) {
         try {
             const toolsDir = await invoke("get_user_data_dir");

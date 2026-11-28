@@ -190,13 +190,6 @@
     overflow: hidden; min-height: 0;
     position: relative; /* ancla a .yd-singles-empty, ver abajo */
 }
-/* NUEVO (pedido del usuario -- caja vacía predeterminada, animada al
-   llegar la primera canción): position:absolute sobre toda el área en vez
-   de un hijo más del flex -- así no interactúa con el alto de
-   .yd-singles-list (que sigue siendo flex:1 normal, vacío o no) ni hace
-   falta reservarle espacio a mano. La transición de opacidad+escala es la
-   "animación" pedida al aparecer/desaparecer -- pointer-events:none
-   cuando está oculta para no tapar clics sobre las cards reales debajo. */
 .yd-singles-empty {
     position: absolute;
     inset: 0;
@@ -291,11 +284,6 @@
     from { max-height: var(--card-h); margin-bottom: 8px; opacity: 1; }
     to   { max-height: 0;            margin-bottom: 0;   opacity: 0; }
 }
-/* "mover a Música" ahora se siente como si se lanzara adentro de
-   la carpeta -- un pulso de brillo verde de confirmación al arrancar (el
-   mismo instante en que ya se guardó), un arco hacia arriba antes de
-   salir volando (en vez de una línea recta), y termina encogiéndose más
-   chico con algo de rebote en la rotación. */
 .yd-fly-wrapper:not(.yd-fly-left) {
     animation: yd-collapse .62s cubic-bezier(.4,0,1,1) .2s forwards;
 }
@@ -694,7 +682,7 @@
     background: none;
 }
 .yd-sel-summary { font-size: .7rem; color: var(--text-muted); }
-/* ── NUEVO: desplegable de búsqueda en vivo ("Artista - Canción") ──── */
+/* ── Búsqueda en vivo ── */
 .yd-suggest-dropdown {
     position: absolute; left: 16px; right: 16px; top: 100%;
     margin-top: 2px; z-index: 50;
@@ -748,9 +736,6 @@
 .yd-suggest-play:hover:not(:disabled) { background: var(--bg-active); color: var(--accent); border-color: var(--accent); }
 .yd-suggest-play.playing { color: var(--accent); border-color: var(--accent); background: var(--accent-dim); }
 .yd-suggest-play:disabled { opacity: .5; cursor: default; }
-/* Botón de descarga dedicado -- antes se descargaba con clic en
-   cualquier parte de la fila, pero eso disparaba una descarga accidental al
-   arrastrar la barra de progreso de la vista previa. */
 .yd-suggest-download {
     flex-shrink: 0; width: 26px; height: 26px; padding: 0;
     background: transparent; border: 1px solid var(--border);
@@ -787,7 +772,7 @@
     0%, 40% { background: rgba(248,113,113,.18); }
     100% { background: transparent; }
 }
-/* ── NUEVO: prompt inline de "ya existe en tu carpeta de música" ──── */
+/* ── Aviso de canción duplicada ── */
 .yd-dup-prompt {
     align-items: center;
     gap: 8px;
@@ -815,12 +800,7 @@
     background: transparent; border: 1px solid var(--border); color: var(--text-muted);
 }
 .yd-dup-discard-btn:hover { background: rgba(248,113,113,.14); color: var(--error); border-color: var(--error); }
-/* ══════════════════════════════════════════════════════
-   Explorador de Canciones -- fusionado en esta misma herramienta
-   como segunda pestaña (ver ui-explorer.js / ui-shell.js). Estilos
-   tal cual estaban en su propio style.css, sin tocar (prefijo .ex-
-   ya no choca con nada de .yd- de arriba).
-   ══════════════════════════════════════════════════════ */
+/* ── Explorar ── */
 /* Explorador de Canciones: style.css */
 .ex-root {
     display: flex;
@@ -902,8 +882,6 @@
 }
 .ex-mode-btn.active:hover { filter: brightness(1.08); background: var(--accent); }
 .ex-refresh-btn:disabled { opacity: .5; cursor: not-allowed; }
-/* "Actualizar" ya no necesita texto -- el botón queda
-   cuadrado, solo con el ícono. */
 .ex-refresh-btn { width: 34px; padding: 0; justify-content: center; }
 /* Íconos reales (SVG,
    currentColor para heredar el color del texto de alrededor sin tener que
@@ -942,11 +920,6 @@
     border: none;
 }
 .ex-search-chip strong { color: var(--accent); }
-/* FIX (pedido del usuario -- "el botón de X para quitar la pestaña es muy
-   estrecho, hazlo un cuadrado bien"): padding: 2px 6px daba un rectángulo
-   angosto -- ancho y bajo, incómodo de clickear. Tamaño fijo cuadrado +
-   flex centrado, mismo trato que cualquier botón de ícono del resto de la
-   app. */
 #ex-search-chip-close {
     flex-shrink: 0; background: none; border: none; color: var(--text-muted);
     cursor: pointer; font-size: .8rem; border-radius: var(--radius-sm);

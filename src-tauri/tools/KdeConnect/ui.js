@@ -337,7 +337,7 @@ function wireDeviceActions(card) {
         await loadDevices();
     });
 
-    // Lo que escriba la CLI es la única pista de que el teléfono ignoró el pedido.
+    // La salida de la CLI es la única señal de que el teléfono ignoró el pedido.
     const showOutput = result => {
         const diag = card.querySelector("[data-lockdiag]");
         if (!diag) return;
