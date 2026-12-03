@@ -447,10 +447,10 @@
                     <div class="stg-field">
                         <select class="stg-select" id="stg-gen-graphics">
                             <option value="auto" ${curGraphics === "auto" ? "selected" : ""}>Automático (recomendado)</option>
-                            <option value="safe" ${curGraphics === "safe" ? "selected" : ""}>Compatible -- sin aceleración, por si la ventana se cierra sola o se ve rota</option>
-                            <option value="default" ${curGraphics === "default" ? "selected" : ""}>Acelerado siempre</option>
+                            <option value="safe" ${curGraphics === "safe" ? "selected" : ""}>Compatible -- más lento, por si la ventana se cierra sola o se ve rota</option>
+                            <option value="default" ${curGraphics === "default" ? "selected" : ""}>Sin ajustes</option>
                         </select>
-                        <span class="stg-vocab-hint">Automático solo desactiva la aceleración con el driver NVIDIA propietario. El cambio se aplica al volver a abrir Atelier.</span>
+                        <span class="stg-vocab-hint">Automático solo aplica un ajuste con el controlador NVIDIA propietario. El cambio se aplica al volver a abrir Atelier.</span>
                     </div>
                 </div>` : ""}
 

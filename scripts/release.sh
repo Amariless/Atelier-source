@@ -42,7 +42,8 @@ git push origin HEAD
 if ! git rev-parse "$TAG" >/dev/null 2>&1; then git tag -a "$TAG" -m "Atelier $TAG"; fi
 git push origin "$TAG"
 sleep 8
-RUN_ID="$(gh run list --workflow release.yml --branch "$TAG" --limit 1 --json databaseId -q '.[0].databaseId')"
+RUN_ID="$(gh run list --workflow release.yml --branch "$TAG" --commit "$(git rev-parse "$TAG^{commit}")" --limit 1 --json databaseId -q '.[0].databaseId')"
+[ -n "$RUN_ID" ] || { echo "GitHub no registró ninguna compilación para $TAG." >&2; exit 1; }
 echo "== Compilación en GitHub: run $RUN_ID"
 gh run watch "$RUN_ID" --exit-status
 

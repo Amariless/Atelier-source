@@ -978,12 +978,8 @@ fn migrate_legacy_app_dirs() {
     }
 }
 
-// Con el driver NVIDIA propietario WebKitGTK puede cerrar la ventana o mostrar
-// imágenes rotas (renderer DMA-BUF y composición por GPU): se apagan solo con
-// ese driver, porque en el resto restan rendimiento. El modo ("auto" o el
-// elegido) se guarda en un archivo propio porque se lee antes de que arranque
-// WebKit; ATELIER_GRAPHICS lo reemplaza y una variable WEBKIT_* ya definida se
-// respeta.
+// El modo gráfico ("auto" o el elegido) se guarda en un archivo propio porque se
+// lee antes de que arranque WebKit; ATELIER_GRAPHICS lo reemplaza.
 fn graphics_mode_file() -> Option<PathBuf> {
     dirs::config_dir().map(|d| d.join("com.alejo.atelier").join("graphics_mode"))
 }
@@ -1005,18 +1001,24 @@ fn set_graphics_mode(mode: String) -> Result<(), String> {
     std::fs::write(path, mode).map_err(|e| e.to_string())
 }
 
+// Con el controlador NVIDIA propietario en Wayland la ventana puede cerrarse sola
+// («Error 71» al hablar con el compositor): se evita sin perder aceleración al
+// desactivar su sincronización explícita. El modo seguro además pasa cada cuadro
+// por memoria compartida. No usar WEBKIT_DISABLE_DMABUF_RENDERER ni
+// WEBKIT_DISABLE_COMPOSITING_MODE: con WebKitGTK 2.54 la ventana queda invisible.
+// Una variable que ya esté definida se respeta.
 #[cfg(target_os = "linux")]
 fn apply_webkit_workarounds() {
     let mode = std::env::var("ATELIER_GRAPHICS").unwrap_or_else(|_| get_graphics_mode());
-    let apply = match mode.as_str() {
-        "safe" => true,
-        "default" => false,
-        _ => std::path::Path::new("/proc/driver/nvidia/version").exists(),
+    let vars: &[&str] = match mode.as_str() {
+        "safe" => &["__NV_DISABLE_EXPLICIT_SYNC", "WEBKIT_DMABUF_RENDERER_FORCE_SHM"],
+        "default" => &[],
+        _ if std::path::Path::new("/proc/driver/nvidia/version").exists() => {
+            &["__NV_DISABLE_EXPLICIT_SYNC"]
+        }
+        _ => &[],
     };
-    if !apply {
-        return;
-    }
-    for var in ["WEBKIT_DISABLE_DMABUF_RENDERER", "WEBKIT_DISABLE_COMPOSITING_MODE"] {
+    for var in vars {
         if std::env::var_os(var).is_none() {
             std::env::set_var(var, "1");
         }

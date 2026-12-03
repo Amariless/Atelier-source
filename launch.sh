@@ -33,12 +33,6 @@ if [ ! -t 0 ]; then
     # Ninguna terminal conocida instalada -- sigue sin una, mejor que nada.
 fi
 
-# Workaround: WebKitGTK 2.54 + driver NVIDIA propietario corrompe los layers
-# acelerados (cajas/glitches que cortan la ventana). Ver Tauri docs,
-# "Linux graphics issues". Cuando se arregle el driver/WebKit, quitar esto.
-export WEBKIT_DISABLE_DMABUF_RENDERER=1
-export WEBKIT_DISABLE_COMPOSITING_MODE=1
-
 npm run tauri dev
 echo
 read -rp "Presiona Enter para cerrar..."
