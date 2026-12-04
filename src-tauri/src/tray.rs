@@ -114,7 +114,7 @@ fn open_specific_tool(app: &AppHandle, tool_id: &str) {
 }
 
 // Cierra Syncthing de forma ordenada antes de salir.
-fn quit_from_tray(app: &AppHandle) {
+pub(crate) fn quit_app(app: &AppHandle) {
     let app2 = app.clone();
     tauri::async_runtime::spawn(async move {
         if crate::syncthing::is_running() {
@@ -149,7 +149,7 @@ pub fn create_tray(app: &AppHandle) {
             if id == "open" {
                 show_main_window(app);
             } else if id == "quit" {
-                quit_from_tray(app);
+                quit_app(app);
             } else if id == "open-taskmgr" {
                 // Abre Sistema directamente en la pestaña de procesos.
                 crate::systool::set_pending_sistema_tab("procesos");
@@ -244,7 +244,7 @@ fn rebuild_menu(app: &AppHandle) {
     let Ok(taskmgr_item) = MenuItem::with_id(app, "open-taskmgr", "Administrador de tareas", true, None::<&str>) else { return };
     let Ok(sep1) = PredefinedMenuItem::separator(app) else { return };
     let Ok(sep2) = PredefinedMenuItem::separator(app) else { return };
-    let Ok(quit_item) = MenuItem::with_id(app, "quit", "Cerrar", true, None::<&str>) else { return };
+    let Ok(quit_item) = MenuItem::with_id(app, "quit", "Cerrar Atelier", true, None::<&str>) else { return };
     let status_text_now = status_text();
     let Ok(status_item) = MenuItem::with_id(app, "status", &status_text_now, false, None::<&str>) else { return };
 
@@ -350,7 +350,7 @@ pub fn start_background_ticker(app: AppHandle) {
 //  cerrar sin ninguno de los dos activo mata el proceso normal.
 //  "AlwaysBackground": cerrar SIEMPRE minimiza a bandeja, sin importar el
 //  estado de sync/timer -- para quien prefiere que la app nunca se cierre
-//  de verdad salvo por "Cerrar" desde el ícono.
+//  de verdad salvo por "Cerrar Atelier" desde el ícono.
 // ══════════════════════════════════════════════════════════════════════════
 
 #[derive(Clone, Copy, PartialEq, Eq)]

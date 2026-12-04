@@ -495,7 +495,7 @@ function renderIconPicker(f) {
         <button type="button" class="sm-icon-picker-btn" data-icon-toggle="${f.id}">
             <span class="sm-icon-inline">${iconSvg(current)}</span>
             <span>${ICON_LABELS[current] || current}</span>
-            <span class="sm-icon-caret">▾</span>
+            <span class="sm-icon-caret">${AtelierIcons.svg("dn")}</span>
         </button>
         ${open ? `<div class="sm-icon-picker-menu">
             ${ICON_FILES.map(([name, lbl]) => `
@@ -903,7 +903,7 @@ registerRenderer("syncmanager", {
           <div class="sm-status-text" id="sm-status-text">Apagado</div>
           <div class="sm-status-sub" id="sm-status-sub"></div>
         </div>
-        <button class="ui-btn sm sm-btn sm-btn-small" id="sm-refresh-btn" title="Actualizar">↻</button>
+        <button class="ui-btn sm sm-btn sm-btn-small" id="sm-refresh-btn" title="Actualizar" aria-label="Actualizar">${AtelierIcons.svg("refresh")}</button>
         <button class="ui-btn pri sm sm-btn sm-btn-primary" id="sm-toggle-btn">Encender</button>
       </div>
 

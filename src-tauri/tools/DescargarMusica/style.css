@@ -877,6 +877,7 @@
    tocar el archivo por cada tema de la app). */
 .ex-icon { display: inline-flex; width: 15px; height: 15px; color: currentColor; flex-shrink: 0; }
 .ex-icon svg { width: 100%; height: 100%; fill: currentColor; display: block; }
+.ex-icon svg.ic { width: 100%; height: 100%; fill: none; }
 .ex-search-btn .ex-icon { width: 16px; height: 16px; margin: 0 auto; }
 .ex-select {
     height: 28px;

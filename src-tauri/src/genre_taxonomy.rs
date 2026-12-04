@@ -14,25 +14,24 @@
 //  "todo lo que no es un genero" nunca alcanza. Con whitelist, si no esta en
 //  la lista, no es un genero -- punto.
 //
-//  El archivo JSON es independiente del binario: se puede editar (agregar
-//  generos o alias nuevos) sin recompilar Rust. Se lee una sola vez por
-//  ejecucion de la app (cacheado en memoria via OnceCell) la primera vez que
-//  se llama a alguno de los comandos de escaneo/actualizacion.
+//  A esa lista se suman los generos que el usuario crea desde la app, guardados
+//  aparte en su carpeta de datos. Se carga la primera vez que hace falta y se
+//  vuelve a cargar cuando cambia la lista del usuario.
 // ==========================================================================
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::RwLock;
 
-use once_cell::sync::{Lazy, OnceCell};
+use once_cell::sync::Lazy;
 use regex::{Regex, RegexBuilder};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 
 #[derive(Deserialize)]
 struct GenreEntry {
     name: String,
     #[serde(default)]
-    #[allow(dead_code)]
     category: String,
     #[serde(default)]
     aliases: Vec<String>,
@@ -49,7 +48,7 @@ struct Taxonomy {
     lookup: HashMap<String, String>,
 }
 
-static TAXONOMY: OnceCell<Taxonomy> = OnceCell::new();
+static TAXONOMY: RwLock<Option<Taxonomy>> = RwLock::new(None);
 
 fn clean_key(s: &str) -> String {
     s.trim()
@@ -85,27 +84,112 @@ fn genres_json_path(app: &AppHandle) -> PathBuf {
         .join("genres.json")
 }
 
-/// Carga (una sola vez por ejecucion de la app) el archivo de generos.
-/// Llamar al inicio de cada comando que vaya a validar generos
-/// (md_scan_folder, md_update_folder, md_update_single) -- si ya estaba
-/// cargado no hace nada (no vuelve a leer el archivo).
-pub fn ensure_loaded(app: &AppHandle) {
-    if TAXONOMY.get().is_some() {
-        return;
-    }
+fn read_builtin(app: &AppHandle) -> Vec<GenreEntry> {
     let path = genres_json_path(app);
-    let taxonomy = std::fs::read_to_string(&path)
+    let parsed = std::fs::read_to_string(&path)
         .ok()
-        .and_then(|s| serde_json::from_str::<GenreFile>(&s).ok())
-        .map(build_taxonomy)
-        .unwrap_or_else(|| {
-            eprintln!(
-                "genre_taxonomy: no se pudo leer/parsear {} -- todos los generos se trataran como invalidos hasta reiniciar la app con el archivo en su lugar.",
-                path.display()
-            );
-            Taxonomy { lookup: HashMap::new() }
-        });
-    let _ = TAXONOMY.set(taxonomy);
+        .and_then(|s| serde_json::from_str::<GenreFile>(&s).ok());
+    match parsed {
+        Some(file) => file.genres,
+        None => {
+            eprintln!("genre_taxonomy: no se pudo leer {}", path.display());
+            Vec::new()
+        }
+    }
+}
+
+// ── Géneros del usuario ──
+fn custom_path(app: &AppHandle) -> PathBuf {
+    crate::user_data_dir(app).join("MusicMetadataUpdater").join("genres_custom.json")
+}
+
+fn read_custom(app: &AppHandle) -> Vec<String> {
+    std::fs::read_to_string(custom_path(app))
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+fn write_custom(app: &AppHandle, names: &[String]) -> Result<(), String> {
+    let path = custom_path(app);
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let text = serde_json::to_string_pretty(names).map_err(|e| e.to_string())?;
+    std::fs::write(path, text).map_err(|e| format!("No se pudo guardar la lista de géneros: {e}"))
+}
+
+fn load(app: &AppHandle) -> Taxonomy {
+    let mut genres = read_builtin(app);
+    genres.extend(read_custom(app).into_iter().map(|name| GenreEntry { name, category: String::new(), aliases: Vec::new() }));
+    build_taxonomy(GenreFile { genres })
+}
+
+fn reload(app: &AppHandle) {
+    let taxonomy = load(app);
+    if let Ok(mut current) = TAXONOMY.write() {
+        *current = Some(taxonomy);
+    }
+}
+
+/// Carga la lista la primera vez que hace falta. La llaman los comandos que
+/// validan géneros.
+pub fn ensure_loaded(app: &AppHandle) {
+    if TAXONOMY.read().map(|t| t.is_none()).unwrap_or(false) {
+        reload(app);
+    }
+}
+
+#[derive(Serialize)]
+pub struct GenreInfo {
+    name: String,
+    category: String,
+    custom: bool,
+}
+
+#[tauri::command]
+pub fn md_list_genres(app: AppHandle) -> Vec<GenreInfo> {
+    let builtin = read_builtin(&app)
+        .into_iter()
+        .map(|g| GenreInfo { name: g.name, category: g.category, custom: false });
+    let custom = read_custom(&app)
+        .into_iter()
+        .map(|name| GenreInfo { name, category: "Mis géneros".to_string(), custom: true });
+    custom.chain(builtin).collect()
+}
+
+fn tidy_name(name: &str) -> Result<String, String> {
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    if name.is_empty() || name.chars().count() > 40 || name.chars().any(char::is_control) {
+        return Err("El género debe tener entre 1 y 40 caracteres".to_string());
+    }
+    Ok(name)
+}
+
+/// Añade un género propio y devuelve cómo queda escrito: si ya existía (o es un
+/// alias), el nombre que ya se usa.
+#[tauri::command]
+pub fn md_add_genre(app: AppHandle, name: String) -> Result<String, String> {
+    let name = tidy_name(&name)?;
+    reload(&app);
+    if let Some(existing) = match_single(&name) {
+        return Ok(existing);
+    }
+    let mut custom = read_custom(&app);
+    custom.push(name.clone());
+    custom.sort_by_key(|g| g.to_lowercase());
+    write_custom(&app, &custom)?;
+    reload(&app);
+    Ok(name)
+}
+
+#[tauri::command]
+pub fn md_remove_genre(app: AppHandle, name: String) -> Result<(), String> {
+    let mut custom = read_custom(&app);
+    custom.retain(|g| clean_key(g) != clean_key(&name));
+    write_custom(&app, &custom)?;
+    reload(&app);
+    Ok(())
 }
 
 fn match_single(candidate: &str) -> Option<String> {
@@ -113,7 +197,7 @@ fn match_single(candidate: &str) -> Option<String> {
     if key.is_empty() {
         return None;
     }
-    TAXONOMY.get()?.lookup.get(&key).cloned()
+    TAXONOMY.read().ok()?.as_ref()?.lookup.get(&key).cloned()
 }
 
 static SEPARATOR_RE: Lazy<Regex> = Lazy::new(|| {

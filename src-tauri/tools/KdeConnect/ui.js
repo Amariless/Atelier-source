@@ -67,13 +67,13 @@ async function offerInstall() {
     });
 }
 
-async function install(button, close) {
+async function install(button, dialog) {
     const label = button.textContent;
     button.disabled = true;
     button.textContent = "Instalando…";
     try {
         const finished = await invoke("kc_install");
-        close();
+        dialog.close();
         if (finished) await start();
         else window.AlejoNotify?.push("Sigue los pasos de la instalación y luego pulsa «Buscar de nuevo».");
     } catch (e) {
@@ -183,7 +183,7 @@ async function runAction(btn, deviceId, command, args, successText, { onResult, 
         const result = await invoke(command, { deviceId, ...args });
         onResult?.(result);
         if (successText) {
-            btn.textContent = successText;
+            btn.innerHTML = `${AtelierIcons.svg("check", "in")} ${successText}`;
             setTimeout(finish, 1400);
         } else {
             finish();
@@ -243,7 +243,7 @@ function renderDevices() {
               <div class="kc-device-id">${escHtml(d.id)}</div>
             </div>
             ${deviceBadge(d)}
-            ${toggleable ? `<span class="kc-device-chevron">${open ? "▾" : "▸"}</span>` : ""}
+            ${toggleable ? `<span class="kc-device-chevron">${AtelierIcons.svg(open ? "dn" : "right")}</span>` : ""}
           </div>
           ${open ? renderDeviceDetail(d) : ""}
         </div>`;
@@ -330,9 +330,9 @@ function wireDeviceActions(card) {
     const value = sel => card.querySelector(sel)?.value.trim() || "";
     const simple = (act, command, successText) => on(act, btn => runAction(btn, id, command, {}, successText));
 
-    simple("ring", "kc_ring", "✓ Sonando");
-    simple("clipboard", "kc_send_clipboard", "✓ Enviado");
-    simple("ping", "kc_ping", "✓ Ping enviado");
+    simple("ring", "kc_ring", "Sonando");
+    simple("clipboard", "kc_send_clipboard", "Enviado");
+    simple("ping", "kc_ping", "Ping enviado");
     on("pair", btn => doPairAndWait(btn, id));
     on("unpair", async btn => {
         if (!confirm("¿Desvincular este dispositivo?")) return;
@@ -348,8 +348,8 @@ function wireDeviceActions(card) {
         diag.textContent = text ? "kdeconnect-cli dijo: " + text : "";
         diag.classList.toggle("hidden", !text);
     };
-    on("lock", btn => runAction(btn, id, "kc_lock", {}, "✓ Bloqueado", { refreshAfter: true, onResult: showOutput }));
-    on("unlock", btn => runAction(btn, id, "kc_unlock", {}, "✓ Desbloqueado", { refreshAfter: true, onResult: showOutput }));
+    on("lock", btn => runAction(btn, id, "kc_lock", {}, "Bloqueado", { refreshAfter: true, onResult: showOutput }));
+    on("unlock", btn => runAction(btn, id, "kc_unlock", {}, "Desbloqueado", { refreshAfter: true, onResult: showOutput }));
 
     on("share-file", async btn => {
         let paths = [];
@@ -357,12 +357,12 @@ function wireDeviceActions(card) {
         if (!paths?.length) return;
         const label = card.querySelector("[data-filepicked]");
         if (label) label.textContent = paths[0].split(/[\\/]/).pop();
-        await runAction(btn, id, "kc_share_file", { path: paths[0] }, "✓ Enviado");
+        await runAction(btn, id, "kc_share_file", { path: paths[0] }, "Enviado");
     });
     on("share-text", async btn => {
         const text = value("[data-share-text]");
         if (!text) return;
-        await runAction(btn, id, "kc_share_text", { text }, "✓ Enviado");
+        await runAction(btn, id, "kc_share_text", { text }, "Enviado");
         const input = card.querySelector("[data-share-text]");
         if (input) input.value = "";
     });
@@ -370,7 +370,7 @@ function wireDeviceActions(card) {
         const destination = value("[data-sms-dest]");
         const message = value("[data-sms-msg]");
         if (!destination || !message) { alert("Falta el número o el mensaje."); return; }
-        await runAction(btn, id, "kc_send_sms", { destination, message }, "✓ Enviado");
+        await runAction(btn, id, "kc_send_sms", { destination, message }, "Enviado");
         const input = card.querySelector("[data-sms-msg]");
         if (input) input.value = "";
     });

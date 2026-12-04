@@ -71,8 +71,12 @@ const S = {
     cleaningTemp: false,
     startupApps: [],
     health: null,
+    healthAt: null,
+    healthError: "",
     checkingHealth: false,
     installedPrograms: null,
+    programFilter: "",
+    programsError: "",
     selectedProgram: null,
     leftovers: null,
     hotkey: "Ctrl+Alt+S",
@@ -145,7 +149,7 @@ const ICON_NAMES = [
     "photo_camera", "text_fields", "qr_code_scanner", "keyboard", "list",
     "cleaning_services", "toggle_off", "toggle_on", "health_and_safety",
     "delete_sweep", "delete", "rocket_launch", "bug_report", "apps", "window",
-    "link", "tune", "power_settings_new", "stop_circle",
+    "link", "tune", "power_settings_new", "stop_circle", "folder",
 ];
 const _iconCache = {};
 let _toolsDirCache = null;
@@ -453,14 +457,13 @@ async function doRestartElevated() {
     const btn = q("sis-elevate-btn");
     if (btn) { btn.disabled = true; btn.textContent = "Abriendo…"; }
     try {
+        // Si el permiso se concede, esta instancia se cierra y arranca la
+        // elevada; si se rechaza, el comando devuelve el error.
         await invoke("sys_restart_elevated");
-        // Si esto sigue corriendo es porque el usuario canceló el UAC --
-        // sys_restart_elevated solo cierra esta instancia si la nueva
-        // arrancó bien.
     } catch (e) {
         alert("No se pudo reabrir como administrador: " + (e.message || e));
+        if (btn) { btn.disabled = false; btn.textContent = "Reabrir como administrador"; }
     }
-    if (btn) { btn.disabled = false; btn.textContent = "Reabrir como administrador"; }
 }
 
 // ── Suspender pantallas ─────────────────────────────────────────────────
@@ -651,7 +654,7 @@ function renderDrivers() {
             btn.innerHTML = "Instalando… (puede tardar)";
             try {
                 const msg = await invoke("sys_install_driver_update", { updateId });
-                btn.textContent = "✓ " + (msg || "Instalado");
+                btn.innerHTML = `${icon("check_circle")} ${escHtml(msg || "Instalado")}`;
                 setTimeout(() => { if (item) item.remove(); }, 2000);
             } catch (e) {
                 alert("No se pudo instalar: " + (e.message || e));
@@ -838,7 +841,7 @@ function renderProcessHeader() {
     if (!head) return;
     head.innerHTML = S.procColumns.map(col => {
         const active = S.procSortCol === col;
-        const arrow = active ? (S.procSortDir === "asc" ? "▲" : "▼") : "";
+        const arrow = active ? AtelierIcons.svg(S.procSortDir === "asc" ? "up" : "dn", "in") : "";
         return `<div class="sis-proc-col-head${active ? " sis-proc-col-head--active" : ""}" data-col="${col}" title="Ordenar por ${escHtml((PROC_COLUMN_LABELS[col] || col).toLowerCase())}">
             <span>${escHtml(PROC_COLUMN_LABELS[col] || col)}</span>${arrow ? `<span class="sis-proc-sort-arrow">${arrow}</span>` : ""}
         </div>`;
@@ -919,10 +922,11 @@ function renderProcesses() {
     if (!wrap) return;
     const filter = S.procFilter.trim().toLowerCase();
     let rows = S.processes.filter(p => !filter || p.name.toLowerCase().includes(filter));
-    if (S.suspiciousOnly) rows = rows.filter(p => p.suspicious);
-    rows = rows.filter(p => (S.procSubTab === "system") === !!p.is_system);
+    // Los sospechosos se muestran todos juntos, sean del usuario o del sistema.
+    rows = rows.filter(p => S.suspiciousOnly ? p.suspicious : (S.procSubTab === "system") === !!p.is_system);
     rows = [...rows].sort(compareProcesses);
-    const susCount = rows.filter(p => p.suspicious).length;
+    const susCount = S.processes.filter(p => p.suspicious).length;
+    q("sis-proc-subtabs")?.classList.toggle("hidden", S.suspiciousOnly);
     const badge = q("sis-proc-susbadge");
     if (badge) {
         badge.textContent = susCount > 0 ? `${susCount} para revisar` : "";
@@ -934,7 +938,7 @@ function renderProcesses() {
     if (userBtn) userBtn.textContent = `Mis procesos (${userCount})`;
     if (sysBtn) sysBtn.textContent = `Procesos del sistema (${systemCount})`;
     if (!rows.length) {
-        wrap.innerHTML = `<div class="sis-empty">Sin procesos que coincidan.</div>`;
+        wrap.innerHTML = `<div class="sis-empty">${S.suspiciousOnly && !filter ? "Ningún proceso sospechoso ahora mismo." : "Sin procesos que coincidan."}</div>`;
         return;
     }
     wrap.innerHTML = rows.slice(0, 200).map(p => `
@@ -942,7 +946,7 @@ function renderProcesses() {
             ${S.procColumns.map(col => procCellHtml(p, col)).join("")}
             <div class="sis-proc-actions">
                 ${p.suspicious ? `<button type="button" class="ui-btn sm sis-btn sis-btn-small" data-verifypid="${p.pid}" title="Buscar el hash de este archivo en VirusTotal">${icon("bug_report")}</button>` : ""}
-                <button type="button" class="ui-btn sm sis-btn sis-btn-small" data-locatepid="${p.pid}" title="Abrir la carpeta que lo contiene">${icon("apps")}</button>
+                <button type="button" class="ui-btn sm sis-btn sis-btn-small" data-locatepid="${p.pid}" title="Abrir la carpeta que lo contiene" aria-label="Abrir la carpeta que lo contiene">${icon("folder")}</button>
                 <button type="button" class="ui-btn sm dng sis-btn sis-btn-danger sis-btn-small" data-killpid="${p.pid}">Terminar</button>
             </div>
         </div>`).join("");
@@ -1002,22 +1006,63 @@ async function refreshTempInfo() {
     }
 }
 
+function fmtBytes(b) {
+    if (b >= 1024 ** 3) return `${(b / 1024 ** 3).toFixed(2)} GB`;
+    if (b >= 1024 ** 2) return `${(b / 1024 ** 2).toFixed(1)} MB`;
+    return `${Math.round(b / 1024)} KB`;
+}
+const plural = (n, one, many) => `${n.toLocaleString("es")} ${n === 1 ? one : many}`;
+
+// Estado de la limpieza: en marcha (con avance), terminada o fallida. El
+// resultado queda a la vista hasta la próxima.
+function renderCleanStatus(state, stats, detail) {
+    const box = q("sis-clean-status");
+    if (!box) return;
+    let name = "check_circle", title, text = "", bar = "";
+    if (state === "running") {
+        name = "refresh";
+        title = "Limpiando archivos temporales…";
+        const total = S.tempInfo?.file_count || 0;
+        if (stats) text = `${fmtBytes(stats.freed_bytes)} liberados · ${plural(stats.removed, "archivo borrado", "archivos borrados")}`;
+        const pct = stats && total ? Math.min(99, ((stats.removed + stats.skipped) / total) * 100) : 0;
+        bar = `<div class="sis-bar"><div class="sis-bar-fill" style="width:${pct}%"></div></div>`;
+    } else if (state === "done") {
+        title = stats.removed ? `Listo: se liberaron ${fmtBytes(stats.freed_bytes)}` : "Listo: no había nada que se pudiera borrar";
+        const parts = [];
+        if (stats.removed) parts.push(`${plural(stats.removed, "archivo borrado", "archivos borrados")}.`);
+        if (stats.skipped) parts.push(`${plural(stats.skipped, "se conservó porque está en uso", "se conservaron porque están en uso")}.`);
+        parts.push(`Terminado a las ${new Date().toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" })}.`);
+        text = parts.join(" ");
+    } else {
+        name = "warning";
+        title = "No se pudo limpiar";
+        text = detail;
+    }
+    box.className = `sis-clean sis-clean--${state}`;
+    box.innerHTML = `<span class="sis-clean-icon">${icon(name)}</span>
+        <div class="sis-clean-body"><div class="sis-clean-title">${title}</div><div class="sis-clean-detail">${escHtml(text)}</div>${bar}</div>`;
+}
+
 async function doCleanTemp() {
     const btn = q("sis-clean-temp-btn");
     if (S.cleaningTemp) return;
-    if (!(await confirmModal("¿Borrar los archivos temporales? Los que estén en uso por otro programa se saltean solos."))) return;
+    if (!(await confirmModal("¿Borrar los archivos temporales? Los que otro programa esté usando se conservan."))) return;
     S.cleaningTemp = true;
-    // El ícono gira mientras limpia (misma clase que ya usa el spinner de refresh de
-    // otras secciones) en vez de quedarse estático con solo el texto
-    // cambiando.
-    if (btn) { btn.disabled = true; btn.classList.add("sis-btn--busy"); btn.innerHTML = `${icon("cleaning_services")} Limpiando…`; }
+    if (btn) { btn.disabled = true; btn.classList.add("sis-btn--busy"); btn.innerHTML = `${icon("refresh")} Limpiando…`; }
+    renderCleanStatus("running");
+    const unlisten = await window.__TAURI__.event.listen("sys-temp-progress", e => {
+        if (S.cleaningTemp) renderCleanStatus("running", e.payload);
+    });
     try {
-        const result = await invoke("sys_clean_temp");
-        toast(`Se liberaron ${result.total_mb.toFixed(0)} MB (${result.file_count} archivos).`, "ok");
+        const stats = await invoke("sys_clean_temp");
+        S.cleaningTemp = false;
+        renderCleanStatus("done", stats);
+        toast(`Temporales limpios: ${fmtBytes(stats.freed_bytes)} liberados.`, "ok");
     } catch (e) {
-        toast("No se pudo limpiar: " + (e.message || e), "error");
+        S.cleaningTemp = false;
+        renderCleanStatus("error", null, String(e.message || e));
     }
-    S.cleaningTemp = false;
+    unlisten();
     if (btn) { btn.disabled = false; btn.classList.remove("sis-btn--busy"); btn.innerHTML = `${icon("cleaning_services")} Limpiar temporales`; }
     refreshTempInfo();
 }
@@ -1070,24 +1115,33 @@ function renderStartupApps() {
 // ── Revisión de salud ─────────────────────────────────────────────────────
 async function doHealthCheck() {
     const btn = q("sis-health-btn");
-    const wrap = q("sis-health-list");
     if (S.checkingHealth) return;
     S.checkingHealth = true;
-    if (btn) { btn.disabled = true; btn.innerHTML = `${icon("health_and_safety")} Revisando…`; }
-    if (wrap) wrap.innerHTML = `<div class="sis-empty">Revisando…</div>`;
-    try { S.health = await invoke("sys_health_check"); } catch (e) { S.health = null; }
+    S.health = [];
+    S.healthError = "";
+    if (btn) { btn.disabled = true; btn.classList.add("sis-btn--busy"); btn.innerHTML = `${icon("refresh")} Revisando…`; }
+    renderHealth();
+    // Cada chequeo aparece apenas termina.
+    const unlisten = await window.__TAURI__.event.listen("sys-health-item", e => {
+        if (!S.checkingHealth) return;
+        S.health.push(e.payload);
+        renderHealth();
+    });
+    try {
+        S.health = await invoke("sys_health_check");
+        S.healthAt = new Date();
+    } catch (e) {
+        S.healthError = String(e.message || e);
+    }
+    unlisten();
     S.checkingHealth = false;
-    if (btn) { btn.disabled = false; btn.innerHTML = `${icon("health_and_safety")} Revisar todo`; }
+    if (btn) { btn.disabled = false; btn.classList.remove("sis-btn--busy"); btn.innerHTML = `${icon("health_and_safety")} Volver a revisar`; }
     renderHealth();
 }
 
 function jumpToSection(sectionId) {
-    // "sectionId" (recursos/impulsar/procesos) coincide
-    // 1 a 1 con el id de la pestaña que contiene esa sección -- primero
-    // hay que cambiar a esa pestaña (si no, el panel está oculto y
-    // scrollIntoView no tiene ningún efecto visible), y RECIÉN AHÍ medir
-    // la posición para el scroll -- de ahí el requestAnimationFrame, para
-    // esperar a que el cambio de pestaña ya haya pintado.
+    // El id de la sección coincide con el de su pestaña: primero se cambia de
+    // pestaña y recién entonces se puede medir para desplazarse.
     switchTab(sectionId);
     requestAnimationFrame(() => {
         const el = q(`sis-section-${sectionId}`);
@@ -1098,23 +1152,44 @@ function jumpToSection(sectionId) {
     });
 }
 
+function showSuspicious() {
+    const chk = q("sis-proc-sus-only");
+    if (!chk) return;
+    chk.checked = S.suspiciousOnly = true;
+    renderProcesses();
+}
+
+const HEALTH_STATE = { ok: "Bien", warn: "Revisar", bad: "Problema" };
+
 function renderHealth() {
     const wrap = q("sis-health-list");
-    if (!wrap) return;
-    if (!S.health) { wrap.innerHTML = ""; return; }
-    const statusIcon = s => s === "bad" ? "warning" : s === "warn" ? "warning" : "check_circle";
-    wrap.innerHTML = S.health.map((h, i) => `
-        <div class="sis-health-row sis-health-row--${h.status}${h.category ? " sis-health-row--clickable" : ""}" data-health-i="${i}">
-            ${icon(statusIcon(h.status))}
-            <div>
+    if (!wrap || !S.health) return;
+    const pending = S.health.filter(h => h.status !== "ok").length;
+    let head = "";
+    if (S.healthError) {
+        head = `<div class="sis-health-summary sis-health-summary--bad">${icon("warning")} No se pudo revisar: ${escHtml(S.healthError)}</div>`;
+    } else if (!S.checkingHealth) {
+        const when = S.healthAt.toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" });
+        head = `<div class="sis-health-summary sis-health-summary--${pending ? "warn" : "ok"}">${icon(pending ? "warning" : "check_circle")} ${pending ? plural(pending, "punto para revisar", "puntos para revisar") : "Todo en orden"} · ${when}</div>`;
+    }
+    wrap.innerHTML = head + S.health.map((h, i) => `
+        <div class="sis-health-row sis-health-row--${h.status}${h.category ? " sis-health-row--clickable" : ""}" data-health-i="${i}"${h.category ? ' role="button" tabindex="0"' : ""}>
+            <span class="sis-health-mark"><span class="sis-icon">${AtelierIcons.svg(h.icon)}</span></span>
+            <div class="sis-health-text">
                 <div class="sis-health-label">${escHtml(h.label)}</div>
                 <div class="sis-health-detail">${escHtml(h.detail)}</div>
             </div>
-        </div>`).join("");
+            <span class="sis-health-state">${HEALTH_STATE[h.status] || ""}</span>
+        </div>`).join("")
+        + (S.checkingHealth ? `<div class="sis-health-row sis-health-row--pending" role="status"><span class="sis-health-mark sis-btn--busy">${icon("refresh")}</span><div class="sis-health-text"><div class="sis-health-detail">Revisando…</div></div></div>` : "");
     wrap.querySelectorAll("[data-health-i]").forEach(row => {
         const h = S.health[parseInt(row.dataset.healthI, 10)];
         if (!h || !h.category) return;
-        row.onclick = () => jumpToSection(h.category);
+        row.onclick = () => {
+            jumpToSection(h.category);
+            if (h.icon === "shield" && h.status !== "ok") showSuspicious();
+        };
+        row.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); row.click(); } };
     });
 }
 
@@ -1122,7 +1197,10 @@ function renderHealth() {
 async function loadInstalledPrograms() {
     const wrap = q("sis-uninstall-list");
     if (wrap) wrap.innerHTML = `<div class="sis-empty">Cargando programas instalados…</div>`;
-    try { S.installedPrograms = await invoke("sys_list_installed_programs"); } catch (e) { S.installedPrograms = []; }
+    q("sis-uninstall-count").textContent = "";
+    S.programsError = "";
+    try { S.installedPrograms = await invoke("sys_list_installed_programs"); }
+    catch (e) { S.installedPrograms = []; S.programsError = String(e.message || e); }
     renderInstalledPrograms();
 }
 
@@ -1132,15 +1210,17 @@ const _programIconCache = {};
 function renderInstalledPrograms() {
     const wrap = q("sis-uninstall-list");
     if (!wrap || !S.installedPrograms) return;
-    if (!S.installedPrograms.length) {
-        wrap.innerHTML = `<div class="sis-empty">No se encontró la lista de programas instalados.</div>`;
+    const filter = S.programFilter.trim().toLowerCase();
+    const rows = S.installedPrograms.map((p, i) => ({ p, i }))
+        .filter(({ p }) => !filter || `${p.name} ${p.publisher || ""}`.toLowerCase().includes(filter));
+    const total = S.installedPrograms.length;
+    q("sis-uninstall-count").textContent = !total ? "" : filter ? `${rows.length} de ${total}` : plural(total, "programa", "programas");
+    if (!rows.length) {
+        wrap.innerHTML = `<div class="sis-empty">${total ? "Ningún programa coincide." : escHtml(S.programsError || "No se encontró la lista de programas instalados.")}</div>`;
         return;
     }
-    // "sis-uninstall-row--alt" en las filas pares -- franjas de color
-    // apenas distinto para que sea más fácil seguir una fila con la vista
-    // en una lista larga, mismo recurso que cualquier tabla densa.
-    wrap.innerHTML = S.installedPrograms.map((p, i) => `
-        <div class="sis-uninstall-row${i % 2 ? " sis-uninstall-row--alt" : ""}">
+    wrap.innerHTML = rows.map(({ p, i }) => `
+        <div class="sis-uninstall-row">
             <div class="sis-uninstall-icon" data-icon-slot="${i}">${icon("apps")}</div>
             <div class="sis-uninstall-info">
                 <div class="sis-uninstall-name">${escHtml(p.name)}</div>
@@ -1150,7 +1230,7 @@ function renderInstalledPrograms() {
         </div>`).join("");
 
     // Los íconos se cargan después de pintar la lista.
-    S.installedPrograms.forEach((p, i) => {
+    rows.forEach(({ p, i }) => {
         if (!p.icon_source) return;
         const paint = dataUrl => {
             const slot = wrap.querySelector(`[data-icon-slot="${i}"]`);
@@ -1169,29 +1249,43 @@ function renderInstalledPrograms() {
         btn.onclick = async () => {
             const p = S.installedPrograms[parseInt(btn.dataset.uninstallI, 10)];
             if (!p || !p.uninstall_string) return;
-            if (!confirm(OS_TEXT.confirmUninstall(p.name))) return;
+            // Las apps de la Microsoft Store se quitan sin abrir ningún asistente.
+            const store = p.uninstall_string.startsWith("appx:");
+            const question = store
+                ? `Se va a quitar "${p.name}", una app de la Microsoft Store. ¿Continuar?`
+                : OS_TEXT.confirmUninstall(p.name);
+            if (!confirm(question)) return;
             btn.disabled = true;
+            if (store) btn.textContent = "Quitando…";
+            const forget = () => {
+                S.installedPrograms = S.installedPrograms.filter(x => x !== p);
+                renderInstalledPrograms();
+            };
             try {
                 await invoke("sys_launch_uninstaller", { uninstallString: p.uninstall_string });
                 S.selectedProgram = p.name;
-                if (isWindows()) {
+                if (store) {
+                    forget();
+                    toast(`Se desinstaló "${p.name}".`, "ok");
+                } else if (isWindows()) {
                     // El desinstalador sigue en marcha al volver: se espera
                     // antes de preguntar.
                     setTimeout(() => {
+                        btn.disabled = false;
                         if (confirm(`¿Ya terminaste de desinstalar "${p.name}"? Si confirmas, busco restos que haya dejado (carpetas con nombre parecido).`)) {
+                            loadInstalledPrograms();
                             doFindLeftovers(p.name);
                         }
                     }, 1500);
                 } else {
                     // Fuera de Windows, al volver ya terminó.
-                    S.installedPrograms = S.installedPrograms.filter(x => x !== p);
-                    renderInstalledPrograms();
+                    forget();
                     if (confirm(OS_TEXT.askLeftovers(p.name))) {
                         doFindLeftovers(p.name);
                     }
                 }
             } catch (e) {
-                btn.disabled = false;
+                renderInstalledPrograms();
                 alert("No se pudo desinstalar: " + (e.message || e));
             }
         };
@@ -1239,20 +1333,57 @@ function renderLeftovers() {
 }
 
 // ── Capturas / OCR / QR ──────────────────────────────────────────────────
-function setCaptureBusy(busy, label) {
-    document.querySelectorAll("[data-capbtn]").forEach(b => { b.disabled = busy; });
+const CAPTURES = [
+    { mode: "screenshot", id: "screenshot", icon: "photo_camera", title: "Capturar imagen", action: "Capturar",
+      desc: isWindows() ? "Marca una región, una ventana o toda la pantalla. La imagen queda en el portapapeles." : "Marca la zona con la herramienta de captura del sistema. La imagen queda en el portapapeles.", busy: "Elige qué capturar…" },
+    { mode: "ocr", id: "ocr", icon: "text_fields", title: "Leer texto de la pantalla", action: "Leer texto",
+      desc: "Marca la zona que tiene texto. Lo reconocido queda copiado.", busy: "Marca la zona con el texto…" },
+    { mode: "qr", id: "qr", icon: "qr_code_scanner", title: "Escanear código QR", action: "Escanear",
+      desc: "Si hay un código a la vista, lo lee al momento; si no lo encuentra, márcalo tú.", busy: "Buscando el código…" },
+];
+
+function setCaptureStatus(kind, message) {
     const status = q("sis-capture-status");
-    if (status) status.textContent = busy ? (label || "Selecciona una región…") : "";
+    if (!status) return;
+    status.className = `sis-cap-status sis-cap-status--${kind}${message ? "" : " hidden"}`;
+    const name = kind === "ok" ? "check_circle" : kind === "error" ? "warning" : "photo_camera";
+    status.innerHTML = message ? `${icon(name)} <span>${escHtml(message)}</span>` : "";
+}
+
+function setCaptureBusy(busy) {
+    document.querySelectorAll("[data-capbtn]").forEach(b => { b.disabled = busy; });
 }
 
 async function doCapture(mode) {
-    setCaptureBusy(true, mode === "ocr" ? "Arrastra sobre el texto…" : mode === "qr" ? "Arrastra sobre el código QR…" : "Arrastra para elegir la zona…");
+    setCaptureBusy(true);
+    q("sis-capture-result").classList.add("hidden");
+    setCaptureStatus("busy", CAPTURES.find(c => c.mode === mode).busy);
     try {
         await invoke("cap_start_region_capture", { mode });
     } catch (e) {
         setCaptureBusy(false);
-        alert("No se pudo iniciar la captura: " + (e.message || e));
+        setCaptureStatus("error", "No se pudo iniciar la captura: " + (e.message || e));
     }
+}
+
+// Texto reconocido o contenido del código, con las acciones que admite.
+function showCaptureText(mode, text) {
+    const box = q("sis-capture-result");
+    if (!box) return;
+    const link = /^https?:\/\/\S+$/i.test(text.trim()) ? text.trim() : "";
+    box.innerHTML = `
+        <div class="sis-cap-result-head">${mode === "qr" ? "Contenido del código QR" : "Texto reconocido"}</div>
+        <div class="sis-specs-box">${escHtml(text)}</div>
+        <div class="sis-cap-actions">
+            <button type="button" class="ui-btn sm sis-btn" data-copy>${icon("content_copy")} Copiar otra vez</button>
+            ${link ? `<button type="button" class="ui-btn pri sm sis-btn" data-open>${icon("link")} Abrir enlace</button>` : ""}
+        </div>`;
+    box.querySelector("[data-copy]").onclick = () => window.AtelierClipboard.writeText(text)
+        .then(() => setCaptureStatus("ok", "Copiado al portapapeles."))
+        .catch(e => setCaptureStatus("error", "No se pudo copiar: " + (e.message || e)));
+    box.querySelector("[data-open]")?.addEventListener("click", () => invoke("open_url", { url: link })
+        .catch(e => setCaptureStatus("error", "No se pudo abrir el enlace: " + (e.message || e))));
+    box.classList.remove("hidden");
 }
 
 async function loadHotkey() {
@@ -1294,7 +1425,7 @@ function startRecordingHotkey() {
             .then(() => {
                 S.hotkey = combo;
                 if (span) span.textContent = combo;
-                if (msg) { msg.textContent = "✓ Guardado"; setTimeout(() => { msg.textContent = ""; }, 2000); }
+                if (msg) { msg.innerHTML = `${icon("check_circle")} Guardado`; setTimeout(() => { msg.textContent = ""; }, 2000); }
             })
             .catch(e => {
                 if (span) span.textContent = prevText;
@@ -1339,23 +1470,17 @@ function wireCaptureResultListener() {
     // convertFileSrc.
     window.__TAURI__.event.listen("sys-capture-result", e => {
         setCaptureBusy(false);
-        const { ok, mode, text, error } = e.payload || {};
+        const { ok, mode, text, error, cancelled } = e.payload || {};
+        if (cancelled) { setCaptureStatus("busy", ""); return; }
         if (!ok) {
-            if (mode !== "screenshot" || error) alert("No se pudo completar: " + (error || "error desconocido"));
+            switchTab("capturas");
+            setCaptureStatus("error", error || "No se pudo completar la captura.");
             return;
         }
-        if (mode === "screenshot") {
-            const status = q("sis-capture-status");
-            if (status) { status.textContent = "✓ Copiado al portapapeles"; setTimeout(() => { status.textContent = ""; }, 2000); }
-            return;
-        }
-        // ocr / qr -- ya se copió el texto solo (ver capture.rs), aquí solo
-        // se muestra qué se encontró.
-        const box = q("sis-capture-result-box");
-        if (box) {
-            box.textContent = text || "";
-            box.classList.remove("hidden");
-        }
+        if (mode === "screenshot") { setCaptureStatus("ok", "Captura copiada al portapapeles."); return; }
+        setCaptureStatus("ok", "Copiado al portapapeles.");
+        switchTab("capturas");
+        showCaptureText(mode, text || "");
     });
 }
 
@@ -1460,12 +1585,13 @@ registerRenderer("sistema", {
           </div>
           <div class="sis-row">
             <input type="text" class="ui-inp sis-input" id="sis-proc-filter" placeholder="Filtrar por nombre…" style="flex:1;">
+            ${isWindows() ? `
             <label class="sis-check" style="white-space:nowrap;">
               <input type="checkbox" id="sis-proc-sus-only">
               <span>Solo sospechosos</span>
-            </label>
+            </label>` : ""}
           </div>
-          <div class="sis-hint">Los marcados en amarillo tienen un nombre o una ruta inusual para lo que dicen ser -- no es un antivirus, es una señal para mirar más de cerca. Haz clic en un encabezado para ordenar por esa columna (de nuevo invierte el sentido).</div>
+          <div class="sis-hint">${isWindows() ? "Los marcados en amarillo tienen un nombre o una ruta inusual para lo que dicen ser. No es un antivirus, es una señal para mirar más de cerca. " : ""}Haz clic en un encabezado para ordenar por esa columna; otro clic invierte el sentido.</div>
           <div class="sis-proc-table">
             <div class="sis-proc-head" id="sis-proc-head"></div>
             <div class="sis-proc-list" id="sis-proc-list"></div>
@@ -1546,6 +1672,7 @@ registerRenderer("sistema", {
             <div class="sis-row">
               <button type="button" class="ui-btn pri sm sis-btn sis-btn-primary" id="sis-clean-temp-btn">${icon("cleaning_services")} Limpiar temporales</button>
             </div>
+            <div class="sis-clean hidden" id="sis-clean-status" role="status" aria-live="polite"></div>
           </div>
           <div class="sis-field">
             <label class="sis-label">Apps al iniciar el sistema</label>
@@ -1573,6 +1700,11 @@ registerRenderer("sistema", {
         <div class="sis-section-header">${icon("delete_sweep")} Desinstalación profunda</div>
         <div class="sis-section-body">
           <div class="sis-hint">${OS_TEXT.uninstallHint}</div>
+          <div class="sis-uninstall-tools">
+            <input type="search" class="ui-inp sis-input" id="sis-uninstall-filter" placeholder="Buscar programa…" autocomplete="off" spellcheck="false">
+            <span class="sis-hint" id="sis-uninstall-count"></span>
+            <button type="button" class="ui-btn sm sis-btn" id="sis-uninstall-reload">${icon("refresh")} Actualizar lista</button>
+          </div>
           <div class="sis-uninstall-list" id="sis-uninstall-list"></div>
           <div class="sis-leftovers" id="sis-leftovers"></div>
         </div>
@@ -1583,15 +1715,20 @@ registerRenderer("sistema", {
       <div class="sis-section">
         <div class="sis-section-header">${icon("photo_camera")} Capturas, texto y códigos QR</div>
         <div class="sis-section-body">
-          <div class="sis-hint">Todo va directo al portapapeles -- nunca se guarda un archivo en el disco (salvo un PNG temporal y efímero que el reconocimiento de texto necesita para leer la imagen, borrado apenas termina).</div>
-          <div class="sis-row">
-            <button type="button" class="ui-btn pri sm sis-btn sis-btn-primary" id="sis-cap-screenshot-btn" data-capbtn>${icon("photo_camera")} Capturar pantalla</button>
-            <button type="button" class="ui-btn sm sis-btn" id="sis-cap-ocr-btn" data-capbtn>${icon("text_fields")} Escanear texto (OCR)</button>
-            <button type="button" class="ui-btn sm sis-btn" id="sis-cap-qr-btn" data-capbtn>${icon("qr_code_scanner")} Escanear código QR</button>
+          <div class="sis-hint">Todo va directo al portapapeles; en tu disco no queda ningún archivo.</div>
+          <div class="sis-cap-list">
+            ${CAPTURES.map(c => `
+              <div class="sis-cap-row">
+                <span class="sis-cap-mark">${icon(c.icon)}</span>
+                <div class="sis-cap-text">
+                  <div class="sis-cap-title">${c.title}</div>
+                  <div class="sis-hint">${c.desc}</div>
+                </div>
+                <button type="button" class="ui-btn sm sis-btn" id="sis-cap-${c.id}-btn" data-capbtn>${c.action}</button>
+              </div>`).join("")}
           </div>
-          <div class="sis-hint">Cada botón abre la misma superposición oscura, con un selector arriba para elegir entre región (arrastrar) o ventana (pasar el mouse y hacer clic).</div>
-          <span class="sis-hint" id="sis-capture-status"></span>
-          <div class="sis-specs-box hidden" id="sis-capture-result-box"></div>
+          <div class="sis-cap-status hidden" id="sis-capture-status" role="status" aria-live="polite"></div>
+          <div class="sis-cap-result hidden" id="sis-capture-result"></div>
 
           <div class="sis-field">
             <label class="sis-label">${icon("keyboard")} Atajo global para "Capturar región"</label>
@@ -1627,7 +1764,7 @@ registerRenderer("sistema", {
         checkElevation();
         q("sis-suspend-btn").onclick = doSuspend;
         q("sis-deadpixel-btn").onclick = () => {
-            invoke("sys_open_dead_pixel_fixer").catch(e => alert("No se pudo abrir la ventana de píxeles muertos: " + (e.message || e)));
+            invoke("sys_open_dead_pixel_fixer").catch(e => alert("No se pudo abrir el reparador de píxeles: " + (e.message || e)));
         };
         // Windows busca drivers; Linux revisa su gestor de paquetes; en macOS
         // no hay ninguna de las dos.
@@ -1650,7 +1787,7 @@ registerRenderer("sistema", {
         };
         q("sis-shutdown-cancel-btn").onclick = cancelShutdownTimer;
         q("sis-proc-filter").oninput = e => { S.procFilter = e.target.value; renderProcesses(); };
-        q("sis-proc-sus-only").onchange = e => { S.suspiciousOnly = e.target.checked; renderProcesses(); };
+        q("sis-proc-sus-only")?.addEventListener("change", e => { S.suspiciousOnly = e.target.checked; renderProcesses(); });
         q("sis-proc-subtabs").querySelectorAll("[data-procsub]").forEach(btn => {
             btn.onclick = () => {
                 S.procSubTab = btn.dataset.procsub;
@@ -1676,6 +1813,8 @@ registerRenderer("sistema", {
         renderDrivers();
         refreshTempInfo();
         loadStartupApps();
+        q("sis-uninstall-filter").oninput = e => { S.programFilter = e.target.value; renderInstalledPrograms(); };
+        q("sis-uninstall-reload").onclick = loadInstalledPrograms;
         loadInstalledPrograms();
         loadHotkey();
     },

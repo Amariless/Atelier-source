@@ -1,23 +1,113 @@
-// capture.rs: capturas de pantalla DIRECTO al portapapeles (nunca se
-// guardan como archivo en el disco -- la única excepción es un archivo
-// TEMPORAL efímero que el OCR necesita para poder leer la imagen, borrado
-// apenas termina de usarlo, ver ocr_recognize), selector de ventana
-// abierta, "escanear texto" (OCR vía Windows.Media.Ocr) y "escanear código
-// QR" (decodificado en el propio proceso, sin mandar nada afuera) sobre
-// una selección libre de pantalla.
+// capture.rs: capturas de pantalla directo al portapapeles, texto de una zona
+// (OCR) y códigos QR. Nada se guarda en disco salvo el PNG temporal que el
+// reconocimiento de texto necesita leer, borrado apenas termina.
 
 use serde::Serialize;
 #[cfg(windows)]
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
+use tauri::{AppHandle, Emitter, Manager};
 #[cfg(windows)]
-use tauri::{Emitter, WebviewUrl, WebviewWindowBuilder};
-use tauri::{AppHandle, Manager};
+use tauri::{WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_clipboard_manager::ClipboardExt;
 #[cfg(windows)]
 use tokio::process::Command;
 
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+// ── Resultado hacia la ventana principal ──
+// Todo termina en el evento "sys-capture-result", también al cancelar: la
+// interfaz espera ese aviso para volver a habilitar sus botones.
+fn emit_result(app: &AppHandle, mode: &str, result: Result<Option<String>, String>) {
+    let payload = match result {
+        Ok(text) => serde_json::json!({ "ok": true, "mode": mode, "text": text }),
+        Err(error) => serde_json::json!({ "ok": false, "mode": mode, "error": error }),
+    };
+    let _ = app.emit("sys-capture-result", payload);
+}
+
+fn emit_cancelled(app: &AppHandle, mode: &str) {
+    let _ = app.emit("sys-capture-result", serde_json::json!({ "ok": false, "mode": mode, "cancelled": true }));
+}
+
+/// Para quien inicia una captura sin esperar la respuesta (atajo global).
+pub fn report_failure(app: &AppHandle, error: String) {
+    emit_result(app, "screenshot", Err(error));
+}
+
+// Texto reconocido o leído: se copia y se muestra.
+fn emit_text(app: &AppHandle, mode: &str, result: Result<String, String>) {
+    if let Ok(text) = &result {
+        let _ = app.clipboard().write_text(text.clone());
+    }
+    emit_result(app, mode, result.map(Some));
+}
+
+fn copy_image(app: &AppHandle, image: image::RgbaImage) -> Result<(), String> {
+    let (w, h) = image.dimensions();
+    app.clipboard()
+        .write_image(&tauri::image::Image::new_owned(image.into_raw(), w, h))
+        .map_err(|e| format!("No se pudo copiar la captura al portapapeles: {e}"))
+}
+
+// ── La ventana principal no sale en la captura ──
+static MAIN_HIDDEN: AtomicBool = AtomicBool::new(false);
+
+async fn hide_main(app: &AppHandle) {
+    let Some(win) = app.get_webview_window("main") else { return };
+    if win.is_visible().unwrap_or(false) && !win.is_minimized().unwrap_or(false) && win.hide().is_ok() {
+        MAIN_HIDDEN.store(true, Ordering::SeqCst);
+        // Deja terminar la animación con la que el sistema la quita.
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    }
+}
+
+fn restore_main(app: &AppHandle) {
+    if MAIN_HIDDEN.swap(false, Ordering::SeqCst) {
+        if let Some(win) = app.get_webview_window("main") {
+            let _ = win.show();
+            let _ = win.set_focus();
+        }
+    }
+}
+
+// ── Códigos QR ──
+/// Reintenta con margen blanco (recortes muy justos), al doble de tamaño
+/// (códigos pequeños) y con los colores invertidos (claros sobre fondo oscuro).
+fn decode_qr(img: &image::GrayImage) -> Option<String> {
+    use image::imageops;
+    let read = |img: image::GrayImage| {
+        rqrr::PreparedImage::prepare(img)
+            .detect_grids()
+            .into_iter()
+            .find_map(|grid| grid.decode().ok().map(|(_, content)| content))
+    };
+    let (w, h) = img.dimensions();
+    let margin = (w.max(h) / 8).max(16);
+    let pad = |src: &image::GrayImage| {
+        let mut out = image::GrayImage::from_pixel(w + 2 * margin, h + 2 * margin, image::Luma([255]));
+        imageops::replace(&mut out, src, margin as i64, margin as i64);
+        out
+    };
+    let mut inverted = img.clone();
+    imageops::invert(&mut inverted);
+    for base in [img, &inverted] {
+        if let Some(text) = read(base.clone()).or_else(|| read(pad(base))) {
+            return Some(text);
+        }
+        if w.max(h) <= 1200 {
+            let big = imageops::resize(&pad(base), (w + 2 * margin) * 2, (h + 2 * margin) * 2, imageops::FilterType::Nearest);
+            if let Some(text) = read(big) {
+                return Some(text);
+            }
+        }
+    }
+    None
+}
+
+const NO_QR: &str = "No se encontró ningún código QR en la selección";
 
 // Nombre temporal impredecible, para que otro proceso no pueda anticiparlo.
 fn temp_capture_path(prefix: &str) -> std::path::PathBuf {
@@ -44,8 +134,9 @@ async fn run_powershell(script: &str) -> Result<String, String> {
 #[cfg(windows)]
 mod gdi {
     use windows::Win32::Foundation::{HWND, LPARAM, RECT};
+    use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS};
     use windows::Win32::Graphics::Gdi::*;
-    use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowRect, GetWindowTextW, IsWindowVisible};
+    use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowRect, GetWindowTextW, IsIconic, IsWindowVisible};
 
     pub fn virtual_screen_bounds() -> (i32, i32, i32, i32) {
         use windows::Win32::UI::WindowsAndMessaging::{
@@ -121,14 +212,21 @@ mod gdi {
 
     unsafe extern "system" fn enum_windows_proc(hwnd: HWND, lparam: LPARAM) -> windows::core::BOOL {
         let out = &mut *(lparam.0 as *mut Vec<WindowInfo>);
-        if IsWindowVisible(hwnd).as_bool() {
+        let mut cloaked = 0u32;
+        let _ = DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &mut cloaked as *mut _ as *mut _, 4);
+        if IsWindowVisible(hwnd).as_bool() && !IsIconic(hwnd).as_bool() && cloaked == 0 {
             let mut len_buf = [0u16; 256];
             let len = GetWindowTextW(hwnd, &mut len_buf);
             if len > 0 {
                 let title = String::from_utf16_lossy(&len_buf[..len as usize]);
-                if !title.trim().is_empty() {
+                // "Program Manager" es el escritorio.
+                if !title.trim().is_empty() && title != "Program Manager" {
                     let mut rect = RECT::default();
-                    let _ = GetWindowRect(hwnd, &mut rect);
+                    // Sin el margen invisible que GetWindowRect incluye.
+                    let size = std::mem::size_of::<RECT>() as u32;
+                    if DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, &mut rect as *mut _ as *mut _, size).is_err() {
+                        let _ = GetWindowRect(hwnd, &mut rect);
+                    }
                     let w = rect.right - rect.left;
                     let h = rect.bottom - rect.top;
                     if w > 40 && h > 40 {
@@ -150,87 +248,8 @@ mod gdi {
 
 }
 
-// ══════════════════════════════════════════════════════════════════════════
-//  Portapapeles -- imagen (CF_DIB) y texto (CF_UNICODETEXT)
-// ══════════════════════════════════════════════════════════════════════════
-#[cfg(windows)]
-mod clip {
-    use windows::Win32::Foundation::HANDLE;
-    use windows::Win32::Graphics::Gdi::{BITMAPINFOHEADER, BI_RGB};
-    use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData};
-    use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
-
-    const CF_DIB: u32 = 8;
-    const CF_UNICODETEXT: u32 = 13;
-
-    /// `bgra_topdown`: píxeles de ARRIBA hacia abajo (como los deja
-    /// GetDIBits con biHeight negativo) -- CF_DIB clásico los espera de
-    /// ABAJO hacia arriba, así que se invierten fila por fila al copiar.
-    pub fn copy_image(bgra_topdown: &[u8], w: i32, h: i32) -> Result<(), String> {
-        unsafe {
-            let header_size = std::mem::size_of::<BITMAPINFOHEADER>();
-            let row_bytes = (w as usize) * 4;
-            let data_size = row_bytes * (h as usize);
-            let total = header_size + data_size;
-            let hmem = GlobalAlloc(GMEM_MOVEABLE, total).map_err(|e| e.to_string())?;
-            let ptr = GlobalLock(hmem) as *mut u8;
-            if ptr.is_null() {
-                return Err("GlobalLock falló".to_string());
-            }
-            let header = BITMAPINFOHEADER {
-                biSize: header_size as u32,
-                biWidth: w,
-                biHeight: h,
-                biPlanes: 1,
-                biBitCount: 32,
-                biCompression: BI_RGB.0,
-                biSizeImage: data_size as u32,
-                ..Default::default()
-            };
-            std::ptr::copy_nonoverlapping(&header as *const _ as *const u8, ptr, header_size);
-            for row in 0..h as usize {
-                let src = &bgra_topdown[row * row_bytes..row * row_bytes + row_bytes];
-                let dst_row = h as usize - 1 - row;
-                std::ptr::copy_nonoverlapping(src.as_ptr(), ptr.add(header_size + dst_row * row_bytes), row_bytes);
-            }
-            let _ = GlobalUnlock(hmem);
-
-            OpenClipboard(None).map_err(|e| e.to_string())?;
-            let _ = EmptyClipboard();
-            let result = SetClipboardData(CF_DIB, Some(HANDLE(hmem.0 as *mut core::ffi::c_void)));
-            let _ = CloseClipboard();
-            result.map_err(|e| e.to_string())?;
-        }
-        Ok(())
-    }
-
-    pub fn copy_text(text: &str) -> Result<(), String> {
-        unsafe {
-            let mut wide: Vec<u16> = text.encode_utf16().collect();
-            wide.push(0);
-            let byte_len = wide.len() * 2;
-            let hmem = GlobalAlloc(GMEM_MOVEABLE, byte_len).map_err(|e| e.to_string())?;
-            let ptr = GlobalLock(hmem) as *mut u16;
-            if ptr.is_null() {
-                return Err("GlobalLock falló".to_string());
-            }
-            std::ptr::copy_nonoverlapping(wide.as_ptr(), ptr, wide.len());
-            let _ = GlobalUnlock(hmem);
-
-            OpenClipboard(None).map_err(|e| e.to_string())?;
-            let _ = EmptyClipboard();
-            let result = SetClipboardData(CF_UNICODETEXT, Some(HANDLE(hmem.0 as *mut core::ffi::c_void)));
-            let _ = CloseClipboard();
-            result.map_err(|e| e.to_string())?;
-        }
-        Ok(())
-    }
-}
-
-// ══════════════════════════════════════════════════════════════════════════
-//  Selector de ventana abierta -- captura directa, sin overlay
-// ══════════════════════════════════════════════════════════════════════════
-#[derive(Serialize)]
+// ── Selección libre de pantalla ──
+#[derive(Serialize, Clone)]
 pub struct WindowInfoOut {
     pub title: String,
     // Coordenadas físicas absolutas: el overlay las usa para resaltar la ventana
@@ -241,14 +260,30 @@ pub struct WindowInfoOut {
     pub h: i32,
 }
 
+// La pantalla se congela antes de mostrar ninguna ventana propia; la selección se
+// recorta de esa foto.
+#[cfg(windows)]
+struct FrozenCapture {
+    raw: Vec<u8>, // BGRA de arriba hacia abajo, toda la pantalla virtual
+    origin_x: i32,
+    origin_y: i32,
+    width: i32,
+    height: i32,
+    mode: String, // "screenshot" | "ocr" | "qr"
+    windows: Vec<WindowInfoOut>,
+}
+
+#[cfg(windows)]
+static FROZEN: Mutex<Option<FrozenCapture>> = Mutex::new(None);
+// En Linux y macOS la lista queda vacía.
+static CAPTURE_WINDOWS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Ventanas que había abiertas en el momento de la foto.
 #[tauri::command]
 pub fn cap_list_windows() -> Vec<WindowInfoOut> {
     #[cfg(windows)]
     {
-        gdi::list_windows()
-            .into_iter()
-            .map(|w| WindowInfoOut { title: w.title, x: w.x, y: w.y, w: w.w, h: w.h })
-            .collect()
+        FROZEN.lock().ok().and_then(|g| g.as_ref().map(|f| f.windows.clone())).unwrap_or_default()
     }
     #[cfg(not(windows))]
     {
@@ -256,139 +291,119 @@ pub fn cap_list_windows() -> Vec<WindowInfoOut> {
     }
 }
 
-// ── Selección libre de pantalla ──
-// Selección libre: overlay por monitor sobre un búfer capturado antes de mostrar
-// ninguna ventana propia.
 #[cfg(windows)]
-struct FrozenCapture {
-    raw: Vec<u8>, // BGRA top-down de TODA la pantalla virtual
-    origin_x: i32,
-    origin_y: i32,
-    width: i32,
-    height: i32,
-    mode: String, // "screenshot" | "ocr" | "qr"
+fn rgba_from_bgra(bgra: &[u8], w: i32, h: i32) -> Result<image::RgbaImage, String> {
+    let rgba: Vec<u8> = bgra.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0], 255]).collect();
+    image::RgbaImage::from_raw(w as u32, h as u32, rgba)
+        .ok_or_else(|| "La captura no tiene el tamaño esperado".to_string())
 }
 
 #[cfg(windows)]
-static FROZEN: Mutex<Option<FrozenCapture>> = Mutex::new(None);
-// En Linux la lista queda vacía; cap_close_windows la usa en todas las
-// plataformas.
-static CAPTURE_WINDOWS: Mutex<Vec<String>> = Mutex::new(Vec::new());
-
-#[cfg(windows)]
-fn png_data_url(bgra_topdown: &[u8], w: i32, h: i32) -> Result<String, String> {
-    use base64::Engine as _;
-    let mut rgba = vec![0u8; bgra_topdown.len()];
-    for px in 0..(w as usize * h as usize) {
-        let i = px * 4;
-        rgba[i] = bgra_topdown[i + 2];
-        rgba[i + 1] = bgra_topdown[i + 1];
-        rgba[i + 2] = bgra_topdown[i];
-        rgba[i + 3] = 255;
-    }
-    let img = image::RgbaImage::from_raw(w as u32, h as u32, rgba)
-        .ok_or_else(|| "El buffer capturado no tiene el tamaño esperado para este ancho/alto".to_string())?;
-    let mut png_bytes: Vec<u8> = Vec::new();
-    image::DynamicImage::ImageRgba8(img)
-        .write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png)
-        .map_err(|e| format!("No se pudo codificar el PNG: {e}"))?;
-    let b64 = base64::engine::general_purpose::STANDARD.encode(&png_bytes);
-    Ok(format!("data:image/png;base64,{b64}"))
+fn gray_from_bgra(bgra: &[u8], w: i32, h: i32) -> Result<image::GrayImage, String> {
+    Ok(image::DynamicImage::ImageRgba8(rgba_from_bgra(bgra, w, h)?).to_luma8())
 }
 
-// Solo para el fondo de la selección: JPEG codifica mucho más rápido que PNG. Lo
-// que se guarda sale del buffer crudo.
+// Solo para el fondo de la selección: JPEG se codifica mucho más rápido que PNG.
 #[cfg(windows)]
-// Solo alimenta el fondo del overlay: si falla, se registra y se sigue.
-fn jpeg_data_url(bgra_topdown: &[u8], w: i32, h: i32) -> String {
+fn jpeg_data_url(bgra: &[u8], w: i32, h: i32) -> Result<String, String> {
     use base64::Engine as _;
-    let mut rgb = vec![0u8; w as usize * h as usize * 3];
-    for px in 0..(w as usize * h as usize) {
-        let si = px * 4;
-        let di = px * 3;
-        rgb[di] = bgra_topdown[si + 2];
-        rgb[di + 1] = bgra_topdown[si + 1];
-        rgb[di + 2] = bgra_topdown[si];
-    }
-    let mut jpeg_bytes: Vec<u8> = Vec::new();
-    match image::RgbImage::from_raw(w as u32, h as u32, rgb) {
-        Some(img) => {
-            let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg_bytes, 85);
-            if let Err(e) = encoder.encode_image(&img) {
-                eprintln!("capture: no se pudo codificar el JPEG de fondo de la superposición: {e}");
-            }
+    let rgb = image::DynamicImage::ImageRgba8(rgba_from_bgra(bgra, w, h)?).to_rgb8();
+    let mut bytes = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 85)
+        .encode_image(&rgb)
+        .map_err(|e| format!("No se pudo preparar el fondo de la selección: {e}"))?;
+    Ok(format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(&bytes)))
+}
+
+#[cfg(windows)]
+fn open_overlays(app: &AppHandle, mode: String) -> Result<(), String> {
+    static ROUND: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+    let (ox, oy, vw, vh) = gdi::virtual_screen_bounds();
+    let raw = gdi::capture_region(ox, oy, vw, vh)?;
+
+    // Si ya hay un código QR a la vista, se lee sin pedir que se seleccione.
+    if mode == "qr" {
+        if let Some(text) = decode_qr(&gray_from_bgra(&raw, vw, vh)?) {
+            restore_main(app);
+            emit_text(app, "qr", Ok(text));
+            return Ok(());
         }
-        None => {
-            eprintln!("capture: el buffer capturado no tiene el tamaño esperado para el fondo JPEG de la superposición ({w}x{h})");
+    }
+
+    // Antes de crear las nuestras, que taparían a todas.
+    let windows = gdi::list_windows()
+        .into_iter()
+        .map(|w| WindowInfoOut { title: w.title, x: w.x, y: w.y, w: w.w, h: w.h })
+        .collect();
+    let monitors = app.available_monitors().map_err(|e| e.to_string())?;
+    // Cada monitor recibe como fondo su parte de la foto.
+    let backgrounds = monitors
+        .iter()
+        .map(|m| {
+            let (pos, size) = (m.position(), m.size());
+            let (w, h) = (size.width as i32, size.height as i32);
+            jpeg_data_url(&crop_bgra(&raw, vw, vh, pos.x - ox, pos.y - oy, w, h), w, h)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+
+    if let Ok(mut g) = FROZEN.lock() {
+        *g = Some(FrozenCapture { raw, origin_x: ox, origin_y: oy, width: vw, height: vh, mode: mode.clone(), windows });
+    }
+
+    // Etiquetas nuevas en cada ronda: las anteriores pueden seguir cerrándose.
+    let round = ROUND.fetch_add(1, Ordering::SeqCst);
+    for (i, (m, background)) in monitors.iter().zip(backgrounds).enumerate() {
+        let (pos, size) = (*m.position(), *m.size());
+        let label = format!("sys-capture-{round}-{i}");
+        let win = WebviewWindowBuilder::new(app, &label, WebviewUrl::App("capture.html".into()))
+            .title("Atelier: captura")
+            .decorations(false)
+            .shadow(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .resizable(false)
+            .visible(false)
+            // Fondo nativo negro: evita un destello blanco antes de cargar.
+            .background_color(tauri::window::Color(0, 0, 0, 255))
+            .initialization_script(&format!(
+                "window.__CAPTURE__={{background:{background:?},x:{},y:{},width:{},height:{},scale:{},mode:{mode:?}}};",
+                pos.x, pos.y, size.width, size.height, m.scale_factor()
+            ))
+            .build()
+            .map_err(|e| format!("No se pudo crear la ventana de selección: {e}"))?;
+        // En píxeles físicos: con escalas distintas entre monitores, las
+        // coordenadas lógicas colocan la ventana donde no es.
+        let _ = win.set_position(pos);
+        let _ = win.set_size(size);
+        let _ = win.show();
+        let _ = win.set_focus();
+        if let Ok(mut g) = CAPTURE_WINDOWS.lock() {
+            g.push(label);
         }
     }
-    let b64 = base64::engine::general_purpose::STANDARD.encode(&jpeg_bytes);
-    format!("data:image/jpeg;base64,{b64}")
+    Ok(())
 }
 
 #[tauri::command]
 pub async fn cap_start_region_capture(app: AppHandle, mode: String) -> Result<(), String> {
+    // El modo llega por IPC: solo se aceptan los valores conocidos.
+    if !matches!(mode.as_str(), "screenshot" | "ocr" | "qr") {
+        return Err(format!("Modo de captura desconocido: {mode}"));
+    }
+    discard_capture(&app);
+    hide_main(&app).await;
     #[cfg(windows)]
-    {
-        cap_cancel(app.clone()).await?;
-
-        let (ox, oy, vw, vh) = gdi::virtual_screen_bounds();
-        let raw = gdi::capture_region(ox, oy, vw, vh)?;
-
-        let mode_for_ui = mode.clone();
-        if let Ok(mut g) = FROZEN.lock() {
-            *g = Some(FrozenCapture { raw: raw.clone(), origin_x: ox, origin_y: oy, width: vw, height: vh, mode });
-        }
-
-        let monitors = app.available_monitors().map_err(|e| e.to_string())?;
-        let mut labels = Vec::new();
-        for (i, m) in monitors.iter().enumerate() {
-            let sf = m.scale_factor();
-            let pos = m.position();
-            let size = m.size();
-            // Recorta del buffer congelado la porción que corresponde a
-            // ESTE monitor, para que el fondo de su ventana de selección
-            // muestre exactamente lo que había ahí (una foto fija, no una
-            // vista en vivo -- comportamiento estándar de cualquier
-            // herramienta de recorte).
-            let local_x = pos.x - ox;
-            let local_y = pos.y - oy;
-            let crop = crop_bgra(&raw, vw, vh, local_x, local_y, size.width as i32, size.height as i32);
-            let data_url = jpeg_data_url(&crop, size.width as i32, size.height as i32);
-
-            let label = format!("sys-capture-{i}");
-            let win = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("capture.html".into()))
-                .position(pos.x as f64 / sf, pos.y as f64 / sf)
-                .inner_size(size.width as f64 / sf, size.height as f64 / sf)
-                .decorations(false)
-                .always_on_top(true)
-                .skip_taskbar(true)
-                .resizable(false)
-                .focused(true)
-                // Fondo nativo negro: evita un destello blanco antes de que
-                // cargue el HTML.
-                .background_color(tauri::window::Color(0, 0, 0, 255))
-                .visible(true)
-                .initialization_script(&format!(
-                    // Posición física y escala del monitor, para devolver
-                    // coordenadas correctas a cap_finish_region_capture.
-                    "window.__ALEJO_CAPTURE_BG__={:?};window.__ALEJO_CAPTURE_POS__={{x:{},y:{}}};window.__ALEJO_CAPTURE_SF__={};window.__ALEJO_CAPTURE_MODE__={:?};",
-                    data_url, pos.x, pos.y, sf, mode_for_ui
-                ))
-                .build()
-                .map_err(|e| format!("No se pudo crear la ventana de selección: {e}"))?;
-            let _ = win.set_focus();
-            labels.push(label);
-        }
-        if let Ok(mut g) = CAPTURE_WINDOWS.lock() {
-            *g = labels;
-        }
-        Ok(())
-    }
+    let result = open_overlays(&app, mode);
     #[cfg(not(windows))]
-    {
-        external_capture::start(app, mode).await
+    let result = external_capture::start(app.clone(), mode).await;
+    // En Windows la ventana vuelve al terminar la selección; en el resto, la
+    // herramienta del sistema ya terminó aquí.
+    if cfg!(not(windows)) || result.is_err() {
+        discard_capture(&app);
+        restore_main(&app);
     }
+    result
 }
 
 // ── Capturas en Linux y macOS ──
@@ -399,7 +414,8 @@ pub async fn cap_start_region_capture(app: AppHandle, mode: String) -> Result<()
 #[cfg(not(windows))]
 mod external_capture {
     use std::process::Stdio;
-    use tauri::{AppHandle, Emitter};
+    use super::{copy_image, decode_qr, emit_cancelled, emit_result, emit_text, NO_QR};
+    use tauri::AppHandle;
     use tokio::process::Command;
 
     async fn which(bin: &str) -> bool {
@@ -518,90 +534,63 @@ mod external_capture {
         }
     }
 
-    fn copy_image_file_to_clipboard(app: &AppHandle, path: &std::path::Path) -> bool {
-        use tauri_plugin_clipboard_manager::ClipboardExt;
-        let Ok(img) = image::open(path) else { return false };
-        let rgba = img.to_rgba8();
-        let (w, h) = (rgba.width(), rgba.height());
-        let tauri_img = tauri::image::Image::new_owned(rgba.into_raw(), w, h);
-        app.clipboard().write_image(&tauri_img).is_ok()
+    /// Foto de toda la pantalla, sin preguntar nada; no todas las herramientas lo
+    /// permiten.
+    async fn grab_screen_to_file(g: Grabber, path: &std::path::Path) -> bool {
+        let (bin, args): (&str, &[&str]) = match g {
+            Grabber::Screencapture => ("screencapture", &["-x"]),
+            Grabber::Spectacle => ("spectacle", &["-b", "-n", "-f", "-o"]),
+            Grabber::GnomeScreenshot => ("gnome-screenshot", &["-f"]),
+            Grabber::GrimSlurp => ("grim", &[]),
+            Grabber::Maim => ("maim", &[]),
+            Grabber::Scrot => ("scrot", &["-o"]),
+            Grabber::ImageMagick => ("import", &["-window", "root"]),
+            Grabber::Flameshot => return false,
+        };
+        let mut c = Command::new(bin);
+        c.args(args).arg(path);
+        run_quiet(c).await && path.exists()
     }
 
-    fn emit_result(app: &AppHandle, ok: bool, mode: &str, text: Option<String>, error: Option<String>) {
-        let _ = app.emit(
-            "sys-capture-result",
-            serde_json::json!({ "ok": ok, "mode": mode, "text": text, "error": error }),
-        );
+    fn read_qr_file(path: &std::path::Path) -> Result<String, String> {
+        let img = image::open(path).map_err(|e| format!("No se pudo leer la captura: {e}"))?.to_luma8();
+        decode_qr(&img).ok_or_else(|| NO_QR.to_string())
     }
 
     pub async fn start(app: AppHandle, mode: String) -> Result<(), String> {
-        // El modo llega por IPC: solo se aceptan los valores conocidos.
-        if !matches!(mode.as_str(), "screenshot" | "ocr" | "qr") {
-            return Err(format!("Modo de captura desconocido: {mode}"));
-        }
         let Some(grabber) = detect_grabber().await else {
-            let err = "No se encontró ninguna herramienta de captura. Instala una: spectacle (KDE), gnome-screenshot (GNOME), grim y slurp (Sway, Hyprland), flameshot, maim o scrot".to_string();
-            emit_result(&app, false, &mode, None, Some(err.clone()));
-            return Err(err);
+            return Err("No se encontró ninguna herramienta de captura. Instala una: spectacle (KDE), gnome-screenshot (GNOME), grim y slurp (Sway, Hyprland), flameshot, maim o scrot".to_string());
         };
-
-        if mode == "screenshot" && grabber == Grabber::Spectacle {
-            // -c: copiar directo al portapapeles, sin pasar por archivo.
-            let status = Command::new("spectacle")
-                .args(["-b", "-n", "-r", "-c"])
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .stdin(Stdio::null())
-                .status()
-                .await;
-            let ok = status.map(|s| s.success()).unwrap_or(false);
-            // Si se canceló (Escape) no hay "error" real que mostrar: mismo
-            // criterio que el frontend usa para Windows.
-            emit_result(&app, ok, "screenshot", None, None);
-            return Ok(());
-        }
-
-        // El resto de casos necesita el archivo de verdad: OCR y QR lo leen,
-        // y con las demás herramientas la captura se copia desde él.
         let tmp_path = super::temp_capture_path("alejo-cap");
-        let spawned_ok = grab_region_to_file(grabber, &tmp_path).await;
-        if !spawned_ok || !tmp_path.exists() {
+
+        // Si ya hay un código QR a la vista, se lee sin pedir que se seleccione.
+        if mode == "qr" && grab_screen_to_file(grabber, &tmp_path).await {
+            let found = read_qr_file(&tmp_path);
             let _ = std::fs::remove_file(&tmp_path);
-            emit_result(&app, false, &mode, None, Some("Se canceló la selección".to_string()));
+            if let Ok(text) = found {
+                emit_text(&app, "qr", Ok(text));
+                return Ok(());
+            }
+        }
+
+        if !grab_region_to_file(grabber, &tmp_path).await || !tmp_path.exists() {
+            let _ = std::fs::remove_file(&tmp_path);
+            emit_cancelled(&app, &mode);
             return Ok(());
         }
 
-        if mode == "screenshot" {
-            let copied = copy_image_file_to_clipboard(&app, &tmp_path);
-            let _ = std::fs::remove_file(&tmp_path);
-            emit_result(&app, copied, "screenshot", None, if copied { None } else { Some("No se pudo copiar la captura al portapapeles".to_string()) });
-            return Ok(());
+        match mode.as_str() {
+            "screenshot" => {
+                let copied = image::open(&tmp_path)
+                    .map_err(|e| format!("No se pudo leer la captura: {e}"))
+                    .and_then(|img| copy_image(&app, img.to_rgba8()));
+                emit_result(&app, &mode, copied.map(|_| None));
+            }
+            "qr" => emit_text(&app, &mode, read_qr_file(&tmp_path)),
+            _ => emit_text(&app, &mode, ocr_file(&tmp_path).await),
         }
-
-        let result: Result<String, String> =
-            if mode == "qr" { decode_qr_file(&tmp_path) } else { ocr_file(&tmp_path).await };
         let _ = std::fs::remove_file(&tmp_path);
-
-        match result {
-            Ok(text) => {
-                use tauri_plugin_clipboard_manager::ClipboardExt;
-                let _ = app.clipboard().write_text(text.clone());
-                emit_result(&app, true, &mode, Some(text), None);
-            }
-            Err(e) => emit_result(&app, false, &mode, None, Some(e)),
-        }
         Ok(())
-    }
-
-    fn decode_qr_file(path: &std::path::Path) -> Result<String, String> {
-        let img = image::open(path).map_err(|e| format!("No se pudo leer la captura: {e}"))?.to_luma8();
-        let mut prepared = rqrr::PreparedImage::prepare(img);
-        for grid in prepared.detect_grids() {
-            if let Ok((_, content)) = grid.decode() {
-                return Ok(content);
-            }
-        }
-        Err("No se encontró ningún código QR en la selección".to_string())
     }
 
     async fn ocr_file(path: &std::path::Path) -> Result<String, String> {
@@ -690,62 +679,36 @@ fn crop_bgra(src: &[u8], src_w: i32, src_h: i32, x: i32, y: i32, w: i32, h: i32)
     out
 }
 
-#[derive(Serialize)]
-pub struct CaptureResult {
-    pub mode: String,
-    pub text: Option<String>, // resultado de OCR/QR, si aplica
-}
-
 #[tauri::command]
-pub async fn cap_finish_region_capture(app: AppHandle, x: i32, y: i32, w: i32, h: i32) -> Result<CaptureResult, String> {
+pub async fn cap_finish_region_capture(app: AppHandle, x: i32, y: i32, w: i32, h: i32) -> Result<(), String> {
     #[cfg(windows)]
     {
-        let frozen = {
-            let mut g = FROZEN.lock().map_err(|_| "lock envenenado".to_string())?;
-            g.take()
-        };
-        cap_close_windows(&app);
+        let frozen = FROZEN.lock().map_err(|_| "lock envenenado".to_string())?.take();
+        close_overlays(&app);
         let Some(frozen) = frozen else { return Err("No hay ninguna captura en curso".to_string()) };
-        if w < 4 || h < 4 {
-            return Err("La selección es demasiado pequeña".to_string());
-        }
-        let local_x = x - frozen.origin_x;
-        let local_y = y - frozen.origin_y;
-        let crop = crop_bgra(&frozen.raw, frozen.width, frozen.height, local_x, local_y, w, h);
-
-        // La ventana de selección ya está cerrada: el resultado se envía a la
-        // principal.
-        let result: Result<CaptureResult, String> = match frozen.mode.as_str() {
+        let crop = crop_bgra(&frozen.raw, frozen.width, frozen.height, x - frozen.origin_x, y - frozen.origin_y, w, h);
+        match frozen.mode.as_str() {
             "qr" => {
-                let text = decode_qr(&crop, w, h);
-                if let Some(t) = &text {
-                    let _ = clip::copy_text(t);
-                }
-                match text {
-                    Some(t) => Ok(CaptureResult { mode: "qr".to_string(), text: Some(t) }),
-                    None => Err("No se encontró ningún código QR en la selección".to_string()),
-                }
+                let text = gray_from_bgra(&crop, w, h).and_then(|img| decode_qr(&img).ok_or_else(|| NO_QR.to_string()));
+                restore_main(&app);
+                emit_text(&app, "qr", text);
             }
-            "ocr" => match ocr_recognize(&crop, w, h).await {
-                Ok(text) => {
-                    let _ = clip::copy_text(&text);
-                    Ok(CaptureResult { mode: "ocr".to_string(), text: Some(text) })
-                }
-                Err(e) => Err(e),
-            },
-            _ => match clip::copy_image(&crop, w, h) {
-                Ok(()) => Ok(CaptureResult { mode: "screenshot".to_string(), text: None }),
-                Err(e) => Err(e),
-            },
-        };
-        let _ = app.emit(
-            "sys-capture-result",
-            match &result {
-                Ok(r) => serde_json::json!({ "ok": true, "mode": r.mode, "text": r.text }),
-                Err(e) => serde_json::json!({ "ok": false, "mode": frozen.mode, "error": e }),
-            },
-        );
-        result
+            "ocr" => {
+                // El reconocimiento tarda: la ventana vuelve antes para que se vea.
+                restore_main(&app);
+                let text = match rgba_from_bgra(&crop, w, h) {
+                    Ok(img) => ocr_recognize(img).await,
+                    Err(e) => Err(e),
+                };
+                emit_text(&app, "ocr", text);
+            }
+            _ => {
+                let copied = rgba_from_bgra(&crop, w, h).and_then(|img| copy_image(&app, img));
+                restore_main(&app);
+                emit_result(&app, "screenshot", copied.map(|_| None));
+            }
+        }
+        Ok(())
     }
     #[cfg(not(windows))]
     {
@@ -757,15 +720,18 @@ pub async fn cap_finish_region_capture(app: AppHandle, x: i32, y: i32, w: i32, h
 #[tauri::command]
 pub async fn cap_cancel(app: AppHandle) -> Result<(), String> {
     #[cfg(windows)]
-    if let Ok(mut g) = FROZEN.lock() {
-        *g = None;
+    let mode = FROZEN.lock().ok().and_then(|g| g.as_ref().map(|f| f.mode.clone()));
+    discard_capture(&app);
+    restore_main(&app);
+    #[cfg(windows)]
+    if let Some(mode) = mode {
+        emit_cancelled(&app, &mode);
     }
-    cap_close_windows(&app);
     Ok(())
 }
 
-fn cap_close_windows(app: &AppHandle) {
-    let labels = { CAPTURE_WINDOWS.lock().map(|mut g| std::mem::take(&mut *g)).unwrap_or_default() };
+fn close_overlays(app: &AppHandle) {
+    let labels = CAPTURE_WINDOWS.lock().map(|mut g| std::mem::take(&mut *g)).unwrap_or_default();
     for label in labels {
         if let Some(w) = app.get_webview_window(&label) {
             let _ = w.close();
@@ -773,62 +739,42 @@ fn cap_close_windows(app: &AppHandle) {
     }
 }
 
+fn discard_capture(app: &AppHandle) {
+    #[cfg(windows)]
+    if let Ok(mut g) = FROZEN.lock() {
+        *g = None;
+    }
+    close_overlays(app);
+}
+
 pub fn cleanup_on_exit(app: &AppHandle) {
-    cap_close_windows(app);
+    close_overlays(app);
 }
 
-// ══════════════════════════════════════════════════════════════════════════
-//  Código QR -- decodificado en el propio proceso (crate `rqrr`), nada sale
-//  de la máquina.
-// ══════════════════════════════════════════════════════════════════════════
+// ── Reconocimiento de texto en Windows ──
+// Windows.Media.Ocr a través de PowerShell; la API solo lee desde un archivo.
 #[cfg(windows)]
-fn decode_qr(bgra_topdown: &[u8], w: i32, h: i32) -> Option<String> {
-    let mut luma = image::GrayImage::new(w as u32, h as u32);
-    for y in 0..h as u32 {
-        for x in 0..w as u32 {
-            let i = ((y as usize * w as usize) + x as usize) * 4;
-            if i + 3 >= bgra_topdown.len() {
-                continue;
-            }
-            let (b, g, r) = (bgra_topdown[i] as f32, bgra_topdown[i + 1] as f32, bgra_topdown[i + 2] as f32);
-            let l = (0.11 * b + 0.59 * g + 0.3 * r).round() as u8;
-            luma.put_pixel(x, y, image::Luma([l]));
-        }
-    }
-    let mut img = rqrr::PreparedImage::prepare(luma);
-    let grids = img.detect_grids();
-    for grid in grids {
-        if let Ok((_, content)) = grid.decode() {
-            return Some(content);
-        }
-    }
-    None
-}
-
-// ══════════════════════════════════════════════════════════════════════════
-//  OCR -- Windows.Media.Ocr vía PowerShell (WinRT). Escribe la selección a
-//  un PNG TEMPORAL (único intermedio que toca el disco en toda esta
-//  herramienta) solo porque la API de OCR necesita un StorageFile/stream
-//  para leer la imagen -- se borra apenas termina, éxito o error.
-// ══════════════════════════════════════════════════════════════════════════
-#[cfg(windows)]
-async fn ocr_recognize(bgra_topdown: &[u8], w: i32, h: i32) -> Result<String, String> {
-    let data_url = png_data_url(bgra_topdown, w, h)?;
-    let b64 = data_url.trim_start_matches("data:image/png;base64,");
-    let png_bytes = {
-        use base64::Engine as _;
-        base64::engine::general_purpose::STANDARD.decode(b64).map_err(|e| e.to_string())?
+async fn ocr_recognize(img: image::RgbaImage) -> Result<String, String> {
+    // El motor falla con letra pequeña y rechaza imágenes enormes.
+    let (w, h) = img.dimensions();
+    let longest = w.max(h);
+    let factor = if longest > 2600 { 2600.0 / longest as f32 } else if longest < 1200 { 2.0 } else { 1.0 };
+    let img = if factor == 1.0 {
+        img
+    } else {
+        image::imageops::resize(&img, (w as f32 * factor) as u32, (h as f32 * factor) as u32, image::imageops::FilterType::CatmullRom)
     };
     let tmp_path = temp_capture_path("alejo-ocr");
-    std::fs::write(&tmp_path, &png_bytes).map_err(|e| e.to_string())?;
+    img.save(&tmp_path).map_err(|e| e.to_string())?;
     let path_str = tmp_path.to_string_lossy().replace('\'', "''");
 
     let script = format!(
         r#"
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 try {{
     Add-Type -AssemblyName System.Runtime.WindowsRuntime
-    $asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {{ $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetGenericArguments().Count -eq 1 }})[0]
+    $asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {{ $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' }})[0]
     function Await($WinRtTask, $ResultType) {{
         $asTask = $asTaskGeneric.MakeGenericMethod($ResultType)
         $netTask = $asTask.Invoke($null, @($WinRtTask))
@@ -843,9 +789,10 @@ try {{
     $decoder = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
     $bitmap = Await ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
     $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
-    if (-not $engine) {{ "ERROR:No hay ningún paquete de idioma de OCR instalado (Configuración > Hora e idioma > Idioma y región)"; exit }}
+    if (-not $engine) {{ "ERROR:No hay ningún paquete de idioma con reconocimiento de texto instalado (Configuración > Hora e idioma > Idioma y región)"; exit }}
     $result = Await ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
-    $result.Text
+    $result.Lines | ForEach-Object {{ $_.Text }}
+    $stream.Dispose()
 }} catch {{
     "ERROR:" + $_.Exception.Message
 }}
@@ -854,12 +801,40 @@ try {{
     let out = run_powershell(&script).await;
     let _ = std::fs::remove_file(&tmp_path);
     let out = out?;
-    let trimmed = out.trim();
-    if trimmed.starts_with("ERROR:") {
-        return Err(trimmed.trim_start_matches("ERROR:").trim().to_string());
+    let text = out.trim().trim_start_matches('\u{feff}');
+    if let Some(message) = text.strip_prefix("ERROR:") {
+        return Err(message.trim().to_string());
     }
-    if trimmed.is_empty() {
+    if text.is_empty() {
         return Err("No se reconoció ningún texto en la selección".to_string());
     }
-    Ok(trimmed.to_string())
+    Ok(text.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn render(text: &str, module: u32, quiet: u32) -> image::GrayImage {
+        let code = qrcode::QrCode::new(text).unwrap();
+        let side = code.width() as u32;
+        let dark = code.to_colors();
+        image::GrayImage::from_fn((side + 2 * quiet) * module, (side + 2 * quiet) * module, |x, y| {
+            let (mx, my) = ((x / module).wrapping_sub(quiet), (y / module).wrapping_sub(quiet));
+            let on = mx < side && my < side && dark[(my * side + mx) as usize] == qrcode::Color::Dark;
+            image::Luma([if on { 0 } else { 255 }])
+        })
+    }
+
+    #[test]
+    fn reads_tight_small_and_inverted_codes() {
+        let text = "https://example.com/atelier";
+        assert_eq!(decode_qr(&render(text, 6, 4)).as_deref(), Some(text));
+        assert_eq!(decode_qr(&render(text, 6, 0)).as_deref(), Some(text), "sin margen");
+        assert_eq!(decode_qr(&render(text, 2, 1)).as_deref(), Some(text), "pequeño");
+        let mut inverted = render(text, 6, 4);
+        image::imageops::invert(&mut inverted);
+        assert_eq!(decode_qr(&inverted).as_deref(), Some(text), "invertido");
+        assert_eq!(decode_qr(&image::GrayImage::from_pixel(200, 200, image::Luma([255]))), None);
+    }
 }

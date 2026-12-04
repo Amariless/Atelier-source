@@ -2,203 +2,175 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<!-- Sin el charset explícito las tildes salen como mojibake. -->
-<title>Sistema: seleccionar región</title>
+<!-- Superposición de captura, una por monitor (herramienta Sistema). capture.rs
+     le inyecta window.__CAPTURE__ con la foto del monitor, su posición y tamaño
+     en píxeles físicos y qué hacer con lo elegido. -->
+<title>Atelier: captura</title>
 <style>
-  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; cursor: crosshair; -webkit-user-select: none; user-select: none; background: #000; }
-  #bg { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #000; cursor: crosshair; -webkit-user-select: none; user-select: none; font-family: "Segoe UI", system-ui, sans-serif; }
+  body { --mode: #4da3ff; }
+  body[data-mode="ocr"] { --mode: #f5a524; }
+  body[data-mode="qr"] { --mode: #3fcf6a; }
+  body.pick-window { cursor: pointer; }
+  #bg { position: fixed; inset: 0; width: 100%; height: 100%; }
   #dim { position: fixed; inset: 0; background: rgba(0,0,0,.45); pointer-events: none; }
-  #sel {
-    position: fixed; border: 1.5px solid #f0a500;
-    box-shadow: 0 0 0 4000px rgba(0,0,0,.45);
-    display: none; pointer-events: none;
-  }
-  #win-highlight {
-    position: fixed; border: 2px solid #f0a500;
-    background: rgba(240,165,0,.12);
-    display: none; pointer-events: none;
-  }
-  /* El selector de modo va arriba y el texto de ayuda debajo, sin solaparse. */
-  #hint {
-    position: fixed; top: 64px; left: 50%; transform: translateX(-50%);
-    background: rgba(20,20,20,.85); color: #eee; padding: 8px 16px; border-radius: 8px;
-    font-family: 'Segoe UI', sans-serif; font-size: 13px; pointer-events: none;
-    border: 1px solid rgba(255,255,255,.15); white-space: nowrap;
-  }
-  #dims {
-    position: fixed; padding: 2px 7px; background: #f0a500; color: #111;
-    font-family: 'Consolas', monospace; font-size: 11px; font-weight: 700;
-    border-radius: 4px; display: none; pointer-events: none;
-  }
-  #mode-picker {
-    position: fixed; top: 18px; left: 50%; transform: translateX(-50%);
-    display: flex; gap: 4px; padding: 4px;
-    background: rgba(20,20,20,.9); border: 1px solid rgba(255,255,255,.15);
-    border-radius: 10px; font-family: 'Segoe UI', sans-serif;
-    pointer-events: auto; cursor: default;
-  }
-  #mode-picker button {
-    padding: 6px 14px; border-radius: 7px; border: none; cursor: pointer;
-    background: transparent; color: #ccc; font-size: 12px; font-weight: 600;
-  }
-  #mode-picker button.active { background: #f0a500; color: #111; }
-  #mode-picker button:hover:not(.active) { background: rgba(255,255,255,.08); }
+  #frame { position: fixed; inset: 0; border: 3px solid var(--mode); pointer-events: none; }
+  #box { position: fixed; display: none; border: 2px solid var(--mode); box-shadow: 0 0 0 100vmax rgba(0,0,0,.45); pointer-events: none; }
+  body.selecting #dim { display: none; }
+  body.selecting #box { display: block; }
+  #dims { position: fixed; display: none; padding: 2px 7px; border-radius: 4px; background: var(--mode); color: #101114; font: 700 11px Consolas, monospace; pointer-events: none; }
+  #bar { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 8px; cursor: default; }
+  #tools { display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 14px; border-radius: 12px; background: #16171b; color: #fff; box-shadow: 0 10px 30px rgba(0,0,0,.45); white-space: nowrap; }
+  #title { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; }
+  #title svg { color: var(--mode); }
+  svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  #picker { display: flex; gap: 2px; padding: 3px; border-radius: 9px; background: rgba(255,255,255,.08); }
+  button { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: none; border-radius: 7px; background: transparent; color: #e4e5ea; font-family: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+  button:hover { background: rgba(255,255,255,.12); }
+  button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+  button[aria-pressed="true"] { background: var(--mode); color: #101114; }
+  #cancel:hover { background: #c42b1c; color: #fff; }
+  #hint { padding: 6px 12px; border-radius: 8px; background: #16171b; color: #e4e5ea; font-size: 12px; pointer-events: none; }
 </style>
 </head>
 <body>
-<img id="bg">
+<img id="bg" alt="" draggable="false">
 <div id="dim"></div>
-<div id="sel"></div>
-<div id="win-highlight"></div>
+<div id="box"></div>
+<div id="frame"></div>
 <div id="dims"></div>
-<div id="mode-picker">
-  <button type="button" id="mode-region">Región</button>
-  <button type="button" id="mode-window">Ventana</button>
+<div id="bar">
+  <div id="tools">
+    <span id="title"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="title-icon"/></svg><span id="title-text"></span></span>
+    <div id="picker">
+      <button type="button" data-pick="region" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/></svg>Región</button>
+      <button type="button" data-pick="window" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18"/></svg>Ventana</button>
+      <button type="button" id="full"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M9 21h6M12 17v4"/></svg>Pantalla completa</button>
+    </div>
+    <button type="button" id="cancel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>Cancelar</button>
+  </div>
+  <div id="hint"></div>
 </div>
-<div id="hint"></div>
 <script>
 (function () {
-  var bg = document.getElementById('bg');
-  var dim = document.getElementById('dim');
-  var sel = document.getElementById('sel');
-  var winHi = document.getElementById('win-highlight');
-  var dims = document.getElementById('dims');
-  var hint = document.getElementById('hint');
-  var modeRegionBtn = document.getElementById('mode-region');
-  var modeWindowBtn = document.getElementById('mode-window');
+  var cap = window.__CAPTURE__ || { background: "", x: 0, y: 0, width: window.innerWidth, height: window.innerHeight, mode: "screenshot" };
+  var invoke = window.__TAURI__.core.invoke;
+  var $ = function (id) { return document.getElementById(id); };
+  var box = $("box"), dims = $("dims"), hint = $("hint"), bar = $("bar");
 
-  bg.src = window.__ALEJO_CAPTURE_BG__ || '';
-  var pos = window.__ALEJO_CAPTURE_POS__ || { x: 0, y: 0 };
-  var sf = window.__ALEJO_CAPTURE_SF__ || 1;
-  var captureMode = window.__ALEJO_CAPTURE_MODE__ || 'screenshot'; // screenshot|ocr|qr (QUÉ hacer con lo elegido)
-
-  // "pickMode" (región vs ventana) es distinto de "captureMode" (qué
-  // hacer con lo elegido) -- se comparte entre las ventanas de los
-  // distintos monitores vía localStorage + el evento "storage" nativo
-  // (dispara solo, y solo, en las OTRAS ventanas que lo escuchan -- mismo
-  // truco que ya usa Settings para sincronizar el tema entre ventanas).
-  var PICK_MODE_KEY = 'alejo-capture-pick-mode';
-  var pickMode = localStorage.getItem(PICK_MODE_KEY) || 'region';
-
-  var HINTS = {
-    screenshot: { region: 'Arrastra para elegir la zona a copiar', window: 'Pasa el mouse sobre una ventana y haz clic para copiarla' },
-    ocr: { region: 'Arrastra sobre el texto a reconocer', window: 'Pasa el mouse sobre una ventana y haz clic para leer su texto' },
-    qr: { region: 'Arrastra sobre el código QR', window: 'Pasa el mouse sobre una ventana y haz clic para leer su código' },
+  var MODES = {
+    screenshot: { title: "Capturar imagen", icon: "M4 8h3l2-3h6l2 3h3v11H4zM12 16a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z",
+      region: "Arrastra para marcar la zona que quieres copiar", window: "Haz clic en la ventana que quieres copiar", done: "Copiando…" },
+    ocr: { title: "Leer texto", icon: "M5 7V5h14v2M12 5v14M9 19h6",
+      region: "Arrastra sobre el texto que quieres leer", window: "Haz clic en la ventana que tiene el texto", done: "Leyendo el texto…" },
+    qr: { title: "Escanear código QR", icon: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 20h2",
+      region: "No se vio ningún código: arrastra para marcarlo", window: "Haz clic en la ventana que muestra el código", done: "Buscando el código…" }
   };
-  function updateHint() {
-    var h = HINTS[captureMode] || HINTS.screenshot;
-    hint.textContent = (pickMode === 'window' ? h.window : h.region) + ' -- Esc para cancelar';
+  var mode = MODES[cap.mode] ? cap.mode : "screenshot";
+  var info = MODES[mode];
+  document.body.dataset.mode = mode;
+  $("title-text").textContent = info.title;
+  $("title-icon").setAttribute("d", info.icon);
+  $("bg").src = cap.background;
+
+  // El modo de selección se recuerda y se comparte entre los monitores.
+  var PICK_KEY = "atelier-capture-pick";
+  var pick = "region";
+  try { if (localStorage.getItem(PICK_KEY) === "window") pick = "window"; } catch (e) {}
+
+  var windows = [], hovered = null, start = null, done = false;
+  invoke("cap_list_windows").then(function (list) { windows = list || []; });
+
+  // De píxeles de la página a píxeles físicos del escritorio.
+  function factor() { return cap.width / window.innerWidth; }
+
+  function showBox(x, y, w, h) {
+    document.body.classList.add("selecting");
+    box.style.left = x + "px"; box.style.top = y + "px";
+    box.style.width = w + "px"; box.style.height = h + "px";
+  }
+  function hideBox() {
+    document.body.classList.remove("selecting");
+    dims.style.display = "none";
   }
 
-  function applyPickMode() {
-    modeRegionBtn.classList.toggle('active', pickMode === 'region');
-    modeWindowBtn.classList.toggle('active', pickMode === 'window');
-    sel.style.display = 'none';
-    dims.style.display = 'none';
-    winHi.style.display = 'none';
-    document.body.style.cursor = pickMode === 'window' ? 'pointer' : 'crosshair';
-    updateHint();
+  function setPick(next) {
+    pick = next;
+    start = null; hovered = null; hideBox();
+    document.body.classList.toggle("pick-window", pick === "window");
+    document.querySelectorAll("[data-pick]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.pick === pick)); });
+    hint.textContent = info[pick] + " · Esc o clic derecho cancela";
   }
-  modeRegionBtn.onclick = function () { pickMode = 'region'; localStorage.setItem(PICK_MODE_KEY, pickMode); applyPickMode(); };
-  modeWindowBtn.onclick = function () { pickMode = 'window'; localStorage.setItem(PICK_MODE_KEY, pickMode); applyPickMode(); };
-  window.addEventListener('storage', function (e) {
-    if (e.key === PICK_MODE_KEY && e.newValue) { pickMode = e.newValue; applyPickMode(); }
+  document.querySelectorAll("[data-pick]").forEach(function (b) {
+    b.onclick = function () {
+      setPick(b.dataset.pick);
+      try { localStorage.setItem(PICK_KEY, pick); } catch (e) {}
+    };
   });
-  applyPickMode();
+  window.addEventListener("storage", function (e) { if (e.key === PICK_KEY && e.newValue) setPick(e.newValue); });
 
-  var invoke = window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke;
-  function call(cmd, args) { try { return invoke(cmd, args || {}); } catch (e) { return Promise.resolve(); } }
-
-  // ── Modo "ventana" -- resaltar la que está bajo el mouse ──────────────
-  var windows = [];
-  function loadWindows() {
-    call('cap_list_windows').then(function (list) { windows = list || []; });
+  function finish(rect) {
+    if (done) return;
+    done = true;
+    hint.textContent = info.done;
+    invoke("cap_finish_region_capture", rect).catch(function (e) { hint.textContent = String(e); done = false; });
   }
-  loadWindows();
+  function cancel() {
+    done = true;
+    invoke("cap_cancel").catch(function () { done = false; });
+  }
+  $("cancel").onclick = cancel;
+  $("full").onclick = function () { finish({ x: cap.x, y: cap.y, w: cap.width, h: cap.height }); };
 
-  function windowUnderCursor(cssX, cssY) {
-    var physX = pos.x + cssX * sf;
-    var physY = pos.y + cssY * sf;
-    for (var i = 0; i < windows.length; i++) {
-      var w = windows[i];
-      if (physX >= w.x && physX <= w.x + w.w && physY >= w.y && physY <= w.y + w.h) return w;
-    }
-    return null;
+  function windowAt(cssX, cssY) {
+    var f = factor(), x = cap.x + cssX * f, y = cap.y + cssY * f;
+    return windows.find(function (w) { return x >= w.x && x < w.x + w.w && y >= w.y && y < w.y + w.h; }) || null;
   }
 
-  var hoveredWindow = null;
-  function updateWindowHighlight(cssX, cssY) {
-    var w = windowUnderCursor(cssX, cssY);
-    hoveredWindow = w;
-    if (!w) { winHi.style.display = 'none'; return; }
-    winHi.style.display = 'block';
-    winHi.style.left = ((w.x - pos.x) / sf) + 'px';
-    winHi.style.top = ((w.y - pos.y) / sf) + 'px';
-    winHi.style.width = (w.w / sf) + 'px';
-    winHi.style.height = (w.h / sf) + 'px';
+  function dragRect(e) {
+    return { x: Math.min(start.x, e.clientX), y: Math.min(start.y, e.clientY), w: Math.abs(e.clientX - start.x), h: Math.abs(e.clientY - start.y) };
   }
 
-  // ── Modo "región" -- arrastrar un rectángulo ───────────────────────────
-  var dragging = false, startX = 0, startY = 0;
-
-  function updateSelRect(curX, curY) {
-    var x = Math.min(startX, curX), y = Math.min(startY, curY);
-    var w = Math.abs(curX - startX), h = Math.abs(curY - startY);
-    sel.style.left = x + 'px'; sel.style.top = y + 'px';
-    sel.style.width = w + 'px'; sel.style.height = h + 'px';
-    dims.textContent = Math.round(w * sf) + ' x ' + Math.round(h * sf);
-    dims.style.left = x + 'px';
-    dims.style.top = Math.max(0, y - 22) + 'px';
-  }
-
-  document.addEventListener('mousedown', function (e) {
-    if (e.button !== 0 || pickMode !== 'region') return;
-    if (e.target.closest('#mode-picker')) return;
-    dragging = true;
-    startX = e.clientX; startY = e.clientY;
-    sel.style.display = 'block';
-    dims.style.display = 'block';
-    updateSelRect(startX, startY);
+  document.addEventListener("mousedown", function (e) {
+    if (done || e.button !== 0 || bar.contains(e.target) || pick !== "region") return;
+    start = { x: e.clientX, y: e.clientY };
   });
 
-  document.addEventListener('mousemove', function (e) {
-    if (pickMode === 'window') {
-      updateWindowHighlight(e.clientX, e.clientY);
+  document.addEventListener("mousemove", function (e) {
+    if (done) return;
+    var f = factor();
+    if (pick === "window") {
+      hovered = bar.contains(e.target) ? null : windowAt(e.clientX, e.clientY);
+      if (hovered) showBox((hovered.x - cap.x) / f, (hovered.y - cap.y) / f, hovered.w / f, hovered.h / f);
+      else hideBox();
       return;
     }
-    if (!dragging) return;
-    updateSelRect(e.clientX, e.clientY);
+    if (!start) return;
+    var r = dragRect(e);
+    showBox(r.x, r.y, r.w, r.h);
+    dims.style.display = "block";
+    dims.style.left = r.x + "px";
+    dims.style.top = Math.max(0, r.y - 22) + "px";
+    dims.textContent = Math.round(r.w * f) + " × " + Math.round(r.h * f);
   });
 
-  document.addEventListener('mouseup', function (e) {
-    if (e.target.closest('#mode-picker')) return;
-
-    if (pickMode === 'window') {
-      if (!hoveredWindow) return;
-      hint.textContent = captureMode === 'ocr' ? 'Leyendo texto…' : captureMode === 'qr' ? 'Buscando código QR…' : 'Copiando…';
-      call('cap_finish_region_capture', { x: hoveredWindow.x, y: hoveredWindow.y, w: hoveredWindow.w, h: hoveredWindow.h });
+  document.addEventListener("mouseup", function (e) {
+    if (done || e.button !== 0) return;
+    if (pick === "window") {
+      if (hovered && !bar.contains(e.target)) finish({ x: hovered.x, y: hovered.y, w: hovered.w, h: hovered.h });
       return;
     }
-
-    if (!dragging) return;
-    dragging = false;
-    var x = Math.min(startX, e.clientX), y = Math.min(startY, e.clientY);
-    var w = Math.abs(e.clientX - startX), h = Math.abs(e.clientY - startY);
-    if (w < 4 || h < 4) {
-      sel.style.display = 'none'; dims.style.display = 'none';
-      return;
-    }
-    var globalX = Math.round(pos.x + x * sf);
-    var globalY = Math.round(pos.y + y * sf);
-    var globalW = Math.round(w * sf);
-    var globalH = Math.round(h * sf);
-    hint.textContent = captureMode === 'ocr' ? 'Leyendo texto…' : captureMode === 'qr' ? 'Buscando código QR…' : 'Copiando…';
-    call('cap_finish_region_capture', { x: globalX, y: globalY, w: globalW, h: globalH });
+    if (!start) return;
+    var r = dragRect(e), f = factor();
+    start = null;
+    if (r.w < 4 || r.h < 4) { hideBox(); return; }
+    finish({ x: Math.round(cap.x + r.x * f), y: Math.round(cap.y + r.y * f), w: Math.round(r.w * f), h: Math.round(r.h * f) });
   });
 
-  document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') call('cap_cancel');
-  });
+  document.addEventListener("contextmenu", function (e) { e.preventDefault(); cancel(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") cancel(); });
+
+  setPick(pick);
 })();
 </script>
 </body>

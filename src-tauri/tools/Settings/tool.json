@@ -1,6 +1,6 @@
 {
   "name": "Configuración",
-  "icon": "⚙️",
+  "icon": "sliders",
   "description": "Temas, apariencia y ajustes globales",
   "input": "settings"
 }

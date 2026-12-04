@@ -38,7 +38,7 @@ const S = {
     enabledFields: { album: true, year: true, genre: true, cover: true, lyrics: true, lyrics_sync: true },
     spectrumResults: {},   // path -> SpectrumResult
     spectrumBusy: false,
-    genreList: null,       // caché en memoria de los géneros de la whitelist (genres.json)
+    genreList: null,       // géneros disponibles: {name, category, custom}
 
     // ── Estado de la pestaña "Tamaño" ──
     sizeSort: { col: null, dir: 1 },      // dir: 1 asc, -1 desc
@@ -366,8 +366,8 @@ registerRenderer("metadata", {
 
     <div class="md-field-row">
       <button class="ui-btn pri md-run-btn" id="md-run-update">Actualizar metadatos</button>
-      <button class="ui-btn sm md-btn-secondary" id="md-clear-cache" title="Borra el caché de búsquedas de esta carpeta: la próxima actualización vuelve a buscar todo desde cero, incluso lo que antes no se había encontrado">🗑 Limpiar caché</button>
-      <button class="ui-btn sm md-btn-secondary hidden" id="md-undo-update">↶ Deshacer última actualización</button>
+      <button class="ui-btn sm md-btn-secondary" id="md-clear-cache" title="Borra el caché de búsquedas de esta carpeta: la próxima actualización vuelve a buscar todo desde cero, incluso lo que antes no se había encontrado">${AtelierIcons.svg("trash", "in")} Limpiar caché</button>
+      <button class="ui-btn sm md-btn-secondary hidden" id="md-undo-update">${AtelierIcons.svg("undo", "in")} Deshacer última actualización</button>
     </div>
     <div class="md-update-log" id="md-update-log"></div>
 
@@ -426,7 +426,7 @@ registerRenderer("metadata", {
   <div class="md-modal">
     <div class="md-modal-header">
       <span id="md-modal-title">Letra</span>
-      <button class="md-modal-close" id="md-modal-close">✕</button>
+      <button class="md-modal-close" id="md-modal-close" title="Cerrar" aria-label="Cerrar">${AtelierIcons.svg("x")}</button>
     </div>
     <div class="md-lyrics-editor">
       <div class="md-lyrics-gutter" id="md-lyrics-gutter"><div class="md-lyrics-gutter-line current">1</div></div>
@@ -443,7 +443,7 @@ registerRenderer("metadata", {
   <div class="md-modal">
     <div class="md-modal-header">
       <span id="md-cover-modal-title">Portada</span>
-      <button class="md-modal-close" id="md-cover-modal-close">✕</button>
+      <button class="md-modal-close" id="md-cover-modal-close" title="Cerrar" aria-label="Cerrar">${AtelierIcons.svg("x")}</button>
     </div>
     <div class="md-cover-body">
       <div class="md-cover-preview-wrap">
@@ -454,6 +454,7 @@ registerRenderer("metadata", {
     <div class="md-modal-footer">
       <span class="md-modal-hint">JPG, PNG o WebP · mínimo recomendado 500×500 · Ctrl+V para pegar</span>
       <input type="file" id="md-cover-file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" style="display:none">
+      <button class="ui-btn sm md-btn-secondary md-cover-search" id="md-cover-search">${AtelierIcons.svg("search", "in")} Buscar portada</button>
       <button class="ui-btn sm md-btn-secondary" id="md-cover-paste">Pegar imagen</button>
       <button class="ui-btn sm md-btn-secondary" id="md-cover-load-file">Cargar imagen</button>
       <button class="ui-btn pri md-run-btn" id="md-cover-save" style="padding:8px 20px" disabled>Guardar portada</button>
@@ -465,7 +466,7 @@ registerRenderer("metadata", {
   <div class="md-modal">
     <div class="md-modal-header">
       <span id="md-cover-picker-title">Elegir portada</span>
-      <button class="md-modal-close" id="md-cover-picker-close">✕</button>
+      <button class="md-modal-close" id="md-cover-picker-close" title="Cerrar" aria-label="Cerrar">${AtelierIcons.svg("x")}</button>
     </div>
     <div class="md-cover-picker-body" id="md-cover-picker-body"></div>
   </div>
@@ -475,7 +476,7 @@ registerRenderer("metadata", {
   <div class="md-modal md-modal-wide">
     <div class="md-modal-header">
       <span id="md-song-picker-title">Elegir fuente</span>
-      <button class="md-modal-close" id="md-song-picker-close">✕</button>
+      <button class="md-modal-close" id="md-song-picker-close" title="Cerrar" aria-label="Cerrar">${AtelierIcons.svg("x")}</button>
     </div>
     <div class="md-song-picker-body" id="md-song-picker-body"></div>
   </div>
@@ -485,12 +486,13 @@ registerRenderer("metadata", {
   <div class="md-modal">
     <div class="md-modal-header">
       <span id="md-genre-modal-title">Elegir género</span>
-      <button class="md-modal-close" id="md-genre-modal-close">✕</button>
+      <button class="md-modal-close" id="md-genre-modal-close" title="Cerrar" aria-label="Cerrar">${AtelierIcons.svg("x")}</button>
     </div>
-    <div class="md-modal-search-wrap">
-      <input class="ui-inp md-search-inp" id="md-genre-search" type="text" placeholder="🔍 Buscar género…" autocomplete="off">
+    <div class="md-genre-tools">
+      <div class="ui-inp md-genre-field">${AtelierIcons.svg("search")}<input id="md-genre-search" type="search" placeholder="Buscar un género o escribir uno nuevo…" autocomplete="off" spellcheck="false" maxlength="40" aria-label="Buscar o crear género"></div>
+      <button type="button" class="ui-btn sm md-btn-secondary" id="md-genre-add" disabled>${AtelierIcons.svg("plus", "in")} Añadir</button>
     </div>
-    <div class="md-modal-body" id="md-genre-modal-body"></div>
+    <div class="md-modal-body md-genre-body" id="md-genre-modal-body"></div>
   </div>
 </div>
 `;
@@ -575,11 +577,13 @@ registerRenderer("metadata", {
     };
     const setCounter = (id, val) => { const e=q("#"+id); if(e) e.textContent=val; };
     const incCounter = (id)      => { const e=q("#"+id); if(e) e.textContent=(parseInt(e.textContent)||0)+1; };
-    const logLine = (text, cls="") => {
+    const logLine = (text, cls="", icon) => {
         const log = q("#md-update-log");
         if (!log) return;
         const row = ce("div", "md-log-row" + (cls ? " "+cls : ""));
-        row.textContent = text;
+        const name = icon || { success: "check", error: "x" }[cls];
+        if (name) row.innerHTML = AtelierIcons.svg(name, "in") + " ";
+        row.append(text);
         log.appendChild(row);
         while (log.children.length > 200) log.removeChild(log.firstChild);
         log.scrollTop = log.scrollHeight;
@@ -591,9 +595,9 @@ registerRenderer("metadata", {
         if (!folder) return;
 
         let eng;
-        try { eng = Engine(); } catch(e) { logLine(`✗ ${e.message}`, "error"); return; }
+        try { eng = Engine(); } catch(e) { logLine(e.message, "error"); return; }
         if (!eng.fsAvailable()) {
-            logLine("✗ invoke() no está disponible: revisa que main.js esté cargado correctamente.", "error");
+            logLine("invoke() no está disponible: revisa que main.js esté cargado correctamente.", "error");
             return;
         }
 
@@ -631,7 +635,7 @@ registerRenderer("metadata", {
         try {
             await eng.updateFolder(folder, { mode: "online", workers: workersVal, forceFields }, (msg) => onEngineEvent(msg, { setProgress, setCounter, incCounter, logLine }));
         } catch(e) {
-            logLine(`✗ Error: ${e.message || e}`, "error");
+            logLine(`Error: ${e.message || e}`, "error");
             updateErr = e;
         }
 
@@ -657,9 +661,9 @@ registerRenderer("metadata", {
         S.busy = true; updateRunBtn();
         try {
             const r = await invoke("md_undo_last_update", { folder });
-            logLine(`↶ Deshecho: ${r.restored} restaurado(s), ${r.unchanged} sin cambios${r.failed ? `, ${r.failed} con error` : ""}`, r.failed ? "error" : "success");
+            logLine(`Deshecho: ${r.restored} restaurado(s), ${r.unchanged} sin cambios${r.failed ? `, ${r.failed} con error` : ""}`, r.failed ? "error" : "success", "undo");
         } catch (e) {
-            logLine(`✗ ${e.message || e}`, "error");
+            logLine(String(e.message || e), "error");
         }
         S.busy = false; updateRunBtn();
     };
@@ -675,12 +679,12 @@ registerRenderer("metadata", {
         btn.textContent = "Borrando…";
         try {
             await invoke("md_clear_cache", { folder });
-            btn.textContent = "✓ Caché borrado";
+            btn.innerHTML = `${AtelierIcons.svg("check", "in")} Caché borrado`;
         } catch(e) {
-            btn.textContent = "✗ Error";
+            btn.innerHTML = `${AtelierIcons.svg("x", "in")} Error`;
             console.error("md_clear_cache:", e);
         }
-        setTimeout(() => { btn.textContent = "🗑 Limpiar caché"; btn.disabled = S.busy; }, 2200);
+        setTimeout(() => { btn.innerHTML = `${AtelierIcons.svg("trash", "in")} Limpiar caché`; btn.disabled = S.busy; }, 2200);
     };
 
     q("#md-run-scan").onclick = async () => {
@@ -768,6 +772,7 @@ registerRenderer("metadata", {
     // son los bytes reales que el navegador tenga en el portapapeles, sin
     // pasar por guardar-a-disco-y-volver-a-cargar (que igual no perdería
     // calidad, pero esto ahorra el paso).
+    q("#md-cover-search").onclick = () => searchCoverFromEditor();
     q("#md-cover-paste").onclick = () => pasteCoverFromClipboard();
     // Ctrl+V directo -- un <div> normal no recibe eventos "paste" salvo
     // que tenga el foco (y no lo tiene, no es un campo de texto), así que
@@ -787,7 +792,15 @@ registerRenderer("metadata", {
     q("#md-song-picker-close").onclick = () => closeSongPicker("closed");
 
     q("#md-genre-modal-close").onclick = () => q("#md-genre-modal").classList.add("hidden");
-    q("#md-genre-search").oninput = function() { renderGenreList(S.genreList || [], this.value); };
+    q("#md-genre-search").oninput = renderGenreList;
+    q("#md-genre-search").onkeydown = onGenreSearchKey;
+    q("#md-genre-add").onclick = () => addCustomGenre();
+    q("#md-genre-modal-body").onclick = e => {
+        const remove = e.target.closest("[data-remove]");
+        if (remove) { removeCustomGenre(remove.dataset.remove); return; }
+        const chip = e.target.closest("[data-genre]");
+        if (chip) applyGenreChoice(chip.dataset.genre);
+    };
   },
 
   onOutput() {},
@@ -811,7 +824,7 @@ function onEngineEvent(msg, helpers) {
             setProgress(msg.done, msg.total);
             return;
         case "processing":
-            logLine(`⟳ ${msg.file}`, "dim");
+            logLine(msg.file, "dim", "refresh");
             return;
         case "updated": {
             const d = msg.details || {};
@@ -822,7 +835,7 @@ function onEngineEvent(msg, helpers) {
             if (d.cover)  parts.push("portada");
             if (d.lyrics) parts.push("letra");
             if (d.lyrics_sync) parts.push("letra sincronizada");
-            logLine(`✓ ${msg.artist} - ${msg.title}` + (parts.length ? ` [${parts.join(", ")}]` : ""), "success");
+            logLine(`${msg.artist} - ${msg.title}` + (parts.length ? ` [${parts.join(", ")}]` : ""), "success");
             incCounter("cnt-updated");
             return;
         }
@@ -830,17 +843,17 @@ function onEngineEvent(msg, helpers) {
         // en sí (el resto de los campos se actualiza igual) -- se muestra
         // aparte, sin contar como error ni interrumpir nada.
         case "warning":
-            logLine(`⚠ ${msg.file ? msg.file+": " : ""}${msg.message}`, "dim");
+            logLine(`${msg.file ? msg.file+": " : ""}${msg.message}`, "dim", "alert");
             return;
         case "skip":
             incCounter("cnt-skipped");
             return;
         case "not_found":
-            logLine(`… ${msg.file}: se buscó en línea pero no se encontró nada nuevo`, "dim");
+            logLine(`${msg.file}: se buscó en línea pero no se encontró nada nuevo`, "dim");
             incCounter("cnt-notfound");
             return;
         case "error":
-            logLine(`✗ ${msg.file ? msg.file+": " : ""}${msg.message}`, "error");
+            logLine(`${msg.file ? msg.file+": " : ""}${msg.message}`, "error");
             if (msg.file) incCounter("cnt-errors");
             return;
         case "done": {
@@ -850,7 +863,7 @@ function onEngineEvent(msg, helpers) {
             setCounter("cnt-notfound", c.not_found||0);
             setCounter("cnt-errors", c.error||0);
             setProgress(1,1);
-            logLine(`✓ Completado: ${c.updated} actualizados, ${c.skipped} sin cambios, ${c.not_found||0} sin encontrar, ${c.error} errores`, "success");
+            logLine(`Completado: ${c.updated} actualizados, ${c.skipped} sin cambios, ${c.not_found||0} sin encontrar, ${c.error} errores`, "success");
             return;
         }
     }
@@ -959,7 +972,7 @@ function renderDuplicatesView(body, songs) {
             row.innerHTML = `
                 <span class="md-dup-file" title="${escAttrJs(s.path)}">${escAttrJs(s.file)}</span>
                 <span class="md-dup-meta">${s.bitrate_kbps ? s.bitrate_kbps+" kbps" : "-"} · ${s.size_kb!=null ? fmtSize(s.size_kb) : "-"}</span>
-                ${i===0 ? '<span class="md-dup-tag">mejor calidad</span>' : `<button class="ui-btn sm md-dup-del-btn" data-path="${escAttrJs(s.path)}" title="Eliminar este archivo">🗑 Eliminar</button>`}
+                ${i===0 ? '<span class="md-dup-tag">mejor calidad</span>' : `<button class="ui-btn sm md-dup-del-btn" data-path="${escAttrJs(s.path)}" title="Eliminar este archivo">${AtelierIcons.svg("trash", "in")} Eliminar</button>`}
             `;
             wrap.appendChild(row);
         });
@@ -1087,40 +1100,36 @@ function renderSongs(body, songs, fText, fField, fMiss) {
     table.innerHTML = `<thead><tr>
       <th>Archivo</th><th>Artista</th><th>Título</th>
       <th>Álbum</th><th>Género</th><th>Año</th>
-      <th title="Letra">♪</th><th title="Portada">🖼</th>
+      <th title="Letra" aria-label="Letra">${AtelierIcons.svg("text")}</th><th title="Portada" aria-label="Portada">${AtelierIcons.svg("image")}</th>
     </tr></thead>`;
     const tbody = ce("tbody");
 
     filtered.forEach(song => {
         const tr = ce("tr");
+        const path = escAttr(song.path);
         const val = (v, field) => {
             const hint = (field === "artist" || field === "title")
                 ? "Clic para editar · Clic derecho para buscar info en línea"
                 : "Clic para editar";
             return v
-                ? `<span class="md-cell-val md-editable" data-field="${field}" data-path="${song.path}" title="${hint}">${v}</span>`
-                : `<span class="md-cell-empty md-editable" data-field="${field}" data-path="${song.path}" title="${hint}">✗</span>`;
+                ? `<span class="md-cell-val md-editable" data-field="${field}" data-path="${path}" title="${hint}">${escAttr(v)}</span>`
+                : `<span class="md-cell-empty md-editable" data-field="${field}" data-path="${path}" title="${hint}">${NO_VALUE()}</span>`;
         };
 
-        const coverBtn = song.has_cover
-            ? `<span class="ui-btn sm md-cover-btn md-tag-ok" data-path="${song.path}" title="Ver / cambiar portada" style="cursor:pointer">✓</span>`
-            : `<span class="ui-btn sm md-cover-btn md-tag-no" data-path="${song.path}" title="Añadir portada" style="cursor:pointer">✗</span>`;
-        const lyricsBtn = song.has_lyrics
-            ? `<span class="md-lyrics-btn md-tag-ok" data-path="${song.path}" title="Ver / editar letra" style="cursor:pointer">✓</span>`
-            : `<span class="md-lyrics-btn md-tag-no" data-path="${song.path}" title="Añadir letra" style="cursor:pointer">✗</span>`;
+        const mark = (cls, has, titles) => `<button type="button" class="ui-ib ${cls} ${has ? "md-tag-ok" : "md-tag-no"}" data-path="${path}" title="${titles[has ? 0 : 1]}" aria-label="${titles[has ? 0 : 1]}">${AtelierIcons.svg(has ? "check" : "plus")}</button>`;
+        const coverBtn = mark("md-cover-btn", song.has_cover, ["Ver o cambiar la portada", "Añadir portada"]);
+        const lyricsBtn = mark("md-lyrics-btn", song.has_lyrics, ["Ver o editar la letra", "Añadir letra"]);
 
-        const researchStar = `<span class="md-research-star" data-path="${song.path}" title="Re-buscar y sobreescribir todos los metadatos de esta canción">*</span>`;
+        const researchStar = `<span class="md-research-star" data-path="${path}" title="Volver a buscar y sobrescribir todos los metadatos de esta canción">${AtelierIcons.svg("refresh")}</span>`;
         const undoBtn = S_UNDO.has(song.path)
-            ? `<span class="ui-btn sm md-undo-btn" data-path="${song.path}" title="Deshacer el último cambio en artista/título/álbum/género/año">↩</span>`
+            ? `<span class="md-undo-btn" data-path="${path}" title="Deshacer el último cambio en artista, título, álbum, género o año">${AtelierIcons.svg("undo")}</span>`
             : "";
-        const filenameSpan = `<span class="md-filename-editable" data-path="${song.path}" title="Clic para renombrar el archivo">${song.file}</span>`;
+        const filenameSpan = `<span class="md-filename-editable" data-path="${path}" title="Clic para renombrar el archivo">${escAttr(song.file)}</span>`;
 
-        const genreCell = song.genre
-            ? `<span class="md-cell-val md-genre-pick" data-path="${song.path}" title="Clic para elegir género de la lista">${song.genre}</span>`
-            : `<span class="md-cell-empty md-genre-pick" data-path="${song.path}" title="Clic para elegir género de la lista">✗</span>`;
+        const genreCell = `<span class="${song.genre ? "md-cell-val" : "md-cell-empty"} md-genre-pick" data-path="${path}" title="Clic para elegir género de la lista">${song.genre ? escAttr(song.genre) : NO_VALUE()}</span>`;
 
         tr.innerHTML = `
-          <td class="md-cell-file" title="${song.file}">${researchStar}${undoBtn}${filenameSpan}</td>
+          <td class="md-cell-file" title="${escAttr(song.file)}">${researchStar}${undoBtn}${filenameSpan}</td>
           <td>${val(song.artist,"artist")}</td>
           <td>${val(song.title,"title")}</td>
           <td>${val(song.album,"album")}</td>
@@ -1224,10 +1233,14 @@ function renderSongs(body, songs, fText, fField, fMiss) {
     });
 }
 
+// Marca de una celda sin dato.
+const NO_VALUE = () => AtelierIcons.svg("minus");
+
 function startInlineEdit(el, field, path) {
     if (el.querySelector("input")) return;
-    const original = el.textContent === "✗" ? "" : el.textContent;
+    const original = el.classList.contains("md-cell-empty") ? "" : el.textContent;
     const inp = ce("input","ui-inp md-inline-inp");
+    const show = value => { if (value) el.textContent = value; else el.innerHTML = NO_VALUE(); };
     inp.value = original;
     inp.style.width = Math.max(el.offsetWidth, 80) + "px";
     el.innerHTML = "";
@@ -1236,7 +1249,7 @@ function startInlineEdit(el, field, path) {
 
     const save = async () => {
         const newVal = inp.value.trim();
-        el.textContent = newVal || "✗";
+        show(newVal);
         el.className   = newVal ? "md-cell-val md-editable" : "md-cell-empty md-editable";
         if (newVal !== original) {
             snapshotForUndo(path);
@@ -1250,7 +1263,7 @@ function startInlineEdit(el, field, path) {
     inp.onblur    = save;
     inp.onkeydown = e => {
         if (e.key==="Enter")  { e.preventDefault(); inp.blur(); }
-        if (e.key==="Escape") { el.textContent=original||"✗"; }
+        if (e.key==="Escape") { show(original); }
     };
 }
 
@@ -1462,7 +1475,21 @@ function escAttr(s) {
     return String(s || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 }
 
-async function openCoverPicker(song) {
+// Búsqueda desde el propio editor de portada (la misma del clic derecho).
+async function searchCoverFromEditor() {
+    const path = _coverPath;
+    const song = S.scanData?.songs.find(s => s.path === path);
+    const btn = q("#md-cover-search");
+    if (!song || !btn || btn.disabled) return;
+    const original = btn.innerHTML;
+    btn.disabled = true;
+    btn.textContent = "Buscando…";
+    await openCoverPicker(song, () => _coverPath === path && !q("#md-cover-modal").classList.contains("hidden"));
+    btn.disabled = false;
+    btn.innerHTML = original;
+}
+
+async function openCoverPicker(song, stillWanted = () => true) {
     if (!song) return;
     const artist = song.artist || "";
     const title = song.title || (song.file || "").replace(/\.[^.]+$/, "");
@@ -1474,6 +1501,10 @@ async function openCoverPicker(song) {
         candidates = (await invoke("find_cover_candidates", { artist, title })) || [];
     } catch (e) {
         candidates = [];
+    }
+    if (!stillWanted()) {
+        window.AlejoNotify?.update(notifId, `Búsqueda de portadas de "${title}" descartada`, "success");
+        return;
     }
 
     if (!candidates.length) {
@@ -1609,21 +1640,19 @@ async function loadCoverCandidateIntoEditor(song, candidate) {
 
 // ── Selector de género ──
 
+const GENRE_CATEGORIES = {
+    "Electronic": "Electrónica", "Latin": "Latina", "Classical": "Clásica",
+    "World": "Músicas del mundo", "Christian": "Cristiana", "Soundtrack": "Bandas sonoras",
+};
+const foldGenre = t => foldAccents(String(t || "").trim().toLowerCase());
+
 async function loadGenreList() {
     if (S.genreList) return S.genreList;
     try {
-        const toolsDir = await invoke("get_tools_dir");
-        const path = `${toolsDir}/${S.toolId}/genres.json`;
-        const bytes = await invoke("fs_read_file", { path });
-        const text = new TextDecoder().decode(new Uint8Array(bytes));
-        const json = JSON.parse(text);
-        S.genreList = (json.genres || [])
-            .map(g => g.name)
-            .filter(Boolean)
-            .sort((a, b) => a.localeCompare(b, "es"));
-    } catch(e) {
-        console.warn("No se pudo cargar genres.json:", e);
-        S.genreList = [];
+        S.genreList = await invoke("md_list_genres");
+    } catch (e) {
+        console.warn("md_list_genres:", e);
+        return [];
     }
     return S.genreList;
 }
@@ -1638,24 +1667,82 @@ async function openGenreModal(path) {
     q("#md-genre-search").value = "";
     q("#md-genre-modal-body").innerHTML = `<div class="md-empty-state">Cargando…</div>`;
     q("#md-genre-modal").classList.remove("hidden");
-    const list = await loadGenreList();
-    renderGenreList(list, "");
+    await loadGenreList();
+    renderGenreList();
     q("#md-genre-search")?.focus();
 }
 
-function renderGenreList(list, filterText) {
+// Fichas agrupadas por categoría; los géneros propios van primero y se pueden
+// quitar.
+function renderGenreList() {
     const body = q("#md-genre-modal-body");
     if (!body) return;
-    const f = (filterText || "").toLowerCase().trim();
-    const filtered = f ? list.filter(g => g.toLowerCase().includes(f)) : list;
-    if (!list.length) { body.innerHTML = `<div class="md-empty-state">No se pudo cargar la lista de géneros (genres.json)</div>`; return; }
-    if (!filtered.length) { body.innerHTML = `<div class="md-empty-state">Sin resultados para "${filterText}"</div>`; return; }
-    body.innerHTML = "";
-    filtered.forEach(g => {
-        const row = ce("div", "md-genre-row", g);
-        row.onclick = () => applyGenreChoice(g);
-        body.appendChild(row);
+    const list = S.genreList || [];
+    const typed = q("#md-genre-search").value.trim();
+    const filter = foldGenre(typed);
+    q("#md-genre-add").disabled = !typed || list.some(g => foldGenre(g.name) === filter);
+    if (!list.length) { body.innerHTML = `<div class="md-empty-state">No se pudo cargar la lista de géneros.</div>`; return; }
+    const current = foldGenre(S.scanData?.songs.find(s => s.path === _genrePath)?.genre);
+    const groups = new Map();
+    list.filter(g => !filter || foldGenre(g.name).includes(filter)).forEach(g => {
+        if (!groups.has(g.category)) groups.set(g.category, []);
+        groups.get(g.category).push(g);
     });
+    if (!groups.size) {
+        body.innerHTML = `<div class="md-empty-state">Ningún género coincide. Pulsa «Añadir» para crear «${escAttr(typed)}».</div>`;
+        return;
+    }
+    const chip = g => {
+        const name = escAttr(g.name);
+        const button = `<button type="button" class="md-chip" data-genre="${name}" aria-pressed="${foldGenre(g.name) === current}">${name}</button>`;
+        return g.custom
+            ? `<span class="md-chip-own">${button}<button type="button" class="md-chip-x" data-remove="${name}" title="Quitar de mis géneros" aria-label="Quitar ${name}">${AtelierIcons.svg("x")}</button></span>`
+            : button;
+    };
+    body.innerHTML = [...groups].map(([category, genres]) => `
+        <section class="md-genre-group">
+            <h3>${escAttr(GENRE_CATEGORIES[category] || category)}</h3>
+            <div class="md-chips">${genres.sort((a, b) => a.name.localeCompare(b.name, "es")).map(chip).join("")}</div>
+        </section>`).join("");
+}
+
+function onGenreSearchKey(e) {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const filter = foldGenre(e.target.value);
+    if (!filter) return;
+    const list = S.genreList || [];
+    const matches = list.filter(g => foldGenre(g.name).includes(filter));
+    const exact = matches.find(g => foldGenre(g.name) === filter);
+    if (exact) applyGenreChoice(exact.name);
+    else if (matches.length === 1) applyGenreChoice(matches[0].name);
+    else if (!matches.length) addCustomGenre();
+}
+
+async function addCustomGenre() {
+    const typed = q("#md-genre-search").value.trim();
+    if (!typed) return;
+    try {
+        // Devuelve el nombre que ya se usaba si el género existía con otra grafía.
+        const name = await invoke("md_add_genre", { name: typed });
+        S.genreList = null;
+        await loadGenreList();
+        await applyGenreChoice(name);
+    } catch (e) {
+        alert(`No se pudo añadir el género: ${e.message || e}`);
+    }
+}
+
+async function removeCustomGenre(name) {
+    if (!confirm(`¿Quitar "${name}" de tus géneros? Las canciones que ya lo tienen no cambian.`)) return;
+    try {
+        await invoke("md_remove_genre", { name });
+        S.genreList = null;
+        await loadGenreList();
+        renderGenreList();
+    } catch (e) {
+        alert(`No se pudo quitar el género: ${e.message || e}`);
+    }
 }
 
 async function applyGenreChoice(genre) {
@@ -2016,19 +2103,26 @@ function stopSongPreview() {
     if (_songPreviewIdx != null) {
         const btn  = q(`.md-song-play-btn[data-idx="${_songPreviewIdx}"]`);
         const fill = q(`.md-song-progress-fill[data-idx="${_songPreviewIdx}"]`);
-        if (btn)  { btn.textContent = "▶"; btn.classList.remove("playing"); btn.disabled = false; }
+        if (btn)  { setPlayIcon(btn, "play"); btn.classList.remove("playing"); btn.disabled = false; }
         if (fill) fill.style.width = "0%";
     }
     _songPreviewAudio = null;
     _songPreviewIdx = null;
 }
 
+function setPlayIcon(btn, name) { btn.innerHTML = AtelierIcons.svg(name); }
+function flagPreviewError(btn) {
+    setPlayIcon(btn, "alert");
+    btn.title = "No se pudo obtener el audio de esa fuente";
+    setTimeout(() => { setPlayIcon(btn, "play"); btn.title = "Escuchar"; }, 1600);
+}
+
 async function toggleSongPreview(idx) {
     const btn = q(`.md-song-play-btn[data-idx="${idx}"]`);
     if (!btn) return;
     if (_songPreviewIdx === idx && _songPreviewAudio) {
-        if (_songPreviewAudio.paused) { _songPreviewAudio.play(); btn.textContent = "‖"; btn.classList.add("playing"); }
-        else { _songPreviewAudio.pause(); btn.textContent = "▶"; btn.classList.remove("playing"); }
+        if (_songPreviewAudio.paused) { _songPreviewAudio.play(); setPlayIcon(btn, "pause"); btn.classList.add("playing"); }
+        else { _songPreviewAudio.pause(); setPlayIcon(btn, "play"); btn.classList.remove("playing"); }
         return;
     }
     const candidate = _songCandidates[idx];
@@ -2041,14 +2135,12 @@ async function toggleSongPreview(idx) {
         streamUrl = await invoke("dl_get_stream_url", { url: candidate.url });
     } catch(e) {
         btn.disabled = false;
-        btn.textContent = "✕";
-        btn.title = "No se pudo obtener el audio de esa fuente";
-        setTimeout(() => { btn.textContent = "▶"; btn.title = ""; }, 1600);
+        flagPreviewError(btn);
         return;
     }
     btn.disabled = false;
     _songPreviewIdx = idx;
-    btn.textContent = "‖";
+    setPlayIcon(btn, "pause");
     btn.classList.add("playing");
     _songPreviewAudio = new Audio(streamUrl);
     // Sin los plugins de GStreamer el <audio> puede quedarse cargando: pasado el
@@ -2056,8 +2148,7 @@ async function toggleSongPreview(idx) {
     _songPreviewStallTimer = setTimeout(() => {
         if (_songPreviewIdx === idx) {
             stopSongPreview();
-            btn.textContent = "✕"; btn.title = "No se pudo obtener el audio de esa fuente";
-            setTimeout(() => { btn.textContent = "▶"; btn.title = ""; }, 1600);
+            flagPreviewError(btn);
         }
     }, 8000);
     _songPreviewAudio.addEventListener("canplay", () => clearTimeout(_songPreviewStallTimer), { once: true });
@@ -2141,7 +2232,7 @@ function showSongPicker(song, candidates) {
     if (!body) return Promise.resolve("invalid");
     body.innerHTML = candidates.map((c, i) => `
         <div class="md-song-candidate" data-idx="${i}">
-          <button class="ui-ib md-song-play-btn" data-idx="${i}" title="Escuchar">▶</button>
+          <button class="ui-ib md-song-play-btn" data-idx="${i}" title="Escuchar">${AtelierIcons.svg("play")}</button>
           <div class="md-song-cand-info">
             <div class="md-song-cand-title" title="${escAttr(c.label)}">${escAttr(c.label)}</div>
             <div class="md-song-cand-meta">${escAttr(c.source)} · ${fmtDur(c.duration_secs)} · ${c.abr ? c.abr + " kbps (real)" : "calidad desconocida"}</div>
@@ -2201,7 +2292,7 @@ function renderRedownloadSection(body) {
         } else if (st.status === "downloading") {
             statusCell = `<div class="md-redl-bar-wrap"><div class="md-redl-bar"></div></div>`;
         } else if (st.status === "done") {
-            statusCell = `<span class="md-redl-done">✓ Completado</span>` +
+            statusCell = `<span class="md-redl-done">${AtelierIcons.svg("check", "in")} Completado</span>` +
                 (st.warning ? `<div class="md-redl-warning"><span class="md-warn-mark">!</span> ${st.warning}</div>` : "");
         } else {
             statusCell = `<span class="md-redl-error"><span class="md-warn-mark">!</span> ${st.message || "Error"}</span>`;
@@ -2213,7 +2304,7 @@ function renderRedownloadSection(body) {
             <td>${song.size_kb!=null ? fmtSize(song.size_kb) : "-"}</td>
             <td>${song.bitrate_kbps ? song.bitrate_kbps+" kbps" : "-"}</td>
             <td>${spec ? spec.estimated_bitrate_kbps+" kbps" : "-"}</td>
-            <td>${(st.status==="done"||st.status==="error") ? `<button class="ui-btn sm md-btn-secondary md-redl-dismiss" data-path="${origPath}">✕</button>` : ""}</td>`;
+            <td>${(st.status==="done"||st.status==="error") ? `<button class="ui-btn sm md-btn-secondary md-redl-dismiss" data-path="${origPath}" title="Quitar de la lista" aria-label="Quitar de la lista">${AtelierIcons.svg("x")}</button>` : ""}</td>`;
         tbody.appendChild(tr);
     });
 
@@ -2256,7 +2347,7 @@ function renderSizeView(body, songs, fText) {
             <span class="md-qf-lt">&lt;</span>
             <input type="number" class="ui-inp md-search-inp" id="md-qf-value" style="max-width:90px" placeholder="valor">
             <button class="ui-btn sm md-btn-secondary" id="md-qf-apply">Filtrar</button>
-            <button class="ui-btn sm md-btn-secondary" id="md-qf-clear" title="Quitar filtros de columna">✕</button>
+            <button class="ui-btn sm md-btn-secondary" id="md-qf-clear" title="Quitar filtros de columna" aria-label="Quitar filtros de columna">${AtelierIcons.svg("x")}</button>
         </div>
         <button class="ui-btn sm md-btn-secondary" id="md-redownload-selected" disabled>Redescargar seleccionadas (0)</button>
         <span class="md-size-hint">Compara el bitrate reportado contra el contenido real del audio: puede tardar; se ejecuta solo al pulsar este botón.</span>
@@ -2296,8 +2387,8 @@ function renderSizeView(body, songs, fText) {
 
         SIZE_COLUMNS.forEach(col => {
             const th = ce("th", "md-size-th" + (col.sortable ? " sortable" : "") + (S.sizeFilters[col.key] ? " filtered" : ""));
-            const arrow = S.sizeSort.col === col.key ? (S.sizeSort.dir === 1 ? " ▲" : " ▼") : "";
-            th.textContent = col.label + arrow;
+            th.textContent = col.label;
+            if (S.sizeSort.col === col.key) th.insertAdjacentHTML("beforeend", AtelierIcons.svg(S.sizeSort.dir === 1 ? "up" : "dn", "in"));
             if (col.sortable) {
                 th.onclick = () => {
                     if (S.sizeSort.col === col.key) S.sizeSort.dir *= -1;
@@ -2352,7 +2443,8 @@ function renderSizeView(body, songs, fText) {
             const showRedownload = suspicious || (song.bitrate_kbps && song.bitrate_kbps < target * 0.7);
             const tdAction = ce("td");
             if (showRedownload) {
-                const btn = ce("button", "ui-btn sm md-btn-secondary md-redownload-btn", "↓ Redescargar");
+                const btn = ce("button", "ui-btn sm md-btn-secondary md-redownload-btn");
+                btn.innerHTML = `${AtelierIcons.svg("down", "in")} Redescargar`;
                 btn.onclick = () => openSongPicker(song, btn);
                 tdAction.appendChild(btn);
             }

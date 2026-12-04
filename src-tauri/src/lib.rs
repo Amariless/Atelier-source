@@ -23,6 +23,7 @@ mod linux_updates;
 #[cfg(any(target_os = "macos", all(test, unix)))]
 mod macos;
 mod capture;
+mod tool_looks;
 
 /// Contador para darle un label único a cada mini-ventana de búsqueda que
 /// se abre (ver open_mini_browser): Tauri exige labels únicos por ventana.
@@ -48,81 +49,8 @@ pub struct ToolInfo {
     // La herramienta no se destruye al cambiar de pestaña (ver "persistent" en
     // tool.json).
     pub persistent:  bool,
-    pub custom_icon: Option<String>,
-}
-
-// ── Íconos propios ──
-// Íconos propios por herramienta, guardados fuera de tool.json (que una
-// actualización pisa).
-fn tool_icons_map_path(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    Ok(dir.join("tool_icons.json"))
-}
-
-fn read_tool_icons_map(app: &AppHandle) -> HashMap<String, String> {
-    let Ok(path) = tool_icons_map_path(app) else { return HashMap::new() };
-    if !path.exists() {
-        return HashMap::new();
-    }
-    std::fs::read_to_string(&path)
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
-}
-
-#[tauri::command]
-fn get_tool_icon_overrides(app: AppHandle) -> HashMap<String, String> {
-    read_tool_icons_map(&app)
-}
-
-#[tauri::command]
-fn set_tool_icon(app: AppHandle, tool_id: String, source_path: String) -> Result<String, String> {
-    let src = PathBuf::from(&source_path);
-    if !src.exists() {
-        return Err("El archivo elegido ya no existe".to_string());
-    }
-    let ext = src
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("png")
-        .to_lowercase();
-    let dir = app
-        .path()
-        .app_config_dir()
-        .map_err(|e| e.to_string())?
-        .join("tool_icons");
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    // Sufijo con la hora: evita que se sirva en caché un ícono anterior con el
-    // mismo nombre.
-    let stamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    let dest = dir.join(format!("{tool_id}-{stamp}.{ext}"));
-    std::fs::copy(&src, &dest).map_err(|e| format!("No se pudo copiar la imagen: {e}"))?;
-
-    let mut map = read_tool_icons_map(&app);
-    if let Some(old) = map.get(&tool_id) {
-        let _ = std::fs::remove_file(old);
-    }
-    let dest_str = dest.to_string_lossy().to_string();
-    map.insert(tool_id, dest_str.clone());
-    let path = tool_icons_map_path(&app)?;
-    let s = serde_json::to_string_pretty(&map).map_err(|e| e.to_string())?;
-    std::fs::write(&path, s).map_err(|e| e.to_string())?;
-    Ok(dest_str)
-}
-
-#[tauri::command]
-fn remove_tool_icon(app: AppHandle, tool_id: String) -> Result<(), String> {
-    let mut map = read_tool_icons_map(&app);
-    if let Some(old) = map.remove(&tool_id) {
-        let _ = std::fs::remove_file(old);
-    }
-    let path = tool_icons_map_path(&app)?;
-    let s = serde_json::to_string_pretty(&map).map_err(|e| e.to_string())?;
-    std::fs::write(&path, s).map_err(|e| e.to_string())
+    // Ícono o color elegidos por el usuario.
+    pub look:        Option<tool_looks::ToolLook>,
 }
 
 // ══════════════════════════════════════════════════════
@@ -223,7 +151,7 @@ fn get_user_data_dir(app: AppHandle) -> String {
 fn list_tools(app: AppHandle) -> Vec<ToolInfo> {
     let dir = tools_dir(&app);
     let mut tools = Vec::new();
-    let icon_overrides = read_tool_icons_map(&app);
+    let mut looks = tool_looks::all(&app);
 
     let entries = match std::fs::read_dir(&dir) {
         Ok(e)  => e,
@@ -247,13 +175,13 @@ fn list_tools(app: AppHandle) -> Vec<ToolInfo> {
         };
 
         let id = path.file_name().unwrap_or_default().to_string_lossy().to_string();
-        let custom_icon = icon_overrides.get(&id).cloned();
+        let look = looks.remove(&id);
 
         tools.push(ToolInfo {
-            custom_icon,
+            look,
             id,
             name:        json["name"].as_str().unwrap_or("Sin nombre").to_string(),
-            icon:        json["icon"].as_str().unwrap_or("🔧").to_string(),
+            icon:        json["icon"].as_str().unwrap_or("box").to_string(),
             description: json["description"].as_str().unwrap_or("").to_string(),
             input:       json["input"].as_str().unwrap_or("text").to_string(),
             has_style:   path.join("style.css").exists(),
@@ -759,7 +687,7 @@ const MINI_BROWSER_INIT_SCRIPT: &str = r#"
       if (!btn) return;
       var orig = btn.dataset.origLabel || btn.textContent;
       btn.dataset.origLabel = orig;
-      btn.textContent = ok ? 'Copiado ✓' : 'No se pudo copiar';
+      btn.textContent = ok ? 'Copiado' : 'No se pudo copiar';
       setTimeout(function () { btn.textContent = orig; }, 1500);
     };
     if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -1084,6 +1012,8 @@ fn schedule_window_state_save(app: &AppHandle, win: &tauri::WebviewWindow) {
 }
 
 pub fn run() {
+    #[cfg(windows)]
+    systool::wait_for_previous_instance();
     #[cfg(target_os = "macos")]
     macos::extend_path();
     migrate_legacy_app_dirs();
@@ -1113,7 +1043,9 @@ pub fn run() {
                     if event.state() == tauri_plugin_global_shortcut::ShortcutState::Pressed {
                         let app2 = app.clone();
                         tauri::async_runtime::spawn(async move {
-                            let _ = capture::cap_start_region_capture(app2, "screenshot".to_string()).await;
+                            if let Err(e) = capture::cap_start_region_capture(app2.clone(), "screenshot".to_string()).await {
+                                capture::report_failure(&app2, e);
+                            }
                         });
                     }
                 })
@@ -1196,10 +1128,10 @@ pub fn run() {
             get_user_data_dir,
             get_graphics_mode,
             set_graphics_mode,
-            // íconos personalizados por herramienta
-            get_tool_icon_overrides,
-            set_tool_icon,
-            remove_tool_icon,
+            // ícono y color por herramienta
+            tool_looks::set_tool_icon_file,
+            tool_looks::set_tool_icon_name,
+            tool_looks::set_tool_color,
             // archivos
             pick_paths,
             read_audio_file,
@@ -1210,6 +1142,9 @@ pub fn run() {
             fs_mkdir,
             fs_remove,
             // metadata (music metadata updater: motor Rust)
+            genre_taxonomy::md_list_genres,
+            genre_taxonomy::md_add_genre,
+            genre_taxonomy::md_remove_genre,
             metadata::md_scan_folder,
             metadata::md_update_folder,
             metadata::md_read_tags,

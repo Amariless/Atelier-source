@@ -241,7 +241,8 @@
     cursor: pointer; border-radius: var(--radius,0);
 }
 .sm-icon-picker-btn:hover { border-color: var(--theme-accent,#f0a500); }
-.sm-icon-caret { margin-left: auto; color: var(--text-muted,#666); font-size: 9px; }
+.sm-icon-caret { margin-left: auto; display: grid; color: var(--text-muted); }
+.sm-icon-caret svg.ic { width: 13px; height: 13px; }
 .sm-icon-picker-menu {
     position: absolute;
     top: calc(100% + 4px);

@@ -1,6 +1,6 @@
 {
   "name": "Scene Generator",
-  "icon": "🎬",
+  "icon": "scene",
   "description": "Genera ideas de escenas 3D con ambientación, estado y atmósfera",
   "input": "scene"
 }

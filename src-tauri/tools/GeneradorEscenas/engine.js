@@ -485,7 +485,7 @@ const ESTILOS_VISUALES_LEGACY = [
 
 const ESTETICAS = {
     realista: {
-        nombre: "Realista / Cinematográfico", icono: "🎥",
+        nombre: "Realista / Cinematográfico", icono: "scene",
         paletaHex: [
             ["#3b3a36", "#8a7b6c", "#c9b79c", "#4d5b5f", "#1f1c19"],
             ["#2b3038", "#5c6670", "#8f9aa3", "#3d4a52", "#1a1d22"],
@@ -503,7 +503,7 @@ const ESTETICAS = {
         },
     },
     retro: {
-        nombre: "Retro Game / Low Poly", icono: "🕹️",
+        nombre: "Retro Game / Low Poly", icono: "gamepad",
         paletaHex: [
             ["#0f380f", "#9bbc0f", "#306230", "#e0d068", "#3050c0"],
             ["#2c1e74", "#e83b3b", "#f2c14e", "#5cc9f5", "#1a0e2e"],
@@ -520,7 +520,7 @@ const ESTETICAS = {
         },
     },
     pintura: {
-        nombre: "Ilustración Pintada", icono: "🎨",
+        nombre: "Ilustración Pintada", icono: "palette",
         paletaHex: [
             ["#8b5a2b", "#c99a52", "#4a3728", "#e8c88a", "#2e2418"],
             ["#3b3a5c", "#6c6a9c", "#a89bc9", "#26243d", "#c9b8e8"],
@@ -537,7 +537,7 @@ const ESTETICAS = {
         },
     },
     anime: {
-        nombre: "Anime / Toon", icono: "🌸",
+        nombre: "Anime / Toon", icono: "spark",
         paletaHex: [
             ["#ffb6c1", "#87ceeb", "#fff2cc", "#ff8fab", "#6ec6ff"],
             ["#ff3860", "#3298ff", "#ffdd57", "#ffffff", "#1a1a2e"],
@@ -554,7 +554,7 @@ const ESTETICAS = {
         },
     },
     noir: {
-        nombre: "Noir / Misterio", icono: "🕵️",
+        nombre: "Noir / Misterio", icono: "eye",
         paletaHex: [
             ["#0a0a0a", "#3a3a3a", "#c9c9c9", "#8b0000", "#1a1a1a"],
             ["#2b1d0e", "#5c4a30", "#c9b088", "#1a1108", "#8b6f47"],
@@ -572,7 +572,7 @@ const ESTETICAS = {
         },
     },
     terror: {
-        nombre: "Terror", icono: "🩸",
+        nombre: "Terror", icono: "droplet",
         paletaHex: [
             ["#1a0000", "#3d0000", "#0d0d0d", "#4a0e0e", "#8b0000"],
             ["#0d1a0d", "#2e4a2e", "#5c7a3e", "#1a1a0d", "#8a9e5c"],
@@ -620,7 +620,7 @@ const ESTETICAS = {
         },
     },
     cyberpunk: {
-        nombre: "Cyberpunk / Sci-fi", icono: "🤖",
+        nombre: "Cyberpunk / Sci-fi", icono: "cpu",
         paletaHex: [
             ["#0d0221", "#ff2079", "#00fff0", "#1a1a2e", "#f6019d"],
             ["#0a1a0a", "#00ff41", "#003b00", "#1a2e1a", "#39ff14"],
@@ -639,7 +639,7 @@ const ESTETICAS = {
         },
     },
     solarpunk: {
-        nombre: "Solarpunk / Utopía", icono: "🌿",
+        nombre: "Solarpunk / Utopía", icono: "leaf",
         paletaHex: [
             ["#7fb069", "#f4d35e", "#2d6a4f", "#e9f5db", "#40916c"],
             ["#0891a3", "#f4a259", "#2ec4b6", "#e8f4f2", "#155e63"],
@@ -658,7 +658,7 @@ const ESTETICAS = {
         },
     },
     onirico: {
-        nombre: "Onírico / Surreal", icono: "🌀",
+        nombre: "Onírico / Surreal", icono: "cloud",
         paletaHex: [
             ["#b967ff", "#ff6ec7", "#00f5d4", "#ffea00", "#2b1055"],
             ["#ff9e6d", "#ffd6a5", "#6b3fa0", "#2b1055", "#ffe8c9"],
@@ -681,7 +681,7 @@ const ESTETICAS = {
         },
     },
     artdeco: {
-        nombre: "Art Déco / Nouveau", icono: "🏛️",
+        nombre: "Art Déco / Nouveau", icono: "layers",
         paletaHex: [
             ["#0b0b0b", "#c9a227", "#0f4c3a", "#e0c68f", "#1a1a1a"],
             ["#1a0a0d", "#d4a5a5", "#c99a9a", "#8b4c4c", "#2b1518"],
@@ -698,7 +698,7 @@ const ESTETICAS = {
         },
     },
     vanguardia: {
-        nombre: "Vanguardia Artística", icono: "🔺",
+        nombre: "Vanguardia Artística", icono: "shape",
         paletaHex: [
             ["#e63946", "#1d1d1d", "#f1faee", "#457b9d", "#f4a300"],
             ["#1d3557", "#f4a300", "#f1faee", "#e63946", "#0d1b2a"],
@@ -715,7 +715,7 @@ const ESTETICAS = {
         },
     },
     folklore: {
-        nombre: "Folklore / Cultural", icono: "🌾",
+        nombre: "Folklore / Cultural", icono: "globe",
         paletaHex: [
             ["#c1440e", "#e8a33d", "#2a6f77", "#f2e3c6", "#7a2e2e"],
             ["#2c3e70", "#f2a83d", "#e8d5b5", "#8b2635", "#1a2440"],
@@ -733,7 +733,7 @@ const ESTETICAS = {
     },
     // Estéticas agregadas
     steampunk: {
-        nombre: "Steampunk", icono: "🎩",
+        nombre: "Steampunk", icono: "gear",
         paletaHex: [
             ["#8b5a2b", "#3e2723", "#4e342e", "#2e5339", "#c9a05c"],
             ["#2e3a4a", "#5c6f7e", "#8b9aa5", "#c9a05c", "#1a222c"],
@@ -751,7 +751,7 @@ const ESTETICAS = {
         },
     },
     postapocaliptico: {
-        nombre: "Post-apocalíptico", icono: "☢️",
+        nombre: "Post-apocalíptico", icono: "alert",
         paletaHex: [
             ["#5c5347", "#8b4513", "#3a3a2c", "#c9a227", "#2b2b2b"],
             ["#3a3a3a", "#5c6b4a", "#8b9e5c", "#1a1a1a", "#c9d68f"],
@@ -770,7 +770,7 @@ const ESTETICAS = {
         },
     },
     fantasiaepica: {
-        nombre: "Fantasía Épica / Medieval", icono: "⚔️",
+        nombre: "Fantasía Épica / Medieval", icono: "shield",
         paletaHex: [
             ["#2d4a2b", "#8b6914", "#5c1a1a", "#6b6459", "#c9a227"],
             ["#1a2e3d", "#4a6b7a", "#8ba5b5", "#c0c0c0", "#0d1a24"],
@@ -787,7 +787,7 @@ const ESTETICAS = {
         },
     },
     spaceopera: {
-        nombre: "Space Opera / Sci-fi Espacial", icono: "🚀",
+        nombre: "Space Opera / Sci-fi Espacial", icono: "star",
         paletaHex: [
             ["#0a1128", "#e0e0e0", "#ff6b35", "#1b3a4b", "#c0c0c0"],
             ["#1a0d3d", "#6b3fa0", "#e8c9ff", "#0d0522", "#c084fc"],
@@ -804,7 +804,7 @@ const ESTETICAS = {
         },
     },
     western: {
-        nombre: "Western / Frontera", icono: "🤠",
+        nombre: "Western / Frontera", icono: "sun",
         paletaHex: [
             ["#c19a6b", "#8b4513", "#d2691e", "#4a3728", "#e8a33d"],
             ["#3d4a5c", "#8b9aa5", "#c9a05c", "#2e3540", "#e8d5b5"],

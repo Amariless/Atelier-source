@@ -215,13 +215,12 @@
  ],
  "plantillas": [
   {
-   "categoria": "👥 Tamaño de equipo y producción",
+   "categoria": "Tamaño de equipo y producción",
    "items": [
     {
      "id": "indie_solo",
      "nombre": "Solo Developer",
      "descripcion": "Un solo desarrollador, alcance reducido y enfocado",
-     "emoji": "🧑‍💻",
      "secciones": [
       "vision",
       "gameplay",
@@ -255,7 +254,6 @@
      "id": "indie_equipo",
      "nombre": "Equipo Pequeño",
      "descripcion": "Equipo pequeño (2-8 personas), producción organizada",
-     "emoji": "👥",
      "secciones": [
       "vision",
       "historia",
@@ -276,7 +274,6 @@
      "id": "jam",
      "nombre": "Game Jam",
      "descripcion": "Proyecto de jam (48-72h), minimalista y directo al punto",
-     "emoji": "⏱️",
      "secciones": [
       "vision",
       "gameplay",
@@ -307,7 +304,6 @@
      "id": "aa",
      "nombre": "Estudio / AA",
      "descripcion": "Producción mediana con equipo establecido y publisher",
-     "emoji": "🏢",
      "secciones": [
       "vision",
       "historia",
@@ -331,13 +327,12 @@
    ]
   },
   {
-   "categoria": "📱 Plataforma",
+   "categoria": "Plataforma",
    "items": [
     {
      "id": "pc",
      "nombre": "PC / Escritorio",
      "descripcion": "Windows, Mac o Linux como plataforma principal",
-     "emoji": "🖥️",
      "secciones": [
       "vision",
       "gameplay",
@@ -359,7 +354,6 @@
      "id": "consola",
      "nombre": "Consola",
      "descripcion": "PlayStation, Xbox, Switch u otra consola",
-     "emoji": "🎮",
      "secciones": [
       "vision",
       "gameplay",
@@ -386,7 +380,6 @@
      "id": "movil",
      "nombre": "Móvil",
      "descripcion": "iOS / Android, sesiones cortas y retención",
-     "emoji": "📱",
      "secciones": [
       "vision",
       "gameplay",
@@ -420,7 +413,6 @@
      "id": "web",
      "nombre": "Web / Navegador",
      "descripcion": "Juego jugable directamente en el navegador",
-     "emoji": "🌐",
      "secciones": [
       "vision",
       "gameplay",
@@ -441,7 +433,6 @@
      "id": "vr",
      "nombre": "VR / AR",
      "descripcion": "Inmersión, controles y confort específicos de VR/AR",
-     "emoji": "🥽",
      "secciones": [
       "vision",
       "gameplay",
@@ -467,13 +458,12 @@
    ]
   },
   {
-   "categoria": "🎮 Modo de juego",
+   "categoria": "Modo de juego",
    "items": [
     {
      "id": "singleplayer",
      "nombre": "Un Jugador",
      "descripcion": "Experiencia individual, sin componente social",
-     "emoji": "🧍",
      "secciones": [
       "vision",
       "historia",
@@ -494,7 +484,6 @@
      "id": "local_mp",
      "nombre": "Multijugador Local",
      "descripcion": "Mismo dispositivo o mismo sofá, sin conexión a internet",
-     "emoji": "🛋️",
      "secciones": [
       "vision",
       "gameplay",
@@ -519,7 +508,6 @@
      "id": "online_mp",
      "nombre": "Multijugador Online",
      "descripcion": "Conexión a internet, servidores y matchmaking",
-     "emoji": "🌐",
      "secciones": [
       "vision",
       "gameplay",
@@ -546,7 +534,6 @@
      "id": "cooperativo",
      "nombre": "Cooperativo",
      "descripcion": "Jugadores trabajando juntos hacia el mismo objetivo",
-     "emoji": "🤝",
      "secciones": [
       "vision",
       "gameplay",
@@ -570,13 +557,12 @@
    ]
   },
   {
-   "categoria": "💰 Modelo de negocio",
+   "categoria": "Modelo de negocio",
    "items": [
     {
      "id": "premium",
      "nombre": "Premium / Pago Único",
      "descripcion": "Se compra una vez, sin microtransacciones",
-     "emoji": "💵",
      "secciones": [
       "vision",
       "gameplay",
@@ -596,7 +582,6 @@
      "id": "f2p",
      "nombre": "Free-to-Play",
      "descripcion": "Gratis con monetización integrada",
-     "emoji": "🆓",
      "secciones": [
       "vision",
       "gameplay",
@@ -622,7 +607,6 @@
      "id": "early_access",
      "nombre": "Early Access",
      "descripcion": "Lanzamiento anticipado con desarrollo iterativo",
-     "emoji": "🚧",
      "secciones": [
       "vision",
       "gameplay",
@@ -651,7 +635,6 @@
   {
    "id": "terror",
    "nombre": "Terror / Survival Horror",
-   "emoji": "🕯️",
    "adiciones": {
     "gameplay": [
      "Mecánicas de Miedo",
@@ -671,7 +654,6 @@
   {
    "id": "shooter",
    "nombre": "Shooter (FPS/TPS)",
-   "emoji": "🔫",
    "adiciones": {
     "gameplay": [
      "Sistema de Armas",
@@ -685,7 +667,6 @@
   {
    "id": "sigilo",
    "nombre": "Sigilo / Stealth",
-   "emoji": "🥷",
    "adiciones": {
     "gameplay": [
      "Mecánicas de Sigilo",
@@ -699,7 +680,6 @@
   {
    "id": "plataformero",
    "nombre": "Plataformas",
-   "emoji": "🕹️",
    "adiciones": {
     "gameplay": [
      "Físicas de Salto",
@@ -713,7 +693,6 @@
   {
    "id": "rpg",
    "nombre": "RPG / Rol",
-   "emoji": "⚔️",
    "adiciones": {
     "personajes": [
      "Clase / Arquetipo"
@@ -731,7 +710,6 @@
   {
    "id": "estrategia",
    "nombre": "Estrategia",
-   "emoji": "♟️",
    "adiciones": {
     "gameplay": [
      "Balanceo",
@@ -745,7 +723,6 @@
   {
    "id": "comedia",
    "nombre": "Comedia / Absurdo",
-   "emoji": "🤡",
    "adiciones": {
     "historia": [
      "Tono y Humor"
@@ -758,7 +735,6 @@
   {
    "id": "minimalista",
    "nombre": "Minimalista / Arte",
-   "emoji": "🕊️",
    "adiciones": {
     "vision": [
      "Propuesta de Valor"
@@ -772,7 +748,6 @@
   {
    "id": "roguelike",
    "nombre": "Roguelike / Rogue-lite",
-   "emoji": "🔄",
    "adiciones": {
     "gameplay": [
      "Reglas Core",
@@ -787,7 +762,6 @@
   {
    "id": "puzzle",
    "nombre": "Puzzle",
-   "emoji": "🧩",
    "adiciones": {
     "gameplay": [
      "Reglas Core",
@@ -801,7 +775,6 @@
   {
    "id": "party",
    "nombre": "Party Game",
-   "emoji": "🎉",
    "adiciones": {
     "gameplay": [
      "Reglas Core",
@@ -815,7 +788,6 @@
   {
    "id": "simulacion",
    "nombre": "Simulación / Sandbox",
-   "emoji": "🏗️",
    "adiciones": {
     "gameplay": [
      "Reglas Core"
@@ -830,7 +802,6 @@
   {
    "id": "cartas",
    "nombre": "Cartas / Deckbuilder",
-   "emoji": "🃏",
    "adiciones": {
     "gameplay": [
      "Reglas Core"
@@ -844,7 +815,6 @@
   {
    "id": "narrativo",
    "nombre": "Narrativo / Visual Novel",
-   "emoji": "📖",
    "adiciones": {
     "historia": [
      "Sinopsis",
@@ -860,7 +830,6 @@
   {
    "id": "ritmico",
    "nombre": "Rítmico (Rhythm Game)",
-   "emoji": "🎼",
    "adiciones": {
     "gameplay": [
      "Sistema de Puntuación y Combos"
@@ -874,7 +843,6 @@
   {
    "id": "idle",
    "nombre": "Idle / Incremental",
-   "emoji": "⏳",
    "adiciones": {
     "gameplay": [
      "Progresión Offline",
@@ -975,7 +943,7 @@
   "Prensa y Streamers": "- Lista de contactos:\n- Kit de prensa:\n\n",
   "Tráilers y Demos": "- Tráiler de anuncio:\n- Demo pública:\n\n",
   "Wishlist / Pre-launch": "- Meta de wishlists:\n- Estrategia:\n\n",
-  "Fases del Proyecto": "| Fase | Descripción | Fecha Estimada | Estado |\n|------|-------------|----------------|--------|\n| Pre-producción | | | 🔄 |\n| Prototipo | | | ⏳ |\n| Alpha | | | ⏳ |\n| Beta | | | ⏳ |\n| Gold / Launch | | | ⏳ |\n\n",
+  "Fases del Proyecto": "| Fase | Descripción | Fecha Estimada | Estado |\n|------|-------------|----------------|--------|\n| Pre-producción | | | En curso |\n| Prototipo | | | Pendiente |\n| Alpha | | | Pendiente |\n| Beta | | | Pendiente |\n| Gold / Launch | | | Pendiente |\n\n",
   "Sprint Actual": "- Sprint #:\n- Objetivos:\n- Bloqueantes:\n\n",
   "Versiones Planeadas": "-\n\n",
   "Deuda Técnica": "-\n\n",

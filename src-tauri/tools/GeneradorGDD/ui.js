@@ -529,18 +529,18 @@ registerRenderer("gdd", (() => {
             cat.items.forEach(p => {
                 const o = document.createElement("option");
                 o.value = "b:" + p.id;
-                o.textContent = `${p.emoji} ${p.nombre}`;
+                o.textContent = p.nombre;
                 og.appendChild(o);
             });
             sel.appendChild(og);
         });
         if (S.customTemplates.length) {
             const og2 = document.createElement("optgroup");
-            og2.label = "⭐ Mis plantillas";
+            og2.label = "Mis plantillas";
             S.customTemplates.forEach(p => {
                 const o = document.createElement("option");
                 o.value = "c:" + p.id;
-                o.textContent = `${p.emoji || "⭐"} ${p.nombre}`;
+                o.textContent = p.nombre;
                 og2.appendChild(o);
             });
             sel.appendChild(og2);
@@ -579,9 +579,8 @@ registerRenderer("gdd", (() => {
         if (!S.seleccionadas.length) return;
         const nombre = (prompt("Nombre de la plantilla:", "Mi plantilla") || "").trim();
         if (!nombre) return;
-        const emoji = (prompt("Emoji para la plantilla (opcional):", "⭐") || "⭐").trim() || "⭐";
         const id = "custom_" + Date.now().toString(36);
-        S.customTemplates.push({ id, nombre, emoji, seleccionadas: JSON.parse(JSON.stringify(S.seleccionadas)) });
+        S.customTemplates.push({ id, nombre, seleccionadas: JSON.parse(JSON.stringify(S.seleccionadas)) });
         saveCustomTemplates();
         S.tplActivaId = "c:" + id;
         renderTplSelect();
@@ -603,13 +602,13 @@ registerRenderer("gdd", (() => {
         sel.innerHTML = `<option value="">Elegir género/enfoque</option>` +
             S.generos.map(g => {
                 const ya = S.enfoquesAplicados.includes(g.id);
-                return `<option value="${g.id}" ${ya ? "disabled" : ""}>${g.emoji} ${g.nombre}${ya ? " (ya aplicado)" : ""}</option>`;
+                return `<option value="${g.id}" ${ya ? "disabled" : ""}>${g.nombre}${ya ? " (ya aplicado)" : ""}</option>`;
             }).join("");
         const chips = $("gdd-genero-chips");
         if (chips) {
             chips.innerHTML = S.enfoquesAplicados.map(id => {
                 const g = S.generos.find(x => x.id === id);
-                return g ? `<span class="gdd-chip">${g.emoji} ${g.nombre}</span>` : "";
+                return g ? `<span class="gdd-chip">${g.nombre}</span>` : "";
             }).join("");
         }
     }
@@ -637,11 +636,6 @@ registerRenderer("gdd", (() => {
     }
 
     // ── Lista de secciones (panel izquierdo) ────────────────
-    function leftSecLabel(sec) {
-        const emoji = sec.custom ? "✦" : (SECTION_EMOJI[sec.id] || "▪️");
-        return `${emoji} ${sec.nombre}`;
-    }
-
     function renderSecList() {
         const list = $("gdd-sec-list");
         if (!list) return;
@@ -659,11 +653,11 @@ registerRenderer("gdd", (() => {
             item.dataset.idx = idx;
             item.innerHTML = `
                 <div class="gdd-sec-header">
-                    <span class="gdd-sec-drag" title="Arrastrar para reordenar">⠿</span>
-                    <span class="gdd-sec-name">${esc(leftSecLabel(sec))}</span>
+                    <span class="gdd-sec-drag" title="Arrastrar para reordenar">${AtelierIcons.svg("drag")}</span>
+                    <span class="gdd-sec-name">${esc(sec.nombre)}</span>
                     <span class="gdd-sec-badge ${n && filled === n ? "filled" : (filled > 0 ? "partial" : "")}">${filled}/${n}</span>
-                    <button type="button" class="gdd-sec-dup" data-idx="${idx}" title="Duplicar sección">⧉</button>
-                    <button type="button" class="gdd-sec-remove" data-idx="${idx}" title="Eliminar sección">✕</button>
+                    <button type="button" class="gdd-sec-dup" data-idx="${idx}" title="Duplicar sección">${AtelierIcons.svg("copy")}</button>
+                    <button type="button" class="gdd-sec-remove" data-idx="${idx}" title="Eliminar sección">${AtelierIcons.svg("x")}</button>
                 </div>
                 <div class="gdd-sec-subs" id="gdd-subs-${idx}" style="display:none"></div>`;
             list.appendChild(item);
@@ -707,7 +701,7 @@ registerRenderer("gdd", (() => {
         sec.subsecciones.forEach((sub, si) => {
             const row = document.createElement("div");
             row.className = "gdd-sub-row";
-            row.innerHTML = `<span class="gdd-sub-name" title="Ir a esta subsección en el visualizador">${sub.editado ? "🟢" : "⚪"} ${esc(sub.titulo)}</span><button type="button" class="gdd-sub-remove" title="Quitar">✕</button>`;
+            row.innerHTML = `<span class="gdd-sub-name${sub.editado ? " editada" : ""}" title="Ir a esta subsección en el visualizador">${esc(sub.titulo)}</span><button type="button" class="gdd-sub-remove" title="Quitar">${AtelierIcons.svg("x")}</button>`;
             row.querySelector(".gdd-sub-name").onclick = () => irASubseccion(idx, si);
             row.querySelector(".gdd-sub-remove").onclick = () => {
                 sec.subsecciones.splice(si, 1);
@@ -760,7 +754,7 @@ registerRenderer("gdd", (() => {
     function patchLeftSecName(i) {
         const item = $("gdd-sec-list")?.children[i];
         const nameEl = item?.querySelector(".gdd-sec-name");
-        if (nameEl) nameEl.textContent = leftSecLabel(S.seleccionadas[i]);
+        if (nameEl) nameEl.textContent = S.seleccionadas[i].nombre;
     }
     function patchSecNombreDom(i, excludeEl) {
         const val = S.seleccionadas[i].nombre;
@@ -770,7 +764,10 @@ registerRenderer("gdd", (() => {
     }
     function patchLeftSubName(i, j) {
         const row = $(`gdd-subs-${i}`)?.querySelectorAll(".gdd-sub-name")[j];
-        if (row) row.textContent = `${S.seleccionadas[i].subsecciones[j].editado ? "🟢" : "⚪"} ${S.seleccionadas[i].subsecciones[j].titulo}`;
+        if (!row) return;
+        const sub = S.seleccionadas[i].subsecciones[j];
+        row.textContent = sub.titulo;
+        row.classList.toggle("editada", !!sub.editado);
     }
     function updateBadgeForSection(i) {
         const item = $("gdd-sec-list")?.children[i];
@@ -843,7 +840,7 @@ registerRenderer("gdd", (() => {
             if (!listBuf) return;
             if (listBuf.type === "ul-cb") {
                 html.push('<ul class="gdd-pv-list gdd-pv-checklist">' + listBuf.items.map(it =>
-                    `<li class="${it.checked ? "checked" : ""}"><span class="gdd-pv-cb">${it.checked ? "☑" : "☐"}</span>${inlineMd(it.text)}</li>`).join("") + "</ul>");
+                    `<li class="${it.checked ? "checked" : ""}"><span class="gdd-pv-cb">${it.checked ? AtelierIcons.svg("check") : ""}</span>${inlineMd(it.text)}</li>`).join("") + "</ul>");
             } else {
                 const tag = listBuf.type === "ol" ? "ol" : "ul";
                 html.push(`<${tag} class="gdd-pv-list">` + listBuf.items.map(it => `<li>${inlineMd(it)}</li>`).join("") + `</${tag}>`);
@@ -877,7 +874,7 @@ registerRenderer("gdd", (() => {
                 let content = trimmed.replace(/^>\s?/, ""); let type = "plain";
                 const callout = content.match(/^\[!(\w+)\]\s?(.*)$/);
                 if (callout) { type = callout[1].toLowerCase(); content = callout[2]; }
-                else if (/^[⚠️💡📋📌🚩✨]/.test(content)) { type = "note"; }
+                else if (content.startsWith("*")) { type = "note"; }
                 if (!quoteBuf || quoteBuf.type !== type) { flushQuote(); quoteBuf = { type, lines: [] }; }
                 if (content) quoteBuf.lines.push(content);
                 i++; continue;
@@ -974,7 +971,11 @@ registerRenderer("gdd", (() => {
     }
 
     // ── Estado (Milestones/Roadmap): clic en la casilla en vez de escribir emojis ──
-    const ESTADO_DONE = "✅", ESTADO_CURRENT = "🔄", ESTADO_PENDING = "🕐";
+    const ESTADO_DONE = "Hecho", ESTADO_CURRENT = "En curso", ESTADO_PENDING = "Pendiente";
+    // Los documentos guardados por versiones anteriores marcan el estado con un
+    // emoji.
+    const ESTADOS_ANTIGUOS = { "\u2705": ESTADO_DONE, "\u{1F504}": ESTADO_CURRENT, "\u23F3": ESTADO_PENDING, "\u{1F550}": ESTADO_PENDING };
+    const estadoTexto = c => ESTADOS_ANTIGUOS[c.trim()] || c || ESTADO_PENDING;
     function isEstadoHeader(h) { return (h || "").trim().toLowerCase() === "estado"; }
 
     // Línea de imagen de referencia como su propio bloque de markdown.
@@ -1029,7 +1030,7 @@ registerRenderer("gdd", (() => {
         const info = detectContentType(text);
         const attrs = contentDataAttrs(i, j, hijoIdx);
         const imgBtn = allowImages
-            ? `<button type="button" class="gdd-pv-img-add" ${attrs} title="Adjuntar imagen de referencia">🖼 + imagen</button>`
+            ? `<button type="button" class="gdd-pv-img-add" ${attrs} title="Adjuntar imagen de referencia">${AtelierIcons.svg("image", "in")} Añadir imagen</button>`
             : "";
         if (info.type === "checklist") {
             let html = `<div class="gdd-pv-content-wrap gdd-pv-checklist-edit" ${attrs}>`;
@@ -1047,7 +1048,7 @@ registerRenderer("gdd", (() => {
             info.rows.forEach(r => {
                 html += `<tr>`;
                 r.forEach((c, ci) => {
-                    if (ci === estadoColIdx) html += `<td class="gdd-pv-estado-cell" title="Clic para marcar como actual">${esc(c) || ESTADO_PENDING}</td>`;
+                    if (ci === estadoColIdx) html += `<td class="gdd-pv-estado-cell" title="Clic para marcar como actual">${esc(estadoTexto(c))}</td>`;
                     else html += `<td contenteditable="true">${esc(c)}</td>`;
                 });
                 html += `</tr>`;
@@ -1062,7 +1063,7 @@ registerRenderer("gdd", (() => {
                 if (b.type === "image") {
                     html += `<div class="gdd-pv-img-block">
                         <img class="gdd-pv-img" src="${b.src}" alt="${escAttr(b.alt)}" title="${escAttr(b.alt)}"/>
-                        <button type="button" class="gdd-pv-img-remove" title="Quitar imagen">✕ quitar imagen</button>
+                        <button type="button" class="gdd-pv-img-remove" title="Quitar imagen">${AtelierIcons.svg("x", "in")} Quitar imagen</button>
                     </div>`;
                 } else {
                     const disp = b.value.trim() ? mdToHtml(b.value) : `<span class="gdd-pv-placeholder">Clic para escribir texto (p. ej. la siguiente referencia)…</span>`;
@@ -1125,20 +1126,18 @@ registerRenderer("gdd", (() => {
         const fecha    = new Date().toISOString().slice(0, 10);
         const secciones = config.secciones || [];
 
-        let html = `<h1>🎮 ${esc(titulo)}</h1>`;
+        let html = `<h1>${esc(titulo)}</h1>`;
         html += `<p><em>Versión ${esc(version)} · ${fecha}${autor ? ` · ${esc(autor)}` : ""} · ${secciones.length} secciones</em></p><hr/>`;
 
-        html += `<h2>📌 Tabla de Contenidos</h2><ul>`;
+        html += `<h2>Tabla de Contenidos</h2><ul>`;
         secciones.forEach(sec => {
-            const emoji = sec.custom ? CUSTOM_EMOJI : (SECTION_EMOJI[sec.id] || "▪️");
-            html += `<li>${emoji} <strong>${esc(sec.nombre)}</strong></li>`;
+            html += `<li><strong>${esc(sec.nombre)}</strong></li>`;
         });
         html += `</ul><hr/>`;
 
         secciones.forEach(sec => {
-            const emoji = sec.custom ? CUSTOM_EMOJI : (SECTION_EMOJI[sec.id] || "▪️");
-            html += `<h2>${emoji} ${esc(sec.nombre)}</h2>`;
-            if (!sec.custom && sec.descripcion) html += `<blockquote>💡 <em>${esc(sec.descripcion)}</em></blockquote>`;
+            html += `<h2>${esc(sec.nombre)}</h2>`;
+            if (!sec.custom && sec.descripcion) html += `<blockquote><em>${esc(sec.descripcion)}</em></blockquote>`;
 
             const subs = sec.subsecciones || [];
             if (subs.length) {
@@ -1153,7 +1152,7 @@ registerRenderer("gdd", (() => {
                     }
                 });
             } else {
-                html += `<blockquote>⚠️ <em>Sección vacía: añade subsecciones para completarla.</em></blockquote>`;
+                html += `<blockquote><em>Sección vacía: añade subsecciones para completarla.</em></blockquote>`;
             }
             html += `<hr/>`;
         });
@@ -1167,20 +1166,18 @@ registerRenderer("gdd", (() => {
         const fecha   = new Date().toISOString().slice(0, 10);
 
         let html = `<div class="gdd-pv-inner">`;
-        html += `<h1><span class="gdd-pv-emoji" contenteditable="false">🎮</span><span contenteditable="true" data-role="doc-titulo">${esc(titulo)}</span></h1>`;
+        html += `<h1><span contenteditable="true" data-role="doc-titulo">${esc(titulo)}</span></h1>`;
         html += `<div class="gdd-pv-meta">Versión ${esc(version)} · ${fecha}${autor ? ` · ${esc(autor)}` : ""}</div><hr class="gdd-pv-hr"/>`;
 
-        html += `<h2 class="gdd-pv-toc-title">📌 Tabla de Contenidos</h2><ul class="gdd-pv-list gdd-pv-toc-list">`;
+        html += `<h2 class="gdd-pv-toc-title">Tabla de Contenidos</h2><ul class="gdd-pv-list gdd-pv-toc-list">`;
         S.seleccionadas.forEach((sec, i) => {
-            const emoji = sec.custom ? "✦" : (SECTION_EMOJI[sec.id] || "▪️");
-            html += `<li>${emoji} <strong contenteditable="true" data-role="toc-nombre" data-sec="${i}">${esc(sec.nombre)}</strong></li>`;
+            html += `<li><strong contenteditable="true" data-role="toc-nombre" data-sec="${i}">${esc(sec.nombre)}</strong></li>`;
         });
         html += `</ul><hr class="gdd-pv-hr"/>`;
 
         S.seleccionadas.forEach((sec, i) => {
-            const emoji = sec.custom ? "✦" : (SECTION_EMOJI[sec.id] || "▪️");
             html += `<div class="gdd-pv-section" id="pv-sec-${i}">`;
-            html += `<h2><span class="gdd-pv-emoji" contenteditable="false">${emoji}</span><span contenteditable="true" data-role="sec-nombre" data-sec="${i}">${esc(sec.nombre)}</span></h2>`;
+            html += `<h2><span contenteditable="true" data-role="sec-nombre" data-sec="${i}">${esc(sec.nombre)}</span></h2>`;
             if (!sec.custom && sec.descripcion) html += `<div class="gdd-pv-callout gdd-pv-callout--info"><p>${esc(sec.descripcion)}</p></div>`;
 
             sec.subsecciones.forEach((sub, j) => {
@@ -1192,7 +1189,7 @@ registerRenderer("gdd", (() => {
                         html += `<div class="gdd-pv-hijo">
                             <div class="gdd-pv-hijo-hdr">
                               <h4 contenteditable="true" data-role="hijo-titulo" data-sec="${i}" data-sub="${j}" data-hijo="${k}">${esc(h.titulo)}</h4>
-                              <button type="button" class="gdd-pv-hijo-remove" data-sec="${i}" data-sub="${j}" data-hijo="${k}" title="Quitar sub-subtítulo">✕</button>
+                              <button type="button" class="gdd-pv-hijo-remove" data-sec="${i}" data-sub="${j}" data-hijo="${k}" title="Quitar sub-subtítulo">${AtelierIcons.svg("x")}</button>
                             </div>
                             ${renderContentBlock(h.contenido, i, j, k, h.placeholder, true)}
                         </div>`;
@@ -1344,7 +1341,7 @@ registerRenderer("gdd", (() => {
     function flashCopy() {
         const btn = $("gdd-copy-btn");
         if (!btn) return;
-        btn.textContent = "✓ Copiado";
+        btn.innerHTML = `${AtelierIcons.svg("check", "in")} Copiado`;
         btn.classList.add("copied");
         setTimeout(() => { btn.textContent = "Copiar"; btn.classList.remove("copied"); }, 1500);
     }
@@ -1421,12 +1418,12 @@ registerRenderer("gdd", (() => {
             const json = JSON.stringify(buildPayload(), null, 2);
             await invoke("fs_write_file", { path: `${dir}/${filename}.gdd.json`, data: strToBytes(json) });
             S.archivoActual = filename;
-            if (btn) btn.textContent = "✓ Guardado";
+            if (btn) btn.innerHTML = `${AtelierIcons.svg("check", "in")} Guardado`;
         } catch (e) {
             console.error("GDD: error guardando", e);
-            if (btn) btn.textContent = "✗ Error";
+            if (btn) btn.innerHTML = `${AtelierIcons.svg("x", "in")} Error`;
         } finally {
-            setTimeout(() => { if (btn) { btn.textContent = "💾 Guardar"; btn.disabled = false; } }, 1400);
+            setTimeout(() => { if (btn) { btn.innerHTML = `${AtelierIcons.svg("save", "in")} Guardar`; btn.disabled = false; } }, 1400);
         }
     }
     async function cargarProyecto(filename) {
@@ -1462,9 +1459,9 @@ registerRenderer("gdd", (() => {
             const row = document.createElement("div");
             row.className = "gdd-std-row";
             row.innerHTML = `
-                <div class="gdd-std-info"><span class="gdd-std-name">📄 ${esc(name)}</span></div>
+                <div class="gdd-std-info"><span class="gdd-std-name">${AtelierIcons.svg("doc", "in")} ${esc(name)}</span></div>
                 <button type="button" class="ui-btn sm gdd-mini-btn" data-action="load">Abrir</button>
-                <button type="button" class="ui-btn sm gdd-mini-btn gdd-tpl-delete-btn" data-action="del" title="Eliminar">🗑</button>`;
+                <button type="button" class="ui-btn sm gdd-mini-btn gdd-tpl-delete-btn" data-action="del" title="Eliminar">${AtelierIcons.svg("trash")}</button>`;
             row.querySelector('[data-action="load"]').onclick = () => cargarProyecto(name);
             row.querySelector('[data-action="del"]').onclick = () => eliminarProyecto(name);
             body.appendChild(row);
@@ -1482,12 +1479,11 @@ registerRenderer("gdd", (() => {
         if (!secciones.length) { body.innerHTML = `<div class="gdd-placeholder-sm">Sin resultados para "${esc(filtro)}"</div>`; return; }
         secciones.forEach(sec => {
             const ya = S.seleccionadas.some(s => s.id === sec.id && !s.custom);
-            const emoji = SECTION_EMOJI[sec.id] || "▪️";
             const row = document.createElement("div");
             row.className = "gdd-std-row" + (ya ? " already" : "");
             row.innerHTML = `
-                <div class="gdd-std-info"><span class="gdd-std-name">${emoji} ${esc(sec.nombre)}</span><span class="gdd-std-desc">${esc(sec.descripcion)}</span></div>
-                <button type="button" class="ui-btn sm gdd-mini-btn" ${ya ? "disabled" : ""}>${ya ? "✓" : "Añadir"}</button>`;
+                <div class="gdd-std-info"><span class="gdd-std-name">${esc(sec.nombre)}</span><span class="gdd-std-desc">${esc(sec.descripcion)}</span></div>
+                <button type="button" class="ui-btn sm gdd-mini-btn" ${ya ? "disabled" : ""}>${ya ? AtelierIcons.svg("check") : "Añadir"}</button>`;
             if (!ya) {
                 row.querySelector("button").onclick = () => {
                     S.seleccionadas.push({ id: sec.id, nombre: sec.nombre, custom: false, descripcion: sec.descripcion || "", subsecciones: sec.subsecciones.map(mkSubFromCatalog) });
@@ -1870,15 +1866,15 @@ registerRenderer("gdd", (() => {
                       <div class="gdd-config-group-title">Plantilla base</div>
                       <div class="gdd-plantilla-row">
                         <select class="ui-inp gdd-select gdd-tpl-select" id="gdd-tpl-select"></select>
-                        <button type="button" class="ui-btn sm gdd-mini-btn gdd-sq-btn" id="gdd-tpl-save" title="Guardar selección actual como plantilla">💾</button>
-                        <button type="button" class="ui-btn sm gdd-mini-btn gdd-sq-btn gdd-tpl-delete-btn" id="gdd-tpl-delete" title="Eliminar esta plantilla" style="display:none">🗑</button>
+                        <button type="button" class="ui-btn sm gdd-mini-btn gdd-sq-btn" id="gdd-tpl-save" title="Guardar selección actual como plantilla">${AtelierIcons.svg("save")}</button>
+                        <button type="button" class="ui-btn sm gdd-mini-btn gdd-sq-btn gdd-tpl-delete-btn" id="gdd-tpl-delete" title="Eliminar esta plantilla" style="display:none">${AtelierIcons.svg("trash")}</button>
                       </div>
                     </div>
                     <div class="gdd-config-group">
                       <div class="gdd-config-group-title">Enfoques de género (opcionales, se combinan)</div>
                       <div class="gdd-plantilla-row">
                         <select class="ui-inp gdd-select" id="gdd-genero-select"></select>
-                        <button type="button" class="ui-btn sm gdd-mini-btn gdd-sq-btn" id="gdd-genero-add" title="Añadir este enfoque">➕</button>
+                        <button type="button" class="ui-btn sm gdd-mini-btn gdd-sq-btn" id="gdd-genero-add" title="Añadir este enfoque">${AtelierIcons.svg("plus")}</button>
                       </div>
                       <div class="gdd-chips" id="gdd-genero-chips"></div>
                     </div>
@@ -1898,9 +1894,9 @@ registerRenderer("gdd", (() => {
                 </div>
 
                 <div class="gdd-left-footer">
-                  <button type="button" class="ui-btn sm gdd-mini-btn gdd-clear-btn" id="gdd-clear-btn" title="Vaciar todo el documento">🗑 Vaciar todo</button>
-                  <button type="button" class="ui-btn sm gdd-mini-btn" id="gdd-projects-btn" title="Ver mis GDDs guardados">📂 Mis GDDs</button>
-                  <button type="button" class="ui-btn pri gdd-generate-btn" id="gdd-save-btn">💾 Guardar</button>
+                  <button type="button" class="ui-btn sm gdd-mini-btn gdd-clear-btn" id="gdd-clear-btn" title="Vaciar todo el documento">${AtelierIcons.svg("trash", "in")} Vaciar todo</button>
+                  <button type="button" class="ui-btn sm gdd-mini-btn" id="gdd-projects-btn" title="Ver mis GDDs guardados">${AtelierIcons.svg("folder", "in")} Mis GDDs</button>
+                  <button type="button" class="ui-btn pri gdd-generate-btn" id="gdd-save-btn">${AtelierIcons.svg("save", "in")} Guardar</button>
                 </div>
               </div>
 
@@ -1908,12 +1904,12 @@ registerRenderer("gdd", (() => {
                 <div class="gdd-search-bar hidden" id="gdd-search-bar">
                   <input type="text" class="ui-inp gdd-search-input" id="gdd-search-input" placeholder="Buscar en el documento…" autocomplete="off"/>
                   <span class="gdd-search-count" id="gdd-search-count"></span>
-                  <button type="button" class="gdd-search-nav" id="gdd-search-prev" title="Anterior (Shift+F3)">▲</button>
-                  <button type="button" class="gdd-search-nav" id="gdd-search-next" title="Siguiente (F3)">▼</button>
-                  <button type="button" class="gdd-search-close" id="gdd-search-close" title="Cerrar (Esc)">✕</button>
+                  <button type="button" class="gdd-search-nav" id="gdd-search-prev" title="Anterior (Shift+F3)">${AtelierIcons.svg("up")}</button>
+                  <button type="button" class="gdd-search-nav" id="gdd-search-next" title="Siguiente (F3)">${AtelierIcons.svg("dn")}</button>
+                  <button type="button" class="gdd-search-close" id="gdd-search-close" title="Cerrar (Esc)">${AtelierIcons.svg("x")}</button>
                 </div>
                 <div class="gdd-result-empty" id="gdd-empty">
-                  <div class="gdd-empty-icon">📄</div>
+                  <div class="gdd-empty-icon">${AtelierIcons.svg("doc")}</div>
                   <div class="gdd-empty-text">Añade secciones a la izquierda para empezar a escribir</div>
                 </div>
                 <div class="gdd-result-wrap" id="gdd-result-wrap" style="display:none">
@@ -1924,12 +1920,12 @@ registerRenderer("gdd", (() => {
                       <button type="button" class="ui-btn sm gdd-toggle-btn" data-fmt="txt">TXT</button>
                     </div>
                     <div class="gdd-toggle-group" id="gdd-view-toggle">
-                      <button type="button" class="ui-btn sm gdd-toggle-btn" data-view="estilizado">✨ Estilizado</button>
-                      <button type="button" class="ui-btn sm gdd-toggle-btn" data-view="plano">📄 Texto plano</button>
+                      <button type="button" class="ui-btn sm gdd-toggle-btn" data-view="estilizado">${AtelierIcons.svg("spark", "in")} Estilizado</button>
+                      <button type="button" class="ui-btn sm gdd-toggle-btn" data-view="plano">${AtelierIcons.svg("text", "in")} Texto plano</button>
                     </div>
-                    <button type="button" class="ui-btn sm gdd-mini-btn" id="gdd-fullscreen-btn" title="Pantalla completa">⛶</button>
-                    <button type="button" class="ui-btn sm gdd-mini-btn" id="gdd-dl-btn" title="Descargar como archivo">⬇ .md</button>
-                    <button type="button" class="ui-btn sm gdd-mini-btn" id="gdd-pdf-btn" title="Exportar a PDF (usa &quot;Guardar como PDF&quot; en el diálogo de impresión)">🖨 PDF</button>
+                    <button type="button" class="ui-btn sm gdd-mini-btn" id="gdd-fullscreen-btn" title="Pantalla completa">${AtelierIcons.svg("fit")}</button>
+                    <button type="button" class="ui-btn sm gdd-mini-btn" id="gdd-dl-btn" title="Descargar como archivo">${AtelierIcons.svg("down", "in")} .md</button>
+                    <button type="button" class="ui-btn sm gdd-mini-btn" id="gdd-pdf-btn" title="Exportar a PDF (usa &quot;Guardar como PDF&quot; en el diálogo de impresión)">${AtelierIcons.svg("doc", "in")} PDF</button>
                     <button type="button" class="ui-btn sm gdd-copy-btn" id="gdd-copy-btn">Copiar</button>
                   </div>
                   <div class="gdd-progress-bar-wrap" id="gdd-progress-bar-wrap">
@@ -1944,15 +1940,15 @@ registerRenderer("gdd", (() => {
 
             <div class="gdd-modal-overlay" id="gdd-modal-std" style="display:none">
               <div class="gdd-modal">
-                <div class="gdd-modal-header"><span>Añadir sección estándar</span><button type="button" class="gdd-modal-close" id="gdd-std-close">✕</button></div>
-                <div class="gdd-modal-search-wrap"><input class="ui-inp gdd-input" id="gdd-std-search" type="text" autocomplete="off" placeholder="🔍 Buscar sección…"/></div>
+                <div class="gdd-modal-header"><span>Añadir sección estándar</span><button type="button" class="gdd-modal-close" id="gdd-std-close">${AtelierIcons.svg("x")}</button></div>
+                <div class="gdd-modal-search-wrap"><input class="ui-inp gdd-input" id="gdd-std-search" type="text" autocomplete="off" placeholder="Buscar sección…"/></div>
                 <div class="gdd-modal-body" id="gdd-modal-std-body"></div>
               </div>
             </div>
 
             <div class="gdd-modal-overlay" id="gdd-modal-custom" style="display:none">
               <div class="gdd-modal">
-                <div class="gdd-modal-header"><span>Sección personalizada</span><button type="button" class="gdd-modal-close" id="gdd-custom-close">✕</button></div>
+                <div class="gdd-modal-header"><span>Sección personalizada</span><button type="button" class="gdd-modal-close" id="gdd-custom-close">${AtelierIcons.svg("x")}</button></div>
                 <div class="gdd-modal-body">
                   <label class="gdd-label">Nombre de la sección</label>
                   <input class="ui-inp gdd-input" id="gdd-custom-name" type="text" autocomplete="off" placeholder="Mi Sección" style="margin-top:4px"/>
@@ -2056,7 +2052,7 @@ registerRenderer("gdd", (() => {
             $("gdd-fullscreen-btn").onclick = () => {
                 S.fullscreen = !S.fullscreen;
                 $("gdd-root").classList.toggle("fullscreen", S.fullscreen);
-                $("gdd-fullscreen-btn").textContent = S.fullscreen ? "⤢" : "⛶";
+                $("gdd-fullscreen-btn").innerHTML = AtelierIcons.svg(S.fullscreen ? "x" : "fit");
                 $("gdd-fullscreen-btn").title = S.fullscreen ? "Salir de pantalla completa" : "Pantalla completa";
             };
 

@@ -205,7 +205,7 @@
                     if (b.texto.trim()) lineas.push(b.texto.trim());
                 } else if (b.tipo === "eleccion") {
                     if (!b.texto.trim()) return;
-                    lineas.push(`- 🔀 ${b.texto.trim()}${b.destino && b.destino.trim() ? ` → *${b.destino.trim()}*` : ""}`);
+                    lineas.push(`- **Elección:** ${b.texto.trim()}${b.destino && b.destino.trim() ? ` → *${b.destino.trim()}*` : ""}`);
                 } else {
                     if (!b.personaje.trim()) return;
                     lineas.push(`**${b.personaje.trim().toUpperCase()}**${b.acotacion ? ` *(${b.acotacion.trim()})*` : ""}`);

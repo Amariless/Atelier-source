@@ -1,6 +1,6 @@
 {
   "name": "Reloj",
-  "icon": "⏱️",
+  "icon": "clock",
   "description": "Reloj Pomodoro, cronometro, temporizador y demas en una sola app",
   "input": "pomodoro",
   "persistent": true

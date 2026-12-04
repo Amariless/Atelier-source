@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
 use std::sync::Mutex;
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 #[cfg(windows)]
 use tokio::process::Command;
 
@@ -757,8 +757,10 @@ pub async fn sys_dismiss_suspend(app: AppHandle) -> Result<(), String> {
 // close_window y toggle_fullscreen, que actúan sobre la ventana que los invoca.
 const DEAD_PIXEL_LABEL: &str = "sys-dead-pixel";
 
+// Tiene que ser async: en Windows, crear una ventana desde un comando síncrono
+// bloquea el hilo principal (ventana negra que no cierra, bandeja sin responder).
 #[tauri::command]
-pub fn sys_open_dead_pixel_fixer(app: AppHandle) -> Result<(), String> {
+pub async fn sys_open_dead_pixel_fixer(app: AppHandle) -> Result<(), String> {
     // Si ya está abierta (o minimizada), se trae al frente.
     if let Some(w) = app.get_webview_window(DEAD_PIXEL_LABEL) {
         let _ = w.unminimize();
@@ -766,18 +768,19 @@ pub fn sys_open_dead_pixel_fixer(app: AppHandle) -> Result<(), String> {
         return Ok(());
     }
     WebviewWindowBuilder::new(&app, DEAD_PIXEL_LABEL, WebviewUrl::App("deadpixel.html".into()))
-        .title("Arreglar píxeles muertos")
+        .title("Reparador de píxeles")
         .inner_size(420.0, 320.0)
         .center()
         .decorations(false)
         .always_on_top(true)
         // Visible en la barra de tareas para poder restaurarla tras minimizar.
         .resizable(true)
+        .min_inner_size(160.0, 120.0)
         .focused(true)
         .background_color(tauri::window::Color(0, 0, 0, 255))
         .visible(true)
         .build()
-        .map_err(|e| format!("No se pudo abrir la ventana de píxeles muertos: {e}"))?;
+        .map_err(|e| format!("No se pudo abrir el reparador de píxeles: {e}"))?;
     Ok(())
 }
 
@@ -1273,34 +1276,53 @@ pub async fn sys_restart_elevated(_app: AppHandle) -> Result<(), String> {
     Err("Solo existe en Windows".to_string())
 }
 
+// La copia elevada recibe el PID de esta para esperarla antes de arrancar: si no,
+// el bloqueo de instancia única la cierra en cuanto nace.
+#[cfg(windows)]
+const RELAUNCH_ARG: &str = "--despues-de=";
+
 #[cfg(windows)]
 #[tauri::command]
 pub async fn sys_restart_elevated(app: AppHandle) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| format!("No se pudo ubicar el ejecutable: {e}"))?;
     let exe_str = exe.to_string_lossy().replace('\'', "''");
+    let pid = std::process::id();
     let script = format!(
-        r#"Start-Process -FilePath '{exe_str}' -Verb RunAs"#
+        r#"$ErrorActionPreference = 'Stop'; Start-Process -FilePath '{exe_str}' -ArgumentList '{RELAUNCH_ARG}{pid}' -Verb RunAs"#
     );
-    let (code, _out, err) = {
-        let mut cmd = Command::new("powershell");
-        cmd.args(["-NoProfile", "-NonInteractive", "-Command", &script]);
-        cmd.stdout(Stdio::piped());
-        cmd.stderr(Stdio::piped());
-        cmd.stdin(Stdio::null());
-        #[cfg(windows)]
-        cmd.creation_flags(CREATE_NO_WINDOW);
-        let out = cmd.output().await.map_err(|e| format!("No se pudo relanzar: {e}"))?;
-        (out.status.code().unwrap_or(-1), out.stdout, out.stderr)
-    };
-    if code != 0 {
-        let msg = String::from_utf8_lossy(&err).trim().to_string();
-        return Err(if msg.is_empty() { "Se canceló el permiso de administrador".to_string() } else { msg });
+    let mut cmd = Command::new("powershell");
+    cmd.args(["-NoProfile", "-NonInteractive", "-Command", &script]);
+    cmd.stdout(Stdio::null());
+    cmd.stderr(Stdio::null());
+    cmd.stdin(Stdio::null());
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    let status = cmd.status().await.map_err(|e| format!("No se pudo relanzar: {e}"))?;
+    // Si se cancela el aviso de permisos, Start-Process falla y esta instancia
+    // sigue como estaba.
+    if !status.success() {
+        return Err("No se concedió el permiso de administrador".to_string());
     }
-    // Solo se cierra esta instancia si el relanzamiento elevado arrancó
-    // bien -- si el usuario cancela el UAC, Windows hace que Start-Process
-    // devuelva error, y esta instancia se queda como estaba.
-    app.exit(0);
+    crate::tray::quit_app(&app);
     Ok(())
+}
+
+/// Si esta instancia la lanzó "Reabrir como administrador", espera a que la
+/// anterior termine de cerrarse. Se llama antes de crear la app.
+#[cfg(windows)]
+pub fn wait_for_previous_instance() {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE};
+    let Some(pid) = std::env::args().find_map(|a| a.strip_prefix(RELAUNCH_ARG)?.parse::<u32>().ok()) else { return };
+    unsafe {
+        // Si ya terminó, OpenProcess falla y no hay nada que esperar.
+        if let Ok(handle) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid) {
+            WaitForSingleObject(handle, 15_000);
+            let _ = CloseHandle(handle);
+        }
+    }
+    // Los procesos de WebView2 de la anterior tardan un instante más en soltar la
+    // carpeta de datos.
+    std::thread::sleep(std::time::Duration::from_millis(800));
 }
 
 // ── Información del sistema ──
@@ -1421,17 +1443,16 @@ const KNOWN_SYSTEM_PROCESSES: &[(&str, &[&str])] = &[
     ("smss.exe", &["\\windows\\system32"]),
     ("spoolsv.exe", &["\\windows\\system32"]),
     ("taskhostw.exe", &["\\windows\\system32"]),
-    ("dwm.exe", &["\\windows\\system32"]),
-    ("ctfmon.exe", &["\\windows\\system32"]),
+    ("dwm.exe", &["\\windows\\system32", "\\windows\\syswow64"]),
+    ("ctfmon.exe", &["\\windows\\system32", "\\windows\\syswow64"]),
     ("conhost.exe", &["\\windows\\system32"]),
     ("runtimebroker.exe", &["\\windows\\system32"]),
     ("searchindexer.exe", &["\\windows\\system32"]),
-    ("chrome.exe", &["\\google\\chrome"]),
-    ("firefox.exe", &["mozilla firefox"]),
-    ("msedge.exe", &["\\microsoft\\edge"]),
 ];
 
-fn levenshtein(a: &str, b: &str) -> usize {
+// Distancia de edición; intercambiar dos letras vecinas ("scvhost") cuenta como
+// un solo cambio.
+fn edit_distance(a: &str, b: &str) -> usize {
     let a: Vec<char> = a.chars().collect();
     let b: Vec<char> = b.chars().collect();
     let mut dp = vec![vec![0usize; b.len() + 1]; a.len() + 1];
@@ -1441,42 +1462,35 @@ fn levenshtein(a: &str, b: &str) -> usize {
         for j in 1..=b.len() {
             let cost = if a[i - 1] == b[j - 1] { 0 } else { 1 };
             dp[i][j] = (dp[i - 1][j] + 1).min(dp[i][j - 1] + 1).min(dp[i - 1][j - 1] + cost);
+            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                dp[i][j] = dp[i][j].min(dp[i - 2][j - 2] + 1);
+            }
         }
     }
     dp[a.len()][b.len()]
 }
 
-fn lookalike_reason(name: &str) -> Option<String> {
-    let lower = name.to_lowercase();
-    if name.chars().any(|c| !c.is_ascii()) {
-        return Some("El nombre tiene caracteres no estándar (posibles homoglifos)".to_string());
-    }
-    for (known, _) in KNOWN_SYSTEM_PROCESSES {
-        if lower == *known {
-            continue;
-        }
-        let dist = levenshtein(&lower, known);
-        if dist > 0 && dist <= 2 && (lower.len() as i32 - known.len() as i32).abs() <= 2 {
-            return Some(format!("El nombre se parece mucho a \"{known}\" pero no es exactamente igual"));
-        }
-    }
-    None
-}
-
-fn check_suspicious(name: &str, path: &Option<String>) -> (bool, Option<String>) {
+/// Señales de que un proceso de Windows se hace pasar por uno del sistema: se
+/// llama igual pero corre desde otra carpeta, o su nombre difiere en un solo
+/// cambio. Sin ruta (proceso protegido) no hay nada que comprobar.
+fn check_suspicious(name: &str, path: &Option<String>) -> Option<String> {
     let lower_name = name.to_lowercase();
-    if let Some((_, allowed_fragments)) = KNOWN_SYSTEM_PROCESSES.iter().find(|(n, _)| *n == lower_name) {
-        if let Some(p) = path {
-            let lower_path = p.to_lowercase();
-            if !allowed_fragments.iter().any(|frag| lower_path.contains(frag)) {
-                return (true, Some(format!("Se llama \"{name}\" pero corre desde una carpeta inusual: {p}")));
-            }
+    let lower_path = path.as_ref()?.to_lowercase();
+    if let Some((_, allowed)) = KNOWN_SYSTEM_PROCESSES.iter().find(|(n, _)| *n == lower_name) {
+        if allowed.iter().any(|frag| lower_path.contains(frag)) {
+            return None;
         }
+        return Some(format!("Se llama \"{name}\" pero corre desde una carpeta inusual: {}", path.as_deref().unwrap_or_default()));
     }
-    if let Some(reason) = lookalike_reason(name) {
-        return (true, Some(reason));
+    // Las carpetas del sistema y de programas piden permisos de administrador
+    // para escribir: lo que vive ahí no es un imitador.
+    if [":\\windows\\", ":\\program files"].iter().any(|dir| lower_path.contains(dir)) {
+        return None;
     }
-    (false, None)
+    KNOWN_SYSTEM_PROCESSES
+        .iter()
+        .find(|(known, _)| edit_distance(&lower_name, known) == 1)
+        .map(|(known, _)| format!("El nombre se parece mucho a \"{known}\" pero no es exactamente igual"))
 }
 
 // Heurística de «proceso del sistema», distinta en cada plataforma.
@@ -1553,7 +1567,7 @@ pub fn sys_list_processes() -> Vec<ProcInfo> {
             let path = p.exe()
                 .map(|p| p.to_string_lossy().to_string())
                 .or_else(|| query_full_image_path(pid_u32));
-            let (suspicious, suspicious_reason) = check_suspicious(&name, &path);
+            let suspicious_reason = if cfg!(windows) { check_suspicious(&name, &path) } else { None };
             let is_system = is_system_process(pid_u32, &name, &path);
             ProcInfo {
                 pid: pid_u32,
@@ -1562,7 +1576,7 @@ pub fn sys_list_processes() -> Vec<ProcInfo> {
                 cpu_percent: p.cpu_usage() / cpu_count,
                 mem_mb: p.memory() as f64 / 1024.0 / 1024.0,
                 disk_kbps: disk_kbps(pid_u32, p),
-                suspicious,
+                suspicious: suspicious_reason.is_some(),
                 suspicious_reason,
                 is_system,
             }
@@ -1894,30 +1908,32 @@ fn scan_dir_size(dir: &std::path::Path) -> (u64, usize) {
     (total, count)
 }
 
-fn remove_dir_contents_best_effort(dir: &std::path::Path) -> (u64, usize) {
-    let mut freed = 0u64;
-    let mut removed = 0usize;
-    if let Ok(entries) = std::fs::read_dir(dir) {
-        for e in entries.flatten() {
-            let Ok(kind) = e.file_type() else { continue };
-            let p = e.path();
-            if kind.is_dir() {
-                let (f, r) = remove_dir_contents_best_effort(&p);
-                freed += f;
-                removed += r;
-                let _ = std::fs::remove_dir(&p); // solo si quedó vacía
-            } else if let Some(meta) = e.metadata().ok().filter(|_| kind.is_file()) {
-                let len = meta.len();
-                // best-effort: un archivo bloqueado por otro proceso
-                // simplemente falla y se saltea, no corta el resto.
-                if std::fs::remove_file(&p).is_ok() {
-                    freed += len;
-                    removed += 1;
-                }
+#[derive(Serialize, Clone, Copy, Default, PartialEq, Debug)]
+pub struct CleanStats {
+    pub freed_bytes: u64,
+    pub removed: usize,
+    // En uso por otro programa o sin permiso para borrarlos.
+    pub skipped: usize,
+}
+
+fn clean_dir(dir: &std::path::Path, stats: &mut CleanStats, progress: &mut dyn FnMut(&CleanStats)) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for e in entries.flatten() {
+        let Ok(kind) = e.file_type() else { continue };
+        let p = e.path();
+        if kind.is_dir() {
+            clean_dir(&p, stats, progress);
+            let _ = std::fs::remove_dir(&p); // solo si quedó vacía
+        } else if let Some(meta) = e.metadata().ok().filter(|_| kind.is_file()) {
+            if std::fs::remove_file(&p).is_ok() {
+                stats.freed_bytes += meta.len();
+                stats.removed += 1;
+            } else {
+                stats.skipped += 1;
             }
+            progress(stats);
         }
     }
-    (freed, removed)
 }
 
 #[derive(Serialize)]
@@ -1944,22 +1960,26 @@ pub async fn sys_scan_temp() -> TempScanResult {
     TempScanResult { total_mb: total as f64 / 1024.0 / 1024.0, file_count: count }
 }
 
+/// Borra los temporales; mientras avanza emite "sys-temp-progress".
 #[tauri::command]
-pub async fn sys_clean_temp() -> TempScanResult {
+pub async fn sys_clean_temp(app: AppHandle) -> Result<CleanStats, String> {
     let dirs = temp_dirs();
-    let (freed, removed) = tokio::task::spawn_blocking(move || {
-        let mut f = 0u64;
-        let mut r = 0usize;
+    tokio::task::spawn_blocking(move || {
+        let mut stats = CleanStats::default();
+        let mut last = std::time::Instant::now();
+        let mut progress = |s: &CleanStats| {
+            if last.elapsed().as_millis() >= 120 {
+                last = std::time::Instant::now();
+                let _ = app.emit("sys-temp-progress", s);
+            }
+        };
         for d in dirs {
-            let (df, dr) = remove_dir_contents_best_effort(&d);
-            f += df;
-            r += dr;
+            clean_dir(&d, &mut stats, &mut progress);
         }
-        (f, r)
+        stats
     })
     .await
-    .unwrap_or((0, 0));
-    TempScanResult { total_mb: freed as f64 / 1024.0 / 1024.0, file_count: removed }
+    .map_err(|e| e.to_string())
 }
 
 // Apps al iniciar Windows. Deshabilitar no usa StartupApproved (sin documentar):
@@ -2355,13 +2375,15 @@ if (Test-Path $src) {{ Move-Item -Path $src -Destination $dst -Force }}"#,
 // ══════════════════════════════════════════════════════════════════════════
 //  Chequeo de salud -- resumen rápido, reusa lo de arriba
 // ══════════════════════════════════════════════════════════════════════════
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 pub struct HealthItem {
     pub label: String,
     pub status: String, // "ok" | "warn" | "bad"
     pub detail: String,
     // Sección de Sistema que atiende este chequeo.
     pub category: String, // "recursos" | "impulsar" | "procesos"
+    // Nombre de ícono del set de la interfaz.
+    pub icon: &'static str,
 }
 
 #[cfg(target_os = "macos")]
@@ -2419,31 +2441,39 @@ pub(crate) fn battery_item(capacity: Option<f64>, state: Option<String>, health_
         status: status.to_string(),
         detail: parts.join(" · "),
         category: "recursos".to_string(),
+        icon: "battery",
     })
 }
 
+/// Cada chequeo se emite como "sys-health-item" apenas termina.
 #[tauri::command]
 pub async fn sys_health_check(app: AppHandle) -> Vec<HealthItem> {
     let mut items = Vec::new();
+    let mut push = |item: HealthItem| {
+        let _ = app.emit("sys-health-item", &item);
+        items.push(item);
+    };
 
     if let Ok(snap) = sys_snapshot().await {
         for d in &snap.disks {
             let pct = if d.total_gb > 0.0 { d.used_gb / d.total_gb * 100.0 } else { 0.0 };
             let status = if pct >= 95.0 { "bad" } else if pct >= 85.0 { "warn" } else { "ok" };
             let label = d.mount.trim_end_matches('\\').to_string();
-            items.push(HealthItem {
+            push(HealthItem {
                 label: format!("Espacio en {label}"),
                 status: status.to_string(),
                 detail: format!("{:.0}% usado -- {:.0} GB libres", pct, d.total_gb - d.used_gb),
                 category: "recursos".to_string(),
+                icon: "disk",
             });
         }
         let mem_pct = if snap.mem_total_gb > 0.0 { snap.mem_used_gb / snap.mem_total_gb * 100.0 } else { 0.0 };
-        items.push(HealthItem {
+        push(HealthItem {
             label: "Memoria RAM".to_string(),
             status: (if mem_pct >= 90.0 { "warn" } else { "ok" }).to_string(),
             detail: format!("{mem_pct:.0}% en uso"),
             category: "recursos".to_string(),
+            icon: "cpu",
         });
     }
 
@@ -2459,11 +2489,12 @@ pub async fn sys_health_check(app: AppHandle) -> Vec<HealthItem> {
                 let used_gb = sys.used_swap() as f64 / GB;
                 let total_gb = total_swap as f64 / GB;
                 let pct = used_gb / total_gb * 100.0;
-                items.push(HealthItem {
+                push(HealthItem {
                     label: "Memoria de intercambio (swap)".to_string(),
                     status: (if pct >= 80.0 { "warn" } else { "ok" }).to_string(),
                     detail: format!("{pct:.0}% usado ({used_gb:.1} de {total_gb:.1} GB)"),
                     category: "recursos".to_string(),
+                    icon: "layers",
                 });
             }
         }
@@ -2482,18 +2513,19 @@ pub async fn sys_health_check(app: AppHandle) -> Vec<HealthItem> {
         if let Some(c) = hottest {
             let t = c.temperature();
             let status = if t >= 90.0 { "bad" } else if t >= 80.0 { "warn" } else { "ok" };
-            items.push(HealthItem {
+            push(HealthItem {
                 label: "Temperatura de CPU".to_string(),
                 status: status.to_string(),
                 detail: format!("{t:.0}°C ({})", c.label()),
                 category: "recursos".to_string(),
+                icon: "thermo",
             });
         }
     }
 
     {
         let uptime_days = sysinfo::System::uptime() as f64 / 86400.0;
-        items.push(HealthItem {
+        push(HealthItem {
             label: "Tiempo encendido".to_string(),
             status: (if uptime_days >= 14.0 { "warn" } else { "ok" }).to_string(),
             detail: if uptime_days >= 1.0 {
@@ -2502,44 +2534,51 @@ pub async fn sys_health_check(app: AppHandle) -> Vec<HealthItem> {
                 format!("{:.0} horas", sysinfo::System::uptime() as f64 / 3600.0)
             },
             category: "recursos".to_string(),
+            icon: "clock",
         });
     }
 
     #[cfg(not(windows))]
     if let Some(item) = battery_health_check() {
-        items.push(item);
+        push(item);
     }
 
     let temp = sys_scan_temp().await;
-    items.push(HealthItem {
+    push(HealthItem {
         label: "Archivos temporales".to_string(),
         status: (if temp.total_mb >= 2000.0 { "warn" } else { "ok" }).to_string(),
         detail: format!("{:.0} MB en {} archivos", temp.total_mb, temp.file_count),
         category: "impulsar".to_string(),
+        icon: "trash",
     });
 
     if let Ok(apps) = sys_list_startup_apps(app.clone()).await {
         let enabled_count = apps.iter().filter(|a| a.enabled).count();
-        items.push(HealthItem {
+        push(HealthItem {
             label: "Apps al iniciar el sistema".to_string(),
             status: (if enabled_count >= 12 { "warn" } else { "ok" }).to_string(),
             detail: format!("{enabled_count} activas"),
             category: "impulsar".to_string(),
+            icon: "zap",
         });
     }
 
-    let procs = sys_list_processes();
-    let suspicious_count = procs.iter().filter(|p| p.suspicious).count();
-    items.push(HealthItem {
-        label: "Procesos sospechosos".to_string(),
-        status: (if suspicious_count > 0 { "warn" } else { "ok" }).to_string(),
-        detail: if suspicious_count > 0 {
-            format!("{suspicious_count} proceso(s) para revisar en la pestaña de Procesos")
-        } else {
-            "Ninguno detectado".to_string()
-        },
-        category: "procesos".to_string(),
-    });
+    // La comprobación de imitadores solo aplica a Windows.
+    if cfg!(windows) {
+        let procs = sys_list_processes();
+        let suspicious_count = procs.iter().filter(|p| p.suspicious).count();
+        push(HealthItem {
+            label: "Procesos sospechosos".to_string(),
+            status: (if suspicious_count > 0 { "warn" } else { "ok" }).to_string(),
+            detail: if suspicious_count > 0 {
+                format!("{suspicious_count} proceso(s) para revisar en la pestaña de Procesos")
+            } else {
+                "Ninguno detectado".to_string()
+            },
+            category: "procesos".to_string(),
+            icon: "shield",
+        });
+    }
 
     items
 }
@@ -3034,16 +3073,31 @@ pub async fn sys_launch_uninstaller(uninstall_string: String) -> Result<(), Stri
 #[cfg(windows)]
 #[tauri::command]
 pub async fn sys_list_installed_programs() -> Result<Vec<InstalledProgram>, String> {
+    // Programas clásicos (registro) y apps de la Microsoft Store, que no figuran
+    // en el registro. El prefijo "appx:" marca estas últimas.
     let script = r#"
 $ErrorActionPreference = 'SilentlyContinue'
 $paths = @(
   'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
   'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
-  'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
+  'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+  'HKCU:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
 )
-Get-ItemProperty $paths | Where-Object { $_.DisplayName -and -not $_.SystemComponent -and $_.UninstallString } |
-  Select-Object DisplayName, Publisher, DisplayVersion, InstallLocation, UninstallString |
-  Sort-Object DisplayName -Unique | ConvertTo-Json -Compress
+$classic = @(Get-ItemProperty $paths |
+  Where-Object { $_.DisplayName -and $_.UninstallString -and $_.SystemComponent -ne 1 -and -not $_.ParentKeyName } |
+  Select-Object DisplayName, Publisher, DisplayVersion, InstallLocation, UninstallString, DisplayIcon)
+$names = @{}
+Get-StartApps | Where-Object { $_.AppID -like '*!*' } | ForEach-Object {
+  $family = $_.AppID.Split('!')[0]
+  if (-not $names[$family]) { $names[$family] = $_.Name }
+}
+$store = @(Get-AppxPackage |
+  Where-Object { -not $_.IsFramework -and -not $_.NonRemovable -and $_.SignatureKind -ne 'System' -and $names[$_.PackageFamilyName] } |
+  ForEach-Object { [pscustomobject]@{
+    DisplayName = $names[$_.PackageFamilyName]; Publisher = 'Microsoft Store'; DisplayVersion = "$($_.Version)"
+    InstallLocation = $_.InstallLocation; UninstallString = "appx:$($_.PackageFullName)"; DisplayIcon = $null
+  } })
+@($classic + $store) | Sort-Object DisplayName, DisplayVersion -Unique | ConvertTo-Json -Compress
 "#;
     let out = run_powershell(script).await?;
     let trimmed = out.trim();
@@ -3058,16 +3112,35 @@ Get-ItemProperty $paths | Where-Object { $_.DisplayName -and -not $_.SystemCompo
     Ok(list.into_iter().map(InstalledProgram::from).collect())
 }
 
-// Abre el desinstalador TAL CUAL cada programa lo definió -- ni silencioso
-// ni forzado, para que el usuario vea y confirme los pasos propios de ese
-// instalador (MSI, InstallShield, NSIS, Inno Setup... cada uno es distinto).
+// Los programas clásicos abren su propio desinstalador, sin forzarlo ni
+// silenciarlo; las apps de la Store se quitan directamente.
 #[cfg(windows)]
 #[tauri::command]
-pub fn sys_launch_uninstaller(uninstall_string: String) -> Result<(), String> {
-    std::process::Command::new("cmd")
-        .args(["/C", "start", "", &uninstall_string])
-        .spawn()
-        .map_err(|e| format!("No se pudo iniciar el desinstalador: {e}"))?;
+pub async fn sys_launch_uninstaller(uninstall_string: String) -> Result<(), String> {
+    if let Some(package) = uninstall_string.strip_prefix("appx:") {
+        if !package.chars().all(|c| c.is_ascii_alphanumeric() || "._-~".contains(c)) {
+            return Err("Nombre de paquete inválido".to_string());
+        }
+        let script = format!(
+            r#"try {{ Remove-AppxPackage -Package '{package}' -ErrorAction Stop }} catch {{ "ERROR:" + $_.Exception.Message }}"#
+        );
+        let out = run_powershell(&script).await?;
+        return match out.trim().strip_prefix("ERROR:") {
+            Some(message) => Err(message.trim().to_string()),
+            None => Ok(()),
+        };
+    }
+    // Algunas entradas guardan la ruta con espacios y sin comillas.
+    let line = if !uninstall_string.starts_with('"') && std::path::Path::new(&uninstall_string).is_file() {
+        format!("\"{uninstall_string}\"")
+    } else {
+        uninstall_string
+    };
+    // raw_arg: la línea ya trae sus comillas y volver a escaparlas la rompe.
+    let mut cmd = Command::new("cmd");
+    cmd.raw_arg(format!("/S /C \"start \"\" {line}\""));
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    cmd.spawn().map_err(|e| format!("No se pudo iniciar el desinstalador: {e}"))?;
     Ok(())
 }
 
@@ -3235,9 +3308,26 @@ mod tests {
         std::os::unix::fs::symlink(&outside, cache.join("enlace")).unwrap();
 
         assert_eq!(scan_dir_size(&cache), (4, 1));
-        assert_eq!(remove_dir_contents_best_effort(&cache), (4, 1));
+        let mut stats = CleanStats::default();
+        clean_dir(&cache, &mut stats, &mut |_| {});
+        assert_eq!(stats, CleanStats { freed_bytes: 4, removed: 1, skipped: 0 });
         assert!(outside.join("importante").exists());
         std::fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn legitimate_windows_processes_are_not_suspicious() {
+        let check = |name: &str, path: &str| check_suspicious(name, &Some(path.to_string())).is_some();
+        for name in ["csrss.exe", "smss.exe", "lsass.exe", "svchost.exe"] {
+            assert!(!check(name, &format!("C:\\Windows\\System32\\{name}")), "{name}");
+        }
+        assert!(!check("sihost.exe", "C:\\Windows\\System32\\sihost.exe"));
+        assert!(!check("LsaIso.exe", "C:\\Windows\\System32\\LsaIso.exe"));
+        assert!(!check("Configuración.exe", "C:\\Users\\u\\AppData\\Local\\x\\Configuración.exe"));
+        assert!(check_suspicious("csrss.exe", &None).is_none());
+        assert!(check("svchost.exe", "C:\\Users\\u\\AppData\\Local\\Temp\\svchost.exe"));
+        assert!(check("scvhost.exe", "C:\\Users\\u\\AppData\\Roaming\\scvhost.exe"));
+        assert!(check("svch\u{43e}st.exe", "C:\\ProgramData\\svch\u{43e}st.exe"));
     }
 
     #[test]

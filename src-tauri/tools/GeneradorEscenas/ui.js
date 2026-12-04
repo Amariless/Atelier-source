@@ -176,29 +176,32 @@ registerRenderer("scene", (() => {
         window.AtelierClipboard.writeText(lines.join("\n\n")).catch(() => {});
         const btn = $("sc-copy-all");
         if (!btn) return;
-        btn.textContent = "✓ Copiado";
+        btn.innerHTML = `${AtelierIcons.svg("check", "in")} Copiado`;
         setTimeout(() => { btn.textContent = "Copiar todo"; }, 1500);
     }
 
     // Tags secundarios (la Estética se renderiza aparte, en su propio
     // banner por encima del prompt: ver .sc-estetica-banner en style.css).
     const TAG_META = {
-        tipoSujeto:      { icon: "🧬" },
-        paleta:          { icon: "🖌" },
-        hora:            { icon: "🕐" },
-        enfoque:         { icon: "📷" },
-        iluminacion:     { icon: "💡" },
-        prop:            { icon: "📦" },
-        clima:           { icon: "🌧" },
-        estiloVisualTag: { icon: "🎲" },
+        tipoSujeto:      { icon: "user",    label: "Tipo" },
+        paleta:          { icon: "brush",   label: "Paleta" },
+        hora:            { icon: "clock",   label: "Hora" },
+        enfoque:         { icon: "camera",  label: "Enfoque" },
+        iluminacion:     { icon: "bulb",    label: "Iluminación" },
+        prop:            { icon: "package", label: "Prop" },
+        clima:           { icon: "rain",    label: "Clima" },
+        estiloVisualTag: { icon: "dice",    label: "Estilo visual" },
     };
+
+    // Lo guardado por versiones anteriores trae un emoji en vez del nombre.
+    const esteticaIcon = sc => window.AtelierIcons.svg(window.AtelierIcons.has(sc.esteticaIcono) ? sc.esteticaIcono : "palette", "in");
 
     function sceneCopyText(sc) {
         return [
             sc.escena,
-            `${sc.esteticaIcono || ""} ${sc.estetica}`,
-            ...Object.entries(TAG_META).filter(([k]) => sc[k]).map(([k, m]) => `${m.icon} ${sc[k]}`),
-            sc.paletaHex ? `🎨 ${sc.paletaHex.join(", ")}` : null,
+            `Estética: ${sc.estetica}`,
+            ...Object.entries(TAG_META).filter(([k]) => sc[k]).map(([k, m]) => `${m.label}: ${sc[k]}`),
+            sc.paletaHex ? `Colores: ${sc.paletaHex.join(", ")}` : null,
         ].filter(Boolean).join("\n");
     }
 
@@ -236,7 +239,7 @@ registerRenderer("scene", (() => {
 
             const tagsHtml = Object.entries(TAG_META)
                 .filter(([k]) => sc[k])
-                .map(([k, m]) => `<span class="sc-tag"><span class="sc-tag-icon">${m.icon}</span>${sc[k]}</span>`)
+                .map(([k, m]) => `<span class="sc-tag"><span class="sc-tag-icon">${ICN(m.icon)}</span>${sc[k]}</span>`)
                 .join("");
 
             const hexHtml = sc.paletaHex && sc.paletaHex.length
@@ -249,7 +252,7 @@ registerRenderer("scene", (() => {
             card.innerHTML = `
                 <div class="sc-card-num">${String(i + 1).padStart(2, "0")}</div>
                 <div class="sc-card-body">
-                    <div class="sc-estetica-banner"><span class="sc-estetica-banner-icon">${sc.esteticaIcono || "🎨"}</span>${sc.estetica}</div>
+                    <div class="sc-estetica-banner"><span class="sc-estetica-banner-icon">${esteticaIcon(sc)}</span>${sc.estetica}</div>
                     <div class="sc-card-title">${sc.escena}</div>
                     <div class="sc-tags">${tagsHtml}</div>
                     ${hexHtml}
@@ -300,13 +303,13 @@ registerRenderer("scene", (() => {
         }
         _history.forEach(h => {
             const hms = new Date(h.ts).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit" });
-            const esteticasUnicas = new Set(h.data.map(sc => sc.esteticaIcono || "🎨"));
+            const esteticasUnicas = new Set(h.data.map(esteticaIcon));
             const row = document.createElement("div");
             row.className = "sc-hist-row";
             row.innerHTML = `
                 <span class="sc-hist-time">${hms}</span>
                 <span class="sc-hist-label">${h.data.length} escenas ${[...esteticasUnicas].join("")}</span>
-                <button class="sc-hist-restore" title="Restaurar">↩</button>`;
+                <button class="sc-hist-restore" title="Restaurar">${ICN("undo")}</button>`;
             row.querySelector(".sc-hist-restore").onclick = () => renderScenes(h.data);
             list.appendChild(row);
         });
@@ -370,7 +373,7 @@ registerRenderer("scene", (() => {
 
             const tagsHtml = Object.entries(TAG_META)
                 .filter(([k]) => sc[k])
-                .map(([k, m]) => `<span class="sc-tag"><span class="sc-tag-icon">${m.icon}</span>${sc[k]}</span>`)
+                .map(([k, m]) => `<span class="sc-tag"><span class="sc-tag-icon">${ICN(m.icon)}</span>${sc[k]}</span>`)
                 .join("");
             const hexHtml = sc.paletaHex && sc.paletaHex.length
                 ? `<div class="sc-hex-row">${sc.paletaHex.map(h =>
@@ -381,7 +384,7 @@ registerRenderer("scene", (() => {
             card.innerHTML = `
                 <div class="sc-card-num">${String(i + 1).padStart(2, "0")}</div>
                 <div class="sc-card-body">
-                    <div class="sc-estetica-banner"><span class="sc-estetica-banner-icon">${sc.esteticaIcono || "🎨"}</span>${sc.estetica}</div>
+                    <div class="sc-estetica-banner"><span class="sc-estetica-banner-icon">${esteticaIcon(sc)}</span>${sc.estetica}</div>
                     <div class="sc-card-title">${sc.escena}</div>
                     <div class="sc-tags">${tagsHtml}</div>
                     ${hexHtml}
@@ -430,7 +433,7 @@ registerRenderer("scene", (() => {
             area.style.cssText = "padding:0;border:none;flex:1;display:flex;flex-direction:column;min-height:0;overflow:hidden;";
 
             const opcionesEstetica = Object.entries(ESTETICAS).map(([id, e]) =>
-                `<option value="${id}">${e.icono} ${e.nombre}</option>`
+                `<option value="${id}">${e.nombre}</option>`
             ).join("");
 
             area.innerHTML = `
@@ -439,13 +442,13 @@ registerRenderer("scene", (() => {
                 <div class="sc-ctrl-block">
                   <div class="sc-ctrl-label">TIPO DE GENERACIÓN</div>
                   <div class="sc-count-row sc-modo-row">
-                    <button type="button" class="ui-btn sm sc-count-btn sc-modo-btn active" data-modo="escena">🏞 Escenas</button>
+                    <button type="button" class="ui-btn sm sc-count-btn sc-modo-btn active" data-modo="escena">${window.AtelierIcons.svg("image", "in")} Escenas</button>
                     <button type="button" class="ui-btn sm sc-count-btn sc-modo-btn" data-modo="sujeto">Personajes / Criaturas / Props</button>
                   </div>
                   <div class="sc-count-row sc-tiposujeto-row hidden" id="sc-tiposujeto-row">
-                    <button type="button" class="ui-btn sm sc-count-btn sc-tiposujeto-btn active" data-tiposujeto="personaje">🧑 Personaje</button>
-                    <button type="button" class="ui-btn sm sc-count-btn sc-tiposujeto-btn" data-tiposujeto="criatura">🐉 Criatura</button>
-                    <button type="button" class="ui-btn sm sc-count-btn sc-tiposujeto-btn" data-tiposujeto="prop">📦 Prop</button>
+                    <button type="button" class="ui-btn sm sc-count-btn sc-tiposujeto-btn active" data-tiposujeto="personaje">${window.AtelierIcons.svg("user", "in")} Personaje</button>
+                    <button type="button" class="ui-btn sm sc-count-btn sc-tiposujeto-btn" data-tiposujeto="criatura">${window.AtelierIcons.svg("spark", "in")} Criatura</button>
+                    <button type="button" class="ui-btn sm sc-count-btn sc-tiposujeto-btn" data-tiposujeto="prop">${window.AtelierIcons.svg("package", "in")} Prop</button>
                   </div>
                 </div>
                 <div class="sc-ctrl-block">
@@ -477,7 +480,7 @@ registerRenderer("scene", (() => {
                 <div class="sc-ctrl-block">
                   <div class="sc-ctrl-label">ESTÉTICA</div>
                   <select class="ui-inp sc-select" id="sc-estetica">
-                    <option value="aleatoria" selected>🎲 Aleatoria</option>
+                    <option value="aleatoria" selected>Aleatoria</option>
                     ${opcionesEstetica}
                   </select>
                 </div>
@@ -499,14 +502,14 @@ registerRenderer("scene", (() => {
                 <div class="sc-ctrl-block">
                   <div class="sc-ctrl-label">INCLUIR EN SUGERENCIA</div>
                   <div class="sc-checks">
-                    <label class="sc-check"><input type="checkbox" id="sc-paleta" checked/><span>🖌 Paleta de color</span></label>
-                    <label class="sc-check sc-check--sub" title="Si está marcado, cada paleta generada trae una cantidad distinta de colores (3 a 7). Si no, siempre trae 5."><input type="checkbox" id="sc-paleta-rand"/><span>🎲 Tamaño aleatorio</span></label>
-                    <label class="sc-check"><input type="checkbox" id="sc-hora" checked/><span>🕐 Hora del día</span></label>
-                    <label class="sc-check"><input type="checkbox" id="sc-enfoque" checked/><span>📷 Enfoque de cámara</span></label>
-                    <label class="sc-check"><input type="checkbox" id="sc-iluminacion"/><span>💡 Iluminación</span></label>
-                    <label class="sc-check"><input type="checkbox" id="sc-prop"/><span>📦 Prop destacado</span></label>
-                    <label class="sc-check"><input type="checkbox" id="sc-clima"/><span>🌧 Estado del clima</span></label>
-                    <label class="sc-check"><input type="checkbox" id="sc-estilovisual"/><span>🎲 Estilo visual</span></label>
+                    <label class="sc-check"><input type="checkbox" id="sc-paleta" checked/><span>${window.AtelierIcons.svg("brush", "in")} Paleta de color</span></label>
+                    <label class="sc-check sc-check--sub" title="Si está marcado, cada paleta generada trae una cantidad distinta de colores (3 a 7). Si no, siempre trae 5."><input type="checkbox" id="sc-paleta-rand"/><span>${window.AtelierIcons.svg("dice", "in")} Tamaño aleatorio</span></label>
+                    <label class="sc-check"><input type="checkbox" id="sc-hora" checked/><span>${window.AtelierIcons.svg("clock", "in")} Hora del día</span></label>
+                    <label class="sc-check"><input type="checkbox" id="sc-enfoque" checked/><span>${window.AtelierIcons.svg("camera", "in")} Enfoque de cámara</span></label>
+                    <label class="sc-check"><input type="checkbox" id="sc-iluminacion"/><span>${window.AtelierIcons.svg("bulb", "in")} Iluminación</span></label>
+                    <label class="sc-check"><input type="checkbox" id="sc-prop"/><span>${window.AtelierIcons.svg("package", "in")} Prop destacado</span></label>
+                    <label class="sc-check"><input type="checkbox" id="sc-clima"/><span>${window.AtelierIcons.svg("rain", "in")} Estado del clima</span></label>
+                    <label class="sc-check"><input type="checkbox" id="sc-estilovisual"/><span>${window.AtelierIcons.svg("dice", "in")} Estilo visual</span></label>
                   </div>
                 </div>
                 <div class="sc-gen-wrap"><button type="button" class="ui-btn pri sc-gen-btn" id="sc-gen-btn">Generar escenas</button></div>
@@ -519,7 +522,7 @@ registerRenderer("scene", (() => {
               </div>
               <div class="sc-right">
                 <div class="sc-empty" id="sc-empty">
-                  <div class="sc-empty-icon">🎬</div>
+                  <div class="sc-empty-icon">${window.AtelierIcons.svg("scene")}</div>
                   <div class="sc-empty-txt">Genera tus primeras escenas</div>
                 </div>
                 <div class="sc-result" id="sc-result" style="display:none">

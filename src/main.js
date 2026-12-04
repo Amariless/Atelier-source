@@ -10,7 +10,7 @@ try {
     }
 } catch (e) {}
 
-const { invoke, convertFileSrc } = window.__TAURI__.core;
+const { invoke } = window.__TAURI__.core;
 const { listen }  = window.__TAURI__.event;
 
 let tools      = [];
@@ -66,7 +66,7 @@ const toolOutput    = document.getElementById("tool-output");
         list.innerHTML = notifs.length
             ? notifs.slice().reverse().map(n => `
                 <div class="global-notif-item global-notif-item--${n.status}" data-id="${n.id}">
-                  <span class="global-notif-icon">${n.status === "pending" ? "⏳" : n.status === "success" ? "✓" : "✕"}</span>
+                  <span class="global-notif-icon">${window.AtelierIcons.svg(n.status === "pending" ? "clock" : n.status === "success" ? "check" : "x")}</span>
                   <span class="global-notif-text">${esc(n.text)}</span>
                   ${n.status === "error" && n.retry ? `<button type="button" class="global-notif-retry" data-id="${n.id}">Reintentar</button>` : ""}
                 </div>`).join("")
@@ -278,10 +278,8 @@ async function loadToolUi(tool) {
 //  CORE
 // ════════════════════════════════════════════════════════
 async function init() {
+    window.AtelierIcons.hydrate();
     tools = await invoke("list_tools");
-    // custom_icon llega como ruta absoluta; icon_image es la URL que puede
-    // cargar un <img>.
-    tools.forEach(t => { t.icon_image = t.custom_icon ? convertFileSrc(t.custom_icon) : null; });
     // El CSS de cada herramienta se precarga EN PARALELO con su ui.js (no
     // uno después del otro) -- ver loadToolStyle más arriba para el
     // porqué completo.
@@ -338,11 +336,9 @@ function renderSidebar() {
             const item = el("div", { className: "tool-item" }); item.dataset.id = tool.id;
             item.setAttribute("role", "button"); item.tabIndex = 0;
             item.style.setProperty("--tool-color", meta.color);
+            item.classList.toggle("own-color", meta.ownColor);
             item.title = tool.name; item.dataset.tip = tool.name;
-            const iconHtml = tool.icon_image
-                ? `<img class="tool-item-icon-img" src="${tool.icon_image}" alt="">`
-                : `<span class="tool-item-icon">${shell.icons[meta.icon] || tool.icon}</span>`;
-            item.innerHTML = `${iconHtml}<span class="tool-item-name">${tool.name}</span>`;
+            item.innerHTML = `<span class="tool-item-icon">${shell.glyph(tool)}</span><span class="tool-item-name">${tool.name}</span>`;
             item.onclick = () => selectTool(tool);
             item.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectTool(tool); } };
             toolList.appendChild(item);
@@ -352,21 +348,17 @@ function renderSidebar() {
 }
 
 // Permite que Configuración refresque los íconos del riel sin reiniciar.
-window.AlejoRefreshToolIcons = async function() {
+window.AtelierRefreshToolIcons = async function() {
     try {
         const fresh = await invoke("list_tools");
         const byId = new Map(fresh.map(t => [t.id, t]));
-        tools.forEach(t => {
-            const f = byId.get(t.id);
-            t.custom_icon = f ? f.custom_icon : null;
-            t.icon_image = t.custom_icon ? convertFileSrc(t.custom_icon) : null;
-        });
+        tools.forEach(t => { t.look = byId.get(t.id)?.look; });
         renderSidebar();
         if (activeTool) {
             const cur = tools.find(t => t.id === activeTool.id);
             if (cur) { activeTool = cur; applyToolChrome(cur); }
         }
-    } catch (e) { console.error("AlejoRefreshToolIcons:", e); }
+    } catch (e) { console.error("AtelierRefreshToolIcons:", e); }
 };
 
 async function selectTool(tool) {
@@ -418,19 +410,31 @@ async function selectTool(tool) {
     saveSession();
 }
 
+function isLight(hex) {
+    const [r, g, b] = [1, 3, 5].map(i => {
+        const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.19;
+}
+
 // La barra de título muestra el nombre de la herramienta una sola vez; el
 // color de la herramienta tiñe el riel, la línea superior y los acentos.
 function applyToolChrome(tool) {
     const meta = window.AtelierShell.meta(tool);
-    document.documentElement.style.setProperty("--tool-color", meta.color);
+    const root = document.documentElement;
+    root.style.setProperty("--tool-color", meta.color);
+    // Un color elegido por el usuario manda en cualquier tema; el texto que va
+    // encima se elige según su luminosidad.
+    root.classList.toggle("own-tool-color", meta.ownColor);
+    root.style.setProperty("--tool-color-fg", isLight(meta.color) ? "#0c0f14" : "#ffffff");
     const title = document.getElementById("titlebar-title");
     if (title) title.textContent = tool.name;
     const badge = document.getElementById("tb-badge");
     if (badge) {
         badge.style.setProperty("--tool-color", meta.color);
-        badge.innerHTML = tool.icon_image
-            ? `<img src="${tool.icon_image}" alt="">`
-            : (window.AtelierShell.icons[meta.icon] || "");
+        badge.classList.toggle("own-color", meta.ownColor);
+        badge.innerHTML = window.AtelierShell.glyph(tool);
     }
     document.title = `${tool.name} · Atelier`;
     window.AtelierShell.toolChanged(tool);
@@ -538,8 +542,12 @@ function applyFullscreenVisual(isFullscreen) {
 
 // Ventana emergente de la app: texto, un comando para copiar y acciones.
 // La usan también las herramientas (window.AtelierDialog).
+//  - commandSummary: el comando queda plegado bajo ese rótulo.
+//  - focusClose: para ventanas que aparecen solas, así una tecla que ya iba
+//    en camino no dispara la acción principal.
+// Cada acción recibe (botón, ventana); open() devuelve la misma ventana.
 window.AtelierDialog = {
-    open({ title, text = [], command = null, actions = [] }) {
+    open({ title, text = [], command = null, commandSummary = null, actions = [], closeLabel = "Cerrar", focusClose = false }) {
         document.querySelector(".app-dialog-overlay")?.remove();
         const node = (tag, className, content) => Object.assign(document.createElement(tag), { className, textContent: content || "" });
         const overlay = node("div", "app-dialog-overlay");
@@ -550,33 +558,59 @@ window.AtelierDialog = {
         heading.id = "app-dialog-title";
         box.setAttribute("aria-labelledby", heading.id);
         box.append(heading, ...text.filter(Boolean).map(t => node("p", "", t)));
-        if (command) box.append(node("code", "", command));
 
         const onKey = e => { if (e.key === "Escape") close(); };
         const close = () => { overlay.remove(); document.removeEventListener("keydown", onKey); };
         const row = node("div", "app-dialog-row");
-        const button = (label, primary, run) => {
+        const handle = { close };
+        const button = (parent, label, primary, run) => {
             const b = node("button", primary ? "ui-btn pri" : "ui-btn", label);
             b.type = "button";
-            b.onclick = () => run(b, close);
-            row.append(b);
+            b.onclick = () => run(b, handle);
+            parent.append(b);
             return b;
         };
-        button("Cerrar", false, close);
-        actions.forEach(a => button(a.label, a.primary, a.run));
-        if (command) {
-            button("Copiar comando", !actions.some(a => a.primary), async b => {
-                try { await window.AtelierClipboard.writeText(command); b.textContent = "Copiado"; }
-                catch (_) { b.textContent = "Selecciona y copia el texto"; }
-            });
+        const copy = async b => {
+            try { await window.AtelierClipboard.writeText(command); b.textContent = "Copiado"; }
+            catch (_) { b.textContent = "Selecciona y copia el texto"; }
+        };
+
+        let details = null;
+        if (command && commandSummary) {
+            details = node("details", "app-dialog-more");
+            details.append(node("summary", "", commandSummary), node("code", "", command));
+            button(details, "Copiar comando", false, copy);
+            box.append(details);
+        } else if (command) {
+            box.append(node("code", "", command));
         }
+
+        const status = node("p", "app-dialog-status");
+        status.setAttribute("role", "status");
+        const bar = node("progress", "");
+        bar.max = 100;
+        status.hidden = bar.hidden = true;
+        box.append(status, bar);
+
+        handle.closeButton = button(row, closeLabel, false, close);
+        actions.forEach(a => button(row, a.label, a.primary, a.run));
+        if (command && !commandSummary) button(row, "Copiar comando", !actions.some(a => a.primary), copy);
+        // percent: null = en curso sin porcentaje; undefined = sin barra.
+        handle.status = (message, percent) => {
+            status.textContent = message;
+            status.hidden = false;
+            bar.hidden = percent === undefined;
+            if (percent == null) bar.removeAttribute("value"); else bar.value = percent;
+        };
+        handle.showCommand = () => { if (details) details.open = true; };
+
         box.append(row);
         overlay.append(box);
         overlay.onclick = e => { if (e.target === overlay) close(); };
         document.addEventListener("keydown", onKey);
         document.body.append(overlay);
-        (row.querySelector(".pri") || row.firstChild).focus();
-        return { close };
+        ((!focusClose && row.querySelector(".pri")) || handle.closeButton).focus();
+        return handle;
     },
 };
 
@@ -586,10 +620,11 @@ const UPDATE_ICON_CHECK   = '<svg viewBox="0 0 24 24" fill="none" stroke="curren
 const UPDATE_ICON_ERROR   = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 
 // Busca la última release publicada y la compara con la versión de esta
-// build. `manual` = el usuario apretó el botón (avisa el resultado); si no,
-// es el chequeo silencioso de fondo (solo marca el botón).
+// build. `manual` = el usuario apretó el botón (avisa el resultado); el
+// chequeo de fondo solo abre la ventana la primera vez que ve cada versión.
 const _updateBtn = document.getElementById("update-btn");
 let _pendingUpdate = null;
+let _announcedVersion = null;
 function _resetUpdateBtn() {
     if (!_updateBtn) return;
     _updateBtn.innerHTML = UPDATE_ICON_REFRESH;
@@ -601,34 +636,49 @@ function _resetUpdateBtn() {
     _updateBtn.title = _pendingUpdate ? `Actualización disponible: ${_pendingUpdate.version}` : "Buscar actualizaciones";
     _updateBtn.disabled = false;
 }
-// Aviso de versión nueva: el comando para pegar en una terminal y, si la
-// instalación puede reemplazarse a sí misma, instalar desde la app.
-function _showUpdate(info) {
+// Aviso de versión nueva: instalar desde la app si la instalación puede
+// reemplazarse sola; el comando de terminal queda como alternativa.
+function _showUpdate(info, automatic = false) {
+    _announcedVersion = info.version;
+    const self = info.can_install;
     window.AtelierDialog.open({
         title: `Atelier ${info.version} disponible`,
         text: [
             [`Tienes la ${info.current}.`, info.notes].filter(Boolean).join(" "),
-            `Pega este comando en ${info.terminal} para actualizar. Al terminar, abre Atelier de nuevo si no se reabre sola.`,
+            self ? "Se descarga, se instala y la app se reinicia sola."
+                : `Pega este comando en ${info.terminal} para actualizar. Al terminar, abre Atelier de nuevo si no se reabre sola.`,
         ],
         command: info.command,
-        actions: info.can_install
-            ? [{ label: "Instalar desde la app", run: (_, close) => { close(); _installUpdate(); } }]
-            : [],
+        commandSummary: self ? `Actualizar desde ${info.terminal}` : null,
+        closeLabel: "Más tarde",
+        focusClose: automatic,
+        actions: self ? [{ label: "Actualizar ahora", primary: true, run: _installUpdate }] : [],
     });
 }
-async function _installUpdate() {
+async function _installUpdate(button, dialog) {
+    button.disabled = true;
+    // Cerrar la ventana no detiene la descarga.
+    dialog.closeButton.textContent = "Ocultar";
+    dialog.status("Descargando…", null);
     _updateBtn.disabled = true;
     _updateBtn.innerHTML = UPDATE_ICON_SPIN;
+    _updateBtn.title = "Descargando…";
     const unlisten = await listen("update-progress", e => {
-        _updateBtn.title = e.payload != null ? `Descargando... ${e.payload}%` : "Descargando...";
+        const pct = e.payload;
+        const message = pct == null ? "Descargando…" : pct >= 100 ? "Instalando…" : `Descargando… ${pct}%`;
+        _updateBtn.title = message;
+        dialog.status(message, pct >= 100 ? null : pct);
     });
     try {
         await invoke("install_update");
     } catch (e) {
         unlisten();
-        _updateBtn.innerHTML = UPDATE_ICON_ERROR;
-        _updateBtn.title = "Error: " + e;
-        setTimeout(_resetUpdateBtn, 4000);
+        dialog.status(`No se pudo actualizar: ${e}`);
+        dialog.showCommand();
+        dialog.closeButton.textContent = "Cerrar";
+        button.textContent = "Reintentar";
+        button.disabled = false;
+        _resetUpdateBtn();
     }
 }
 async function checkForUpdate(manual) {
@@ -645,13 +695,17 @@ async function checkForUpdate(manual) {
             window.AlejoNotify?.update(nid, `Versión ${info.version} disponible`, "success");
             _resetUpdateBtn();
             _showUpdate(info);
-        } else if (manual && !info.available) {
+        } else if (manual) {
             window.AlejoNotify?.update(nid, `Atelier ya está al día (versión ${info.current})`, "success");
             _updateBtn.innerHTML = UPDATE_ICON_CHECK;
             _updateBtn.title = `Ya está al día (versión ${info.current})`;
             setTimeout(_resetUpdateBtn, 2500);
         } else {
             _resetUpdateBtn();
+            // La ventana no pisa otra que esté abierta: queda para el
+            // siguiente chequeo.
+            const busy = document.querySelector(".app-dialog-overlay, dialog[open]");
+            if (info.available && info.version !== _announcedVersion && !busy) _showUpdate(info, true);
         }
     } catch (e) {
         if (manual) {

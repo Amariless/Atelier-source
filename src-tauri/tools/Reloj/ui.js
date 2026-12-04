@@ -564,8 +564,8 @@ function _enhanceNumberInputs(root) {
         btns.className = "pomo-num-btns";
         const up   = document.createElement("button");
         const down = document.createElement("button");
-        up.type = "button";   up.textContent   = "▲"; up.tabIndex   = -1;
-        down.type = "button"; down.textContent = "▼"; down.tabIndex = -1;
+        up.type = "button";   up.innerHTML   = AtelierIcons.svg("up"); up.tabIndex   = -1;
+        down.type = "button"; down.innerHTML = AtelierIcons.svg("dn"); down.tabIndex = -1;
         btns.append(up, down);
         wrap.appendChild(btns);
 
@@ -667,7 +667,7 @@ const RelojRenderer = {
           <span class="pomo-alarm-picker-label">Trabajo</span>
           <button type="button" class="pomo-alarm-trigger" id="alarm-trigger-work">
             <span class="pomo-alarm-trigger-text">Beep predeterminado</span>
-            <span class="pomo-alarm-caret">▾</span>
+            <span class="pomo-alarm-caret">${AtelierIcons.svg("dn")}</span>
           </button>
           <div class="pomo-alarm-dropdown hidden" id="alarm-dropdown-work"></div>
         </div>
@@ -675,7 +675,7 @@ const RelojRenderer = {
           <span class="pomo-alarm-picker-label">Descanso</span>
           <button type="button" class="pomo-alarm-trigger" id="alarm-trigger-break">
             <span class="pomo-alarm-trigger-text">Beep predeterminado</span>
-            <span class="pomo-alarm-caret">▾</span>
+            <span class="pomo-alarm-caret">${AtelierIcons.svg("dn")}</span>
           </button>
           <div class="pomo-alarm-dropdown hidden" id="alarm-dropdown-break"></div>
         </div>
@@ -692,7 +692,7 @@ const RelojRenderer = {
           <span class="pomo-alarm-picker-label">Sonido</span>
           <button type="button" class="pomo-alarm-trigger" id="alarm-trigger-timer">
             <span class="pomo-alarm-trigger-text">Beep predeterminado</span>
-            <span class="pomo-alarm-caret">▾</span>
+            <span class="pomo-alarm-caret">${AtelierIcons.svg("dn")}</span>
           </button>
           <div class="pomo-alarm-dropdown hidden" id="alarm-dropdown-timer"></div>
         </div>
@@ -737,7 +737,7 @@ const RelojRenderer = {
   <!-- ── CLIMA ── -->
   <div class="pomo-clock-panel hidden" id="pomo-clima-panel">
     <div class="wth-loading" id="wth-loading">
-      <div class="wth-loading-spin">🌀</div>
+      <div class="wth-loading-spin">${AtelierIcons.svg("refresh")}</div>
       <div>Consultando clima…</div>
     </div>
     <div id="wth-content" style="display:none;flex-direction:column;flex:1;overflow-y:auto;"></div>
@@ -1265,7 +1265,7 @@ const RelojRenderer = {
                 prev.type = "button";
                 prev.className = "pomo-alarm-item-preview";
                 prev.title = "Escuchar";
-                prev.textContent = "▶";
+                prev.innerHTML = AtelierIcons.svg("play");
                 prev.onclick = e => { e.stopPropagation(); r._playFile(item.path); };
                 row.appendChild(prev);
             }
@@ -1481,7 +1481,7 @@ const RelojRenderer = {
     if (loadingEl) {
         loadingEl.style.display = "flex";
         loadingEl.className     = "wth-loading";
-        loadingEl.innerHTML     = `<div class="wth-loading-spin">🌀</div><div>Consultando clima…</div>`;
+        loadingEl.innerHTML     = `<div class="wth-loading-spin">${AtelierIcons.svg("refresh")}</div><div>Consultando clima…</div>`;
     }
     if (contentEl) contentEl.style.display = "none";
 
@@ -1501,14 +1501,14 @@ const RelojRenderer = {
       .then(data => { _climaData = data; _climaLoadedAt = Date.now(); r._renderClima(data); })
       .catch(err => {
         const el = q("#wth-loading");
-        if (el) { el.className = "wth-error"; el.innerHTML = `<div>⚠️ Sin conexión</div><div style="font-size:10px">${err}</div>`; }
+        if (el) { el.className = "wth-error"; el.innerHTML = `<div>${AtelierIcons.svg("alert", "in")} Sin conexión</div><div style="font-size:10px">${err}</div>`; }
       });
   },
 
   _renderClima(data) {
-    const WMO = {0:"☀️",1:"🌤️",2:"⛅",3:"☁️",45:"🌫️",48:"🌫️",51:"🌦️",53:"🌦️",55:"🌧️",61:"🌧️",63:"🌧️",65:"🌧️",71:"🌨️",73:"🌨️",75:"❄️",77:"🌨️",80:"🌦️",81:"🌧️",82:"⛈️",85:"🌨️",86:"❄️",95:"⛈️",96:"⛈️",99:"⛈️"};
+    const WMO = {0:"sun",1:"suncloud",2:"suncloud",3:"cloud",45:"fog",48:"fog",51:"rain",53:"rain",55:"rain",61:"rain",63:"rain",65:"rain",71:"snow",73:"snow",75:"snow",77:"snow",80:"rain",81:"rain",82:"storm",85:"snow",86:"snow",95:"storm",96:"storm",99:"storm"};
     const WMO_DESC = {0:"Despejado",1:"Mayormente despejado",2:"Parcialmente nublado",3:"Nublado",45:"Niebla",51:"Llovizna",61:"Lluvia ligera",63:"Lluvia moderada",65:"Lluvia fuerte",80:"Chubascos",81:"Chubascos moderados",82:"Chubascos fuertes",95:"Tormenta",99:"Tormenta severa"};
-    const ico  = c => WMO[c] || "🌡️";
+    const ico  = c => AtelierIcons.svg(WMO[c] || "thermo");
     const desc = c => WMO_DESC[c] || "";
     const fmtT = iso => new Date(iso).toLocaleTimeString("es-CO", { hour:"2-digit", minute:"2-digit", hour12: false });
 

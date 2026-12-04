@@ -1420,9 +1420,9 @@
                   <canvas id="sb-canvas" width="${CW}" height="${CH}" style="aspect-ratio:${CW}/${CH}"></canvas>
                   <div class="sb-zoom-hint">Scroll: zoom · Clic central / Ctrl o Espacio+clic: mover · Alt+clic: gotero · F: tamaño de pincel</div>
                   <div class="sb-zoom-bar">
-                    <button type="button" class="ui-ib sb-zoom-btn" id="sb-zoom-out" title="Alejar">−</button>
+                    <button type="button" class="ui-ib sb-zoom-btn" id="sb-zoom-out" title="Alejar" aria-label="Alejar">${AtelierIcons.svg("minus")}</button>
                     <span id="sb-zoom-label">${Math.round(view.scale * 100)}%</span>
-                    <button type="button" class="ui-ib sb-zoom-btn" id="sb-zoom-in" title="Acercar">+</button>
+                    <button type="button" class="ui-ib sb-zoom-btn" id="sb-zoom-in" title="Acercar" aria-label="Acercar">${AtelierIcons.svg("plus")}</button>
                     <button type="button" class="ui-ib sb-zoom-btn" id="sb-zoom-reset" title="Ajustar a pantalla">${U.icon("fit_screen")}</button>
                   </div>
                 </div>
@@ -1472,7 +1472,7 @@
                 ${TOOLS_META.filter(([id]) => !SHAPE_TOOLS.includes(id)).map(([id, icon, label, key]) => `<button type="button" class="sb-tool-btn${tool.kind === id ? " active" : ""}" data-tool="${id}" title="${label} (${key})">${U.icon(icon)}</button>`).join("")}
                 <div class="sb-shape-flyout-wrap">
                   <button type="button" class="sb-tool-btn sb-shape-main-btn${SHAPE_TOOLS.includes(tool.kind) ? " active" : ""}" id="sb-shape-tool-btn" title="${(TOOLS_META.find(t => t[0] === lastShapeTool) || [])[2] || "Forma"} (${(TOOLS_META.find(t => t[0] === lastShapeTool) || [])[3] || ""})">${U.icon((TOOLS_META.find(t => t[0] === lastShapeTool) || [])[1] || "crop_square")}</button>
-                  <button type="button" class="sb-shape-caret" id="sb-shape-flyout-caret" title="Elegir otra forma (mantén presionado)">▾</button>
+                  <button type="button" class="sb-shape-caret" id="sb-shape-flyout-caret" title="Elegir otra forma (mantén presionado)">${AtelierIcons.svg("dn")}</button>
                   <div class="sb-shape-flyout hidden" id="sb-shape-flyout">
                     ${SHAPE_TOOLS.map(id => { const m = TOOLS_META.find(t => t[0] === id); return `<button type="button" class="sb-tool-btn${tool.kind === id ? " active" : ""}" data-shape="${id}" title="${m[2]} (${m[3]})">${U.icon(m[1])}</button>`; }).join("")}
                   </div>

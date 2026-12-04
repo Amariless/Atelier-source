@@ -26,8 +26,20 @@ const TOOL_META = {
 };
 const GROUP_ORDER = ["Crear", "Utilidades", "Conectar", "Más", "__fondo"];
 
+// El aspecto que elija el usuario (tool.look) pisa el de fábrica.
 function metaFor(tool) {
-    return TOOL_META[tool.id] || { color: "#98a1b3", group: "Más", icon: "box" };
+    const base = TOOL_META[tool.id] || { color: "#98a1b3", group: "Más", icon: window.AtelierIcons.has(tool.icon) ? tool.icon : "box" };
+    const look = tool.look || {};
+    return { group: base.group, color: look.color || base.color, icon: look.icon || base.icon, ownColor: !!look.color };
+}
+
+// Dibujo del ícono de una herramienta: su imagen propia o uno del set. Un SVG
+// propio con color elegido se usa como máscara para poder teñirlo.
+function glyphFor(tool) {
+    const look = tool.look || {};
+    if (look.svg && look.color) return `<span class="tool-glyph tool-glyph--mask" style="--src:url('${look.svg}')" aria-hidden="true"></span>`;
+    if (look.file) return `<img class="tool-glyph" src="${esc(look.svg || window.__TAURI__.core.convertFileSrc(look.file))}" alt="">`;
+    return ICONS[metaFor(tool).icon] || ICONS.box;
 }
 
 function lsGet(key, fallback) {
@@ -504,7 +516,7 @@ let palItems = [], palSel = 0;
 function paletteEntries() {
     const toolEntries = bridge.tools().map(t => {
         const m = metaFor(t);
-        return { group: "Herramientas", name: t.name, hint: t.description || "", color: m.color, icon: m.icon, run: () => bridge.select(t.id) };
+        return { group: "Herramientas", name: t.name, hint: t.description || "", color: m.color, glyph: glyphFor(t), run: () => bridge.select(t.id) };
     });
     const actions = [
         { group: "Acciones", name: "Expandir o contraer el riel", icon: "menu", run: () => document.getElementById("rail-toggle")?.click() },
@@ -522,7 +534,7 @@ function renderPalette() {
         const head = e.group !== last ? `<div class="grp">${e.group}</div>` : "";
         last = e.group;
         const style = ` style="--c:${e.color || "var(--accent)"}"`;
-        return `${head}<div class="r${i === palSel ? " on" : ""}" data-i="${i}"${style}>${ICONS[e.icon] || ""}<span>${esc(e.name)}</span></div>`;
+        return `${head}<div class="r${i === palSel ? " on" : ""}" data-i="${i}"${style}>${e.glyph || ICONS[e.icon] || ""}<span>${esc(e.name)}</span></div>`;
     }).join("") || `<div class="grp">Sin resultados</div>`;
     palList.querySelector(".r.on")?.scrollIntoView({ block: "nearest" });
 }
@@ -582,6 +594,7 @@ window.AtelierStatus = {
 window.AtelierShell = {
     icons: ICONS,
     meta: metaFor,
+    glyph: glyphFor,
     groupOrder: GROUP_ORDER,
     // main.js entrega aquí lo que la barra y la paleta necesitan de él.
     connect(b) { bridge = { ...bridge, ...b }; requestRender(); },

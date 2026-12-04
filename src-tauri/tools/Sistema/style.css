@@ -51,6 +51,7 @@
     vertical-align: -3px; flex-shrink: 0;
 }
 .sis-icon svg { width: 100%; height: 100%; fill: currentColor; }
+.sis-icon svg.ic { width: 100%; height: 100%; fill: none; }
 .sis-section-header .sis-icon { width: 18px; height: 18px; opacity: 1; color: var(--tool, var(--accent)); }
 /* ── Botones ── */
 .sis-btn {
@@ -239,7 +240,7 @@
 }
 .sis-proc-col-head:hover { color: var(--text-primary); }
 .sis-proc-col-head--active { color: var(--accent); }
-.sis-proc-sort-arrow { font-size: .55rem; }
+.sis-proc-sort-arrow svg.ic.in { width: 11px; height: 11px; margin: 0; }
 .sis-proc-col-head[data-col="name"] { flex: 1; width: auto; justify-content: flex-start; }
 .sis-proc-col-head--actions { width: 140px; flex-shrink: 0; cursor: default; justify-content: flex-end; }
 .sis-proc-list { display: flex; flex-direction: column; gap: 2px; max-height: 320px; overflow-y: auto; }
@@ -311,15 +312,46 @@
 .sis-startup-icon svg { width: 17px; height: 17px; }
 /* ── Chequeo de salud ── */
 .sis-health-list { display: flex; flex-direction: column; gap: 6px; }
-.sis-health-row { display: flex; align-items: center; gap: 12px; padding: 9px 2px; background: none; border-radius: 0; border: none; border-bottom: 1px solid var(--border); }
-.sis-health-row--ok .sis-icon { color: var(--success); }
-.sis-health-row--warn .sis-icon { color: var(--warning); }
-.sis-health-row--bad .sis-icon { color: var(--error); }
+.sis-health-row { display: flex; align-items: center; gap: 12px; padding: 9px 6px; border-bottom: 1px solid var(--border); }
+.sis-health-mark { --mark: var(--text-muted); width: 34px; height: 34px; flex: none; display: grid; place-items: center; border-radius: var(--radius); color: var(--mark); background: color-mix(in srgb, var(--mark) 14%, transparent); }
+.sis-health-mark .sis-icon { width: 18px; height: 18px; }
+.sis-health-row--ok .sis-health-mark, .sis-health-row--ok .sis-health-state, .sis-health-summary--ok .sis-icon { --mark: var(--success); color: var(--success); }
+.sis-health-row--warn .sis-health-mark, .sis-health-row--warn .sis-health-state, .sis-health-summary--warn .sis-icon { --mark: var(--warning); color: var(--warning); }
+.sis-health-row--bad .sis-health-mark, .sis-health-row--bad .sis-health-state, .sis-health-summary--bad .sis-icon { --mark: var(--error); color: var(--error); }
+.sis-health-text { flex: 1; min-width: 0; }
 .sis-health-label { font-size: .8rem; font-weight: 600; }
-.sis-health-detail { font-size: .7rem; color: var(--text-muted); }
-/* */
-.sis-health-row--clickable { cursor: pointer; transition: background .15s, outline-color .15s; outline: 1px solid transparent; }
-.sis-health-row--clickable:hover { background: var(--bg-hover); outline-color: var(--accent-dim, var(--accent)); border-radius: var(--radius); }
+.sis-health-detail { font-size: .72rem; color: var(--text-secondary); }
+.sis-health-state { flex: none; font-size: 11px; font-weight: 700; }
+.sis-health-summary { display: flex; align-items: center; gap: 8px; padding: 4px 6px; font-weight: 700; }
+.sis-health-row--clickable { cursor: pointer; border-radius: var(--radius); transition: background .15s; }
+.sis-health-row--clickable:hover { background: var(--bg-hover); }
+.sis-health-row--clickable:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* ── Limpieza de temporales ── */
+.sis-clean { --mark: var(--accent); display: flex; align-items: flex-start; gap: 12px; padding: 12px; border: 1px solid color-mix(in srgb, var(--mark) 40%, var(--border)); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--mark) 9%, var(--bg-surface)); }
+.sis-clean--done { --mark: var(--success); }
+.sis-clean--error { --mark: var(--error); }
+.sis-clean-icon { flex: none; display: grid; place-items: center; color: var(--mark); }
+.sis-clean-icon .sis-icon { width: 22px; height: 22px; }
+.sis-clean--running .sis-clean-icon .sis-icon { animation: sis-spin .9s linear infinite; }
+.sis-clean-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.sis-clean-title { font-weight: 700; }
+.sis-clean-detail { font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+/* ── Capturas ── */
+.sis-cap-list { display: flex; flex-direction: column; }
+.sis-cap-row { display: flex; align-items: center; gap: 12px; padding: 11px 2px; border-bottom: 1px solid var(--border); }
+.sis-cap-mark { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: var(--radius); color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.sis-cap-mark .sis-icon { width: 20px; height: 20px; }
+.sis-cap-text { flex: 1; min-width: 0; }
+.sis-cap-title { font-weight: 700; }
+.sis-cap-row > .sis-btn { flex: none; min-width: 104px; justify-content: center; }
+.sis-cap-status { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-secondary); }
+.sis-cap-status--ok .sis-icon { color: var(--success); }
+.sis-cap-status--error { color: var(--error); }
+.sis-cap-result { display: flex; flex-direction: column; gap: 8px; }
+.sis-cap-result-head { font-weight: 700; }
+.sis-cap-result .sis-specs-box { color: var(--text-primary); -webkit-user-select: text; user-select: text; }
+.sis-cap-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.sis-segmented.hidden { display: none; }
 /* ── Barra de "revertir todo" ── */
 .sis-revert-bar {
     display: flex;
@@ -357,35 +389,8 @@
 }
 .sis-section--flash { animation: sis-flash 1.4s ease; }
 /* ── Pestañas ── */
-.sis-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 18px;
-    padding: 0;
-    flex-shrink: 0;
-    background: none;
-    border: 1px solid var(--border);
-    border-radius: 0;
-    row-gap: 0;
-}
-.sis-tab-btn {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    padding: 7px 12px;
-    border: none;
-    border-radius: var(--radius, var(--radius-sm));
-    background: transparent;
-    color: var(--text-muted);
-    font-size: .76rem;
-    font-weight: 600;
-    font-family: inherit;
-    cursor: pointer;
-    transition: background .15s, color .15s;
-}
-.sis-tab-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
-.sis-tab-btn.active { background: none; color: var(--bg-base, #111); }
-.sis-tab-btn svg { width: 15px; height: 15px; flex-shrink: 0; }
+.sis-tabs { flex-wrap: wrap; row-gap: 4px; }
+.sis-tab-btn .sis-icon { width: 16px; height: 16px; }
 .sis-tab-panel { display: none; flex-direction: column; gap: 18px; }
 .sis-tab-panel--active { display: flex; }
 /* ── Actividad en tiempo real ── */
@@ -419,9 +424,10 @@
 .sis-perf-graph-val { font-variant-numeric: tabular-nums; font: 800 22px var(--font-display); letter-spacing: -.02em; color: var(--text-primary); }
 .sis-perf-canvas { width: 100%; height: 56px; display: block; }
 /* ── Desinstalación profunda ── */
-.sis-uninstall-list { display: flex; flex-direction: column; gap: 2px; max-height: 260px; overflow-y: auto; }
+.sis-uninstall-tools { display: flex; align-items: center; gap: 10px; }
+.sis-uninstall-tools .sis-input { flex: 1; min-width: 0; }
+.sis-uninstall-list { display: flex; flex-direction: column; gap: 2px; }
 .sis-uninstall-row { display: flex; align-items: center; gap: 12px; padding: 9px 2px; border-radius: 0; background: none; border: none; border-bottom: 1px solid var(--border); }
-.sis-uninstall-row--alt { background: none; }
 .sis-uninstall-row:hover { background: var(--bg-hover); border-radius: var(--radius); }
 .sis-uninstall-icon {
     width: 26px; height: 26px; flex-shrink: 0;
@@ -491,11 +497,9 @@
    filas se separan con líneas finas; solo lo que se puede medir va en baldosas.
    ═══════════════════════════════════════════════════════════════════════ */
 /* Barras de aviso (revertir, permisos) */
-/* Pestañas */
-.sis-tab-btn .sis-icon { width: 16px; height: 16px; display: inline-grid; place-items: center; }
 /* Baldosas de medición */
 /* Listas en filas con línea */
-.sis-health-row:last-child, .sis-startup-row:last-child, .sis-uninstall-row:last-child { border-bottom: none; }
+.sis-health-row:last-child, .sis-startup-row:last-child, .sis-uninstall-row:last-child, .sis-cap-row:last-child { border-bottom: none; }
 .sis-startup-row:hover { background: var(--bg-hover); border-radius: var(--radius); }
 /* Campos y controles */
 .sis-segmented button { border: none; background: none; border-radius: var(--radius); box-shadow: none; height: 28px; }

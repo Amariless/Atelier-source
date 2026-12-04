@@ -1,13 +1,5 @@
 // engine.js: Generación de GDD (sin Python)
 
-const SECTION_EMOJI = {
-    vision:"🎯", historia:"📖", gameplay:"🎮", niveles:"🗺️", personajes:"🧙",
-    enemigos:"👹", inventario:"🎒", progresion:"📈", ui:"🖥️", audio:"🎵",
-    arte:"🎨", tecnico:"⚙️", monetizacion:"💰", marketing:"📣",
-    milestones:"🚩", referencias:"🔗",
-};
-const CUSTOM_EMOJI = "✦";
-
 // Genera el documento final a partir de la estructura ya editada por el
 // usuario (S.seleccionadas). El contenido de cada subsección/hijo ya viene
 // resuelto: engine.js solo se encarga del formato final por flavor.
@@ -31,7 +23,7 @@ function generarGdd(config) {
             `fecha: ${fecha}`,
             "tags: [GDD, gamedev]",
             "---", "",
-            `# 🎮 ${titulo}`, "",
+            `# ${titulo}`, "",
             "> [!abstract] Ficha del documento",
             `> **Versión:** ${version}  `,
             `> **Fecha:** ${fecha}  ` + (autor ? `\n> **Autor:** ${autor}  ` : ""),
@@ -40,8 +32,8 @@ function generarGdd(config) {
         );
     } else if (formato === "notion") {
         lineas.push(
-            `# 🎮 ${titulo}`, "",
-            `> 📋 **Versión:** ${version} · **Fecha:** ${fecha}`
+            `# ${titulo}`, "",
+            `> **Versión:** ${version} · **Fecha:** ${fecha}`
                 + (autor ? ` · **Autor:** ${autor}` : "")
                 + ` · **${secciones.length} secciones**`,
             "", "---", "",
@@ -56,21 +48,19 @@ function generarGdd(config) {
     }
 
     if (formato === "obsidian" || formato === "notion") {
-        lineas.push("## 📌 Tabla de Contenidos");
+        lineas.push("## Tabla de Contenidos");
         secciones.forEach(sec => {
-            const emoji = sec.custom ? CUSTOM_EMOJI : (SECTION_EMOJI[sec.id] || "▪️");
-            lineas.push(`- ${emoji} **${sec.nombre}**`);
+            lineas.push(`- **${sec.nombre}**`);
         });
         lineas.push("", "---", "");
     }
 
     secciones.forEach(sec => {
-        const emoji = sec.custom ? CUSTOM_EMOJI : (SECTION_EMOJI[sec.id] || "▪️");
-        lineas.push(`## ${emoji} ${sec.nombre}`, "");
+        lineas.push(`## ${sec.nombre}`, "");
 
         if (!sec.custom && sec.descripcion) {
             if (formato === "obsidian")    lineas.push(`> [!info] ${sec.descripcion}`, "");
-            else if (formato === "notion") lineas.push(`> 💡 *${sec.descripcion}*`, "");
+            else if (formato === "notion") lineas.push(`> *${sec.descripcion}*`, "");
         }
 
         const subs = sec.subsecciones || [];
@@ -87,7 +77,7 @@ function generarGdd(config) {
             });
         } else {
             if (formato === "obsidian")    lineas.push("> [!warning] Sección aún vacía: añade subsecciones para completarla.", "");
-            else if (formato === "notion") lineas.push("> ⚠️ *Sección vacía: añade subsecciones para completarla.*", "");
+            else if (formato === "notion") lineas.push("> *Sección vacía: añade subsecciones para completarla.*", "");
             else                            lineas.push("(Sección vacía)", "");
         }
 

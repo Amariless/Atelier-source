@@ -236,7 +236,7 @@ function stopPreview() {
     clearTimeout(_previewStallTimer);
     _previewStallTimer = null;
     if (_previewAudio) { try { _previewAudio.pause(); } catch (e) {} _previewAudio.src = ""; }
-    if (_previewBtn) { _previewBtn.textContent = "▶"; _previewBtn.classList.remove("playing"); _previewBtn.disabled = false; }
+    if (_previewBtn) { _previewBtn.innerHTML = AtelierIcons.svg("play"); _previewBtn.classList.remove("playing"); _previewBtn.disabled = false; }
     if (_previewRow) {
         const seekWrap = _previewRow.querySelector(".ex-seek-wrap");
         if (seekWrap) seekWrap.style.display = "none";
@@ -285,7 +285,7 @@ function playPreviewFromUrl(rowEl, btn, src, s, isRetry) {
     _previewBtn = btn;
     _previewRow = rowEl;
     _previewSuggestion = s || null;
-    btn.textContent = "‖";
+    btn.innerHTML = AtelierIcons.svg("pause");
     btn.classList.add("playing");
     const seekWrap = rowEl.querySelector(".ex-seek-wrap");
     if (seekWrap) seekWrap.style.display = "flex";
@@ -339,11 +339,11 @@ async function onPlayClick(rowEl, btn, s) {
     if (_previewBtn === btn && _previewAudio) {
         if (_previewAudio.paused) {
             _previewAudio.play();
-            btn.textContent = "‖";
+            btn.innerHTML = AtelierIcons.svg("pause");
             btn.classList.add("playing");
         } else {
             _previewAudio.pause();
-            btn.textContent = "▶";
+            btn.innerHTML = AtelierIcons.svg("play");
             btn.classList.remove("playing");
         }
         return;
@@ -359,7 +359,7 @@ async function onPlayClick(rowEl, btn, s) {
         playPreviewFromUrl(rowEl, btn, streamUrl, s);
     } catch (e) {
         btn.disabled = false;
-        btn.textContent = "▶";
+        btn.innerHTML = AtelierIcons.svg("play");
     }
 }
 
@@ -367,10 +367,9 @@ async function onPlayClick(rowEl, btn, s) {
 async function onDownloadClick(btn, s) {
     if (btn.disabled) return;
     btn.disabled = true;
-    const idleLabel = btn.dataset.idleLabel || btn.textContent;
-    btn.dataset.idleLabel = idleLabel;
+    const idleHtml = btn.innerHTML;
     // Spinner real en vez del "…" literal (ver .ex-btn-spinner en
-    // style.css) -- btn.textContent más abajo (done/error) lo reemplaza
+    // style.css) -- el resultado (listo o error) lo reemplaza
     // sin necesidad de limpiar nada aquí.
     btn.innerHTML = '<span class="ex-btn-spinner"></span>';
     const label = s.artist ? `${s.artist} - ${s.title}` : s.title;
@@ -386,13 +385,13 @@ async function onDownloadClick(btn, s) {
             thumbnail_url: s.thumbnail_url,
         });
         if (!ok) throw new Error("download failed or discarded");
-        btn.textContent = "✓";
+        btn.innerHTML = AtelierIcons.svg("check");
         btn.classList.add("done");
         btn.title = "Descargada: mírala en Audio Downloader";
         if (notifId && window.AlejoNotify) window.AlejoNotify.update(notifId, `Se descargó ${label}`, "success");
     } catch (e) {
         btn.disabled = false;
-        btn.textContent = idleLabel;
+        btn.innerHTML = idleHtml;
         if (notifId && window.AlejoNotify) {
             window.AlejoNotify.update(notifId, `Falló la descarga de ${label}`, "error", () => onDownloadClick(btn, s));
         }
@@ -549,9 +548,9 @@ function updateSearchChip() {
 
 // ── Render (modo lista) ─────────────────────────────────────────────
 function sourceLabel(s) {
-    if (s.source === "busqueda") return "🔍 de tu búsqueda";
-    if (s.source === "genero")   return `🎼 género: ${escHtml(s.seed_artist)}`;
-    return s.source === "biblioteca" ? "🎵 de tu biblioteca" : `✦ similar a ${escHtml(s.seed_artist)}`;
+    if (s.source === "busqueda") return "de tu búsqueda";
+    if (s.source === "genero")   return `género: ${s.seed_artist}`;
+    return s.source === "biblioteca" ? "de tu biblioteca" : `similar a ${s.seed_artist}`;
 }
 
 function rowHtml(s, i) {
@@ -561,14 +560,14 @@ function rowHtml(s, i) {
     return `
         <div class="ex-row" data-idx="${i}">
           <div class="ex-cover">
-            ${s.thumbnail_url ? `<img src="${escHtml(s.thumbnail_url)}" alt="" loading="lazy"/>` : `<span class="ex-cover-fallback">♪</span>`}
+            ${s.thumbnail_url ? `<img src="${escHtml(s.thumbnail_url)}" alt="" loading="lazy"/>` : `<span class="ex-cover-fallback">${AtelierIcons.svg("music")}</span>`}
           </div>
           <div class="ex-info">
             <div class="ex-title" title="${escHtml(s.title)}">${escHtml(s.title)}</div>
             <div class="ex-meta">
               <span class="ex-artist">${escHtml(s.artist)}</span>
               ${s.duration ? `<span class="ex-dur">${escHtml(s.duration)}</span>` : ""}
-              <span class="ex-source-tag">${sourceLabel(s)}</span>
+              <span class="ex-source-tag">${escHtml(sourceLabel(s))}</span>
               ${genreTag}
               ${countTag}
             </div>
@@ -579,8 +578,8 @@ function rowHtml(s, i) {
             </div>
           </div>
           <div class="ex-actions">
-            <button type="button" class="ui-ib ex-icon-btn ex-play-btn" data-idx="${i}" title="Escuchar">▶</button>
-            <button type="button" class="ui-ib ex-icon-btn ex-dl-btn" data-idx="${i}" title="Descargar">⬇</button>
+            <button type="button" class="ui-ib ex-icon-btn ex-play-btn" data-idx="${i}" title="Escuchar">${AtelierIcons.svg("play")}</button>
+            <button type="button" class="ui-ib ex-icon-btn ex-dl-btn" data-idx="${i}" title="Descargar">${AtelierIcons.svg("down")}</button>
           </div>
         </div>`;
 }
@@ -806,8 +805,8 @@ function radioPrev() {
 function radioTogglePlayPause() {
     if (!_radioAudio) return;
     const btn = q("ex-radio-playpause");
-    if (_radioAudio.paused) { _radioAudio.play(); if (btn) btn.textContent = "‖"; }
-    else { _radioAudio.pause(); if (btn) btn.textContent = "▶"; }
+    if (_radioAudio.paused) { _radioAudio.play(); if (btn) btn.innerHTML = AtelierIcons.svg("pause"); }
+    else { _radioAudio.pause(); if (btn) btn.innerHTML = AtelierIcons.svg("play"); }
 }
 
 // `startAt` (segundos): al pasar de Modo Lista a Modo Radio con algo
@@ -835,7 +834,7 @@ async function renderRadioTrack(startAt) {
     else { img.style.display = "none"; if (fb) fb.style.display = "flex"; }
 
     const dlBtn = q("ex-radio-dl");
-    if (dlBtn) { dlBtn.disabled = false; dlBtn.textContent = "⬇ Descargar esta canción"; dlBtn.classList.remove("done"); dlBtn.dataset.idleLabel = "⬇ Descargar esta canción"; }
+    if (dlBtn) { dlBtn.disabled = false; dlBtn.innerHTML = `${AtelierIcons.svg("down")} Descargar esta canción`; dlBtn.classList.remove("done"); }
 
     stopRadioAudio();
     const cur = q("ex-radio-cur"), tot = q("ex-radio-total"), fill = q("ex-radio-fill");
@@ -852,7 +851,7 @@ async function renderRadioTrack(startAt) {
         if (S.mode !== "radio" || currentList()[S.radioIndex] !== s) return;
         const titleEl = q("ex-radio-title");
         if (titleEl) titleEl.textContent = "No se pudo reproducir, pasando a la siguiente…";
-        if (playBtn) { playBtn.disabled = false; playBtn.textContent = "▶"; }
+        if (playBtn) { playBtn.disabled = false; playBtn.innerHTML = AtelierIcons.svg("play"); }
         setTimeout(() => { if (S.mode === "radio" && currentList()[S.radioIndex] === s) radioNext(); }, 900);
         return;
     }
@@ -879,9 +878,9 @@ async function renderRadioTrack(startAt) {
         setTimeout(() => { if (S.mode === "radio" && currentList()[S.radioIndex] === s) radioNext(); }, 900);
     });
     _radioAudio.play()
-        .then(() => { if (playBtn) { playBtn.disabled = false; playBtn.textContent = "‖"; } })
+        .then(() => { if (playBtn) { playBtn.disabled = false; playBtn.innerHTML = AtelierIcons.svg("pause"); } })
         .catch(() => {
-            if (playBtn) { playBtn.disabled = false; playBtn.textContent = "▶"; }
+            if (playBtn) { playBtn.disabled = false; playBtn.innerHTML = AtelierIcons.svg("play"); }
             if (S.mode === "radio" && currentList()[S.radioIndex] === s) {
                 const titleEl = q("ex-radio-title");
                 if (titleEl) titleEl.textContent = "No se pudo reproducir, pasando a la siguiente…";
@@ -1016,7 +1015,7 @@ registerRenderer("explorer", {
     </div>
     <div class="ex-search-chip" id="ex-search-chip" style="display:none">
       <span>Buscando: <strong id="ex-search-chip-text"></strong></span>
-      <button type="button" id="ex-search-chip-close" title="Volver a recomendaciones">✕</button>
+      <button type="button" id="ex-search-chip-close" title="Volver a recomendaciones">${AtelierIcons.svg("x")}</button>
     </div>
   </div>
 
@@ -1032,12 +1031,12 @@ registerRenderer("explorer", {
 
   <div class="ex-radio" id="ex-radio" style="display:none">
     <div class="ex-radio-discard-rail">
-      <button type="button" class="ui-btn sm ex-radio-discard-btn" id="ex-radio-discard-soft" title="Ya la tengo: quitar de esta lista">✓</button>
-      <button type="button" class="ui-btn sm dng ex-radio-discard-btn ex-radio-discard-btn--danger" id="ex-radio-discard-hard" title="No me interesa: no volver a sugerirla">✕</button>
+      <button type="button" class="ui-btn sm ex-radio-discard-btn" id="ex-radio-discard-soft" title="Ya la tengo: quitar de esta lista">${AtelierIcons.svg("check")}</button>
+      <button type="button" class="ui-btn sm dng ex-radio-discard-btn ex-radio-discard-btn--danger" id="ex-radio-discard-hard" title="No me interesa: no volver a sugerirla">${AtelierIcons.svg("x")}</button>
     </div>
     <div class="ex-radio-cover" id="ex-radio-cover" title="Clic para ver en grande">
       <img id="ex-radio-cover-img" alt="" style="display:none"/>
-      <span class="ex-radio-cover-fallback" id="ex-radio-cover-fallback">♪</span>
+      <span class="ex-radio-cover-fallback" id="ex-radio-cover-fallback">${AtelierIcons.svg("music")}</span>
     </div>
     <div class="ex-radio-title" id="ex-radio-title">-</div>
     <div class="ex-radio-artist" id="ex-radio-artist">-</div>
@@ -1048,11 +1047,11 @@ registerRenderer("explorer", {
       <span class="ex-seek-time" id="ex-radio-total">0:00</span>
     </div>
     <div class="ex-radio-controls">
-      <button type="button" class="ui-btn sm ex-radio-btn ex-radio-btn--sec" id="ex-radio-prev" title="Anterior">⏮</button>
-      <button type="button" class="ui-btn sm ex-radio-btn ex-radio-btn--main" id="ex-radio-playpause" title="Pausar / Reproducir">▶</button>
-      <button type="button" class="ui-btn sm ex-radio-btn ex-radio-btn--sec" id="ex-radio-next" title="Siguiente">⏭</button>
+      <button type="button" class="ui-btn sm ex-radio-btn ex-radio-btn--sec" id="ex-radio-prev" title="Anterior">${AtelierIcons.svg("prev")}</button>
+      <button type="button" class="ui-btn sm ex-radio-btn ex-radio-btn--main" id="ex-radio-playpause" title="Pausar / Reproducir">${AtelierIcons.svg("play")}</button>
+      <button type="button" class="ui-btn sm ex-radio-btn ex-radio-btn--sec" id="ex-radio-next" title="Siguiente">${AtelierIcons.svg("skip")}</button>
     </div>
-    <button type="button" class="ui-btn sm ex-radio-dl-btn" id="ex-radio-dl" data-idle-label="⬇ Descargar esta canción">⬇ Descargar esta canción</button>
+    <button type="button" class="ui-btn sm ex-radio-dl-btn" id="ex-radio-dl">${AtelierIcons.svg("down")} Descargar esta canción</button>
   </div>
 
   <div class="ex-lightbox" id="ex-lightbox" style="display:none">

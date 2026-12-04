@@ -1,6 +1,6 @@
 {
   "name": "Sincronización",
-  "icon": "🔄",
+  "icon": "sync",
   "description": "Sincroniza carpetas entre esta PC y otros dispositivos (teléfono incluido) con Syncthing, gestionado directamente desde Atelier",
   "input": "syncmanager",
   "persistent": true

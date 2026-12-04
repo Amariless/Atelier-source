@@ -119,6 +119,8 @@
         pin: "M12 17v5M8 3h8l-1 6 3 3H6l3-3z",
         chart: "M4 20V10M10 20V4M16 20v-8M22 20H2",
         dot: "M12 12h.01",
+        shield: "M12 3l8 3v6c0 4.6-3.2 7.8-8 9-4.8-1.2-8-4.4-8-9V6zM8.5 12l2.5 2.5 4.5-4.5",
+        leaf: "M5 19c0-9 5.5-14 15-14 0 9.5-5 15-14 15M5 20c2-5 5-8 10-10",
         rain: "M7 14a4 4 0 0 1-.5-8 6 6 0 0 1 11.5 1.5A3.5 3.5 0 0 1 17.5 14zM8 17l-1 3M12 17l-1 3M16 17l-1 3",
         snow: "M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9",
         storm: "M7 13a4 4 0 0 1-.5-7 6 6 0 0 1 11.5 1.5A3.5 3.5 0 0 1 17.5 13zM12 11l-2 4h3l-2 4",
@@ -187,94 +189,4 @@
             });
         },
     };
-
-    // ── Glifos de texto -> íconos ───────────────────────────────────────────
-    // Los botones de las herramientas muestran símbolos de texto (▶ ✕ ⬇...) que
-    // cada fuente dibuja distinto. Se cambian por los íconos del set, también
-    // cuando el código los vuelve a escribir (p. ej. ▶ <-> ‖ al reproducir).
-    const G = {
-        "▶": "play", "▷": "play", "‖": "pause", "⏸": "pause", "✕": "x", "✖": "x", "×": "x", "✗": "x",
-        "⬇": "down", "↓": "down", "⎘": "copy", "▲": "up", "▼": "dn", "✓": "check", "✔": "check",
-        "🗑": "trash", "🗑️": "trash", "💾": "save", "⚙": "gear", "⚙️": "gear", "⏮": "prev", "⏭": "skip",
-        "−": "minus", "＋": "plus", "↻": "refresh", "⟳": "refresh", "↺": "refresh", "🔄": "refresh", "↑": "upload",
-        "♪": "music", "♫": "music", "⏹": "stop", "■": "stop", "🔍": "search", "📁": "folder", "📂": "folder",
-        "✎": "edit", "✏": "edit", "✏️": "edit", "📋": "copy", "⭐": "star", "★": "star", "⋮": "drag",
-    };
-    const SEL = "button, [role='button'], .yd-q-arrow, .ic-glyph";
-    const SKIP = ".md-editable, [data-no-glyph]";
-    const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-    // ── Emojis y símbolos en las etiquetas -> íconos ────────────────────────
-    const EMO = {
-        "✓": "check", "✔": "check", "✅": "check", "☑": "check", "✕": "x", "✗": "x", "❌": "x", "▶": "play", "⬇": "down", "↓": "down",
-        "✦": "brush", "✨": "brush", "▼": "dn", "▾": "dn", "▲": "up", "🔺": "up", "🗑": "trash", "💾": "save", "💡": "bulb", "🎲": "dice",
-        "⭐": "star", "♪": "music", "🎵": "music", "🎼": "music", "🕐": "clock", "📦": "package", "🖌": "brush", "🔍": "search", "📷": "camera",
-        "📌": "pin", "📄": "doc", "🎨": "palette", "🌀": "refresh", "⚠": "alert", "⚙": "gear", "🖼": "image", "📋": "copy", "📊": "chart",
-        "🎮": "gamepad", "🕹": "gamepad", "🎬": "scene", "🎥": "scene", "⛶": "fit", "⚪": "circle", "↩": "undo", "🧬": "user", "🟢": "dot",
-        "🔗": "link", "🔑": "key", "🔄": "refresh", "📂": "folder", "🏷": "tag", "➕": "plus", "🚀": "zap", "🌡": "thermo",
-        "🌧": "rain", "🌨": "snow", "⛈": "storm", "🌦": "rain", "🌫": "fog", "❄": "snow", "⛅": "suncloud", "🌤": "suncloud", "☀": "sun",
-    };
-    const EMO_RE = new RegExp("(" + Object.keys(EMO).sort((a, b) => b.length - a.length).join("|") + ")\\uFE0F?", "gu");
-    const EMO_HOST = "button, label, summary, legend, h1, h2, h3, h4, h5, h6, th, [class*='title'], [class*='label'], [class*='badge'], [class*='chip'], [class*='hint'], [class*='header'], [class*='tab'], [class*='btn'], [class*='toggle'], [class*='lbl'], [class*='name'], [class*='stat'], [class*='sub'], [class*='icon'], [class*='check'], [class*='opt']";
-    function emojify(root) {
-        if (!root || (root.nodeType !== 1 && root.nodeType !== 11)) return;
-        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-            acceptNode(n) {
-                if (!EMO_RE.test(n.nodeValue)) return NodeFilter.FILTER_REJECT;
-                EMO_RE.lastIndex = 0;
-                const p = n.parentElement;
-                if (!p || p.closest("script, style, textarea, option, select, td, " + SKIP)) return NodeFilter.FILTER_REJECT;
-                return p.closest(EMO_HOST) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
-            },
-        });
-        const nodes = [];
-        while (walker.nextNode()) nodes.push(walker.currentNode);
-        for (const n of nodes) {
-            const frag = document.createDocumentFragment();
-            let last = 0;
-            const text = n.nodeValue;
-            text.replace(EMO_RE, (m, g, off) => {
-                if (off > last) frag.appendChild(document.createTextNode(text.slice(last, off)));
-                const holder = document.createElement("span");
-                holder.innerHTML = svg(EMO[g], "in");
-                frag.appendChild(holder.firstChild);
-                last = off + m.length;
-                return m;
-            });
-            if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
-            n.parentNode.replaceChild(frag, n);
-        }
-    }
-
-    function iconify(el) {
-        if (!el || el.nodeType !== 1 || el.matches(SKIP) || el.closest(SKIP)) return;
-        if (el.children.length) return;           // ya tiene marcado propio
-        const t = el.textContent.trim();
-        if (!t) return;
-        if (G[t]) { el.innerHTML = svg(G[t]); return; }
-        const m = t.match(/^(\S{1,2})\s+(.+)$/u);
-        if (m && G[m[1]]) el.innerHTML = svg(G[m[1]]) + " " + esc(m[2]);
-    }
-    function sweep(root) {
-        if (!root || root.nodeType !== 1) return;
-        emojify(root);
-        if (root.matches(SEL)) iconify(root);
-        root.querySelectorAll(SEL).forEach(iconify);
-        const p = root.closest && root.closest(SEL);
-        if (p && p !== root) iconify(p);
-    }
-    function startGlyphs() {
-        sweep(document.body);
-        let queue = new Set(), raf = 0;
-        const flush = () => { raf = 0; const q = queue; queue = new Set(); q.forEach(sweep); };
-        new MutationObserver((muts) => {
-            for (const m of muts) {
-                const n = m.type === "characterData" ? m.target.parentElement : m.target;
-                if (n) queue.add(n);
-            }
-            if (!raf) raf = requestAnimationFrame(flush);
-        }).observe(document.body, { childList: true, subtree: true, characterData: true });
-    }
-    window.AtelierIcons.glyphs = startGlyphs;
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", startGlyphs);
-    else startGlyphs();
 })();

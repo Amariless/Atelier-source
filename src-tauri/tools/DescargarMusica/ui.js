@@ -127,7 +127,7 @@ function stopPreview() {
     _previewStallTimer = null;
     if (_previewAudio) { try { _previewAudio.pause(); } catch (e) {} _previewAudio.src = ""; }
     if (_previewBlobUrl) { try { URL.revokeObjectURL(_previewBlobUrl); } catch (e) {} _previewBlobUrl = null; }
-    if (_previewBtn) { _previewBtn.textContent = "▶"; _previewBtn.classList.remove("playing"); _previewBtn.disabled = false; }
+    if (_previewBtn) { _previewBtn.innerHTML = ICN("play"); _previewBtn.classList.remove("playing"); _previewBtn.disabled = false; }
     if (_previewTrackEl) { _previewTrackEl.classList.remove("active", "yd-progress-track--seek"); _previewTrackEl.onmousedown = null; }
     if (_previewFillEl) { _previewFillEl.style.width = "0%"; }
     _previewAudio   = null;
@@ -160,7 +160,7 @@ function flashPlayError(btn) {
 function playPreviewFromUrl(btn, src, seekTarget, retryInfo) {
     stopPreview();
     _previewBtn = btn;
-    btn.textContent = "‖";
+    btn.innerHTML = ICN("pause");
     btn.classList.add("playing");
     _previewAudio = new Audio(src);
 
@@ -223,8 +223,8 @@ function playPreviewFromUrl(btn, src, seekTarget, retryInfo) {
     });
 }
 function togglePauseResume(btn) {
-    if (_previewAudio.paused) { _previewAudio.play(); btn.textContent = "‖"; btn.classList.add("playing"); }
-    else { _previewAudio.pause(); btn.textContent = "▶"; btn.classList.remove("playing"); }
+    if (_previewAudio.paused) { _previewAudio.play(); btn.innerHTML = ICN("pause"); btn.classList.add("playing"); }
+    else { _previewAudio.pause(); btn.innerHTML = ICN("play"); btn.classList.remove("playing"); }
 }
 
 // Resolver la URL de stream real (dl_get_stream_url) es lo que más
@@ -276,7 +276,7 @@ async function onSuggestPlayClick(btn, suggestion) {
         playPreviewFromUrl(btn, streamUrl, seekEls, { url: suggestion.url });
     } catch (e) {
         btn.disabled = false;
-        btn.textContent = "▶";
+        btn.innerHTML = ICN("play");
         flashPlayError(btn);
     }
 }
@@ -303,7 +303,7 @@ async function onCardPlayClick(idx) {
         _previewBlobUrl = blobUrl;
     } catch (e) {
         btn.disabled = false;
-        btn.textContent = "▶";
+        btn.innerHTML = ICN("play");
         flashPlayError(btn);
     }
 }
@@ -345,7 +345,7 @@ async function runSuggestSearch(query) {
         if (seq === _suggestSeq) {
             const dd = q("yd-suggest-dropdown");
             if (dd) {
-                dd.innerHTML = `<div class="yd-suggest-loading">✗ ${escHtml((e && (e.message || e)) || "Error")}</div>`;
+                dd.innerHTML = `<div class="yd-suggest-loading">${ICN("x")} ${escHtml((e && (e.message || e)) || "Error")}</div>`;
                 dd.style.display = "block";
             }
         }
@@ -364,7 +364,7 @@ function renderSuggestDropdown(items) {
     dd.innerHTML = items.map((s, i) => `
         <div class="yd-suggest-row" data-idx="${i}">
           <div class="yd-suggest-cover">
-            ${s.thumbnail_url ? `<img src="${escHtml(s.thumbnail_url)}" alt="" loading="lazy"/>` : `<span class="yd-suggest-cover-fallback">♪</span>`}
+            ${s.thumbnail_url ? `<img src="${escHtml(s.thumbnail_url)}" alt="" loading="lazy"/>` : `<span class="yd-suggest-cover-fallback">${ICN("music")}</span>`}
           </div>
           <div class="yd-suggest-info">
             <div class="yd-suggest-title">${escHtml(s.title || s.title_raw || "")}</div>
@@ -373,8 +373,8 @@ function renderSuggestDropdown(items) {
               <div class="yd-progress-fill"></div>
             </div>
           </div>
-          <button type="button" class="yd-suggest-play" data-idx="${i}" title="Escuchar">▶</button>
-          <button type="button" class="yd-suggest-download" data-idx="${i}" title="Descargar">⬇</button>
+          <button type="button" class="yd-suggest-play" data-idx="${i}" title="Escuchar">${ICN("play")}</button>
+          <button type="button" class="yd-suggest-download" data-idx="${i}" title="Descargar">${ICN("down")}</button>
         </div>`).join("");
     dd.style.display = "block";
 
@@ -494,7 +494,7 @@ function cardBodyHtml(idx, entry) {
 <div class="yd-card-actions">
   <span class="yd-dur">${entry.duration||""}</span>
   <button class="yd-cancel-btn" id="yd-cancel-${idx}" title="Cancelar descarga">${ICN("x")}</button>
-  <button class="ui-ib yd-play-btn" id="yd-play-${idx}" title="Reproducir" style="display:none">▶</button>
+  <button class="ui-ib yd-play-btn" id="yd-play-${idx}" title="Reproducir" style="display:none">${ICN("play")}</button>
   <button class="ui-ib yd-move-btn" id="yd-move-${idx}" title="Mover a la carpeta Música">${ICN("music")}</button>
   <button class="ui-ib yd-redown-btn" id="yd-redown-${idx}" title="Volver a descargar">${ICN("refresh")}</button>
   <button class="ui-ib yd-delete-btn" id="yd-delete-${idx}" title="Eliminar archivo descargado">${ICN("trash")}</button>
@@ -589,7 +589,7 @@ function makeSingleCard(entry, idx) {
     <span class="skel-line" style="width:70px"></span>
   </div>
 </div>
-<button class="ui-ib yd-delete-btn" id="yd-delete-${idx}" title="Quitar de la lista" style="display:none">✕</button>`;
+<button class="ui-ib yd-delete-btn" id="yd-delete-${idx}" title="Quitar de la lista" style="display:none">${ICN("x")}</button>`;
         wireSkeletonDismiss(card, idx);
     } else {
         card.innerHTML = cardBodyHtml(idx, entry);
@@ -1046,7 +1046,7 @@ registerRenderer("downloader", {
       <div class="yd-quality-wrap" id="yd-format-wrap">
         <div class="yd-quality-btn" id="yd-format-btn">
           <span id="yd-format-label">MP3</span>
-          <span class="yd-q-arrow">▼</span>
+          <span class="yd-q-arrow">${ICN("dn")}</span>
         </div>
         <div class="yd-quality-menu" id="yd-format-menu">
           <div class="yd-q-opt" data-val="mp3">MP3 <span class="yd-q-opt-sub">audio, el de siempre</span></div>
@@ -1058,7 +1058,7 @@ registerRenderer("downloader", {
       <div class="yd-quality-wrap" id="yd-quality-wrap">
         <div class="yd-quality-btn" id="yd-quality-btn">
           <span id="yd-quality-label">320 kbps</span>
-          <span class="yd-q-arrow">▼</span>
+          <span class="yd-q-arrow">${ICN("dn")}</span>
         </div>
         <div class="yd-quality-menu" id="yd-quality-menu">
           <div class="yd-q-opt" data-val="320">320 kbps</div>
@@ -1098,7 +1098,7 @@ registerRenderer("downloader", {
           <button class="ui-btn sm yd-ctrl-btn" id="yd-sel-all">Todo</button>
           <button class="ui-btn sm yd-ctrl-btn" id="yd-sel-none">Ninguno</button>
           <button class="ui-btn sm yd-ctrl-btn" id="yd-sel-inv">Invertir</button>
-          <button class="ui-btn sm dng yd-ctrl-btn yd-ctrl-btn--close" id="yd-pl-close" title="Cerrar y volver">✕</button>
+          <button class="ui-btn sm dng yd-ctrl-btn yd-ctrl-btn--close" id="yd-pl-close" title="Cerrar y volver">${ICN("x")}</button>
         </div>
       </div>
       <div class="yd-tracks-list" id="yd-tracks-list"></div>

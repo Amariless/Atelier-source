@@ -3,12 +3,6 @@
 // usando los comandos fs_* genéricos ya existentes (sin tocar Rust para esto).
 
 (function() {
-    // "convertFileSrc" no viene entre los parámetros
-    // fijos que main.js inyecta a cada tool.js (ver invoke más abajo) --
-    // cada archivo que lo necesita lo toma directo de window.__TAURI__,
-    // mismo patrón que ya usa DescargarMusica/ui.js.
-    const convertFileSrc = p => window.__TAURI__.core.convertFileSrc(p);
-
     // ── Temas ──
     const applyTheme = id => window.AtelierPrefs.set("atelier-theme", id);
     const loadSavedTheme = () => window.AtelierThemes.resolve(window.AtelierPrefs.get("atelier-theme"));
@@ -148,7 +142,7 @@
     }
     function escAttr(s) { return (s || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;"); }
     function flashMsg(el, ok) {
-        el.textContent = ok ? "✓ Guardado" : "✗ Error";
+        el.innerHTML = `${AtelierIcons.svg(ok ? "check" : "x", "in")} ${ok ? "Guardado" : "Error"}`;
         el.className = "stg-save-msg " + (ok ? "ok" : "err");
         setTimeout(() => { el.textContent = ""; }, 2500);
     }
@@ -187,7 +181,7 @@
         const customEntries = Object.entries(stored).filter(([k]) => !fixedKeys.has(k));
 
         mount.innerHTML = `
-            <div class="cfg-section-title" style="margin: 28px 0 6px;">🔑 Claves de API</div>
+            <div class="cfg-section-title" style="margin: 28px 0 6px;">Claves de API</div>
             <div class="apikeys-desc">
                 Opcional. Algunas herramientas pueden completar más información (portadas, letras,
                 género) si les das tu propia llave gratuita de estos servicios. Sin llave, esas
@@ -212,7 +206,7 @@
                 </div>
                 <input type="password" class="ui-inp apikeys-input" data-key="${api.key}"
                        placeholder="Sin configurar" value="${escAttr(stored[api.key])}" autocomplete="off">
-                <button type="button" class="ui-btn sm apikeys-link-btn" data-url="${api.url}">🔗 Conseguir llave</button>`;
+                <button type="button" class="ui-btn sm apikeys-link-btn" data-url="${api.url}">${AtelierIcons.svg("external", "in")} Conseguir llave</button>`;
             fixedWrap.appendChild(row);
         });
 
@@ -223,7 +217,7 @@
             row.innerHTML = `
                 <input type="text" class="apikeys-custom-name" placeholder="Nombre (ej: OpenWeather)" value="${escAttr(name)}">
                 <input type="password" class="ui-inp apikeys-input" placeholder="Llave" value="${escAttr(value)}" autocomplete="off">
-                <button type="button" class="apikeys-remove-btn" title="Quitar">✕</button>`;
+                <button type="button" class="apikeys-remove-btn" title="Quitar">${AtelierIcons.svg("x")}</button>`;
             row.querySelector(".apikeys-remove-btn").onclick = () => row.remove();
             customWrap.appendChild(row);
         }
@@ -252,14 +246,14 @@
     //  LANDING + NAVEGACIÓN
     // ═══════════════════════════════════════════════════════
     const SECTIONS = [
-        { id: "temas",       icon: "🎨", name: "Temas",               desc: "Colores de la interfaz" },
-        { id: "apariencia",  icon: "🖼️", name: "Apariencia",          desc: "Íconos de cada herramienta y otros ajustes visuales" },
-        { id: "barra",       icon: "📊", name: "Barra inferior",      desc: "Qué widgets muestra la barra de abajo, su orden y su densidad" },
-        { id: "downloader", icon: "🎵", name: "Audio Downloader",    desc: "Carpeta de descarga y calidad predeterminada" },
-        { id: "metadata",   icon: "🏷️", name: "Metadata Editor",     desc: "Carpeta predeterminada y claves de API" },
-        { id: "reloj",      icon: "⏱️", name: "Reloj",               desc: "Duraciones predeterminadas y ciudad del clima" },
-        { id: "scene",      icon: "🎬", name: "Generador de Escenas",desc: "Cantidad, densidad y sugerencias predeterminadas" },
-        { id: "gdd",        icon: "📋", name: "Preproducción",       desc: "Autor, formato y carpeta de guardado predeterminados" },
+        { id: "temas",       icon: "palette", name: "Temas",               desc: "Colores de la interfaz" },
+        { id: "apariencia",  icon: "image", name: "Apariencia",          desc: "Íconos de cada herramienta y otros ajustes visuales" },
+        { id: "barra",       icon: "chart", name: "Barra inferior",      desc: "Qué widgets muestra la barra de abajo, su orden y su densidad" },
+        { id: "downloader", icon: "music", name: "Audio Downloader",    desc: "Carpeta de descarga y calidad predeterminada" },
+        { id: "metadata",   icon: "tag", name: "Metadata Editor",     desc: "Carpeta predeterminada y claves de API" },
+        { id: "reloj",      icon: "clock", name: "Reloj",               desc: "Duraciones predeterminadas y ciudad del clima" },
+        { id: "scene",      icon: "scene", name: "Generador de Escenas",desc: "Cantidad, densidad y sugerencias predeterminadas" },
+        { id: "gdd",        icon: "doc", name: "Preproducción",       desc: "Autor, formato y carpeta de guardado predeterminados" },
     ];
 
     // Palabras que NO están en el nombre pero con las que la gente buscaría
@@ -267,7 +261,7 @@
     const SECTION_KEYWORDS = {
         __overview:  "general cerrar ventana bandeja tray segundo plano arranque iniciar inicio automatico sesion desarrollo carpeta",
         temas:       "tema colores oscuro claro paleta modo familia catppuccin nord gruvbox dracula solarized rose pine tokyo",
-        apariencia:  "escala zoom tamano acento iconos posicion panel interfaz animaciones",
+        apariencia:  "escala zoom tamano acento iconos icono color herramientas posicion panel interfaz animaciones",
         barra:       "widgets cpu ram reloj orden densidad estado inferior",
         downloader:  "descarga calidad bitrate mp3 m4a opus formato carpeta directo musica yt-dlp youtube spotify soundcloud duplicados",
         metadata:    "etiquetas tags api claves last.fm lastfm genero campos portada letras",
@@ -312,14 +306,8 @@
         });
     }
 
-    // Usar el ícono propio (si el usuario
-    // le puso uno desde Apariencia) en vez del emoji fijo, tanto en la
-    // grilla de secciones como en el encabezado "← Volver" de cada una.
-    // Cada sección con un config.json real (ver SECTION_CONFIG_PATH más
-    // abajo) tiene una herramienta de tools/ detrás -- "temas" y
-    // "apariencia" son construcciones propias de Configuración sin ninguna
-    // carpeta de herramienta real, así que esas dos siempre muestran su
-    // emoji de toda la vida.
+    // Las secciones que corresponden a una herramienta muestran su ícono (el de
+    // fábrica o el que elija el usuario); las demás, uno fijo.
     const SECTION_TOOL_ID = {
         downloader: "DescargarMusica",
         metadata:   "MusicMetadataUpdater",
@@ -327,16 +315,16 @@
         scene:      "GeneradorEscenas",
         gdd:        "GeneradorGDD",
     };
-    let _iconOverrides = {};
-    async function loadIconOverrides() {
-        try { _iconOverrides = await invoke("get_tool_icon_overrides") || {}; }
-        catch (e) { _iconOverrides = {}; }
+    let _tools = [];
+    async function loadTools() {
+        try { _tools = await invoke("list_tools") || []; }
+        catch (e) { _tools = []; }
     }
-    function sectionIconHtml(sectionId, emoji) {
-        const toolId = SECTION_TOOL_ID[sectionId];
-        const custom = toolId && _iconOverrides[toolId];
-        if (custom) return `<img class="stg-icon-img" src="${escAttr(convertFileSrc(custom))}" alt="">`;
-        return emoji;
+    function sectionIconHtml(sectionId) {
+        const tool = _tools.find(t => t.id === SECTION_TOOL_ID[sectionId]);
+        if (tool) return window.AtelierShell.glyph(tool);
+        const section = SECTIONS.find(s => s.id === sectionId);
+        return AtelierIcons.svg(section ? section.icon : "gear");
     }
 
     // Indicador de "personalizado": si el config.json de esa
@@ -355,10 +343,7 @@
             return loadSavedTheme() !== window.AtelierThemes.defaultId();
         }
         if (sectionId === "apariencia") {
-            try {
-                const overrides = await invoke("get_tool_icon_overrides");
-                return !!overrides && Object.keys(overrides).length > 0;
-            } catch (e) { return false; }
+            return _tools.some(t => t.look);
         }
         const rel = SECTION_CONFIG_PATH[sectionId];
         if (!rel) return false;
@@ -393,7 +378,7 @@
 
         _area.innerHTML = `
             <div class="stg-subview">
-                <div class="stg-subview-header"><span class="stg-subview-title">⚙️ General</span></div>
+                <div class="stg-subview-header"><span class="stg-subview-title">${AtelierIcons.svg("gear")} General</span></div>
 
                 <div class="cfg-section-title">Ventana</div>
                 <div class="stg-field-row">
@@ -509,43 +494,35 @@
     }
 
     function backHeader(sectionId, title) {
-        const section = SECTIONS.find(s => s.id === sectionId);
-        const icon = sectionIconHtml(sectionId, section ? section.icon : "");
         const toolId = SECTION_TOOL_ID[sectionId];
         const iconEl = toolId
-            ? `<button type="button" class="ui-ib stg-subview-icon-btn" id="stg-subview-icon-btn" title="Clic: cambiar el ícono. Clic derecho: volver al de siempre.">${icon}</button>`
-            : `<span class="stg-subview-icon-static">${icon}</span>`;
+            ? `<button type="button" class="ui-ib stg-subview-icon-btn" id="stg-subview-icon-btn" title="Cambiar el ícono y el color">${sectionIconHtml(sectionId)}</button>`
+            : `<span class="stg-subview-icon-static">${sectionIconHtml(sectionId)}</span>`;
         return `<div class="stg-subview-header">
             <span class="stg-subview-title">${iconEl} ${title}</span>
         </div>`;
     }
     // Wireado aparte (no en backHeader, que solo arma el string de HTML) --
     // llamar después de meter backHeader(sectionId, ...) en el DOM.
-    function wireHeaderIcon(sectionId, title) {
-        const toolId = SECTION_TOOL_ID[sectionId];
+    function wireHeaderIcon(sectionId) {
         const btn = document.getElementById("stg-subview-icon-btn");
-        if (!toolId || !btn) return;
-        btn.onclick = async () => {
-            let paths = [];
-            try { paths = await invoke("pick_paths", { folder: false, multiple: false, mode: "icon" }); } catch (e) { paths = []; }
-            if (!paths || !paths.length) return;
-            try {
-                await invoke("set_tool_icon", { toolId, sourcePath: paths[0] });
-                await loadIconOverrides();
-                btn.innerHTML = sectionIconHtml(sectionId, (SECTIONS.find(s => s.id === sectionId) || {}).icon || "");
-                if (window.AlejoRefreshToolIcons) window.AlejoRefreshToolIcons();
-            } catch (e) { alert("No se pudo cambiar el ícono: " + (e.message || e)); }
-        };
-        btn.oncontextmenu = async (ev) => {
-            ev.preventDefault();
-            if (!confirm(`¿Quitar el ícono personalizado de ${title} y volver al de siempre?`)) return;
-            try {
-                await invoke("remove_tool_icon", { toolId });
-                await loadIconOverrides();
-                btn.innerHTML = sectionIconHtml(sectionId, (SECTIONS.find(s => s.id === sectionId) || {}).icon || "");
-                if (window.AlejoRefreshToolIcons) window.AlejoRefreshToolIcons();
-            } catch (e) { alert("No se pudo quitar el ícono: " + (e.message || e)); }
-        };
+        if (btn) btn.onclick = () => pickLook(SECTION_TOOL_ID[sectionId], () => { btn.innerHTML = sectionIconHtml(sectionId); });
+    }
+    function pickLook(toolId, redraw) {
+        window.AtelierLookPicker.open(toolId, async () => {
+            await loadTools();
+            redraw();
+            refreshNav();
+        });
+    }
+    // Íconos y marcas de "personalizado" del riel de secciones.
+    function refreshNav() {
+        SECTIONS.forEach(s => {
+            const item = document.querySelector(`#stg-nav [data-nav="${s.id}"]`);
+            if (!item) return;
+            item.querySelector(".stg-nav-item-icon").innerHTML = sectionIconHtml(s.id);
+            isCustomized(s.id).then(yes => item.querySelector(".stg-nav-item-badge").classList.toggle("hidden", !yes));
+        });
     }
     function wireBack() {
         const b = document.getElementById("stg-back");
@@ -585,12 +562,12 @@
                         <option value="l" ${cfg.side[id] === "l" ? "selected" : ""}>Izquierda</option>
                         <option value="r" ${cfg.side[id] === "r" ? "selected" : ""}>Derecha</option>
                     </select>
-                    <button type="button" class="ui-btn sm stg-btn" data-mv="-1" ${i === 0 ? "disabled" : ""} title="Subir">↑</button>
-                    <button type="button" class="ui-btn sm stg-btn" data-mv="1" ${i === cfg.order.length - 1 ? "disabled" : ""} title="Bajar">↓</button>
+                    <button type="button" class="ui-btn sm stg-btn" data-mv="-1" ${i === 0 ? "disabled" : ""} title="Subir">${AtelierIcons.svg("up")}</button>
+                    <button type="button" class="ui-btn sm stg-btn" data-mv="1" ${i === cfg.order.length - 1 ? "disabled" : ""} title="Bajar">${AtelierIcons.svg("dn")}</button>
                 </div>`).join("");
             _area.innerHTML = `
                 <div class="stg-subview">
-                    <div class="stg-subview-header"><span class="stg-subview-title">📊 Barra inferior</span></div>
+                    <div class="stg-subview-header"><span class="stg-subview-title">${AtelierIcons.svg("chart")} Barra inferior</span></div>
                     <span class="stg-vocab-hint">Cada herramienta puede mostrar aquí su estado. Un widget se oculta solo dentro de la herramienta que ya lo muestra. También puedes ajustarla con el botón de la esquina de la propia barra.</span>
 
                     <div class="cfg-section-title" style="margin-top:14px;">Preajuste</div>
@@ -645,7 +622,7 @@
             return `
                 <button type="button" class="theme-slice" data-theme-id="${t.id}" aria-pressed="${t.id === current}" aria-label="${family.name} ${t.label}" style="${vars}">
                     <i class="tt-rail"></i><i class="tt-sheet"><b></b><b></b><b></b></i>
-                    <span class="theme-slice-label">${t.label}</span>
+                    <span class="theme-slice-label">${AtelierIcons.svg("check", "in")}${t.label}</span>
                 </button>`;
         };
         const cards = window.AtelierThemes.families.map(fam => `
@@ -687,6 +664,18 @@
         }));
     }
 
+    function renderLooks() {
+        const wrap = document.getElementById("stg-ap-looks");
+        if (!wrap) return;
+        wrap.innerHTML = _tools.map(t => `
+            <button type="button" class="stg-look" data-tool="${t.id}" style="--tool-color:${window.AtelierShell.meta(t).color}" title="Cambiar el ícono y el color">
+                <span class="stg-look-glyph">${window.AtelierShell.glyph(t)}</span>
+                <span class="stg-look-name">${escAttr(t.name)}</span>
+                ${AtelierIcons.svg("edit")}
+            </button>`).join("");
+        wrap.querySelectorAll(".stg-look").forEach(b => b.onclick = () => pickLook(b.dataset.tool, renderLooks));
+    }
+
     async function renderAparienciaView() {
         _area.innerHTML = `<div class="stg-subview">${backHeader("apariencia", "Apariencia")}<div class="stg-loading">Cargando…</div></div>`;
         const curScale = PREFS.get("atelier-ui-scale", "100");
@@ -697,6 +686,10 @@
         _area.innerHTML = `
             <div class="stg-subview stg-subview-wide">
                 ${backHeader("apariencia", "Apariencia")}
+
+                <div class="cfg-section-title">Herramientas</div>
+                <span class="stg-vocab-hint">Elige el ícono y el color de cada una.</span>
+                <div class="stg-looks" id="stg-ap-looks"></div>
 
                 <div class="cfg-section-title">Ajustes generales</div>
                 <div class="stg-field-row">
@@ -744,6 +737,7 @@
 
             </div>`;
         wireBack();
+        renderLooks();
 
         wireNumberSlider("stg-ap-scale-wrap", "stg-ap-scale", {
             min: 50, max: 200, step: 5, value: parseInt(curScale, 10) || 100, suffix: "%",
@@ -782,7 +776,7 @@
                         <input type="text" class="ui-inp stg-input" id="stg-dl-music-folder" value="${escAttr(cfg.music_folder)}" placeholder="Predeterminada: carpeta Música del usuario">
                         <button type="button" class="ui-btn sm stg-btn" id="stg-dl-music-pick">Elegir</button>
                     </div>
-                    <span class="stg-vocab-hint">Adonde se manda una canción con "♪ Música" y adonde se revisa si una canción ya existe antes de descargarla de nuevo.</span>
+                    <span class="stg-vocab-hint">Adonde se manda una canción con "Música" y adonde se revisa si una canción ya existe antes de descargarla de nuevo.</span>
                 </div>
                 <div class="stg-field">
                     <label class="stg-check"><input type="checkbox" id="stg-dl-direct" ${cfg.direct_download ? "checked" : ""}> Descargar directo a la carpeta de música</label>
@@ -801,7 +795,7 @@
                 </div>
             </div>`;
         wireBack();
-        wireHeaderIcon("downloader", "Audio Downloader");
+        wireHeaderIcon("downloader");
         document.getElementById("stg-dl-pick").onclick = async () => {
             const p = await pickFolder();
             if (p) document.getElementById("stg-dl-folder").value = p;
@@ -894,7 +888,7 @@
                 <div id="stg-apikeys-mount"></div>
             </div>`;
         wireBack();
-        wireHeaderIcon("metadata", "Metadata Editor");
+        wireHeaderIcon("metadata");
 
         // ── Metadatos activos ──
         const CORE_KEYS = ENABLED_FIELDS_LABELS.map(([k]) => k);
@@ -918,7 +912,7 @@
             const rest = activeFieldKeys().map(k => `
                 <div class="stg-metafield" data-key="${k}">
                     <span>${escAttr(CORE_KEYS.includes(k) ? coreLabel(k) : extraLabel(k))}</span>
-                    <button type="button" class="stg-metafield-x" data-key="${k}" title="Quitar">✕</button>
+                    <button type="button" class="stg-metafield-x" data-key="${k}" title="Quitar">${AtelierIcons.svg("x")}</button>
                 </div>`).join("");
             list.innerHTML = pinned + rest;
             list.querySelectorAll(".stg-metafield-x").forEach(btn => {
@@ -1036,7 +1030,7 @@
                 </div>
             </div>`;
         wireBack();
-        wireHeaderIcon("reloj", "Reloj");
+        wireHeaderIcon("reloj");
 
         document.getElementById("stg-rl-city-btn").onclick = async () => {
             const q = document.getElementById("stg-rl-city-search").value.trim();
@@ -1118,9 +1112,9 @@
         const sug = cfg.suggestions || {};
         const vocab = cfg.custom_vocab || {};
         const SUG_LABELS = [
-            ["paleta","🖌 Paleta de color"], ["hora","🕐 Hora del día"], ["enfoque","📷 Enfoque de cámara"],
-            ["iluminacion","💡 Iluminación"], ["prop","📦 Prop destacado"], ["clima","🌧 Estado del clima"],
-            ["estiloVisual","🎲 Estilo visual (aleatorio)"],
+            ["paleta","palette","Paleta de color"], ["hora","clock","Hora del día"], ["enfoque","camera","Enfoque de cámara"],
+            ["iluminacion","bulb","Iluminación"], ["prop","box","Prop destacado"], ["clima","rain","Estado del clima"],
+            ["estiloVisual","dice","Estilo visual (aleatorio)"],
         ];
         _area.innerHTML = `
             <div class="stg-subview">
@@ -1131,7 +1125,7 @@
                 </div>
                 <div class="cfg-section-title" style="margin-top:14px;">Sugerencias activas por defecto</div>
                 <div class="stg-checks">
-                    ${SUG_LABELS.map(([k,l]) => `<label class="stg-check"><input type="checkbox" id="stg-sc-${k}" ${sug[k]?"checked":""}><span>${l}</span></label>`).join("")}
+                    ${SUG_LABELS.map(([k,i,l]) => `<label class="stg-check"><input type="checkbox" id="stg-sc-${k}" ${sug[k]?"checked":""}><span>${AtelierIcons.svg(i, "in")} ${l}</span></label>`).join("")}
                 </div>
                 <div class="cfg-section-title" style="margin-top:14px;">Vocabulario personalizado (opcional)</div>
                 <div class="stg-vocab-hint">Una palabra o frase por línea (o separadas por coma): se mezclan con las que ya vienen incluidas, no las reemplazan.</div>
@@ -1150,7 +1144,7 @@
                 </div>
             </div>`;
         wireBack();
-        wireHeaderIcon("scene", "Generador de Escenas");
+        wireHeaderIcon("scene");
         document.getElementById("stg-sc-save").onclick = async () => {
             // Fusionar con lo ya guardado en vez de sobreescribir el archivo entero.
             const merged = await loadJson("GeneradorEscenas/config.json", cfg);
@@ -1234,7 +1228,7 @@
                 </div>
             </div>`;
         wireBack();
-        wireHeaderIcon("gdd", "Preproducción");
+        wireHeaderIcon("gdd");
         document.querySelectorAll(".stg-shortcut-input").forEach(inp => {
             inp.oninput = () => { inp.value = inp.value.slice(-1).toLowerCase(); };
         });
@@ -1272,7 +1266,7 @@
             if (_out) _out.style.display = "none";
             // Navegación fija a la izquierda y panel de contenido.
             area.style.cssText = "flex:1;min-height:0;overflow-y:hidden;overflow-x:auto;padding:0;display:flex;flex-direction:row;";
-            await loadIconOverrides();
+            await loadTools();
             _toolId = tool && tool.id;
 
             area.innerHTML = `
@@ -1280,13 +1274,13 @@
                     <div class="stg-nav-title">Ajustes</div>
                     <input type="search" class="stg-nav-search" id="stg-nav-search" placeholder="Buscar ajuste…" aria-label="Buscar ajuste" autocomplete="off" spellcheck="false">
                     <div class="stg-nav-item stg-nav-item--overview active" data-nav="__overview">
-                        <span class="stg-nav-item-icon">⚙️</span>
+                        <span class="stg-nav-item-icon">${AtelierIcons.svg("gear")}</span>
                         <span class="stg-nav-item-label">General</span>
                     </div>
                     <div class="stg-nav-sep"></div>
                     ${SECTIONS.map(s => `
                         <div class="stg-nav-item" data-nav="${s.id}">
-                            <span class="stg-nav-item-icon">${sectionIconHtml(s.id, s.icon)}</span>
+                            <span class="stg-nav-item-icon">${sectionIconHtml(s.id)}</span>
                             <span class="stg-nav-item-label">${s.name}</span>
                             <span class="stg-nav-item-badge hidden" data-navbadge="${s.id}" title="Ya tienes esta sección personalizada"></span>
                         </div>`).join("")}
@@ -1308,13 +1302,7 @@
                     else openSection(el.dataset.nav);
                 };
             });
-            SECTIONS.forEach(s => {
-                isCustomized(s.id).then(yes => {
-                    if (!yes) return;
-                    const el = document.querySelector(`#stg-nav [data-navbadge="${s.id}"]`);
-                    if (el) el.classList.remove("hidden");
-                });
-            });
+            refreshNav();
 
             _area = document.getElementById("stg-content");
             wireEscBack();
