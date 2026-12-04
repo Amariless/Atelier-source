@@ -485,6 +485,7 @@ function cardBodyHtml(idx, entry) {
   </div>
   <div class="yd-wave" id="yd-wave-${idx}">${waveBars(seed)}</div>
   <div class="yd-sub2"><span class="yd-status-badge" id="yd-status-${idx}">listo</span><span class="yd-eta" id="yd-eta-${idx}"></span></div>
+  <div class="yd-error-msg" id="yd-error-${idx}" role="alert"></div>
   <div class="yd-dup-prompt" id="yd-dup-${idx}" style="display:none">
     <span class="yd-dup-msg">Ya existe en tu carpeta de música</span>
     <button type="button" class="ui-btn sm yd-dup-anyway-btn" id="yd-dup-anyway-${idx}">Descargar de todas formas</button>
@@ -792,7 +793,9 @@ function wireCardEvents(card, idx, entry) {
     const rdBtn = card.querySelector(`#yd-redown-${idx}`);
     if (rdBtn) {
         rdBtn.style.display = "none";
-        rdBtn.onclick = () => reDownloadSingle(idx);
+        // Sin archivo, la descarga falló: se repite tal cual. Con archivo, se
+        // prueba con otra fuente.
+        rdBtn.onclick = () => (S.singles[idx]?.file_path ? reDownloadSingle(idx) : doDownloadSingle(idx));
     }
 
     const titleInp = card.querySelector(`#yd-title-edit-${idx}`);
@@ -878,19 +881,39 @@ function applyPendingRenameIfAny(idx) {
 function setCardStatus(idx, state) {
     const el = q(`yd-status-${idx}`);
     if (!el) return;
-    const labels = {ready:"Listo para descargar", loading:"Buscando…", queued:"En cola", downloading:"Descargando…", processing:"Convirtiendo…", done:"Descargada", error:"Error"};
-    const clss   = {ready:"",      loading:"loading",     queued:"",        downloading:"active",         processing:"active", done:"done", error:"error"};
+    const labels = {ready:"Listo para descargar", loading:"Buscando…", queued:"En cola", downloading:"Descargando…", processing:"Convirtiendo…", preparing:"Instalando ffmpeg…", done:"Descargada", error:"Error"};
+    const clss   = {ready:"",      loading:"loading",     queued:"",        downloading:"active",         processing:"active", preparing:"active", done:"done", error:"error"};
     el.textContent = labels[state]||state;
     el.className   = "yd-status-badge "+(clss[state]||"");
     const cardEl = q(`yd-card-${idx}`);
     if (cardEl) {
-        cardEl.classList.toggle("run", state === "downloading" || state === "processing");
+        cardEl.classList.toggle("run", ACTIVE_STATES.includes(state));
         cardEl.classList.toggle("done", state === "done");
         cardEl.classList.toggle("wait", state === "queued");
         cardEl.classList.toggle("err", state === "error");
     }
     const eta = q(`yd-eta-${idx}`);
     if (eta && state !== "downloading") eta.textContent = "";
+    const reason = q(`yd-error-${idx}`);
+    if (reason && state !== "error") reason.textContent = "";
+    const retry = q(`yd-redown-${idx}`);
+    if (retry) retry.title = state === "error" ? "Reintentar" : "Volver a descargar";
+}
+
+// Una descarga fallida muestra el motivo en la tarjeta y deja reintentar.
+function showCardError(idx, message) {
+    setCardStatus(idx, "error");
+    setWave(idx, false);
+    resetCardProgress(idx);
+    const reason = q(`yd-error-${idx}`);
+    if (reason) reason.textContent = String(message || "Error desconocido");
+    const retry = q(`yd-redown-${idx}`);
+    if (retry) retry.style.display = "flex";
+    const del = q(`yd-delete-${idx}`);
+    if (del) {
+        del.style.display = "flex";
+        del.title = S.singles[idx]?.file_path ? "Eliminar archivo descargado" : "Quitar de la lista";
+    }
 }
 
 function setWave(idx, on) {
@@ -1287,9 +1310,18 @@ function finalizeCardDone(cardIdx, filePath, sourceUrl) {
     }
 }
 
+const ACTIVE_STATES = ["preparing", "downloading", "processing"];
+
 function showCardActivity(idx, msg) {
     if (typeof msg.percent === "number") setCardProgress(idx, msg.percent, msg.eta);
     else setCardStatus(idx, msg.status);
+    if (msg.status === "preparing") {
+        const badge = q(`yd-status-${idx}`);
+        if (badge) badge.textContent = `Instalando ffmpeg (solo la primera vez)… ${Math.round(msg.percent || 0)}%`;
+    }
+    // Al reintentar, el motivo del fallo anterior deja de aplicar.
+    const reason = q(`yd-error-${idx}`);
+    if (reason) reason.textContent = "";
     setWave(idx, true);
 }
 
@@ -1304,7 +1336,7 @@ function handleProgressMsg(msg) {
     if (isPlProgress) {
         const singleIdx = S._plIdxToSingle[msg.idx];
         if (singleIdx != null) {
-            if (msg.status === "downloading" || msg.status === "processing") {
+            if (ACTIVE_STATES.includes(msg.status)) {
                 showCardActivity(singleIdx, msg);
             } else if (msg.status === "done") {
                 setCardStatus(singleIdx, "done");
@@ -1327,11 +1359,7 @@ function handleProgressMsg(msg) {
                 const rb = q(`yd-redown-${singleIdx}`);
                 if (rb) rb.style.display = "flex";
             } else if (msg.status === "error") {
-                setCardStatus(singleIdx, "error");
-                setWave(singleIdx, false);
-                resetCardProgress(singleIdx);
-                const db = q(`yd-delete-${singleIdx}`);
-                if (db) { db.style.display = "flex"; db.title = "Quitar de la lista"; }
+                showCardError(singleIdx, msg.message);
             }
         }
     } else {
@@ -1341,16 +1369,12 @@ function handleProgressMsg(msg) {
             if (msg.token) return; // token real que no matchea nada aquí -- no es para esta UI
             cardIdx = S.singles.length - 1; // sin token (compatibilidad) -- mejor esfuerzo de siempre
         }
-        if (msg.status === "downloading" || msg.status === "processing") {
+        if (ACTIVE_STATES.includes(msg.status)) {
             showCardActivity(cardIdx, msg);
         } else if (msg.status === "done") {
             finalizeCardDone(cardIdx, msg.file_path || null, msg.sourceUrl || null);
         } else if (msg.status === "error") {
-            setCardStatus(cardIdx, "error");
-            setWave(cardIdx, false);
-            resetCardProgress(cardIdx);
-            const db = q(`yd-delete-${cardIdx}`);
-            if (db) db.style.display = "flex";
+            showCardError(cardIdx, msg.message);
             // Una descarga que termina en error también "termina" -- mismo criterio que el
             // éxito en finalizeCardDone.
             if (!isOnDescargarTab()) {
@@ -1632,10 +1656,11 @@ function doDownloadSingle(cardIdx, onSettled) {
         .catch(err => {
             S.downloading = false;
             // Cancelada por el usuario: Rust no emite evento, así que la tarjeta vuelve a "lista" aquí.
-            // Cualquier otro error ya llegó vía dl-progress (status "error") y pintó la tarjeta.
-            if (String((err && err.message) || err) === "Cancelado") {
-                const idx = S.singles.findIndex(s => s && s._dlToken === token);
-                if (idx !== -1) { resetCardProgress(idx); setCardStatus(idx, "ready"); setWave(idx, false); }
+            const reason = String((err && err.message) || err);
+            const idx = S.singles.findIndex(s => s && s._dlToken === token);
+            if (idx !== -1) {
+                if (reason === "Cancelado") { resetCardProgress(idx); setCardStatus(idx, "ready"); setWave(idx, false); }
+                else showCardError(idx, reason);
             }
             if (onSettled) onSettled(false);
             drainDownloadQueue();
@@ -1685,11 +1710,12 @@ function reDownloadSingle(cardIdx) {
             drainDownloadQueue();
         })
         .catch(err => {
-            // Un error ya llegó por dl-progress. Al cancelar no hay evento y
-            // el archivo anterior sigue intacto.
-            if (String((err && err.message) || err) === "Cancelado") {
-                const idx = S.singles.findIndex(s => s && s._dlToken === token);
-                if (idx !== -1) { resetCardProgress(idx); setCardStatus(idx, "done"); setWave(idx, false); }
+            // Al cancelar no hay evento y el archivo anterior sigue intacto.
+            const reason = String((err && err.message) || err);
+            const idx = S.singles.findIndex(s => s && s._dlToken === token);
+            if (idx !== -1) {
+                if (reason === "Cancelado") { resetCardProgress(idx); setCardStatus(idx, "done"); setWave(idx, false); }
+                else showCardError(idx, reason);
             }
             S.downloading = false;
             drainDownloadQueue();
@@ -1761,14 +1787,14 @@ function doDownloadPlaylist() {
         S.downloading = false;
         S._plIdxToSingle = null;
         if (q_) { q_.disabled = (S.selected.size===0); q_.textContent = "Descargar selección"; }
-        if (String((err && err.message) || err) === "Cancelado") {
-            // Las que no llegaron a terminar vuelven a "lista" (no hay evento de Rust para esto).
-            cards.forEach(i => {
-                if (S.singles[i] && S.singles[i].status !== "done") {
-                    resetCardProgress(i); setCardStatus(i, "ready"); setWave(i, false);
-                }
-            });
-        }
+        // Las que no llegaron a terminar: al cancelar vuelven a "lista" (no hay
+        // evento de Rust para esto); si falló el lote entero, muestran el motivo.
+        const reason = String((err && err.message) || err);
+        cards.forEach(i => {
+            if (!S.singles[i] || S.singles[i].status === "done") return;
+            if (reason === "Cancelado") { resetCardProgress(i); setCardStatus(i, "ready"); setWave(i, false); }
+            else showCardError(i, reason);
+        });
         drainDownloadQueue();
     });
 }

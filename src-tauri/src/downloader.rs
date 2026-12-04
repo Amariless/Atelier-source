@@ -674,6 +674,15 @@ struct ProgressCtx<'a> {
     total: usize,
 }
 
+impl ProgressCtx<'_> {
+    fn emit(&self, status: &str, percent: Option<f32>, eta: Option<String>) {
+        emit_progress_tok(
+            self.app, self.idx, self.token, self.title, status,
+            self.current, self.total, None, None, percent, eta, None,
+        );
+    }
+}
+
 /// Sin ninguna línea de salida durante este tiempo, la descarga se da por atascada.
 const STALL_SECS: u64 = 90;
 
@@ -713,12 +722,6 @@ async fn run_ytdlp_download_streaming(
         buf
     });
 
-    let emit = |status: &str, percent: Option<f32>, eta: Option<String>| {
-        emit_progress_tok(
-            progress.app, progress.idx, progress.token, progress.title, status,
-            progress.current, progress.total, None, None, percent, eta, None,
-        );
-    };
     let run = async {
         let mut lines = BufReader::new(stdout).lines();
         let mut limit = STALL_SECS;
@@ -732,11 +735,11 @@ async fn run_ytdlp_download_streaming(
                 limit = STALL_SECS;
                 let (pct, eta) = rest.split_once('|').unwrap_or((rest, ""));
                 if let Ok(pct) = pct.trim().trim_end_matches('%').parse::<f32>() {
-                    emit("downloading", Some(pct), parse_eta(eta));
+                    progress.emit("downloading", Some(pct), parse_eta(eta));
                 }
             } else if is_postprocessing_line(&line) {
                 limit = timeout_secs;
-                emit("processing", None, None);
+                progress.emit("processing", None, None);
             }
         }
         child.wait().await.map_err(|e| format!("Error ejecutando yt-dlp: {e}"))
@@ -1171,9 +1174,12 @@ fn audio_format_flag(format: &str) -> &'static str {
     }
 }
 
-/// yt-dlp necesita ffmpeg y ffprobe para convertir y unir; los busca en el
-/// PATH y junto a su propio ejecutable. En Windows no vienen instalados.
-fn require_ffmpeg() -> Result<(), String> {
+// ── ffmpeg ──
+// yt-dlp necesita ffmpeg y ffprobe para convertir y unir; los busca en el PATH
+// y junto a su propio ejecutable. Windows no los trae: Atelier los descarga la
+// primera vez en la carpeta de yt-dlp.
+
+fn ffmpeg_installed() -> bool {
     let mut dirs: Vec<PathBuf> =
         std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect();
     dirs.push(ytdlp_data_dir());
@@ -1181,17 +1187,125 @@ fn require_ffmpeg() -> Result<(), String> {
         let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
         dirs.iter().any(|d| d.join(&file).is_file())
     };
-    if found("ffmpeg") && found("ffprobe") {
+    found("ffmpeg") && found("ffprobe")
+}
+
+#[cfg(not(windows))]
+async fn ensure_ffmpeg(_progress: Option<&ProgressCtx<'_>>) -> Result<(), String> {
+    if ffmpeg_installed() {
         return Ok(());
     }
-    let how = if cfg!(windows) {
-        "Instálalo desde PowerShell con «winget install -e --id Gyan.FFmpeg» y vuelve a abrir Atelier."
-    } else if cfg!(target_os = "macos") {
+    let how = if cfg!(target_os = "macos") {
         "Instálalo desde la Terminal con «brew install ffmpeg» y vuelve a abrir Atelier."
     } else {
         "Instala el paquete «ffmpeg» con tu gestor de paquetes y vuelve a intentarlo."
     };
     Err(format!("Falta ffmpeg, necesario para convertir la descarga. {how}"))
+}
+
+#[cfg(windows)]
+async fn ensure_ffmpeg(progress: Option<&ProgressCtx<'_>>) -> Result<(), String> {
+    static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    if ffmpeg_installed() {
+        return Ok(());
+    }
+    let _guard = LOCK.lock().await;
+    if ffmpeg_installed() {
+        return Ok(()); // otra descarga lo instaló mientras se esperaba
+    }
+    let report = |percent: f32| {
+        if let Some(p) = progress {
+            p.emit("preparing", Some(percent), None);
+        }
+    };
+    download_ffmpeg(&ytdlp_data_dir(), report)
+        .await
+        .map_err(|e| format!("No se pudo instalar ffmpeg, necesario para convertir la descarga: {e}"))
+}
+
+/// Compilaciones que mantiene el propio proyecto yt-dlp.
+#[cfg(windows)]
+const FFMPEG_RELEASE: &str = "https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest";
+#[cfg(windows)]
+const FFMPEG_ASSET: &str = "ffmpeg-master-latest-win64-gpl-shared.zip";
+
+#[cfg(windows)]
+async fn download_ffmpeg(dest: &Path, report: impl Fn(f32)) -> Result<(), String> {
+    use sha2::{Digest, Sha256};
+    let client = reqwest::Client::builder()
+        .user_agent("Atelier-DescargarMusica/1.0")
+        .connect_timeout(Duration::from_secs(20))
+        .read_timeout(Duration::from_secs(60))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let get = |name: &str| {
+        let request = client.get(format!("{FFMPEG_RELEASE}/{name}"));
+        async move { request.send().await.and_then(|r| r.error_for_status()).map_err(|e| e.to_string()) }
+    };
+
+    report(0.0);
+    let sums = get("checksums.sha256").await?.text().await.map_err(|e| e.to_string())?;
+    let expected = checksum_for(&sums, FFMPEG_ASSET).ok_or("la lista de sumas no incluye el archivo")?;
+
+    let mut response = get(FFMPEG_ASSET).await?;
+    let total = response.content_length().filter(|t| *t > 0);
+    let mut bytes = Vec::new();
+    let mut shown = 0;
+    while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
+        bytes.extend_from_slice(&chunk);
+        let percent = total.map_or(0, |t| bytes.len() as u64 * 100 / t);
+        if percent != shown {
+            shown = percent;
+            report(percent as f32);
+        }
+    }
+    if format!("{:x}", Sha256::digest(&bytes)) != expected {
+        return Err("el archivo descargado no coincide con su suma de verificación".to_string());
+    }
+
+    let dest = dest.to_path_buf();
+    tokio::task::spawn_blocking(move || extract_ffmpeg(&bytes, &dest))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Suma de un archivo en una lista con líneas «suma  nombre».
+#[cfg(any(windows, test))]
+fn checksum_for(list: &str, name: &str) -> Option<String> {
+    list.lines().find_map(|line| {
+        let mut parts = line.split_whitespace();
+        let (sum, file) = (parts.next()?, parts.next()?);
+        (file.trim_start_matches('*') == name).then(|| sum.to_ascii_lowercase())
+    })
+}
+
+/// Saca de la carpeta bin/ del zip ffmpeg, ffprobe y sus bibliotecas. Los
+/// ejecutables se colocan al final: una instalación a medias no cuenta.
+#[cfg(any(windows, test))]
+fn extract_ffmpeg(bytes: &[u8], dest: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(dest).map_err(|e| e.to_string())?;
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
+    let mut names: Vec<String> = Vec::new();
+    for i in 0..archive.len() {
+        let mut file = archive.by_index(i).map_err(|e| e.to_string())?;
+        let path = PathBuf::from(file.name());
+        let in_bin = path.parent().and_then(Path::file_name).is_some_and(|d| d == "bin");
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else { continue };
+        if !file.is_file() || !in_bin || !(name == "ffmpeg.exe" || name == "ffprobe.exe" || name.ends_with(".dll")) {
+            continue;
+        }
+        let mut out = std::fs::File::create(dest.join(format!("{name}.part"))).map_err(|e| e.to_string())?;
+        std::io::copy(&mut file, &mut out).map_err(|e| e.to_string())?;
+        names.push(name.to_string());
+    }
+    if !["ffmpeg.exe", "ffprobe.exe"].iter().all(|n| names.iter().any(|found| found == n)) {
+        return Err("el archivo descargado no trae ffmpeg y ffprobe".to_string());
+    }
+    names.sort_by_key(|n| n.ends_with(".exe"));
+    for name in names {
+        std::fs::rename(dest.join(format!("{name}.part")), dest.join(&name)).map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 async fn run_download(
@@ -1202,7 +1316,7 @@ async fn run_download(
     out_tpl: &Path,
     format: &str,
 ) -> Result<(), String> {
-    require_ffmpeg()?;
+    ensure_ffmpeg(progress).await?;
     if format == "mp4" {
         return run_download_video(progress, url, out_tpl).await;
     }
@@ -2555,5 +2669,47 @@ mod net_tests {
     #[test]
     fn cancel_unknown_job_is_false() {
         assert!(!dl_cancel("no-existe".into()));
+    }
+}
+
+#[cfg(test)]
+mod ffmpeg_tests {
+    use super::*;
+    use std::io::Write;
+
+    fn zip_with(files: &[&str]) -> Vec<u8> {
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for name in files {
+            zip.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
+            zip.write_all(name.as_bytes()).unwrap();
+        }
+        zip.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn extracts_only_what_bin_needs() {
+        let dir = std::env::temp_dir().join(format!("atelier-ffmpeg-test-{}", std::process::id()));
+        let zip = zip_with(&["pkg/bin/ffmpeg.exe", "pkg/bin/ffprobe.exe", "pkg/bin/ffplay.exe", "pkg/bin/avcodec.dll", "pkg/lib/x.dll"]);
+        extract_ffmpeg(&zip, &dir).unwrap();
+        let mut found: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        found.sort();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(found, ["avcodec.dll", "ffmpeg.exe", "ffprobe.exe"]);
+    }
+
+    #[test]
+    fn rejects_a_package_without_ffprobe() {
+        let dir = std::env::temp_dir().join(format!("atelier-ffmpeg-bad-{}", std::process::id()));
+        let result = extract_ffmpeg(&zip_with(&["pkg/bin/ffmpeg.exe"]), &dir);
+        let installed = dir.join("ffmpeg.exe").exists();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(result.is_err() && !installed);
+    }
+
+    #[test]
+    fn finds_the_checksum_of_the_exact_file() {
+        let list = "AA11  other-ffmpeg.zip\nBB22 *ffmpeg.zip\n";
+        assert_eq!(checksum_for(list, "ffmpeg.zip").as_deref(), Some("bb22"));
+        assert_eq!(checksum_for(list, "missing.zip"), None);
     }
 }

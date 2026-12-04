@@ -1273,6 +1273,8 @@
 .yd-wave i { width: 3px; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--text-primary) 28%, transparent); animation: none; }
 .yd-sub2 { display: flex; justify-content: space-between; gap: 8px; color: var(--text-secondary); font-size: 11px; min-height: 14px; }
 .yd-track-card.done .yd-sub2 { display: none; }
+.yd-error-msg { color: var(--error); font-size: 11.5px; line-height: 1.4; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.yd-error-msg:empty { display: none; }
 .yd-card-actions .ui-ib { width: 28px; height: 28px; align-items: center; justify-content: center; }
 .yd-card-actions .ui-ib svg.ic { width: 16px; height: 16px; }
 .yd-card-actions .ui-ib:hover { color: var(--text-primary); }
