@@ -22,7 +22,9 @@ const S = {
     url:             "",
     singles:         [],
     _plIdxToSingle:  null,  // mapeo idx_playlist → idx_singles durante descarga de playlist
-    customFolder:    "",    // carpeta de descarga desde Settings (vacío = Downloads)
+    customFolder:    "",    // carpeta de descarga elegida (vacío = Downloads)
+    recentFolder:    "",    // última carpeta propia, para volver a ella desde el menú de destino
+    systemFolder:    "",    // carpeta Downloads del sistema
     directDownload:  false, // true = las descargas caen directo en la carpeta de música
     musicFolder:     "",    // carpeta de música desde Settings (vacío = Música del usuario)
     // La preferencia de búsqueda inteligente se conserva entre sesiones.
@@ -51,11 +53,15 @@ async function loadDownloaderConfig() {
             // Una ruta con forma de Windows en otro sistema se trata como vacía.
             const looksLikeWindowsPath = (v) => /^[a-zA-Z]:[\\/]/.test(v);
             const isWindows = navigator.platform && /win/i.test(navigator.platform);
+            S.customFolder = "";
             if (cfg.download_folder && cfg.download_folder.trim() && (isWindows || !looksLikeWindowsPath(cfg.download_folder.trim()))) {
                 S.customFolder = cfg.download_folder.trim();
             }
             if (cfg.music_folder && cfg.music_folder.trim() && (isWindows || !looksLikeWindowsPath(cfg.music_folder.trim()))) {
                 S.musicFolder = cfg.music_folder.trim();
+            }
+            if (cfg.recent_folder && (isWindows || !looksLikeWindowsPath(cfg.recent_folder))) {
+                S.recentFolder = cfg.recent_folder;
             }
             S.directDownload = !!cfg.direct_download;
             if (cfg.default_quality) {
@@ -72,6 +78,8 @@ async function loadDownloaderConfig() {
         try { S.musicFolder = await invoke("dl_default_music_dir"); }
         catch (e) { /* sin carpeta Música accesible: se omite la detección */ }
     }
+    try { S.systemFolder = await invoke("dl_default_downloads_dir"); }
+    catch (e) { /* sin dato: el menú de destino omite la ruta */ }
     publishFolderContext();
 }
 
@@ -80,14 +88,61 @@ function downloadTarget() {
     return S.directDownload ? (S.musicFolder || S.customFolder) : S.customFolder;
 }
 
+const folderName = (path) => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || path;
+
+// Menú del widget de la barra inferior: elegir dónde caen las descargas.
+function destinationMenu() {
+    const custom = S.customFolder || S.recentFolder;
+    const items = [
+        { label: "Música", detail: S.musicFolder, active: S.directDownload, run: () => setDestination({ direct: true }) },
+        { label: "Descargas", detail: S.systemFolder, active: !S.directDownload && !S.customFolder, run: () => setDestination({ folder: "" }) },
+    ];
+    if (custom && custom !== S.systemFolder) {
+        items.push({ label: folderName(custom), detail: custom, active: !S.directDownload && S.customFolder === custom, run: () => setDestination({ folder: custom }) });
+    }
+    items.push({
+        label: "Elegir otra carpeta…", icon: "plus",
+        run: async () => {
+            const picked = await invoke("pick_paths", { folder: true, multiple: false, mode: "folder" }).catch(() => null);
+            if (picked && picked.length) setDestination({ folder: picked[0] });
+        },
+    });
+    items.push({
+        label: "Abrir la carpeta actual", icon: "external",
+        run: () => invoke("open_url", { url: downloadTarget() || S.systemFolder }).catch((e) => window.AlejoNotify?.push(`No se pudo abrir la carpeta: ${e}`)),
+    });
+    return { title: "Destino de las descargas", items };
+}
+
+async function setDestination({ direct = false, folder }) {
+    S.directDownload = direct;
+    if (folder !== undefined) {
+        S.customFolder = folder;
+        if (folder) S.recentFolder = folder;
+    }
+    publishFolderContext();
+    try {
+        const dir = `${await invoke("get_user_data_dir")}/DescargarMusica`;
+        const path = `${dir}/config.json`;
+        let cfg = {};
+        if (await invoke("fs_exists", { path })) {
+            try { cfg = JSON.parse(new TextDecoder().decode(new Uint8Array(await invoke("fs_read_file", { path })))); } catch (e) {}
+        } else await invoke("fs_mkdir", { path: dir });
+        Object.assign(cfg, { direct_download: S.directDownload, download_folder: S.customFolder, recent_folder: S.recentFolder });
+        await invoke("fs_write_file", { path, data: Array.from(new TextEncoder().encode(JSON.stringify(cfg, null, 2))) });
+    } catch (e) {
+        window.AlejoNotify?.push(`El destino cambió, pero no se pudo guardar: ${e}`);
+    }
+}
+
 // Widget de contexto de la barra inferior: carpeta de destino y espacio libre
 // en el disco que la contiene.
 async function publishFolderContext() {
     const api = window.AtelierStatus;
-    const folder = (downloadTarget() || S.musicFolder || "").trim();
+    const folder = (downloadTarget() || S.systemFolder || "").trim();
     if (!api || !folder) return;
-    const name = folder.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || folder;
-    api.setContext("DescargarMusica", `Destino: ${name}`);
+    const label = `Destino: ${folderName(folder)}`;
+    api.setContext("DescargarMusica", label, destinationMenu);
     try {
         const snap = await invoke("sys_snapshot");
         const norm = (v) => v.replace(/\\/g, "/");
@@ -97,9 +152,10 @@ async function publishFolderContext() {
             const m = norm(d.mount);
             if ((f === m || f.startsWith(m.endsWith("/") ? m : m + "/")) && (!best || m.length > norm(best.mount).length)) best = d;
         }
-        if (best) {
+        // Si mientras tanto se eligió otro destino, esta lectura ya no vale.
+        if (best && folder === (downloadTarget() || S.systemFolder || "").trim()) {
             const free = Math.max(0, best.total_gb - best.used_gb);
-            api.setContext("DescargarMusica", `Destino: ${name} · ${free >= 100 ? free.toFixed(0) : free.toFixed(1)} GB libres`);
+            api.setContext("DescargarMusica", `${label} · ${free >= 100 ? free.toFixed(0) : free.toFixed(1)} GB libres`, destinationMenu);
         }
     } catch { /* sin datos de disco: queda solo el nombre */ }
 }
@@ -679,21 +735,16 @@ function flyOutAndRemoveCard(card, idx) {
 // Adjunta listeners a una card ya con datos reales
 function wireCardEvents(card, idx, entry) {
     const moveBtn = card.querySelector(`#yd-move-${idx}`);
-    if (moveBtn && S.directDownload) {
-        // Modo directo: el archivo ya está en la carpeta de música, así que
-        // el botón pasa a abrir esa carpeta en lugar de mover nada.
-        moveBtn.style.display = "none";
-        moveBtn.title = "Abrir carpeta de música";
-        moveBtn.innerHTML = ICN("folder");
-        moveBtn.onclick = () => {
-            const fp = S.singles[idx] && S.singles[idx].file_path;
-            if (fp) invoke("sys_open_file_location", { path: fp }).catch(() => {});
-        };
-    } else if (moveBtn) {
+    if (moveBtn) {
         moveBtn.style.display = "none";
         moveBtn.onclick = () => {
             const fp = S.singles[idx] && S.singles[idx].file_path;
             if (!fp) return;
+            // Ya está en la carpeta de música: se abre en lugar de moverlo.
+            if (S.singles[idx].direct) {
+                invoke("sys_open_file_location", { path: fp }).catch(() => {});
+                return;
+            }
             stopPreviewIfCard(idx);
             moveBtn.textContent = "…";
             moveBtn.style.pointerEvents = "none";
@@ -1292,8 +1343,7 @@ function finalizeCardDone(cardIdx, filePath, sourceUrl) {
         applyPendingRenameIfAny(cardIdx);
     }
     if (entry && entry.file_path) {
-        const mb = q(`yd-move-${cardIdx}`);
-        if (mb) mb.style.display = "flex";
+        showMoveButton(cardIdx);
         const db = q(`yd-delete-${cardIdx}`);
         if (db) { db.style.display = "flex"; db.title = "Eliminar archivo descargado"; }
         const pb = q(`yd-play-${cardIdx}`);
@@ -1308,6 +1358,16 @@ function finalizeCardDone(cardIdx, filePath, sourceUrl) {
     if (entry && !isOnDescargarTab()) {
         window.AlejoNotify?.push(`Se descargó "${songLabel(entry)}"`);
     }
+}
+
+// Una descarga directa ya está en la carpeta de música: el botón la abre.
+function showMoveButton(idx) {
+    const btn = q(`yd-move-${idx}`);
+    if (!btn) return;
+    const direct = !!S.singles[idx]?.direct;
+    btn.title = direct ? "Abrir carpeta de música" : "Mover a la carpeta Música";
+    btn.innerHTML = ICN(direct ? "folder" : "music");
+    btn.style.display = "flex";
 }
 
 const ACTIVE_STATES = ["preparing", "downloading", "processing"];
@@ -1349,8 +1409,7 @@ function handleProgressMsg(msg) {
                     applyPendingRenameIfAny(singleIdx);
                 }
                 if (msg.file_path) {
-                    const mb = q(`yd-move-${singleIdx}`);
-                    if (mb) mb.style.display = "flex";
+                    showMoveButton(singleIdx);
                     const db = q(`yd-delete-${singleIdx}`);
                     if (db) { db.style.display = "flex"; db.title = "Eliminar archivo descargado"; }
                     const pb = q(`yd-play-${singleIdx}`);
@@ -1617,6 +1676,7 @@ function doDownloadSingle(cardIdx, onSettled) {
     const titleClean = (titleInp ? titleInp.value.trim() : entry.title) || entry.title;
     const token = genToken();
     entry._dlToken = token;
+    entry.direct = S.directDownload;
 
     invoke("dl_download", {
         url: entry.url||S.url,
@@ -1686,6 +1746,7 @@ function reDownloadSingle(cardIdx) {
     const titleClean = (titleInp ? titleInp.value.trim() : entry.title) || entry.title;
     const token = genToken();
     entry._dlToken = token;
+    entry.direct = S.directDownload;
     setCardStatus(cardIdx, "downloading");
     setWave(cardIdx, true);
 
@@ -1738,6 +1799,7 @@ function doDownloadPlaylist() {
         S._plIdxToSingle[t.idx] = singleIdx;
 
         const entry = {
+            direct:           S.directDownload,
             skeleton:         false,
             title:            t.title || t.title_raw || "",
             title_raw:        t.title_raw || "",

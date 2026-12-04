@@ -1,0 +1,2 @@
+# Paquetes de Python que necesitan tus scripts, uno por línea. Por ejemplo:
+# requests

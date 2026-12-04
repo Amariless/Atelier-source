@@ -89,28 +89,6 @@ mod imp {
 
     fn sv(v: &[&str]) -> Vec<String> { v.iter().map(|s| s.to_string()).collect() }
 
-    // ── Entorno: AppImage ─────────────────────────────────────────────
-    // Un AppImage deja variables (LD_LIBRARY_PATH, GIO_*, GDK_PIXBUF_*...)
-    // apuntando a sus librerías internas. Si un proceso hijo (terminal,
-    // flatpak, dnf...) las hereda puede romperse. Se quita de TODA variable
-    // cualquier entrada que apunte dentro de APPDIR.
-    fn clean_env() -> (Vec<String>, Vec<(String, String)>) {
-        let appdir = match std::env::var("APPDIR") {
-            Ok(v) if !v.is_empty() => v,
-            _ => return (vec![], vec![]),
-        };
-        let mut rm: Vec<String> = ["APPDIR", "APPIMAGE", "ARGV0", "OWD"].iter().map(|s| s.to_string()).collect();
-        let mut set = vec![];
-        for (k, v) in std::env::vars() {
-            if rm.contains(&k) { continue; }
-            if v.contains(&appdir) {
-                let kept: Vec<&str> = v.split(':').filter(|p| !p.contains(&appdir)).collect();
-                if kept.is_empty() { rm.push(k); } else { set.push((k, kept.join(":"))); }
-            }
-        }
-        (rm, set)
-    }
-
     // ── Utilidades de detección ───────────────────────────────────────
     fn path_dirs() -> Vec<std::path::PathBuf> {
         let mut dirs: Vec<std::path::PathBuf> = std::env::var("PATH")
@@ -482,7 +460,7 @@ mod imp {
     }
 
     async fn run_capture(cmd: &[String]) -> Result<(i32, String, String), String> {
-        let (rm, set) = clean_env();
+        let (rm, set) = crate::user_tools::appimage_env();
         let mut c = tokio::process::Command::new(&cmd[0]);
         c.args(&cmd[1..])
             .env("LC_ALL", "C")
@@ -561,7 +539,7 @@ mod imp {
         script.push_str("read -n1 -s -r -p 'Pulsa una tecla para cerrar esta ventana.'\n");
 
         let (bin, pre, kind) = pick_terminal().ok_or("No se encontró ninguna terminal. Instala una (konsole, gnome-terminal, kitty...) o define $TERMINAL.")?;
-        let (rm, set) = clean_env();
+        let (rm, set) = crate::user_tools::appimage_env();
         let mut c = std::process::Command::new(&bin);
         c.args(&pre);
         match kind {

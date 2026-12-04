@@ -24,11 +24,11 @@ const TOOL_META = {
     Sistema:              { color: "#8aa4c8", group: "Utilidades",   icon: "chip" },
     Settings:             { color: "#a0a8b8", group: "__fondo",   icon: "sliders" },
 };
-const GROUP_ORDER = ["Crear", "Utilidades", "Conectar", "Más", "__fondo"];
+const GROUP_ORDER = ["Crear", "Utilidades", "Conectar", "Propias", "Más", "__fondo"];
 
 // El aspecto que elija el usuario (tool.look) pisa el de fábrica.
 function metaFor(tool) {
-    const base = TOOL_META[tool.id] || { color: "#98a1b3", group: "Más", icon: window.AtelierIcons.has(tool.icon) ? tool.icon : "box" };
+    const base = TOOL_META[tool.id] || { color: "#98a1b3", group: tool.custom ? "Propias" : "Más", icon: window.AtelierIcons.has(tool.icon) ? tool.icon : "box" };
     const look = tool.look || {};
     return { group: base.group, color: look.color || base.color, icon: look.icon || base.icon, ownColor: !!look.color };
 }
@@ -72,6 +72,7 @@ document.getElementById("rail-toggle")?.addEventListener("click", () => applyRai
 // ════════════════════════════════════════════════════════
 const data = {};                // key -> datos publicados por cada herramienta
 const contextByTool = {};       // id de herramienta -> texto del widget de contexto
+const contextMenus = {};        // id de herramienta -> menú del widget de contexto
 let activeToolId = null;
 let bridge = { tools: () => [], select: () => {}, checkUpdate: () => {}, version: () => "", pendingUpdate: () => null };
 let renderQueued = false;
@@ -139,7 +140,7 @@ function widgetView(id) {
     switch (id) {
         case "ctx": {
             const t = contextByTool[activeToolId];
-            return t ? { value: t } : null;
+            return t ? { value: t, menu: !!contextMenus[activeToolId] } : null;
         }
         case "paste": {
             if (activeToolId !== "DescargarMusica" || !data.clip) return null;
@@ -194,8 +195,10 @@ function widgetView(id) {
 
 function widgetHtml(id, v) {
     const w = WIDGETS[id];
-    const tag = id === "ctx" ? "div" : "button type=\"button\"";
-    const close = id === "ctx" ? "div" : "button";
+    // El widget de contexto solo es un botón cuando la herramienta le da un menú.
+    const plain = id === "ctx" && !v.menu;
+    const tag = plain ? "div" : "button type=\"button\"";
+    const close = plain ? "div" : "button";
     const cls = ["wg", id === "ctx" ? "ctxw" : "", v.hot ? "hot" : ""].join(" ").trim();
     let inner = ICONS[w.icon];
     if (v.dot) inner = `<span class="dotk"></span>`;
@@ -204,7 +207,8 @@ function widgetHtml(id, v) {
     if (v.count) inner += `<span class="cnt">${esc(v.value)}</span>`;
     else if (v.value) inner += `<b class="ctxt">${esc(v.value)}</b>`;
     if (v.update) inner += `<span class="dotk upd"></span>`;
-    const title = w.name;
+    if (v.menu) inner += ICONS.chevup;
+    const title = v.menu ? contextMenus[activeToolId]().title : w.name;
     const aria = esc(v.value ? `${title}: ${v.value}` : title);
     return `<${tag} class="${cls}" data-w="${id}" title="${esc(title)}" aria-label="${aria}">${inner}</${close}>`;
 }
@@ -242,8 +246,11 @@ function closePopover() {
     openPopover = null;
 }
 
+let ctxItems = [];
 function popoverBody(id) {
-    const open = (toolId, label) => `<button type="button" class="btn" data-open="${toolId}">${esc(label)}</button>`;
+    // El atajo a una herramienta desactivada no se ofrece.
+    const open = (toolId, label) => bridge.tools().some(t => t.id === toolId)
+        ? `<button type="button" class="btn" data-open="${toolId}">${esc(label)}</button>` : "";
     switch (id) {
         case "dl": {
             const d = data.dl || {};
@@ -294,6 +301,17 @@ function popoverBody(id) {
         }
         case "paste":
             return "";
+        case "ctx": {
+            const build = contextMenus[activeToolId];
+            if (!build) return "";
+            const menu = build();
+            ctxItems = menu.items;
+            return `<h6>${esc(menu.title)}</h6>` + menu.items.map((it, i) =>
+                `<button type="button" class="mi${it.active ? " on" : ""}" data-ctx="${i}" ${it.active ? 'aria-current="true"' : ""}>
+                    ${ICONS[it.active ? "check" : it.icon || "folder"]}
+                    <span><b>${esc(it.label)}</b>${it.detail ? `<small>${esc(it.detail)}</small>` : ""}</span>
+                </button>`).join("");
+        }
     }
     return "";
 }
@@ -381,7 +399,9 @@ document.addEventListener("click", e => {
     const pop = t.closest(".pop");
     if (pop) {
         const open = t.closest("[data-open]");
-        if (open) { bridge.select(open.dataset.open); closePopover(); }
+        const item = t.closest("[data-ctx]");
+        if (item) { const run = ctxItems[Number(item.dataset.ctx)]?.run; closePopover(); run?.(); }
+        else if (open) { bridge.select(open.dataset.open); closePopover(); }
         else if (t.closest("[data-act=update]")) { closePopover(); bridge.checkUpdate(); }
         return;
     }
@@ -392,7 +412,7 @@ document.addEventListener("click", e => {
         if (id === "cust") return togglePopover("cust", wg);
         if (id === "paste") { pasteClip(); return; }
         if (id === "notif") { closePopover(); document.getElementById("global-notif-dot")?.click(); return; }
-        if (id === "ctx") return;
+        if (id === "ctx" && !contextMenus[activeToolId]) return;
         return togglePopover(id, wg);
     }
     closePopover();
@@ -579,7 +599,13 @@ window.AtelierStatus = {
     // Una herramienta publica su estado: set("dl", {...}), set("pomo", {...}).
     set(key, value) { data[key] = value; requestRender(); },
     // Texto del widget de contexto de una herramienta (carpeta, zoom, palabras...).
-    setContext(toolId, text) { contextByTool[toolId] = text || ""; requestRender(); },
+    // "menu" es opcional: una función que devuelve { title, items: [{ label,
+    // detail, icon, active, run }] } y hace clicable el widget.
+    setContext(toolId, text, menu) {
+        contextByTool[toolId] = text || "";
+        if (menu) contextMenus[toolId] = menu; else delete contextMenus[toolId];
+        requestRender();
+    },
     // Cantidad de avisos pendientes (la publica el sistema de notificaciones).
     setNotifCount(n) { data.notifCount = n; requestRender(); },
     config: () => JSON.parse(JSON.stringify(cfg)),

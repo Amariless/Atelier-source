@@ -24,6 +24,7 @@ mod linux_updates;
 mod macos;
 mod capture;
 mod tool_looks;
+mod user_tools;
 
 /// Contador para darle un label único a cada mini-ventana de búsqueda que
 /// se abre (ver open_mini_browser): Tauri exige labels únicos por ventana.
@@ -51,6 +52,9 @@ pub struct ToolInfo {
     pub persistent:  bool,
     // Ícono o color elegidos por el usuario.
     pub look:        Option<tool_looks::ToolLook>,
+    // Creada o importada por el usuario (ver user_tools).
+    pub custom:      bool,
+    pub enabled:     bool,
 }
 
 // ══════════════════════════════════════════════════════
@@ -147,48 +151,50 @@ fn get_user_data_dir(app: AppHandle) -> String {
 //  HERRAMIENTAS: listado y recursos
 // ══════════════════════════════════════════════════════
 
+// Lee una carpeta de herramienta; None si no tiene un tool.json válido.
+fn read_tool(path: &std::path::Path, custom: bool) -> Option<ToolInfo> {
+    if !path.is_dir() { return None; }
+    let json_str = std::fs::read_to_string(path.join("tool.json")).ok()?;
+    let json: serde_json::Value = serde_json::from_str(&json_str).ok()?;
+    let id = path.file_name()?.to_string_lossy().to_string();
+    // Las propias tienen su propio sistema de dibujo y se cargan al abrirlas.
+    let input = if custom { format!("custom:{id}") } else { json["input"].as_str().unwrap_or("text").to_string() };
+    Some(ToolInfo {
+        name:        json["name"].as_str().unwrap_or("Sin nombre").to_string(),
+        icon:        json["icon"].as_str().unwrap_or("box").to_string(),
+        description: json["description"].as_str().unwrap_or("").to_string(),
+        input,
+        has_style:   path.join("style.css").exists(),
+        has_ui:      path.join("ui.js").exists(),
+        ui:          json.get("ui").cloned(),
+        persistent:  !custom && json["persistent"].as_bool().unwrap_or(false),
+        look: None,
+        custom,
+        enabled: true,
+        id,
+    })
+}
+
+// Todas las herramientas, incluidas las desactivadas: la
+// interfaz decide cuáles muestra.
 #[tauri::command]
 fn list_tools(app: AppHandle) -> Vec<ToolInfo> {
     let dir = tools_dir(&app);
-    let mut tools = Vec::new();
     let mut looks = tool_looks::all(&app);
+    let state = user_tools::state(&app);
 
-    let entries = match std::fs::read_dir(&dir) {
-        Ok(e)  => e,
-        Err(_) => return tools,
-    };
-
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if !path.is_dir() { continue; }
-
-        let tool_json = path.join("tool.json");
-        if !tool_json.exists() { continue; }
-
-        let json_str = match std::fs::read_to_string(&tool_json) {
-            Ok(s)  => s,
-            Err(_) => continue,
-        };
-        let json: serde_json::Value = match serde_json::from_str(&json_str) {
-            Ok(v)  => v,
-            Err(_) => continue,
-        };
-
-        let id = path.file_name().unwrap_or_default().to_string_lossy().to_string();
-        let look = looks.remove(&id);
-
-        tools.push(ToolInfo {
-            look,
-            id,
-            name:        json["name"].as_str().unwrap_or("Sin nombre").to_string(),
-            icon:        json["icon"].as_str().unwrap_or("box").to_string(),
-            description: json["description"].as_str().unwrap_or("").to_string(),
-            input:       json["input"].as_str().unwrap_or("text").to_string(),
-            has_style:   path.join("style.css").exists(),
-            has_ui:      path.join("ui.js").exists(),
-            ui:          json.get("ui").cloned(),
-            persistent:  json["persistent"].as_bool().unwrap_or(false),
-        });
+    let mut tools = Vec::new();
+    for (root, custom) in [(dir.clone(), false), (user_tools::custom_root(&app), true)] {
+        let Ok(entries) = std::fs::read_dir(&root) else { continue };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            // Una carpeta propia solo cuenta si su nombre es un id válido.
+            if custom && user_tools::custom_dir(&app, &entry.file_name().to_string_lossy()).is_none() { continue; }
+            let Some(mut tool) = read_tool(&path, custom) else { continue };
+            tool.look = looks.remove(&tool.id);
+            tool.enabled = !state.disabled.contains(&tool.id);
+            tools.push(tool);
+        }
     }
 
     // Orden desde tools-order.json
@@ -229,12 +235,15 @@ fn list_tools(app: AppHandle) -> Vec<ToolInfo> {
 
 #[tauri::command]
 fn get_tool_style(app: AppHandle, tool_id: String) -> String {
-    let path = tools_dir(&app).join(&tool_id).join("style.css");
-    std::fs::read_to_string(path).unwrap_or_default()
+    let dir = user_tools::custom_dir(&app, &tool_id).unwrap_or_else(|| tools_dir(&app).join(&tool_id));
+    std::fs::read_to_string(dir.join("style.css")).unwrap_or_default()
 }
 
 #[tauri::command]
 fn get_tool_ui(app: AppHandle, tool_id: String) -> String {
+    if let Some(dir) = user_tools::custom_dir(&app, &tool_id) {
+        return user_tools::custom_code(&app, &dir);
+    }
     let dir = tools_dir(&app).join(&tool_id);
     let mut out = String::new();
 
@@ -442,6 +451,11 @@ async fn maximize_window(window: tauri::Window) -> Result<(), String> {
     } else {
         window.maximize().map_err(|e| e.to_string())
     }
+}
+
+#[tauri::command]
+async fn window_fills_screen(window: tauri::Window) -> bool {
+    window.is_maximized().unwrap_or(false) || window.is_fullscreen().unwrap_or(false)
 }
 
 #[tauri::command]
@@ -863,8 +877,20 @@ fn toggle_fullscreen(window: tauri::WebviewWindow) -> Result<bool, String> {
 // ══════════════════════════════════════════════════════
 //  ATAJO GLOBAL DE CAPTURA (herramienta Sistema)
 // ══════════════════════════════════════════════════════
+// El atajo global de captura es de Sistema: sin la herramienta no se registra.
+fn set_screenshot_hotkey_active(app: &AppHandle, active: bool) {
+    use tauri_plugin_global_shortcut::GlobalShortcutExt;
+    let _ = app.global_shortcut().unregister_all();
+    if active {
+        apply_screenshot_hotkey_at_startup(app);
+    }
+}
+
 fn apply_screenshot_hotkey_at_startup(app: &AppHandle) {
     use tauri_plugin_global_shortcut::GlobalShortcutExt;
+    if !user_tools::state(app).is_active("Sistema") {
+        return;
+    }
     let hotkey = tray::get_screenshot_hotkey(app);
     let gs = app.global_shortcut();
     if gs.register(hotkey.as_str()).is_err() {
@@ -1068,7 +1094,10 @@ pub fn run() {
             let start_hidden = launched_via_autostart && tray::get_startup_mode(app.handle()) == "background";
 
             // "Iniciar Sync también": solo al arrancar con el dispositivo.
-            if launched_via_autostart && tray::get_autostart_sync(app.handle().clone()) {
+            if launched_via_autostart
+                && tray::get_autostart_sync(app.handle().clone())
+                && user_tools::state(app.handle()).is_active("SyncManager")
+            {
                 let h = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
                     if syncthing::st_ensure_binary(h.clone()).await.is_ok() {
@@ -1179,6 +1208,7 @@ pub fn run() {
             downloader::dl_search_suggestions,
             downloader::dl_get_stream_url,
             downloader::dl_default_music_dir,
+            downloader::dl_default_downloads_dir,
             // explorador de canciones (recomendaciones: motor Rust)
             explorer::expl_get_recommendations,
             explorer::expl_get_library_facets,
@@ -1299,6 +1329,20 @@ pub fn run() {
             // ventana
             minimize_window,
             maximize_window,
+            window_fills_screen,
+            user_tools::custom_tool_create,
+            user_tools::custom_tool_inspect,
+            user_tools::custom_tool_import,
+            user_tools::custom_tool_read,
+            user_tools::custom_tool_save,
+            user_tools::custom_tool_delete,
+            user_tools::custom_tools_dir,
+            user_tools::custom_tools_guide,
+            user_tools::custom_tool_load_data,
+            user_tools::custom_tool_save_data,
+            user_tools::tool_set_enabled,
+            user_tools::tool_script_run,
+            user_tools::tool_deps_install,
             close_window,
             start_dragging,
             set_always_on_top,

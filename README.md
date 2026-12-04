@@ -24,11 +24,19 @@ revisión de actualizaciones del sistema. La música necesita `ffmpeg`
 | `src/` | Ventana principal, temas y componentes comunes |
 | `src-tauri/src/` | Backend en Rust |
 | `src-tauri/tools/<Herramienta>/` | `tool.json`, `ui.js` y `style.css` de cada herramienta |
+| `src-tauri/templates/custom/` | Plantillas y guía de las herramientas propias |
 | `installers/` | Instaladores por consola y README del repo público |
 | `scripts/` | Publicación y comprobaciones |
 
 Los datos de cada persona se guardan en la carpeta de datos de la app, no en
 `tools/`.
+
+## Herramientas propias
+
+Cualquiera puede crear herramientas desde Configuración, en Herramientas, sin
+recompilar: la [guía](src-tauri/templates/custom/GUIA.md) explica la
+estructura, las funciones disponibles y la carpeta `extras/` para librerías,
+scripts y dependencias. La misma guía se lee dentro de la app.
 
 ## Desarrollo
 

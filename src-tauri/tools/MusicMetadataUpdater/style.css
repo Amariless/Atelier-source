@@ -77,6 +77,7 @@
 /* ── Progreso ── */
 .md-progress-wrap { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 .md-progress-wrap.hidden { display: none; }
+.md-progress-wrap.unknown .md-progress-label { display: none; }
 .md-progress-bar { flex: 1; height: 6px; background: color-mix(in srgb, var(--text-primary) 13%, transparent); overflow: hidden; border-radius: var(--pill); }
 .md-progress-fill { height: 100%; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #fff)); width: 0%; transition: width .3s ease; border-radius: inherit; }
 .md-progress-label {
@@ -87,6 +88,32 @@
     min-width: 60px;
     text-align: right;
 }
+/* ── Actividad de la actualización ── */
+.md-activity { display: flex; flex-direction: column; gap: 9px; flex-shrink: 0; padding: 11px 13px; background: color-mix(in srgb, var(--accent) 7%, var(--bg-surface)); border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border)); border-radius: var(--radius-lg); }
+.md-activity.hidden { display: none; }
+.md-activity.finished { background: var(--bg-surface); border-color: var(--border); }
+.md-activity-head { display: flex; align-items: center; gap: 9px; }
+.md-activity-title { flex: 1; min-width: 0; font-size: 13px; font-weight: 700; color: var(--text-primary); }
+.md-activity-time { font: 500 11.5px var(--font-mono); color: var(--text-secondary); white-space: nowrap; }
+.md-spinner { width: 14px; height: 14px; flex: none; border: 2px solid color-mix(in srgb, var(--accent) 28%, transparent); border-top-color: var(--accent); border-radius: 50%; animation: md-spin .8s linear infinite; }
+.md-activity.finished .md-activity-head .md-spinner { animation: none; border-color: var(--success); }
+.md-activity.failed .md-activity-head .md-spinner { border-color: var(--error); }
+.md-activity.waiting .md-activity-head .md-spinner { animation-play-state: paused; }
+@keyframes md-spin { to { transform: rotate(360deg); } }
+/* Franjas que avanzan: la barra se mueve aunque el porcentaje tarde en cambiar. */
+.md-activity:not(.finished) .md-progress-fill { background: repeating-linear-gradient(115deg, var(--accent) 0 9px, color-mix(in srgb, var(--accent) 65%, #fff) 9px 18px); background-size: 40px 100%; animation: md-stripes .9s linear infinite; min-width: 6px; }
+@keyframes md-stripes { to { background-position: 39.7px 0; } }
+.md-activity:not(.finished) .md-progress-wrap.unknown .md-progress-fill { width: 35%; position: relative; animation: md-stripes .9s linear infinite, md-sweep 1.4s ease-in-out infinite alternate; }
+@keyframes md-sweep { from { left: 0; } to { left: 65%; } }
+.md-activity-now { list-style: none; display: flex; flex-direction: column; gap: 4px; max-height: 132px; overflow-y: auto; }
+.md-activity-now:empty { display: none; }
+.md-activity-now li { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-primary); }
+.md-activity-now .md-spinner { width: 10px; height: 10px; }
+.md-now-file { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.md-now-step { color: var(--text-secondary); white-space: nowrap; }
+.md-run-btn.working { display: inline-flex; align-items: center; gap: 8px; }
+.md-run-btn.working::before { content: ""; width: 12px; height: 12px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: md-spin .8s linear infinite; }
+.md-run-btn.working:disabled { opacity: .8; cursor: progress; }
 /* ── Contadores ── */
 .md-counters { display: flex; gap: 10px; flex-shrink: 0; }
 .md-counters.hidden { display: none; }
@@ -304,7 +331,8 @@
 .md-research-star, .md-undo-btn { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 4px; vertical-align: middle; color: var(--text-muted); border-radius: var(--radius-sm); cursor: pointer; transition: color .12s, background .12s; }
 .md-research-star svg.ic, .md-undo-btn svg.ic { width: 13px; height: 13px; }
 .md-research-star:hover { color: var(--accent); background: var(--bg-hover); }
-.md-research-star.busy { opacity: .4; pointer-events: none; }
+.md-research-star.busy { color: var(--accent); pointer-events: none; }
+.md-research-star.busy svg.ic { animation: md-spin .8s linear infinite; }
 .md-undo-btn:hover { color: var(--error); background: var(--bg-hover); }
 .md-filename-editable {
     cursor: pointer;

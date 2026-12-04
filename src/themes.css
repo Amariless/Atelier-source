@@ -170,6 +170,12 @@
   --sheet-sh: 0 0 0 3px #306230;
 }
 
+/* Los temas que escriben todo en letra fija usan JetBrains Mono: DM Mono solo
+   trae los pesos 400 y 500, y sus negritas sintéticas se ven borrosas. */
+[data-theme^="industrial-"], [data-theme^="bios-"], [data-theme^="crt-"], [data-theme^="mono-"], [data-theme="gameboy"] {
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
 /* ── Y2K: cromo y neón sobre azul de medianoche ──────────────────────── */
 [data-theme="y2k-cyan"] {
   color-scheme: dark;

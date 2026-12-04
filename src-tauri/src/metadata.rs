@@ -2708,6 +2708,28 @@ fn emit_update(app: &AppHandle, payload: serde_json::Value) {
     let _ = app.emit("md-update-event", payload);
 }
 
+// Avances que solo interesan a la pantalla: no van al log en disco.
+fn emit_step(app: &AppHandle, file: &str, step: &str) {
+    let _ = app.emit("md-update-event", serde_json::json!({"type": "step", "file": file, "step": step}));
+}
+
+/// Fase previa a (o entre) los archivos. Con `total` en 0 no hay avance medible.
+fn emit_phase(app: &AppHandle, label: &str, done: usize, total: usize) {
+    let _ = app.emit("md-update-event", serde_json::json!({"type": "phase", "label": label, "done": done, "total": total}));
+}
+
+/// Limita los avisos de un recorrido rápido a unos diez por segundo; el último
+/// siempre sale.
+fn phase_reporter(app: AppHandle, label: &'static str) -> impl FnMut(usize, usize) {
+    let mut last: Option<std::time::Instant> = None;
+    move |done, total| {
+        if done == total || last.map_or(true, |t| t.elapsed().as_millis() >= 100) {
+            last = Some(std::time::Instant::now());
+            emit_phase(&app, label, done, total);
+        }
+    }
+}
+
 async fn process_file(
     app: &AppHandle,
     path: &Path,
@@ -2970,6 +2992,7 @@ async fn process_file(
         cover: cover_b64.map(|data| CoverInput { mime: "image/jpeg".to_string(), data }),
     };
 
+    emit_step(app, &file_name, "Guardando etiquetas");
     let p3 = path.to_path_buf();
     let res = tokio::task::spawn_blocking(move || write_song_tags(&p3, &updates)).await;
     match &res {
@@ -3006,14 +3029,23 @@ pub async fn md_update_folder(
     crate::genre_taxonomy::ensure_loaded(&app);
 
     let folder_path = PathBuf::from(&folder);
-    let files = collect_audio_files(&folder_path).map_err(|e| format!("No se pudo leer la carpeta: {e}"))?;
+    emit_phase(&app, "Leyendo la carpeta", 0, 0);
+    let files = {
+        let fp = folder_path.clone();
+        tauri::async_runtime::spawn_blocking(move || collect_audio_files(&fp))
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|e| format!("No se pudo leer la carpeta: {e}"))?
+    };
     let total = files.len();
 
     {
         // Lee las etiquetas de todos los archivos: trabajo de disco, fuera del runtime async.
         let (fp, fl) = (folder_path.clone(), files.clone());
-        let _ = tauri::async_runtime::spawn_blocking(move || snapshot_tags(&fp, &fl)).await;
+        let report = phase_reporter(app.clone(), "Guardando copia de las etiquetas");
+        let _ = tauri::async_runtime::spawn_blocking(move || snapshot_tags(&fp, &fl, report)).await;
     }
+    emit_phase(&app, "Conectando con las fuentes", 0, 0);
 
     let mut cache = Cache::new(&folder_path);
     cache.load().map_err(|e| e.to_string())?;
@@ -3120,9 +3152,10 @@ fn backup_path_for(folder: &Path) -> PathBuf {
     base.join("atelier").join("tag-backups").join(format!("{h:016x}.json"))
 }
 
-fn snapshot_tags(folder: &Path, files: &[PathBuf]) {
-    let snaps: Vec<TagSnap> = files.iter().map(|f| {
+fn snapshot_tags(folder: &Path, files: &[PathBuf], mut report: impl FnMut(usize, usize)) {
+    let snaps: Vec<TagSnap> = files.iter().enumerate().map(|(i, f)| {
         let t = read_song_tag(f);
+        report(i + 1, files.len());
         TagSnap {
             path: f.to_string_lossy().to_string(),
             artist: t.artist, album: t.album, title: t.title,
@@ -3237,11 +3270,14 @@ fn fold_cmp(s: &str) -> String {
 }
 
 #[tauri::command]
-pub async fn md_name_mismatches(folder: String) -> Result<Vec<NameMismatch>, String> {
+pub async fn md_name_mismatches(app: AppHandle, folder: String) -> Result<Vec<NameMismatch>, String> {
+    let mut report = phase_reporter(app, "Revisando nombres y etiquetas");
     tokio::task::spawn_blocking(move || {
         let files = collect_audio_files(Path::new(&folder)).map_err(|e| format!("No se pudo leer la carpeta: {e}"))?;
+        let total = files.len();
         let mut out = Vec::new();
-        for path in files {
+        for (i, path) in files.into_iter().enumerate() {
+            report(i + 1, total);
             let file = path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
             let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
             let Some(idx) = stem.find(" - ") else { continue };
@@ -3731,7 +3767,7 @@ mod backup_tests {
         std::fs::create_dir_all(&dir).unwrap();
         let f = dir.join("a.mp3");
         make_mp3(&f, "Cancion A");
-        snapshot_tags(&dir, &[f.clone()]);
+        snapshot_tags(&dir, &[f.clone()], |_, _| {});
         assert_eq!(md_backup_info(dir.to_string_lossy().to_string()).unwrap().count, 1);
 
         let up = TagUpdates { title: Some("Cambiado".into()), artist: Some("Otro".into()), genre: Some("Rock".into()), ..Default::default() };

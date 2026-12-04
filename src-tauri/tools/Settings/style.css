@@ -257,6 +257,7 @@ html .stg-subview-icon-btn:hover { border-color: var(--accent); }
     background: var(--theme-accent, var(--accent));
 }
 .stg-nav-item-badge.hidden { display: none; }
+.stg-nav-item.stg-nav-off { display: none; }
 .stg-nav-sep { height: 1px; background: var(--border); margin: 8px 6px; flex-shrink: 0; opacity: .6; }
 /* Ancho mínimo: si no cabe, el panel se desplaza en horizontal en vez de
    aplastar el contenido. */

@@ -631,9 +631,9 @@ fn kill_process_tree(pid: u32) {
 
 /// Al soltarse (cancelación, tiempo agotado, error) mata el árbol de procesos.
 /// `disarm` cuando el proceso terminó solo, para no tocar un pid reutilizado.
-struct TreeGuard(Option<u32>);
+pub(crate) struct TreeGuard(pub(crate) Option<u32>);
 impl TreeGuard {
-    fn disarm(&mut self) { self.0 = None; }
+    pub(crate) fn disarm(&mut self) { self.0 = None; }
 }
 impl Drop for TreeGuard {
     fn drop(&mut self) {
@@ -2088,6 +2088,12 @@ async fn download_inner(
         while set.join_next().await.is_some() {}
         Ok(downloads.to_string_lossy().to_string())
     }
+}
+
+// Carpeta de descargas del sistema, destino cuando no se ha elegido otro.
+#[tauri::command]
+pub fn dl_default_downloads_dir() -> Result<String, String> {
+    Ok(downloads_dir()?.to_string_lossy().to_string())
 }
 
 // Carpeta Música del usuario, valor por defecto de la carpeta de música.

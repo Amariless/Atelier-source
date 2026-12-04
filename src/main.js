@@ -13,7 +13,8 @@ try {
 const { invoke } = window.__TAURI__.core;
 const { listen }  = window.__TAURI__.event;
 
-let tools      = [];
+let allTools   = [];        // incluye las desactivadas
+let tools      = [];        // las que se muestran
 let activeTool = null;
 let _appVersion = "";
 
@@ -202,7 +203,7 @@ window.AtelierTabs = {
 // ════════════════════════════════════════════════════════
 const RENDERERS = {};
 const registerRenderer = (type, r) => RENDERERS[type] = r;
-const getRenderer      = (type)    => RENDERERS[type] || RENDERERS["none"];
+const getRenderer      = (type)    => type?.startsWith("custom:") ? window.AtelierCustomTools.renderer : RENDERERS[type] || RENDERERS["none"];
 
 window._toolCtx = {
     invoke, el, registerRenderer,
@@ -277,16 +278,42 @@ async function loadToolUi(tool) {
 // ════════════════════════════════════════════════════════
 //  CORE
 // ════════════════════════════════════════════════════════
-async function init() {
-    window.AtelierIcons.hydrate();
-    tools = await invoke("list_tools");
-    // El CSS de cada herramienta se precarga EN PARALELO con su ui.js (no
-    // uno después del otro) -- ver loadToolStyle más arriba para el
-    // porqué completo.
-    await Promise.all([
-        ...tools.filter(t => t.has_ui).map(loadToolUi),
+const isShown = (tool) => tool.enabled !== false;
+
+// Código y estilos de las herramientas visibles, en paralelo. Las propias leen
+// su código cada vez que se abren.
+function loadAssets() {
+    return Promise.all([
+        ...tools.filter(t => t.has_ui && !t.custom).map(loadToolUi),
         ...tools.filter(t => t.has_style).map(loadToolStyle),
     ]);
+}
+
+// Tras crear, editar o activar herramientas, sin reiniciar. Una
+// herramienta que ya estaba montada y se desactiva queda oculta.
+window.AtelierReloadTools = async function () {
+    const known = new Map(allTools.map(t => [t.id, t]));
+    // Se conservan los objetos: lo que ya está montado guarda su referencia.
+    allTools = (await invoke("list_tools")).map(t => Object.assign(known.get(t.id) || {}, t));
+    tools = allTools.filter(isShown);
+    // El CSS de las propias pudo cambiar: se vuelve a leer.
+    for (const [id, pending] of [..._toolStyles]) {
+        const tool = allTools.find(t => t.id === id);
+        if (tool && !tool.custom) continue;
+        _toolStyles.delete(id);
+        (await pending)?.remove();
+    }
+    await loadAssets();
+    renderSidebar();
+    window.AtelierShell.refresh();
+    if (activeTool) await activateToolStyle(activeTool);
+};
+
+async function init() {
+    window.AtelierIcons.hydrate();
+    allTools = await invoke("list_tools");
+    tools = allTools.filter(isShown);
+    await loadAssets();
     window.AtelierShell.connect({
         tools: () => tools,
         select: id => { const t = tools.find(x => x.id === id); if (t) selectTool(t); },
@@ -403,7 +430,8 @@ async function selectTool(tool) {
         toolInputArea.style.display = "";
         toolOutput.style.display = "";
         toolOutput.innerHTML=""; toolInputArea.innerHTML="";
-        toolInputArea.style.cssText="";
+        // La herramienta anterior pudo dejar estilos propios en las dos áreas.
+        toolInputArea.style.cssText=""; toolOutput.style.cssText="";
         getRenderer(tool.input).render(tool, toolInputArea, toolOutput);
     }
     updateTabsHideBtnVisibility();
@@ -493,7 +521,8 @@ function _disableAutocomplete(root) {
         if (inp.getAttribute("autocomplete") !== "new-password") {
             inp.setAttribute("autocomplete", "new-password");
         }
-        if (!inp.dataset.mdNoAutofill) {
+        // Las herramientas propias conservan sus "name": su código puede usarlos.
+        if (!inp.dataset.mdNoAutofill && !inp.closest(".ct-root")) {
             inp.setAttribute("name", `f_${Math.random().toString(36).slice(2)}`);
             inp.dataset.mdNoAutofill = "1";
         }
@@ -538,6 +567,7 @@ let _isFullscreen = false;
 function applyFullscreenVisual(isFullscreen) {
     _isFullscreen = !!isFullscreen;
     document.body.classList.toggle("fs-active", _isFullscreen);
+    updateWindowCorners();
 }
 
 // Ventana emergente de la app: texto, un comando para copiar y acciones.
@@ -727,6 +757,23 @@ _updateBtn?.addEventListener("click", openUpdate);
 window.AtelierUpdate = { check: openUpdate, pending: () => _pendingUpdate };
 setTimeout(() => checkForUpdate(false), 8000);
 setInterval(() => checkForUpdate(false), 6 * 60 * 60 * 1000);
+
+// ── Esquinas de la ventana ─────────────────────────────
+// Maximizada o en pantalla completa la ventana llega hasta los bordes del
+// monitor y va con esquinas rectas.
+if (navigator.userAgent.includes("Windows")) document.documentElement.dataset.os = "windows";
+let _cornerTimer = null;
+function updateWindowCorners() {
+    clearTimeout(_cornerTimer);
+    _cornerTimer = setTimeout(async () => {
+        // En Windows la pantalla completa es propia y el sistema no la reporta.
+        let full = _isFullscreen;
+        try { full = full || await invoke("window_fills_screen"); } catch (e) {}
+        document.documentElement.dataset.window = full ? "full" : "";
+    }, 80);
+}
+window.addEventListener("resize", updateWindowCorners);
+updateWindowCorners();
 
 // ── Titlebar ───────────────────────────────────────────
 document.getElementById("tb-min")?.addEventListener("click", () => invoke("minimize_window"));

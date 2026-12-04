@@ -1,0 +1,10 @@
+/* Usa las variables del tema para que la herramienta combine con cualquiera. */
+.mh { display: flex; flex-direction: column; gap: 12px; max-width: 640px; padding: 20px; }
+.mh h1 { font: 800 22px var(--font-display); letter-spacing: -.02em; }
+.mh p { font-size: 13px; color: var(--text-secondary); }
+.mh-fila { display: flex; gap: 8px; }
+.mh-salida {
+  padding: 12px; font: 12.5px var(--font-mono); white-space: pre-wrap;
+  background: var(--bg-base); border: 1px solid var(--border); border-radius: var(--radius);
+  -webkit-user-select: text; user-select: text;
+}

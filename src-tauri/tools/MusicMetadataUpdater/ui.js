@@ -352,9 +352,17 @@ registerRenderer("metadata", {
       </div>
     </div>
 
-    <div class="md-progress-wrap hidden" id="md-progress-wrap">
-      <div class="md-progress-bar"><div class="md-progress-fill" id="md-progress-fill"></div></div>
-      <div class="md-progress-label" id="md-progress-label">0 / 0</div>
+    <div class="md-activity hidden" id="md-activity" role="status">
+      <div class="md-activity-head">
+        <span class="md-spinner" aria-hidden="true"></span>
+        <span class="md-activity-title" id="md-activity-title"></span>
+        <span class="md-activity-time" id="md-activity-time"></span>
+      </div>
+      <div class="md-progress-wrap" id="md-progress-wrap">
+        <div class="md-progress-bar"><div class="md-progress-fill" id="md-progress-fill"></div></div>
+        <div class="md-progress-label" id="md-progress-label"></div>
+      </div>
+      <ul class="md-activity-now" id="md-activity-now"></ul>
     </div>
 
     <div class="md-counters hidden" id="md-counters">
@@ -565,11 +573,6 @@ registerRenderer("metadata", {
     q("#md-filter-field").onchange = function() { S.scanFilter.field = this.value; if (S.scanData) renderDetail(S.detailView); };
     q("#md-missing-only").onchange = function() { S.scanFilter.missingOnly = this.checked; if (S.scanData) renderDetail(S.detailView); };
 
-    const setProgress = (done, total) => {
-        const pct = total > 0 ? Math.round(done/total*100) : 0;
-        q("#md-progress-fill").style.width = pct + "%";
-        q("#md-progress-label").textContent = total > 0 ? `${done} / ${total}` : "Iniciando…";
-    };
     const setScanProgress = (done, total) => {
         const pct = total > 0 ? Math.round(done/total*100) : 0;
         q("#md-scan-fill").style.width = pct + "%";
@@ -602,20 +605,31 @@ registerRenderer("metadata", {
         }
 
         const forceFields = Array.from(qa(".md-force-chk")).filter(c => c.checked).map(c => c.value);
+        const runBtn = q("#md-run-update");
+        const idle = () => { S.busy = false; runBtn.classList.remove("working"); runBtn.textContent = "Actualizar metadatos"; updateRunBtn(); };
+
+        // La pantalla responde antes de empezar a leer la carpeta.
+        S.busy = true;
+        runBtn.disabled = true;
+        runBtn.classList.add("working");
+        runBtn.textContent = forceFields.length ? "Actualizando (forzando campos)…" : "Actualizando…";
+        q("#md-update-log").innerHTML = "";
+        q("#md-counters").classList.add("hidden");
+        const activity = startActivity("Revisando nombres y etiquetas");
+        const onEvent = (msg) => onEngineEvent(msg, { activity, setCounter, incCounter, logLine });
 
         // Si hay archivos cuyo nombre y etiquetas discrepan, se pregunta antes
         // de actualizar.
         let mismatchSummary = null;
         try {
-            const mism = await eng.nameMismatches(folder);
+            const mism = await eng.nameMismatches(folder, onEvent);
             if (mism.length) {
+                activity.wait("Esperando tu decisión sobre los nombres");
                 mismatchSummary = await resolveNameMismatches(eng, mism);
-                if (!mismatchSummary) return;
+                if (!mismatchSummary) { activity.hide(); idle(); return; }
             }
         } catch (e) { /* si la comprobación falla, se sigue con la actualización normal */ }
 
-        S.busy = true;
-        q("#md-update-log").innerHTML = "";
         if (mismatchSummary) {
             S.scanData = null;
             q("#md-scan-results").classList.add("hidden");
@@ -625,19 +639,17 @@ registerRenderer("metadata", {
             if (failed) logLine(`No se pudieron resolver: ${failed}`, "error");
         }
         ["cnt-updated", "cnt-skipped", "cnt-notfound", "cnt-errors"].forEach(id => setCounter(id, 0));
-        q("#md-counters").classList.add("hidden");
-        q("#md-progress-wrap").classList.remove("hidden");
-        q("#md-run-update").disabled = true;
-        q("#md-run-update").textContent = forceFields.length ? "Actualizando (forzando campos)…" : "Actualizando…";
-        setProgress(0, 0);
+        q("#md-counters").classList.remove("hidden");
+        activity.phase("Preparando la actualización", 0, 0);
 
         let updateErr = null;
         try {
-            await eng.updateFolder(folder, { mode: "online", workers: workersVal, forceFields }, (msg) => onEngineEvent(msg, { setProgress, setCounter, incCounter, logLine }));
+            await eng.updateFolder(folder, { mode: "online", workers: workersVal, forceFields }, onEvent);
         } catch(e) {
             logLine(`Error: ${e.message || e}`, "error");
             updateErr = e;
         }
+        activity.finish(updateErr ? "La actualización se interrumpió" : "Actualización terminada", !updateErr);
 
         if (!isOnActualizarTab()) {
             if (updateErr) {
@@ -648,9 +660,7 @@ registerRenderer("metadata", {
             }
         }
 
-        S.busy = false;
-        q("#md-run-update").textContent = "Actualizar metadatos";
-        updateRunBtn();
+        idle();
     };
 
     q("#md-undo-update").onclick = async () => {
@@ -812,19 +822,109 @@ registerRenderer("metadata", {
 
 }); // registerRenderer
 
+// Panel de actividad de la actualización: fase, barra, tiempo y las canciones
+// que se están procesando. Siempre hay algo moviéndose mientras trabaja.
+function startActivity(label) {
+    const box = q("#md-activity"), title = q("#md-activity-title"), time = q("#md-activity-time");
+    const wrap = q("#md-progress-wrap"), fill = q("#md-progress-fill"), count = q("#md-progress-label");
+    const list = q("#md-activity-now");
+    const started = Date.now();
+    const active = new Map();       // archivo -> paso
+    let searchStart = 0, done = 0, total = 0, phaseLabel = label, finished = false;
+
+    const clock = (ms) => {
+        const s = Math.floor(ms / 1000);
+        return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    };
+    const tick = () => {
+        let text = clock(Date.now() - started);
+        const spent = Date.now() - searchStart;
+        if (searchStart && done >= 3 && done < total && spent > 5000) {
+            const left = spent / done * (total - done);
+            text += left < 60000 ? " · falta menos de 1 min" : ` · faltan unos ${Math.round(left / 60000)} min`;
+        }
+        time.textContent = text;
+    };
+    const bar = (n, of) => {
+        wrap.classList.toggle("unknown", !of);
+        fill.style.width = of ? Math.round(n / of * 100) + "%" : "";
+        count.textContent = of ? `${n} / ${of}` : "";
+    };
+    // Las filas se conservan entre redibujados para que su animación no reinicie.
+    const paint = () => {
+        const rows = new Map([...list.children].map(li => [li.dataset.file, li]));
+        rows.forEach((li, file) => { if (!active.has(file)) li.remove(); });
+        active.forEach((step, file) => {
+            let li = rows.get(file);
+            if (!li) {
+                li = ce("li");
+                li.dataset.file = file;
+                li.append(ce("span", "md-spinner"), ce("span", "md-now-file"), ce("span", "md-now-step"));
+                li.children[1].textContent = file;
+                list.appendChild(li);
+            }
+            li.children[2].textContent = step;
+        });
+    };
+
+    clearInterval(startActivity.timer);
+    startActivity.timer = setInterval(tick, 1000);
+    box.classList.remove("hidden", "finished", "failed", "waiting");
+    list.innerHTML = "";
+    title.textContent = label;
+    bar(0, 0);
+    tick();
+
+    return {
+        phase(text, n, of) {
+            box.classList.remove("waiting");
+            phaseLabel = text;
+            title.textContent = text;
+            bar(n, of);
+        },
+        wait(text) { box.classList.add("waiting"); title.textContent = text; },
+        start(of) {
+            total = of; done = 0; searchStart = Date.now();
+            this.phase(of ? "Actualizando canciones" : "No hay canciones en la carpeta", 0, of);
+        },
+        progress(n, of) { done = n; total = of; bar(n, of); tick(); },
+        step(file, step) { if (!finished) { active.set(file, step); paint(); } },
+        end(file) { if (active.delete(file)) paint(); },
+        finish(text, ok) {
+            finished = true;
+            clearInterval(startActivity.timer);
+            active.clear(); paint();
+            box.classList.remove("waiting");
+            box.classList.add("finished");
+            box.classList.toggle("failed", !ok);
+            title.textContent = text;
+            time.textContent = `en ${clock(Date.now() - started)}`;
+            wrap.classList.remove("unknown");
+            if (ok) fill.style.width = "100%";
+        },
+        hide() { clearInterval(startActivity.timer); box.classList.add("hidden"); },
+    };
+}
+
 function onEngineEvent(msg, helpers) {
-    const { setProgress, setCounter, incCounter, logLine } = helpers;
+    const { activity, setCounter, incCounter, logLine } = helpers;
+    if (["updated", "skip", "not_found", "error"].includes(msg.type) && msg.file) activity.end(msg.file);
     switch (msg.type) {
+        case "phase":
+            activity.phase(msg.label, msg.done, msg.total);
+            return;
         case "start":
             ["cnt-updated", "cnt-skipped", "cnt-notfound", "cnt-errors"].forEach(id => setCounter(id, 0));
-            q("#md-counters")?.classList.remove("hidden");
-            setProgress(0, msg.total);
+            activity.start(msg.total);
             return;
         case "progress":
-            setProgress(msg.done, msg.total);
+            activity.progress(msg.done, msg.total);
             return;
         case "processing":
-            logLine(msg.file, "dim", "refresh");
+            activity.step(msg.file, "Buscando datos");
+            return;
+        case "step":
+            activity.step(msg.file, msg.step);
             return;
         case "updated": {
             const d = msg.details || {};
@@ -862,7 +962,6 @@ function onEngineEvent(msg, helpers) {
             setCounter("cnt-skipped", c.skipped||0);
             setCounter("cnt-notfound", c.not_found||0);
             setCounter("cnt-errors", c.error||0);
-            setProgress(1,1);
             logLine(`Completado: ${c.updated} actualizados, ${c.skipped} sin cambios, ${c.not_found||0} sin encontrar, ${c.error} errores`, "success");
             return;
         }

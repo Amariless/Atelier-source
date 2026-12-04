@@ -84,8 +84,13 @@
     }
 
     // Archivos cuyo nombre ("Artista - Título") no coincide con sus etiquetas.
-    async function nameMismatches(folder) {
-        return await invoke("md_name_mismatches", { folder });
+    async function nameMismatches(folder, onEvent) {
+        const unlisten = onEvent ? await listen("md-update-event", (e) => onEvent(e.payload)) : null;
+        try {
+            return await invoke("md_name_mismatches", { folder });
+        } finally {
+            unlisten?.();
+        }
     }
 
     // choice: "name" (escribe las etiquetas desde el nombre) o "tag" (renombra

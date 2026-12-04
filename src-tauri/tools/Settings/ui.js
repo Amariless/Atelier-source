@@ -249,6 +249,7 @@
         { id: "temas",       icon: "palette", name: "Temas",               desc: "Colores de la interfaz" },
         { id: "apariencia",  icon: "image", name: "Apariencia",          desc: "Íconos de cada herramienta y otros ajustes visuales" },
         { id: "barra",       icon: "chart", name: "Barra inferior",      desc: "Qué widgets muestra la barra de abajo, su orden y su densidad" },
+        { id: "herramientas", icon: "grid", name: "Herramientas",        desc: "Crear las tuyas y activar o desactivar" },
         { id: "downloader", icon: "music", name: "Audio Downloader",    desc: "Carpeta de descarga y calidad predeterminada" },
         { id: "metadata",   icon: "tag", name: "Metadata Editor",     desc: "Carpeta predeterminada y claves de API" },
         { id: "reloj",      icon: "clock", name: "Reloj",               desc: "Duraciones predeterminadas y ciudad del clima" },
@@ -263,6 +264,7 @@
         temas:       "tema colores oscuro claro paleta modo familia catppuccin nord gruvbox dracula solarized rose pine tokyo",
         apariencia:  "escala zoom tamano acento iconos icono color herramientas posicion panel interfaz animaciones",
         barra:       "widgets cpu ram reloj orden densidad estado inferior",
+        herramientas: "crear propia personalizada plugin extension script importar activar desactivar ocultar eliminar guia documentacion dependencias",
         downloader:  "descarga calidad bitrate mp3 m4a opus formato carpeta directo musica yt-dlp youtube spotify soundcloud duplicados",
         metadata:    "etiquetas tags api claves last.fm lastfm genero campos portada letras",
         reloj:       "temporizador cronometro alarma pomodoro clima ciudad tiempo",
@@ -279,7 +281,7 @@
             const id = el.dataset.nav;
             const sec = SECTIONS.find(x => x.id === id);
             const hay = _fold(`${sec ? sec.name + " " + sec.desc : "General"} ${SECTION_KEYWORDS[id] || ""}`);
-            const ok = !qn || qn.split(/\s+/).every(w => hay.includes(w));
+            const ok = !el.classList.contains("stg-nav-off") && (!qn || qn.split(/\s+/).every(w => hay.includes(w)));
             el.classList.toggle("hidden", !ok);
             if (ok) { shown++; if (!first) first = el; }
         });
@@ -520,6 +522,9 @@
         SECTIONS.forEach(s => {
             const item = document.querySelector(`#stg-nav [data-nav="${s.id}"]`);
             if (!item) return;
+            // Los ajustes de una herramienta oculta tampoco se muestran.
+            const tool = _tools.find(t => t.id === SECTION_TOOL_ID[s.id]);
+            item.classList.toggle("stg-nav-off", !!tool && !tool.enabled);
             item.querySelector(".stg-nav-item-icon").innerHTML = sectionIconHtml(s.id);
             isCustomized(s.id).then(yes => item.querySelector(".stg-nav-item-badge").classList.toggle("hidden", !yes));
         });
@@ -537,11 +542,21 @@
         if (id === "temas")       return renderTemasView();
         if (id === "apariencia")  return renderAparienciaView();
         if (id === "barra")       return renderBarraView();
+        if (id === "herramientas") return renderToolsView();
         if (id === "downloader")  return renderDownloaderView();
         if (id === "metadata")    return renderMetadataView();
         if (id === "reloj")       return renderRelojView();
         if (id === "scene")       return renderSceneView();
         if (id === "gdd")         return renderGddView();
+    }
+
+    // ── Herramientas ──
+    async function renderToolsView() {
+        _area.innerHTML = `<div class="stg-subview stg-subview-wide">${backHeader("herramientas", "Herramientas")}<div id="stg-tools"></div></div>`;
+        await window.AtelierToolManager.render(document.getElementById("stg-tools"), async () => {
+            await loadTools();
+            refreshNav();
+        });
     }
 
     // ── Barra inferior ──
@@ -667,7 +682,7 @@
     function renderLooks() {
         const wrap = document.getElementById("stg-ap-looks");
         if (!wrap) return;
-        wrap.innerHTML = _tools.map(t => `
+        wrap.innerHTML = _tools.filter(t => t.enabled).map(t => `
             <button type="button" class="stg-look" data-tool="${t.id}" style="--tool-color:${window.AtelierShell.meta(t).color}" title="Cambiar el ícono y el color">
                 <span class="stg-look-glyph">${window.AtelierShell.glyph(t)}</span>
                 <span class="stg-look-name">${escAttr(t.name)}</span>
