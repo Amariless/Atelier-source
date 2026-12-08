@@ -152,7 +152,7 @@ async function doRefresh() {
 function startPolling() {
     clearInterval(S.pollTimer);
     S.pollTimer = setInterval(async () => {
-        if (!q("kc-main")?.offsetParent || S.connecting) return;
+        if (document.hidden || !q("kc-main")?.offsetParent || S.connecting) return;
         let alive = false;
         try { alive = await invoke("kc_status"); } catch (e) { /* se reintenta */ }
         if (alive !== S.connected) { S.connected = alive; renderStatus(); }

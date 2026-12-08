@@ -1283,6 +1283,7 @@ pub fn run() {
             systool::sys_program_icon,
             systool::sys_specs_text,
             systool::sys_list_processes,
+            systool::sys_disk_activity,
             systool::sys_kill_process,
             systool::sys_scan_temp,
             systool::sys_clean_temp,

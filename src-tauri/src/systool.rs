@@ -82,6 +82,18 @@ pub struct SysSnapshot {
     pub gpu_name: Option<String>,
 }
 
+// En Linux cada subvolumen btrfs (/, /home, /srv…) aparece como un disco aparte
+// del mismo tamaño: queda uno, el del montaje más corto. En Windows el nombre es
+// la etiqueta del volumen y dos discos distintos pueden compartirla.
+fn dedupe_disks(mut disks: Vec<DiskInfo>) -> Vec<DiskInfo> {
+    if cfg!(not(windows)) {
+        let mut seen = std::collections::HashSet::new();
+        disks.sort_by_key(|d| d.mount.len());
+        disks.retain(|d| seen.insert((d.name.clone(), d.total_gb.to_bits())));
+    }
+    disks
+}
+
 #[tauri::command]
 pub async fn sys_snapshot() -> Result<SysSnapshot, String> {
     let (cpu_percent, cpu_name, cpu_cores, mem_used_gb, mem_total_gb) = {
@@ -103,8 +115,10 @@ pub async fn sys_snapshot() -> Result<SysSnapshot, String> {
     let disks: Vec<DiskInfo> = disks_list
         .iter()
         // Los montajes de solo lectura de AppImage/Snap (squashfs) siempre están al 100 %
-        // y no son discos del usuario.
+        // y no son discos del usuario. Un AppImage en marcha (este mismo incluido) se
+        // monta además con FUSE en una carpeta «.mount_».
         .filter(|d| d.total_space() > 0 && d.file_system().to_string_lossy() != "squashfs")
+        .filter(|d| !d.mount_point().file_name().is_some_and(|n| n.to_string_lossy().starts_with(".mount_")))
         .map(|d| {
             let total = d.total_space() as f64 / GB;
             let avail = d.available_space() as f64 / GB;
@@ -116,6 +130,7 @@ pub async fn sys_snapshot() -> Result<SysSnapshot, String> {
             }
         })
         .collect();
+    let disks = dedupe_disks(disks);
 
     // GPU: no hay ninguna API simple y multi-vendor para "% de uso" --
     // Windows lo expone como contador de rendimiento ("GPU Engine",
@@ -1548,8 +1563,19 @@ fn is_system_process(pid: u32, _name: &str, path: &Option<String>) -> bool {
 static PROC_CPU_COUNT: once_cell::sync::Lazy<f32> =
     once_cell::sync::Lazy::new(|| sysinfo::System::new_all().cpus().len().max(1) as f32);
 
+// En Linux sysinfo lista también cada hilo como si fuera un proceso, repitiendo
+// la memoria del proceso al que pertenece.
+fn is_thread(process: &sysinfo::Process) -> bool {
+    process.thread_kind() == Some(sysinfo::ThreadKind::Userland)
+}
+
+// Fuera del hilo de la ventana: recorrer todos los procesos la trabaría.
 #[tauri::command]
-pub fn sys_list_processes() -> Vec<ProcInfo> {
+pub async fn sys_list_processes() -> Vec<ProcInfo> {
+    tauri::async_runtime::spawn_blocking(list_processes).await.unwrap_or_default()
+}
+
+fn list_processes() -> Vec<ProcInfo> {
     let mut guard = match PROC_SYS.lock() {
         Ok(g) => g,
         Err(_) => return Vec::new(),
@@ -1561,6 +1587,7 @@ pub fn sys_list_processes() -> Vec<ProcInfo> {
     let mut out: Vec<ProcInfo> = sys
         .processes()
         .iter()
+        .filter(|(_, p)| !is_thread(p))
         .map(|(pid, p)| {
             let name = p.name().to_string_lossy().to_string();
             let pid_u32 = pid.as_u32();
@@ -1584,13 +1611,44 @@ pub fn sys_list_processes() -> Vec<ProcInfo> {
         .collect();
     out.sort_by(|a, b| b.cpu_percent.partial_cmp(&a.cpu_percent).unwrap_or(std::cmp::Ordering::Equal));
 
-    // Se descartan los PID que ya no existen.
-    if let Ok(mut prev) = IO_PREV.lock() {
-        let alive: std::collections::HashSet<u32> = out.iter().map(|p| p.pid).collect();
-        prev.retain(|pid, _| alive.contains(pid));
-    }
+    forget_dead_pids(&out.iter().map(|p| p.pid).collect());
 
     out
+}
+
+// Descarta las lecturas de disco de los PID que ya no existen.
+fn forget_dead_pids(alive: &std::collections::HashSet<u32>) {
+    if let Ok(mut prev) = IO_PREV.lock() {
+        prev.retain(|pid, _| alive.contains(pid));
+    }
+}
+
+/// KB/s de disco sumando todos los procesos, para la gráfica de Recursos, sin
+/// armar la lista completa. Los procesos protegidos no cuentan: es un mínimo.
+#[tauri::command]
+pub async fn sys_disk_activity() -> f64 {
+    tauri::async_runtime::spawn_blocking(|| {
+        let Ok(mut guard) = SYS.lock() else { return 0.0 };
+        let sys = guard.get_or_insert_with(sysinfo::System::new_all);
+        // Solo macOS saca los bytes de sysinfo; en los demás se leen aparte.
+        let kind = sysinfo::ProcessRefreshKind::new();
+        let kind = if cfg!(target_os = "macos") { kind.with_disk_usage() } else { kind };
+        sys.refresh_processes_specifics(sysinfo::ProcessesToUpdate::All, true, kind);
+        let mut alive = std::collections::HashSet::new();
+        let total = sys
+            .processes()
+            .iter()
+            .filter(|(_, p)| !is_thread(p))
+            .filter_map(|(pid, p)| {
+                alive.insert(pid.as_u32());
+                disk_kbps(pid.as_u32(), p)
+            })
+            .sum();
+        forget_dead_pids(&alive);
+        total
+    })
+    .await
+    .unwrap_or(0.0)
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -2565,7 +2623,7 @@ pub async fn sys_health_check(app: AppHandle) -> Vec<HealthItem> {
 
     // La comprobación de imitadores solo aplica a Windows.
     if cfg!(windows) {
-        let procs = sys_list_processes();
+        let procs = sys_list_processes().await;
         let suspicious_count = procs.iter().filter(|p| p.suspicious).count();
         push(HealthItem {
             label: "Procesos sospechosos".to_string(),
@@ -3328,6 +3386,38 @@ mod tests {
         assert!(check("svchost.exe", "C:\\Users\\u\\AppData\\Local\\Temp\\svchost.exe"));
         assert!(check("scvhost.exe", "C:\\Users\\u\\AppData\\Roaming\\scvhost.exe"));
         assert!(check("svch\u{43e}st.exe", "C:\\ProgramData\\svch\u{43e}st.exe"));
+    }
+
+    #[test]
+    fn btrfs_subvolumes_count_as_one_disk() {
+        let disk = |name: &str, mount: &str, total_gb: f64| DiskInfo {
+            name: name.into(), mount: mount.into(), used_gb: 1.0, total_gb,
+        };
+        let out = dedupe_disks(vec![
+            disk("/dev/a", "/home", 900.0), disk("/dev/a", "/", 900.0), disk("/dev/b", "/mnt/datos", 400.0),
+        ]);
+        let mounts: Vec<_> = out.iter().map(|d| d.mount.as_str()).collect();
+        if cfg!(windows) {
+            assert_eq!(mounts.len(), 3);
+        } else {
+            assert_eq!(mounts, ["/", "/mnt/datos"]);
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn process_list_has_no_threads() {
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        let thread = std::thread::spawn(move || rx.recv());
+        let procs = list_processes();
+        assert!(procs.iter().any(|p| p.pid == std::process::id()));
+        for p in &procs {
+            let Ok(status) = std::fs::read_to_string(format!("/proc/{}/status", p.pid)) else { continue };
+            let group = status.lines().find_map(|l| l.strip_prefix("Tgid:")).and_then(|v| v.trim().parse::<u32>().ok());
+            assert_eq!(group, Some(p.pid), "{} es un hilo", p.name);
+        }
+        drop(tx);
+        let _ = thread.join();
     }
 
     #[test]

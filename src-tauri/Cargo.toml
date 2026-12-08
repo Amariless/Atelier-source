@@ -1,6 +1,6 @@
 [package]
 name = "atelier"
-version = "0.1.5"
+version = "0.1.6"
 description = "Herramientas de escritorio"
 authors = ["Alejo"]
 edition = "2021"
@@ -23,6 +23,10 @@ debug = false
 
 [profile.release]
 strip = true
+# Optimiza el programa entero de una vez: más pequeño y algo más rápido, a cambio
+# de compilar más lento.
+lto = true
+codegen-units = 1
 
 [dependencies]
 # devtools: inspector con F12 también en builds publicadas.

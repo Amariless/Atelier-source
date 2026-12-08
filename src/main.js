@@ -157,6 +157,14 @@ function hideAllPersistentContainersExcept(keepId) {
     });
 }
 
+// Con la ventana minimizada o en la bandeja la herramienta a la vista tampoco se
+// ve: se avisa igual que al cambiar de herramienta.
+document.addEventListener("visibilitychange", () => {
+    if (!activeTool?.persistent || !persistentTools[activeTool.id]?.initialized) return;
+    const r = getRenderer(activeTool.input);
+    try { (document.hidden ? r?.onHide : r?.onShow)?.call(r); } catch (e) { console.error(e); }
+});
+
 // Monta (sin mostrar) una herramienta persistente aunque no se haya abierto:
 // otra herramienta puede necesitar su API en window, o se está restaurando la
 // sesión.
@@ -398,8 +406,7 @@ async function selectTool(tool) {
     } else if (activeTool && activeTool.persistent) {
         // Solo se oculta: nunca se destruye ni se llama onLeave/kill_tool,
         // así descargas/escaneos/cronómetros en curso siguen vivos de fondo.
-        const entry = persistentTools[activeTool.id];
-        if (entry) entry.el.style.display = "none";
+        hideAllPersistentContainersExcept(null);
     }
 
     activeTool=tool;

@@ -223,7 +223,15 @@ function startPolling() {
     // solicitud pendiente" -- aunque los botones ya se recablean bien en
     // cada render (ver renderPending), reconstruir el panel entero cada
     // 5s en medio de elegir una carpeta es una molestia visual innecesaria.
-    S.pollTimer = setInterval(() => { if (!S.busy && !S.acceptingPending) refreshAll(); }, 5000);
+    // Sin la herramienta a la vista solo se consulta cada 30 s: basta para
+    // avisar cuando una carpeta termina o falla.
+    let last = Date.now();
+    S.pollTimer = setInterval(() => {
+        const watching = !document.hidden && !!q(".sm-root")?.getClientRects().length;
+        if (S.busy || S.acceptingPending || (!watching && Date.now() - last < 30000)) return;
+        last = Date.now();
+        refreshAll();
+    }, 5000);
 }
 
 // ════════════════════════════════════════════════════════════

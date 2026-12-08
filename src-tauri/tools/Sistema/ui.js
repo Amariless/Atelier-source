@@ -213,6 +213,7 @@ function switchTab(tabId) {
     document.querySelectorAll("[data-tab-btn]").forEach(btn => {
         btn.classList.toggle("active", btn.dataset.tabBtn === tabId);
     });
+    syncPolling();
 }
 
 // Consulta (PULL, no evento) si tray.rs dejó pedida una pestaña puntual -- ver
@@ -359,9 +360,10 @@ function renderSnapshot(snap) {
 }
 
 async function refreshSnapshot() {
-    let snap;
-    try { snap = await invoke("sys_snapshot"); } catch (e) { return; }
+    let snap, disk;
+    try { [snap, disk] = await Promise.all([invoke("sys_snapshot"), invoke("sys_disk_activity")]); } catch (e) { return; }
     renderSnapshot(snap);
+    pushPerfSample("disk", disk);
 }
 
 function startPolling() {
@@ -370,11 +372,22 @@ function startPolling() {
     S.pollTimer = setInterval(refreshSnapshot, 1500);
 }
 
-// Con la herramienta oculta solo se pausan los sondeos en vivo; filtro de color,
-// mantener despierta y brillo siguen activos.
 function stopPolling() {
     clearInterval(S.pollTimer);
     S.pollTimer = null;
+}
+
+// Solo se consulta lo que está a la vista: cada pestaña lo suyo, y nada con la
+// herramienta oculta o la ventana minimizada o en la bandeja. El filtro de color,
+// mantener despierta y el brillo siguen activos.
+function syncPolling() {
+    const visible = !document.hidden && !!q("sis-tabs")?.getClientRects().length;
+    const resources = visible && S.activeTab === "recursos";
+    const processes = visible && S.activeTab === "procesos";
+    if (!resources) stopPolling();
+    else if (!S.pollTimer) startPolling();
+    if (!processes) stopProcessPolling();
+    else if (!S.procPollTimer) startProcessPolling();
 }
 
 // ── Brillo de pantalla ───────────────────────────────────────────────────
@@ -791,15 +804,6 @@ async function refreshProcesses() {
     let procs = [];
     try { procs = await invoke("sys_list_processes"); } catch (e) { return; }
     S.processes = procs;
-    // no hay un contador de "disco total del sistema" del lado del
-    // backend (sysinfo no lo expone) -- se aproxima sumando el KB/s de
-    // CADA proceso, que ya se pedía de todos modos para la columna de
-    // Disco de esta misma lista. No cuenta actividad de procesos sin
-    // permiso para leer su E/S (ver disk_kbps en systool.rs), así que es
-    // un piso, no un número exacto -- aun así, sirve perfecto como
-    // indicador de actividad relativa en el tiempo.
-    const totalDiskKbps = procs.reduce((sum, p) => sum + (p.disk_kbps || 0), 0);
-    pushPerfSample("disk", totalDiskKbps);
     renderProcesses();
 }
 
@@ -1805,8 +1809,7 @@ registerRenderer("sistema", {
 
         wireCaptureResultListener();
 
-        startPolling();
-        startProcessPolling();
+        syncPolling();
         loadMonitors();
         if (isWindows()) loadColorMode();
         loadKeepAwake();
@@ -1823,13 +1826,9 @@ registerRenderer("sistema", {
     onDone() {},
 
     // Herramienta persistente: los sondeos en vivo se pausan al ocultarla.
-    onHide() {
-        stopPolling();
-        stopProcessPolling();
-    },
+    onHide() { syncPolling(); },
     onShow() {
-        startPolling();
-        startProcessPolling();
+        syncPolling();
         applyPendingTabJump();
     },
 });
