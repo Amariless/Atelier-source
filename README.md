@@ -65,7 +65,7 @@ node scripts/check-themes.mjs
 
 El script etiqueta la versión, espera a que la CI compile (Windows, Linux y
 macOS), firma en local para el actualizador y publica todo en
-`Amariless/Atelier-releases` junto con los instaladores. Si la compilación de
+`Amariless/Atelier` junto con los instaladores. Si la compilación de
 macOS falla, la versión sale sin ella.
 
 ## Más

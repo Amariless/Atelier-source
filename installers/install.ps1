@@ -1,7 +1,7 @@
 # Atelier: instalador y actualizador para Windows (64 bits).
 #
 #   Instalar o actualizar, en PowerShell:
-#     irm https://raw.githubusercontent.com/Amariless/Atelier-releases/main/install.ps1 | iex
+#     irm https://raw.githubusercontent.com/Amariless/Atelier/main/install.ps1 | iex
 #
 # No pide permisos de administrador: se instala solo para tu usuario.
 # $env:ATELIER_FORCE = "1" reinstala aunque la versión sea la misma.
@@ -16,7 +16,7 @@
 
     if (-not [Environment]::Is64BitOperatingSystem) { throw 'Solo hay versión de 64 bits.' }
 
-    $repo = 'Amariless/Atelier-releases'
+    $repo = 'Amariless/Atelier'
     $tmp = Join-Path ([IO.Path]::GetTempPath()) ('atelier-' + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $tmp | Out-Null
     try {

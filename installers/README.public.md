@@ -9,10 +9,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Amariless/Atelier-releases/releases/download/v{{VERSION}}/Atelier_{{VERSION}}_x64-setup.exe"><img src="https://img.shields.io/badge/Windows-Installer_.exe-17161c?style=for-the-badge&labelColor=d9822b&logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDMuNCA5LjggMnY5LjRIMHpNMTEgMS44IDI0IDB2MTEuM0gxMXpNMCAxMi42aDkuOFYyMkwwIDIwLjZ6TTExIDEyLjZoMTNWMjRsLTEzLTEuOHoiLz48L3N2Zz4=" alt="Download for Windows"></a>
-  <a href="https://github.com/Amariless/Atelier-releases/releases/download/v{{VERSION}}/Atelier_{{VERSION}}_amd64.AppImage"><img src="https://img.shields.io/badge/Linux-AppImage-17161c?style=for-the-badge&labelColor=d9822b&logo=linux&logoColor=white" alt="Download for Linux"></a>
+  <a href="https://github.com/Amariless/Atelier/releases/download/v{{VERSION}}/Atelier_{{VERSION}}_x64-setup.exe"><img src="https://img.shields.io/badge/Windows-Installer_.exe-17161c?style=for-the-badge&labelColor=d9822b&logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDMuNCA5LjggMnY5LjRIMHpNMTEgMS44IDI0IDB2MTEuM0gxMXpNMCAxMi42aDkuOFYyMkwwIDIwLjZ6TTExIDEyLjZoMTNWMjRsLTEzLTEuOHoiLz48L3N2Zz4=" alt="Download for Windows"></a>
+  <a href="https://github.com/Amariless/Atelier/releases/download/v{{VERSION}}/Atelier_{{VERSION}}_amd64.AppImage"><img src="https://img.shields.io/badge/Linux-AppImage-17161c?style=for-the-badge&labelColor=d9822b&logo=linux&logoColor=white" alt="Download for Linux"></a>
   <!-- mac -->
-  <a href="https://github.com/Amariless/Atelier-releases/releases/download/v{{VERSION}}/Atelier_{{VERSION}}_universal.dmg"><img src="https://img.shields.io/badge/macOS-untested_.dmg-17161c?style=for-the-badge&labelColor=6b6b73&logo=apple&logoColor=white" alt="Download for macOS (untested)"></a>
+  <a href="https://github.com/Amariless/Atelier/releases/download/v{{VERSION}}/Atelier_{{VERSION}}_universal.dmg"><img src="https://img.shields.io/badge/macOS-untested_.dmg-17161c?style=for-the-badge&labelColor=6b6b73&logo=apple&logoColor=white" alt="Download for macOS (untested)"></a>
   <!-- /mac -->
 </p>
 
@@ -88,20 +88,20 @@ Some system tools depend on the operating system: driver updates and color filte
 Paste this into PowerShell. It needs no admin rights, checks the download and updates Atelier if you run it again.
 
 ```powershell
-irm https://raw.githubusercontent.com/Amariless/Atelier-releases/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/Amariless/Atelier/main/install.ps1 | iex
 ```
 
-Or download the [installer](https://github.com/Amariless/Atelier-releases/releases/download/v{{VERSION}}/Atelier_{{VERSION}}_x64-setup.exe). If SmartScreen shows up, choose *More info → Run anyway*: the installer isn't signed with a paid certificate.
+Or download the [installer](https://github.com/Amariless/Atelier/releases/download/v{{VERSION}}/Atelier_{{VERSION}}_x64-setup.exe). If SmartScreen shows up, choose *More info → Run anyway*: the installer isn't signed with a paid certificate.
 
 ### Linux (64-bit)
 
 Works on any distribution with glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 and later). It needs no admin password, checks the download against its SHA-256 sum and adds Atelier to your applications menu. Run the same command again to update.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Amariless/Atelier-releases/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Amariless/Atelier/main/install.sh | sh
 ```
 
-Or download the [AppImage](https://github.com/Amariless/Atelier-releases/releases/download/v{{VERSION}}/Atelier_{{VERSION}}_amd64.AppImage), make it executable (`chmod +x`) and open it.
+Or download the [AppImage](https://github.com/Amariless/Atelier/releases/download/v{{VERSION}}/Atelier_{{VERSION}}_amd64.AppImage), make it executable (`chmod +x`) and open it.
 
 <!-- mac -->
 ### macOS 11 or newer (untested)
@@ -109,10 +109,10 @@ Or download the [AppImage](https://github.com/Amariless/Atelier-releases/release
 > **Warning:** the macOS build has never been run on a Mac. Expect bugs and missing features, and please report them.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Amariless/Atelier-releases/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Amariless/Atelier/main/install.sh | sh
 ```
 
-You can also use the [.dmg](https://github.com/Amariless/Atelier-releases/releases/download/v{{VERSION}}/Atelier_{{VERSION}}_universal.dmg). It isn't notarized, so macOS blocks it the first time: allow it in *System Settings → Privacy & Security*.
+You can also use the [.dmg](https://github.com/Amariless/Atelier/releases/download/v{{VERSION}}/Atelier_{{VERSION}}_universal.dmg). It isn't notarized, so macOS blocks it the first time: allow it in *System Settings → Privacy & Security*.
 
 - Music needs `ffmpeg` (`brew install ffmpeg`); text recognition needs `tesseract` (`brew install tesseract tesseract-lang`).
 - Screenshots need the *Screen Recording* permission; uninstalling apps and scheduled shutdown need the *Automation* permission.
@@ -121,22 +121,22 @@ You can also use the [.dmg](https://github.com/Amariless/Atelier-releases/releas
 There's no macOS download for this version.
 <!-- /no-mac -->
 
-To uninstall on Linux or macOS (your data is kept): `curl -fsSL https://raw.githubusercontent.com/Amariless/Atelier-releases/main/install.sh | sh -s -- --uninstall`
+To uninstall on Linux or macOS (your data is kept): `curl -fsSL https://raw.githubusercontent.com/Amariless/Atelier/main/install.sh | sh -s -- --uninstall`
 
 ## Updates
 
 Atelier checks for new versions by itself and shows the command that updates it. Where it can, it also installs the update for you. Updates are signed, so the app only accepts files published here.
 
-The "Source code" links GitHub adds to every release are not the program; this repository only holds the installers. Older versions and release notes are on the [Releases](https://github.com/Amariless/Atelier-releases/releases) page.
+The "Source code" links GitHub adds to every release are not the program; this repository only holds the installers. Older versions and release notes are on the [Releases](https://github.com/Amariless/Atelier/releases) page.
 
 ## Feedback
 
 Found a bug, have an idea or just want to say something? Each button opens a short form.
 
 <p>
-  <a href="https://github.com/Amariless/Atelier-releases/issues/new?template=bug.yml"><img src="https://img.shields.io/badge/Report_a_bug-d9822b?style=for-the-badge" alt="Report a bug"></a>
-  <a href="https://github.com/Amariless/Atelier-releases/issues/new?template=idea.yml"><img src="https://img.shields.io/badge/Suggest_an_idea-d9822b?style=for-the-badge" alt="Suggest an idea"></a>
-  <a href="https://github.com/Amariless/Atelier-releases/issues/new?template=comment.yml"><img src="https://img.shields.io/badge/Leave_a_comment-d9822b?style=for-the-badge" alt="Leave a comment"></a>
+  <a href="https://github.com/Amariless/Atelier/issues/new?template=bug.yml"><img src="https://img.shields.io/badge/Report_a_bug-d9822b?style=for-the-badge" alt="Report a bug"></a>
+  <a href="https://github.com/Amariless/Atelier/issues/new?template=idea.yml"><img src="https://img.shields.io/badge/Suggest_an_idea-d9822b?style=for-the-badge" alt="Suggest an idea"></a>
+  <a href="https://github.com/Amariless/Atelier/issues/new?template=comment.yml"><img src="https://img.shields.io/badge/Leave_a_comment-d9822b?style=for-the-badge" alt="Leave a comment"></a>
 </p>
 
 ---

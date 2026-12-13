@@ -65,7 +65,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEUyMDQyQUQ5MjNCOUYwMDUKUldRRjhMa2oyU29FNG5sdEQyY0E5TUxaNkhHcWdDempNalplZjdZcUsySUNqR0RodkNMV1JFNloK",
       "endpoints": [
-        "https://github.com/Amariless/Atelier-releases/releases/latest/download/latest.json"
+        "https://github.com/Amariless/Atelier/releases/latest/download/latest.json"
       ],
       "windows": {
         "installMode": "passive"

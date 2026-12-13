@@ -3,9 +3,9 @@
 # y macOS (11 o posterior; la versión para macOS está sin comprobar).
 #
 #   Instalar o actualizar:
-#     curl -fsSL https://raw.githubusercontent.com/Amariless/Atelier-releases/main/install.sh | sh
+#     curl -fsSL https://raw.githubusercontent.com/Amariless/Atelier/main/install.sh | sh
 #   Desinstalar (los datos de la app se conservan):
-#     curl -fsSL https://raw.githubusercontent.com/Amariless/Atelier-releases/main/install.sh | sh -s -- --uninstall
+#     curl -fsSL https://raw.githubusercontent.com/Amariless/Atelier/main/install.sh | sh -s -- --uninstall
 #
 # No pide permisos de administrador: en Linux todo queda en la carpeta del
 # usuario; en macOS se usa /Applications si se puede escribir, y si no
@@ -13,7 +13,7 @@
 # Variables opcionales: ATELIER_FORCE=1 reinstala aunque la versión sea la misma.
 set -eu
 
-REPO="Amariless/Atelier-releases"
+REPO="Amariless/Atelier"
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'Error: %s\n' "$*" >&2; exit 1; }

@@ -5,7 +5,7 @@ name: Release
 # comprobar: si falla no detiene a los demás) al subir una etiqueta `v*`.
 # Los deja como artefactos del workflow: `scripts/release.sh` los descarga,
 # los firma en local para el actualizador (la clave nunca sube a GitHub) y
-# los publica en Amariless/Atelier-releases.
+# los publica en Amariless/Atelier.
 
 on:
   push:

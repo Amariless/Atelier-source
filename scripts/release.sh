@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Publica una versión de Atelier en el repositorio público de builds
-# (Amariless/Atelier-releases): Windows, Linux y macOS (si compiló), más el
+# (Amariless/Atelier): Windows, Linux y macOS (si compiló), más el
 # `latest.json` del actualizador.
 #
 #   1. Etiqueta la versión de tauri.conf.json (vX.Y.Z) y la sube: GitHub
@@ -19,7 +19,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-PUBLIC="Amariless/Atelier-releases"
+PUBLIC="Amariless/Atelier"
 KEY="${TAURI_SIGNING_KEY_FILE:-$HOME/.tauri/atelier-updater.key}"
 NOTES="${1:-}"
 
