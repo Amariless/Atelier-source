@@ -44,3 +44,11 @@ src-tauri/tools/MusicMetadataUpdater/debug_log.txt
 src-tauri/tools/Reloj/pomodoro_config.json
 src-tauri/tools/gdd/
 **/__pycache__/
+
+# Local tooling and notes
+CLAUDE.md
+.claude/
+.impeccable/
+desktop.ini
+PLAN.md
+.continue/
