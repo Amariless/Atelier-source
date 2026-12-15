@@ -12,5 +12,7 @@
   "Traductor":            80,
   "SyncManager":          90,
   "KdeConnect":           100,
+  "Convertir":            64,
+  "Pdf":                  66,
   "Sistema":              110
 }

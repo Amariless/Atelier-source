@@ -120,7 +120,8 @@ async function open(toolId, onChange) {
         const words = fold(e.target.value).split(/\s+/).filter(Boolean);
         let shown = 0;
         dlg.querySelectorAll("[data-icon]").forEach(b => {
-            b.hidden = !words.every(w => b.dataset.words.includes(w));
+            const haystack = `${b.dataset.words} ${fold(window.AtelierI18n.t(b.dataset.words))}`;
+            b.hidden = !words.every(w => haystack.includes(w));
             if (!b.hidden) shown++;
         });
         $(".look-none").hidden = shown > 0;

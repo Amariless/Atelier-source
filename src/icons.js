@@ -6,6 +6,8 @@
 // El tamaño lo da el CSS (.ic o el contenedor); por defecto 18 px.
 (function () {
     const P = {
+        swap: "M17 3l4 4-4 4M21 7H8M7 21l-4-4 4-4M3 17h13",
+        pdf: "M6 3h9l4 4v14H6zM14 3v5h5M8.5 17v-4h1.6a1.2 1.2 0 0 1 0 2.4H8.5M13 17v-4h1a2 2 0 0 1 0 4zM17 13h-1.2v4M17 15h-1.2",
         music: "M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
         tag: "M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01",
         clock: "M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z",

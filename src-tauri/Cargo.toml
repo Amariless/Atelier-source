@@ -1,6 +1,6 @@
 [package]
 name = "atelier"
-version = "0.1.6"
+version = "0.1.7"
 description = "Herramientas de escritorio"
 authors = ["Alejo"]
 edition = "2021"
@@ -15,6 +15,12 @@ tauri-build = { version = "2", features = [] }
 
 # Sin información de depuración en las dependencias y solo archivo:línea en el
 # código propio: target/debug ocupa mucho menos y enlaza más rápido.
+[features]
+# Solo para las pruebas automáticas de la interfaz: los diálogos de archivos
+# toman sus respuestas de un archivo (ATELIER_TEST_DIALOGS). Las versiones
+# publicadas no lo activan.
+ui-test = []
+
 [profile.dev]
 debug = "line-tables-only"
 
@@ -43,7 +49,8 @@ tauri-plugin-updater = "2"
 tauri-plugin-global-shortcut = "2"
 
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# preserve_order: al convertir datos, las columnas y claves salen en su orden.
+serde_json = { version = "1", features = ["preserve_order"] }
 tokio = { version = "1", features = ["full"] }
 reqwest = { version = "0.13", features = ["json"] }
 once_cell = "1"
@@ -62,7 +69,7 @@ id3 = "1"
 symphonia = { version = "0.5", features = ["mp3", "aac", "isomp4", "flac", "vorbis", "ogg"] }
 rustfft = "6"
 # Imágenes y códigos QR.
-image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp", "gif", "tiff", "ico", "tga", "dds", "pnm", "qoi", "hdr", "exr", "ff"] }
 imagesize = "0.15.0"
 rqrr = "0.7"
 qrcode = { version = "0.14.1", default-features = false }
@@ -72,6 +79,19 @@ flate2 = "1"
 tar = "0.4"
 # Monitor de recursos y procesos.
 sysinfo = "0.32"
+lopdf = "0.48.0"
+hayro = "0.10.0"
+resvg = "0.51.0"
+webp = "0.3.1"
+pulldown-cmark = "0.13.6"
+toml = "1.2.3"
+serde_yaml_ng = "0.10.0"
+csv = "1.4.0"
+getrandom = "0.3"
+# Convertir: leer y escribir hojas de cálculo y XML sin programas externos.
+calamine = "0.40"
+rust_xlsxwriter = "0.105"
+quick-xml = "0.42"
 
 [target.'cfg(windows)'.dependencies]
 # Desactivar el autocompletado de WebView2.

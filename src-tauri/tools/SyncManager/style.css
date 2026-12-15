@@ -6,7 +6,7 @@
     font-family: var(--font,'DM Sans',sans-serif);
     font-size: 13px;
     background: transparent;
-    color: var(--text-primary,#e0e0e0);
+    color: var(--text-primary);
     overflow: hidden;
     padding: 14px 16px 0;
     gap: 14px;
@@ -22,7 +22,7 @@
     background: transparent;
 }
 .sm-panel::-webkit-scrollbar { width: 3px; }
-.sm-panel::-webkit-scrollbar-thumb { background: var(--border,#2a2a2a); }
+.sm-panel::-webkit-scrollbar-thumb { background: var(--border); }
 /* ── Barra de estado ── */
 .sm-status-bar {
     display: flex;
@@ -42,8 +42,8 @@
     transition: background .2s;
     flex: none;
 }
-.sm-status-dot.on { background: var(--success,#4caf79); box-shadow: 0 0 6px var(--success,#4caf79); }
-.sm-status-dot.busy { background: var(--theme-accent,#f0a500); }
+.sm-status-dot.on { background: var(--success); box-shadow: 0 0 6px var(--success); }
+.sm-status-dot.busy { background: var(--theme-accent); }
 .sm-status-text {
     flex: 1;
     font-family: var(--font-mono,'JetBrains Mono',monospace);
@@ -61,20 +61,20 @@
 }
 .sm-btn {
     padding: 7px 14px; background: transparent;
-    border: 1px solid var(--border,#444);
-    color: var(--text-primary,#e0e0e0);
+    border: 1px solid var(--border);
+    color: var(--text-primary);
     font-family: var(--font,'DM Sans',sans-serif);
     font-size: 12px; font-weight: 600; cursor: pointer;
     white-space: nowrap; transition: border-color .15s, color .15s;
     border-radius: var(--radius,0);
 }
-.sm-btn:hover:not(:disabled) { border-color: var(--theme-accent,#f0a500); color: var(--theme-accent,#f0a500); }
+.sm-btn:hover:not(:disabled) { border-color: var(--theme-accent); color: var(--theme-accent); }
 .sm-btn:disabled { opacity: .35; cursor: not-allowed; }
 .sm-btn-primary {
-    background: var(--theme-accent,#f0a500); border: none; color: var(--bg-base,#111);
+    background: var(--theme-accent); border: none; color: var(--bg-base);
 }
-.sm-btn-primary:hover:not(:disabled) { filter: brightness(1.15); color: var(--bg-base,#111); }
-.sm-btn-danger:hover:not(:disabled) { border-color: var(--error,#e05252); color: var(--error,#e05252); }
+.sm-btn-primary:hover:not(:disabled) { filter: brightness(1.15); color: var(--bg-base); }
+.sm-btn-danger:hover:not(:disabled) { border-color: var(--error,var(--error)); color: var(--error,var(--error)); }
 .sm-btn-small { padding: 4px 9px; font-size: 10px; }
 .sm-icon-btn { display: inline-flex; align-items: center; justify-content: center; padding: 5px; }
 .sm-icon-btn .sm-icon-inline { width: 15px; height: 15px; }
@@ -129,7 +129,7 @@
    ver ui.js/iconSvg()) en vez de caracteres emoji. currentColor hace que
    tomen el mismo color que el texto de alrededor, sin tener que tocar el
    SVG por cada tema de la app. */
-.sm-row-icon-svg { flex-shrink: 0; width: 20px; height: 20px; color: var(--text-secondary,#aaa); }
+.sm-row-icon-svg { flex-shrink: 0; width: 20px; height: 20px; color: var(--text-secondary); }
 .sm-row-icon-svg svg { width: 100%; height: 100%; fill: currentColor; display: block; }
 .sm-icon-inline { display: inline-flex; width: 16px; height: 16px; vertical-align: middle; color: currentColor; }
 .sm-icon-inline svg { width: 100%; height: 100%; fill: currentColor; display: block; }
@@ -140,7 +140,7 @@
     background: var(--text-muted);
     flex: none;
 }
-.sm-conn-dot.on { background: var(--success,#4caf79); box-shadow: 0 0 5px var(--success,#4caf79); }
+.sm-conn-dot.on { background: var(--success); box-shadow: 0 0 5px var(--success); }
 .sm-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .sm-row-label {
     font-size: 13px;
@@ -171,10 +171,10 @@
     border-radius: var(--pill);
     background: var(--bg-hover);
 }
-.sm-badge.ok { color: var(--success,#4caf79); border-color: var(--success,#4caf79); }
-.sm-badge.syncing { color: var(--theme-accent,#f0a500); border-color: var(--theme-accent,#f0a500); }
-.sm-badge.paused { color: var(--text-muted,#666); }
-.sm-badge.off { color: var(--error,#e05252); border-color: var(--error,#e05252); }
+.sm-badge.ok { color: var(--success); border-color: var(--success); }
+.sm-badge.syncing { color: var(--theme-accent); border-color: var(--theme-accent); }
+.sm-badge.paused { color: var(--text-muted); }
+.sm-badge.off { color: var(--error,var(--error)); border-color: var(--error,var(--error)); }
 /* ── Compartir carpeta (checkboxes de dispositivos) ── */
 .sm-share-panel {
     padding: 12px;
@@ -194,28 +194,28 @@
 }
 .sm-share-check {
     display: flex; align-items: center; gap: 7px;
-    font-size: 12px; color: var(--text-secondary,#ccc); cursor: pointer;
+    font-size: 12px; color: var(--text-secondary); cursor: pointer;
 }
 .sm-share-toggle-row {
     display: flex; align-items: center; gap: 9px;
-    font-size: 12px; color: var(--text-secondary,#ccc); cursor: pointer;
+    font-size: 12px; color: var(--text-secondary); cursor: pointer;
 }
 .sm-share-toggle {
     position: relative; flex-shrink: 0;
     width: 34px; height: 19px; border-radius: var(--pill);
-    background: var(--bg-base,#0a0a0a); border: 1px solid var(--border,#333);
+    background: var(--bg-base); border: 1px solid var(--border);
     cursor: pointer; transition: background .15s, border-color .15s;
 }
 .sm-share-toggle[data-checked="1"] {
-    background: var(--theme-accent,#f0a500); border-color: var(--theme-accent,#f0a500);
+    background: var(--theme-accent); border-color: var(--theme-accent);
 }
 .sm-share-toggle-knob {
     position: absolute; top: 2px; left: 2px; width: 13px; height: 13px;
-    border-radius: var(--pill); background: var(--text-secondary,#ccc);
-    transition: transform .18s cubic-bezier(.3,.9,.4,1.3), opacity .12s;
+    border-radius: var(--pill); background: var(--text-secondary);
+    transition: transform .18s cubic-bezier(.22,1,.36,1), opacity .12s;
 }
 .sm-share-toggle[data-checked="1"] .sm-share-toggle-knob {
-    transform: translateX(15px); background: var(--bg-base,#0a0a0a);
+    transform: translateX(15px); background: var(--bg-base);
 }
 .sm-share-toggle-spinner {
     position: absolute; inset: 0; border-radius: var(--pill);
@@ -226,7 +226,7 @@
 .sm-share-toggle--busy .sm-share-toggle-knob { opacity: 0; }
 .sm-share-toggle--busy .sm-share-toggle-spinner {
     opacity: 1;
-    border: 2px solid transparent; border-top-color: var(--text-primary,#e0e0e0);
+    border: 2px solid transparent; border-top-color: var(--text-primary);
     animation: sm-share-spin .6s linear infinite;
 }
 @keyframes sm-share-spin { to { transform: rotate(360deg); } }
@@ -235,12 +235,12 @@
 .sm-icon-picker { position: relative; align-self: flex-start; }
 .sm-icon-picker-btn {
     display: flex; align-items: center; gap: 8px;
-    padding: 6px 10px; background: var(--bg-base,#0a0a0a);
-    border: 1px solid var(--border,#333); color: var(--text-primary,#e0e0e0);
+    padding: 6px 10px; background: var(--bg-base);
+    border: 1px solid var(--border); color: var(--text-primary);
     font-family: var(--font-mono,'JetBrains Mono',monospace); font-size: 11px;
     cursor: pointer; border-radius: var(--radius,0);
 }
-.sm-icon-picker-btn:hover { border-color: var(--theme-accent,#f0a500); }
+.sm-icon-picker-btn:hover { border-color: var(--theme-accent); }
 .sm-icon-caret { margin-left: auto; display: grid; color: var(--text-muted); }
 .sm-icon-caret svg.ic { width: 13px; height: 13px; }
 .sm-icon-picker-menu {
@@ -261,25 +261,25 @@
 .sm-icon-picker-opt {
     display: flex; align-items: center; gap: 7px;
     padding: 6px 8px; background: transparent; border: 1px solid transparent;
-    color: var(--text-secondary,#ccc); font-size: 11px; cursor: pointer; text-align: left;
+    color: var(--text-secondary); font-size: 11px; cursor: pointer; text-align: left;
     border-radius: var(--radius,0); white-space: nowrap;
 }
-.sm-icon-picker-opt:hover { background: var(--bg-hover,#1a1a1a); }
-.sm-icon-picker-opt.active { border-color: var(--theme-accent,#f0a500); color: var(--theme-accent,#f0a500); }
+.sm-icon-picker-opt:hover { background: var(--bg-hover); }
+.sm-icon-picker-opt.active { border-color: var(--theme-accent); color: var(--theme-accent); }
 /* ── Agregar carpeta / dispositivo ── */
 .sm-add-row {
     display: flex; gap: 8px; align-items: center; padding: 10px 12px;
-    border-top: 1px solid var(--border,#2a2a2a);
+    border-top: 1px solid var(--border);
     flex-wrap: wrap;
 }
 .sm-inp {
     flex: 1; min-width: 100px; padding: 6px 10px;
-    background: var(--bg-base,#0a0a0a);
-    border: 1px solid var(--border,#333); color: var(--text-primary,#e0e0e0);
+    background: var(--bg-base);
+    border: 1px solid var(--border); color: var(--text-primary);
     font-family: var(--font-mono,'JetBrains Mono',monospace);
     font-size: 11px; outline: none; border-radius: var(--radius,0);
 }
-.sm-inp:focus { border-color: var(--theme-accent,#f0a500); }
+.sm-inp:focus { border-color: var(--theme-accent); }
 /* ── Mi dispositivo / QR ── */
 .sm-my-device {
     display: flex;
@@ -309,12 +309,12 @@
 .sm-my-id {
     font-family: var(--font-mono);
     font-size: 11px;
-    color: var(--text-secondary,#ccc);
+    color: var(--text-secondary);
     word-break: break-all;
     line-height: 1.6;
     padding: 8px 10px;
-    background: var(--bg-base,#0a0a0a);
-    border: 1px solid var(--border,#2a2a2a);
+    background: var(--bg-base);
+    border: 1px solid var(--border);
 }
 .sm-hint { font-size: 12px; color: var(--text-secondary); line-height: 1.5; }
 /* .sm-hint colgando directo de .sm-section (ayuda de conflictos,
@@ -340,11 +340,11 @@
 .sm-conflict-variant {
     display: flex; align-items: center; gap: 10px;
     padding: 6px 10px;
-    border: 1px solid var(--border,#2a2a2a);
-    background: var(--bg-base,#0a0a0a);
+    border: 1px solid var(--border);
+    background: var(--bg-base);
 }
 .sm-conflict-variant--recent {
-    border-color: var(--theme-accent,#f0a500);
+    border-color: var(--theme-accent);
     background: rgba(240,165,0,.06);
 }
 .sm-download-prompt {
@@ -359,7 +359,7 @@
     background: color-mix(in srgb, var(--tool, var(--accent)) 7%, var(--bg-surface));
     color: var(--text-secondary);
 }
-.sm-download-prompt p { color: var(--text-muted,#888); font-size: 12px; max-width: 380px; line-height: 1.6; margin: 0; }
+.sm-download-prompt p { color: var(--text-muted); font-size: 12px; max-width: 380px; line-height: 1.6; margin: 0; }
 /* ═══════════════════════════════════════════════════════════════════════
    Rediseño Atelier: Sincronización
    ═══════════════════════════════════════════════════════════════════════ */

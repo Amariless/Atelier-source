@@ -6,7 +6,7 @@
     font-family: var(--font, 'DM Sans', sans-serif);
     font-size: 12.5px;
     background: transparent;
-    color: var(--text-primary, #e0e0e0);
+    color: var(--text-primary);
     overflow: hidden;
     padding: 14px 16px 0;
     gap: 12px;
@@ -21,7 +21,7 @@
     min-height: 0;
 }
 .sis-panel::-webkit-scrollbar { width: 3px; }
-.sis-panel::-webkit-scrollbar-thumb { background: var(--border, #2a2a2a); }
+.sis-panel::-webkit-scrollbar-thumb { background: var(--border); }
 .sis-section {
     background: none;
     border: none;
@@ -56,8 +56,8 @@
 /* ── Botones ── */
 .sis-btn {
     padding: 7px 14px; background: transparent;
-    border: 1px solid var(--border, #444);
-    color: var(--text-primary, #e0e0e0);
+    border: 1px solid var(--border);
+    color: var(--text-primary);
     font-family: var(--font, 'DM Sans', sans-serif);
     font-size: 12px; font-weight: 600; cursor: pointer;
     white-space: nowrap; border-radius: var(--radius, var(--radius-sm));
@@ -66,9 +66,9 @@
 }
 .sis-btn:hover:not(:disabled) { border-color: var(--accent-dim, var(--accent)); color: var(--accent); }
 .sis-btn:disabled { opacity: .5; cursor: default; }
-.sis-btn-primary { background: var(--accent); border-color: var(--accent); color: var(--bg-base, #0c0c0c); }
-.sis-btn-primary:hover:not(:disabled) { filter: brightness(1.08); color: var(--bg-base, #0c0c0c); }
-.sis-btn-toggle.active { background: var(--accent); border-color: var(--accent); color: var(--bg-base, #0c0c0c); }
+.sis-btn-primary { background: var(--accent); border-color: var(--accent); color: var(--bg-base); }
+.sis-btn-primary:hover:not(:disabled) { filter: brightness(1.08); color: var(--bg-base); }
+.sis-btn-toggle.active { background: var(--accent); border-color: var(--accent); color: var(--bg-base); }
 /* Botón de "grabar atajo" (Sistema > Capturas) mientras espera que
    el usuario presione la combinación -- mismo criterio visual que
    cualquier grabador de atajos (OBS, Discord), un pulso sutil en el borde
@@ -113,8 +113,8 @@
     border: 1px solid var(--border);
 }
 .sis-bar-fill { height: 100%; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #fff)); transition: width .3s ease; border-radius: inherit; }
-.sis-bar-fill.warn { background: var(--warning, #fbbf24); }
-.sis-bar-fill.danger { background: var(--error, #f87171); }
+.sis-bar-fill.warn { background: var(--warning); }
+.sis-bar-fill.danger { background: var(--error); }
 /* Nombre | barra | cifras: las columnas se alinean entre filas y un nombre largo se recorta con puntos suspensivos. */
 .sis-disks { display: grid; grid-template-columns: fit-content(14em) minmax(80px, 1fr) max-content; column-gap: 12px; }
 .sis-disk-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; padding: 9px 2px; border-bottom: 1px solid var(--border); }
@@ -130,7 +130,7 @@
     width: 100%;
     height: 6px;
     border-radius: var(--radius-sm);
-    background: var(--bg-base, #0a0a0a);
+    background: var(--bg-base);
     border: 1px solid var(--border);
     cursor: pointer;
     accent-color: var(--accent);
@@ -188,7 +188,7 @@
 .sis-field { display: flex; flex-direction: column; gap: 6px; }
 .sis-label { letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); font: 500 10px var(--font-mono); }
 .sis-input {
-    background: var(--bg-base, #0a0a0a); border: 1px solid var(--border);
+    background: var(--bg-base); border: 1px solid var(--border);
     border-radius: var(--radius, var(--radius-sm)); color: var(--text-primary);
     font-family: var(--font); font-size: .82rem; padding: 7px 10px; outline: none;
 }
@@ -205,7 +205,7 @@
 }
 .sis-btn-small { padding: 4px 9px; font-size: 11px; }
 .sis-btn-danger { color: var(--text-primary); }
-.sis-btn-danger:hover:not(:disabled) { border-color: var(--error, #f87171); color: var(--error, #f87171); }
+.sis-btn-danger:hover:not(:disabled) { border-color: var(--error); color: var(--error); }
 /* ── Procesos ── */
 .sis-proc-table { display: flex; flex-direction: column; border-collapse: collapse; }
 .sis-proc-head {
@@ -253,7 +253,7 @@
     border-bottom: 1px solid var(--border);
 }
 .sis-proc-row:hover { background: var(--bg-hover); }
-.sis-proc-row--sus { background: rgba(251,191,36,.08); }
+.sis-proc-row--sus { background: color-mix(in srgb, var(--warning) 8%, transparent); }
 .sis-proc-name-cell { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
 /*
    mismo tamaño/criterio visual que .sis-uninstall-icon (Desinstalación
@@ -272,7 +272,7 @@
     display: flex; align-items: center; gap: 4px;
 }
 .sis-proc-reason {
-    font-size: .66rem; color: var(--warning, #fbbf24); font-weight: 400;
+    font-size: .66rem; color: var(--warning); font-weight: 400;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .sis-proc-num { width: 64px; flex-shrink: 0; font-size: .72rem; font-family: var(--font-mono, monospace); color: var(--text-muted); text-align: right; }
@@ -465,10 +465,10 @@
     transition: opacity .2s ease, transform .2s ease;
 }
 .sis-toast--show { opacity: 1; transform: translateY(0) scale(1); }
-.sis-toast--ok { border-color: rgba(74,222,128,.35); }
-.sis-toast--ok .sis-icon { color: #4ade80; }
-.sis-toast--error { border-color: rgba(248,113,113,.4); }
-.sis-toast--error .sis-icon { color: #f87171; }
+.sis-toast--ok { border-color: color-mix(in srgb, var(--success) 35%, transparent); }
+.sis-toast--ok .sis-icon { color: var(--success); }
+.sis-toast--error { border-color: color-mix(in srgb, var(--error) 40%, transparent); }
+.sis-toast--error .sis-icon { color: var(--error); }
 .sis-toast .sis-icon { width: 18px; height: 18px; flex-shrink: 0; }
 .sis-modal-overlay {
     position: fixed; inset: 0; z-index: 9998;
@@ -518,7 +518,7 @@
 .sis-upd-more summary { cursor: pointer; color: var(--text-secondary); }
 .sis-upd-pkgs { max-height: 180px; overflow: auto; margin-top: 4px; font-family: var(--font-mono, monospace); font-size: .68rem; display: flex; flex-direction: column; gap: 1px; }
 .sis-upd-banner { padding: 7px 10px; border-radius: var(--radius, var(--radius-sm)); background: var(--bg-hover); font-size: .76rem; display: flex; gap: 6px; align-items: center; border: 1px solid var(--accent); }
-.sis-badge.ok { color: var(--success, #3fb27f); }
+.sis-badge.ok { color: var(--success); }
 .sis-badge.warn { color: var(--accent); }
-.sis-badge.err { color: var(--danger, #e5484d); }
+.sis-badge.err { color: var(--danger, var(--error)); }
 #sis-upd-run-btn.hidden, .sis-upd-banner.hidden { display: none !important; }

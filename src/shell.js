@@ -18,13 +18,15 @@ const TOOL_META = {
     MusicMetadataUpdater: { color: "#14b8a6", group: "Crear",    icon: "tag" },
     GeneradorEscenas:     { color: "#a371f7", group: "Crear",    icon: "film" },
     GeneradorGDD:         { color: "#4c8dff", group: "Crear",    icon: "doc" },
+    Convertir:            { color: "#e5589b", group: "Archivos", icon: "swap" },
+    Pdf:                  { color: "#ef5350", group: "Archivos", icon: "pdf" },
     Reloj:                { color: "#f5a524", group: "Utilidades",   icon: "clock" },
     SyncManager:          { color: "#3fb950", group: "Conectar", icon: "sync" },
     KdeConnect:           { color: "#29b6f6", group: "Conectar", icon: "phone" },
     Sistema:              { color: "#8aa4c8", group: "Utilidades",   icon: "chip" },
     Settings:             { color: "#a0a8b8", group: "__fondo",   icon: "sliders" },
 };
-const GROUP_ORDER = ["Crear", "Utilidades", "Conectar", "Propias", "Más", "__fondo"];
+const GROUP_ORDER = ["Crear", "Archivos", "Utilidades", "Conectar", "Propias", "Más", "__fondo"];
 
 // El aspecto que elija el usuario (tool.look) pisa el de fábrica.
 function metaFor(tool) {
@@ -177,7 +179,7 @@ function widgetView(id) {
             return { label: "Disco", value: `${pct}% usado`, hot: pct >= 90 };
         }
         case "clock":
-            return { label: "", value: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) };
+            return { label: "", value: new Date().toLocaleTimeString(window.AtelierI18n.locale, { hour: "2-digit", minute: "2-digit" }) };
         case "phone": {
             const d = data.phone;
             if (!d || !d.devices) return null;
@@ -287,7 +289,7 @@ function popoverBody(id) {
         }
         case "clock": {
             const now = new Date();
-            return `<h6>${esc(now.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" }))}</h6><div class="big">${esc(now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }))}</div>${open("Reloj", "Abrir Reloj")}`;
+            return `<h6>${esc(now.toLocaleDateString(window.AtelierI18n.locale, { weekday: "long", day: "numeric", month: "long" }))}</h6><div class="big">${esc(now.toLocaleTimeString(window.AtelierI18n.locale, { hour: "2-digit", minute: "2-digit" }))}</div>${open("Reloj", "Abrir Reloj")}`;
         }
         case "phone": {
             const d = data.phone || { names: [] };
@@ -547,7 +549,9 @@ function paletteEntries() {
 }
 function renderPalette() {
     const q = palInput.value.trim().toLowerCase();
-    palItems = paletteEntries().filter(e => !q || e.name.toLowerCase().includes(q) || (e.hint || "").toLowerCase().includes(q));
+    // Se busca en lo que se ve, que puede estar traducido.
+    const has = text => window.AtelierI18n.t(text || "").toLowerCase().includes(q);
+    palItems = paletteEntries().filter(e => !q || has(e.name) || has(e.hint));
     palSel = Math.min(palSel, Math.max(0, palItems.length - 1));
     let last = "";
     palList.innerHTML = palItems.map((e, i) => {
@@ -624,6 +628,7 @@ window.AtelierShell = {
     groupOrder: GROUP_ORDER,
     // main.js entrega aquí lo que la barra y la paleta necesitan de él.
     connect(b) { bridge = { ...bridge, ...b }; requestRender(); },
+    open: id => bridge.select?.(id),
     toolChanged(tool) {
         activeToolId = tool ? tool.id : null;
         syncPollers();

@@ -1088,12 +1088,65 @@ function renderPlaylist() {
           <span class="yd-pl-num">${String(track.idx+1).padStart(2,"0")}</span>
           <span class="yd-pl-name" title="${escHtml(track.title)}">${escHtml(track.title)}${track.channel ? `<span class="yd-pl-artist">${escHtml(track.channel)}</span>` : ""}</span>
           <span class="yd-pl-dur">${track.duration||""}</span>
-          <span class="yd-pl-rs" id="yd-rs-${track.idx}"></span>`;
+          <span class="yd-pl-rs" id="yd-rs-${track.idx}"></span>
+          <button type="button" class="ui-ib yd-pl-edit" title="Cambiar el nombre antes de bajar" aria-label="Cambiar el nombre antes de bajar">${ICN("edit")}</button>`;
         row.insertBefore(chk, row.firstChild);
-        row.addEventListener("click", e => { if(e.target===chk) return; chk.checked=!chk.checked; chk.dispatchEvent(new Event("change")); });
+        row.querySelector(".yd-pl-edit").addEventListener("click", e => { e.stopPropagation(); renamePlaylistTrack(row, track); });
+        row.addEventListener("click", e => { if(e.target===chk || e.target.closest("input, .yd-pl-edit")) return; chk.checked=!chk.checked; chk.dispatchEvent(new Event("change")); });
         list.appendChild(row);
     });
     updateSelSummary();
+}
+
+// El nombre elegido aquí es el que llevará el archivo y la lista.
+function renamePlaylistTrack(row, track) {
+    const label = row.querySelector(".yd-pl-name");
+    if (!label || row.querySelector(".yd-pl-input")) return;
+    const input = document.createElement("input");
+    input.className = "ui-inp yd-pl-input";
+    input.value = track.title || track.title_raw || "";
+    input.setAttribute("aria-label", "Nombre de la canción");
+    input.spellcheck = false;
+    label.hidden = true;
+    label.after(input);
+    input.focus();
+    let open = true;
+    const close = keep => {
+        if (!open) return;
+        open = false;
+        const value = input.value.trim();
+        if (keep && value) {
+            track.title = value;
+            label.firstChild.textContent = value;
+            label.title = value;
+        }
+        input.remove();
+        label.hidden = false;
+    };
+    input.addEventListener("blur", () => close(true));
+    input.addEventListener("keydown", e => {
+        e.stopPropagation();
+        if (e.key === "Enter") close(true);
+        if (e.key === "Escape") close(false);
+    });
+}
+
+// Lista de reproducción con lo que se acaba de bajar, en <destino>/Listas.
+async function writePlaylistFile(name, songs) {
+    const formats = (localStorage.getItem("atelier-dl-list") ?? "m3u8").split(",").filter(Boolean);
+    const done = songs.filter(s => s?.file_path);
+    const base = downloadTarget() || S.systemFolder;
+    if (!formats.length || !done.length || !base) return;
+    try {
+        await invoke("lib_write_lists", {
+            folder: `${base.replace(/[\\/]+$/, "")}/Listas`,
+            lists: [{ name: name || "Playlist", entries: done.map(s => ({ path: s.file_path, title: s.title, duration: 0 })) }],
+            formats,
+        });
+        window.AlejoNotify?.push(`Lista "${name || "Playlist"}" guardada en la carpeta Listas`);
+    } catch (e) {
+        window.AlejoNotify?.push(`No se pudo crear la lista: ${e}`);
+    }
 }
 
 // ── Renderer ───────────────────────────────────────────────────────────────────
@@ -1178,6 +1231,7 @@ registerRenderer("downloader", {
       <div class="yd-tracks-list" id="yd-tracks-list"></div>
       <div class="yd-pl-footer">
         <span class="yd-sel-summary" id="yd-sel-summary">0 seleccionadas</span>
+        <span id="yd-pl-list">${window.AtelierUI.select({ bind: "list", value: localStorage.getItem("atelier-dl-list") ?? "m3u8", label: "Lista de reproducción", options: [["", "Sin crear lista"], ["m3u8", "Crear lista M3U8"], ["mbp", "Crear lista MBP"], ["m3u8,mbp", "Crear M3U8 y MBP"]] })}</span>
         <button class="ui-btn pri yd-action-btn yd-action-btn--primary" id="yd-dl-pl-btn" disabled>
           Descargar selección
         </button>
@@ -1287,6 +1341,7 @@ registerRenderer("downloader", {
             updateSelSummary();
         });
         q("yd-dl-pl-btn").addEventListener("click", doDownloadPlaylist);
+        q("yd-pl-list").addEventListener("change", e => localStorage.setItem("atelier-dl-list", e.target.value));
         q("yd-pl-close").addEventListener("click", closePlaylistView);
 
         // Cargar config.json de Settings (carpeta + calidad predeterminada)
@@ -1823,6 +1878,8 @@ function doDownloadPlaylist() {
 
     const q_ = q("yd-dl-pl-btn");
     if (q_) { q_.disabled = true; q_.textContent = "Descargando…"; }
+    const listName = S.playlistTitle;
+    const listCards = toDownload.map(t => S._plIdxToSingle[t.idx]);
 
     invoke("dl_download", {
         url: S.url,
@@ -1836,6 +1893,8 @@ function doDownloadPlaylist() {
     }).then(() => {
         S.downloading = false;
         S._plIdxToSingle = null;
+        // Los avisos de "terminada" pueden llegar justo después de la respuesta.
+        setTimeout(() => writePlaylistFile(listName, listCards.map(i => S.singles[i])), 600);
         if (q_) { q_.disabled = (S.selected.size===0); q_.textContent = "Descargar selección"; }
         // La descarga de playlist entera "terminó" -- una sola notificación para todo el
         // lote (no una por canción, sería spam), y solo si no estás

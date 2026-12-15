@@ -2,6 +2,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::Mutex;
+use crate::i18n::{tr, tr_with};
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem, Submenu},
     tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent},
@@ -49,7 +50,7 @@ fn timer_status_line() -> Option<String> {
     if !is_timer_active() {
         return None;
     }
-    let label = TIMER_LABEL.lock().ok().and_then(|g| g.clone()).unwrap_or_else(|| "Temporizador".to_string());
+    let label = TIMER_LABEL.lock().ok().and_then(|g| g.clone()).unwrap_or_else(|| tr("Temporizador"));
     let end = TIMER_END_EPOCH_MS.load(Ordering::SeqCst);
     if end <= 0 {
         return Some(label);
@@ -61,13 +62,13 @@ fn timer_status_line() -> Option<String> {
     let remaining_secs = ((end - now_ms) / 1000).max(0);
     let mm = remaining_secs / 60;
     let ss = remaining_secs % 60;
-    Some(format!("{label} · {mm:02}:{ss:02} restantes"))
+    Some(format!("{label} · {mm:02}:{ss:02} {}", tr("restantes")))
 }
 
 fn status_text() -> String {
     let mut parts: Vec<String> = Vec::new();
     if crate::syncthing::is_running() {
-        parts.push("Syncthing encendido".to_string());
+        parts.push(tr("Syncthing encendido"));
     }
     if let Some(t) = timer_status_line() {
         parts.push(t);
@@ -197,7 +198,7 @@ pub fn create_tray(app: &AppHandle) {
 }
 
 fn build_tool_submenu(app: &AppHandle, label: &str, tool_id: &str, status_line: Option<&str>, extra_id: &str, extra_label: &str) -> Option<Submenu<tauri::Wry>> {
-    let open = MenuItem::with_id(app, format!("open-tool:{tool_id}"), "Abrir panel", true, None::<&str>).ok()?;
+    let open = MenuItem::with_id(app, format!("open-tool:{tool_id}"), tr("Abrir panel"), true, None::<&str>).ok()?;
     let sep = PredefinedMenuItem::separator(app).ok()?;
     let extra = MenuItem::with_id(app, extra_id, extra_label, true, None::<&str>).ok()?;
 
@@ -239,25 +240,25 @@ fn rebuild_menu(app: &AppHandle) {
     if LAST_MENU_SIG.lock().map(|l| *l == sig).unwrap_or(false) {
         return;
     }
-    let Ok(open_item) = MenuItem::with_id(app, "open", "Abrir Atelier", true, None::<&str>) else { return };
+    let Ok(open_item) = MenuItem::with_id(app, "open", tr("Abrir Atelier"), true, None::<&str>) else { return };
     // Acceso al administrador de tareas, siempre visible; no activa sondeos.
-    let Ok(taskmgr_item) = MenuItem::with_id(app, "open-taskmgr", "Administrador de tareas", true, None::<&str>) else { return };
+    let Ok(taskmgr_item) = MenuItem::with_id(app, "open-taskmgr", tr("Administrador de tareas"), true, None::<&str>) else { return };
     let Ok(sep1) = PredefinedMenuItem::separator(app) else { return };
     let Ok(sep2) = PredefinedMenuItem::separator(app) else { return };
-    let Ok(quit_item) = MenuItem::with_id(app, "quit", "Cerrar Atelier", true, None::<&str>) else { return };
+    let Ok(quit_item) = MenuItem::with_id(app, "quit", tr("Cerrar Atelier"), true, None::<&str>) else { return };
     let status_text_now = status_text();
     let Ok(status_item) = MenuItem::with_id(app, "status", &status_text_now, false, None::<&str>) else { return };
 
     // Un submenú con acciones rápidas por cada actividad en segundo plano.
     let mut submenus: Vec<Submenu<tauri::Wry>> = Vec::new();
     if crate::syncthing::is_running() {
-        if let Some(sm) = build_tool_submenu(app, "Syncthing", "SyncManager", None, "st-stop", "Detener Syncthing") {
+        if let Some(sm) = build_tool_submenu(app, "Syncthing", "SyncManager", None, "st-stop", &tr("Detener Syncthing")) {
             submenus.push(sm);
         }
     }
     if is_timer_active() {
         let line = timer_status_line();
-        if let Some(sm) = build_tool_submenu(app, "Temporizador", "Reloj", line.as_deref(), "reloj-stop-tray", "Detener") {
+        if let Some(sm) = build_tool_submenu(app, &tr("Temporizador"), "Reloj", line.as_deref(), "reloj-stop-tray", &tr("Detener")) {
             submenus.push(sm);
         }
     }
@@ -267,19 +268,19 @@ fn rebuild_menu(app: &AppHandle) {
     if (!color_mode.is_empty() && color_mode != "off") || keep_awake {
         let mut parts: Vec<String> = Vec::new();
         if !color_mode.is_empty() && color_mode != "off" {
-            parts.push(format!("Filtro de color: {}", color_mode_label(&color_mode)));
+            parts.push(tr_with("Filtro de color: {s1}", &[&tr(color_mode_label(&color_mode))]));
         }
         if keep_awake {
-            parts.push("Manteniendo la PC despierta".to_string());
+            parts.push(tr("Manteniendo la PC despierta"));
         }
         let line = parts.join(" · ");
-        if let Some(sm) = build_tool_submenu(app, "Sistema", "Sistema", Some(&line), "sys-revert-tray", "Revertir todo") {
+        if let Some(sm) = build_tool_submenu(app, &tr("Sistema"), "Sistema", Some(&line), "sys-revert-tray", &tr("Revertir todo")) {
             submenus.push(sm);
         }
     }
 
     let placeholder = if submenus.is_empty() {
-        MenuItem::with_id(app, "none-active", "Sin herramientas de fondo activas ahora", false, None::<&str>).ok()
+        MenuItem::with_id(app, "none-active", tr("Sin herramientas de fondo activas ahora"), false, None::<&str>).ok()
     } else {
         None
     };
@@ -314,6 +315,14 @@ pub fn refresh_tray_texts_and_menu(app: &AppHandle) {
     if TRAY.lock().map(|g| g.is_some()).unwrap_or(false) {
         rebuild_menu(app);
     }
+}
+
+/// Cambió el idioma: el menú se arma de nuevo aunque su contenido no cambie.
+pub fn language_changed(app: &AppHandle) {
+    if let Ok(mut sig) = LAST_MENU_SIG.lock() {
+        sig.clear();
+    }
+    refresh_tray_texts_and_menu(app);
 }
 
 /// Actualiza el menú de la bandeja.

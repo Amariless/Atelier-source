@@ -1895,11 +1895,7 @@ pub fn sys_open_file_location(path: String) -> Result<(), String> {
         .parent()
         .map(|p| p.to_string_lossy().to_string())
         .unwrap_or(path);
-    std::process::Command::new("xdg-open")
-        .arg(&parent)
-        .spawn()
-        .map_err(|e| format!("No se pudo abrir la carpeta: {e}"))?;
-    Ok(())
+    crate::user_tools::xdg_open(&parent).map_err(|e| format!("No se pudo abrir la carpeta: {e}"))
 }
 
 #[tauri::command]

@@ -457,6 +457,25 @@ pub(crate) fn appimage_env() -> (Vec<String>, Vec<(String, String)>) {
     (rm, set)
 }
 
+/// Abre una dirección, archivo o carpeta con el programa del sistema en Linux.
+/// Sin las rutas del AppImage, que el navegador heredaría, y sin esperar:
+/// xdg-open puede no volver hasta que se cierre lo que abrió.
+#[cfg(target_os = "linux")]
+pub(crate) fn xdg_open(target: &str) -> std::io::Result<()> {
+    use std::process::{Command, Stdio};
+    let (remove, set) = appimage_env();
+    let mut cmd = Command::new("xdg-open");
+    cmd.arg(target).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    for key in remove {
+        cmd.env_remove(key);
+    }
+    cmd.envs(set);
+    let mut child = cmd.spawn()?;
+    // Se recoge al terminar para no dejar procesos zombis.
+    std::thread::spawn(move || child.wait());
+    Ok(())
+}
+
 #[derive(Serialize, Debug)]
 pub struct ScriptResult {
     pub code: Option<i32>,

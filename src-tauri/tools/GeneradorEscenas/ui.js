@@ -302,7 +302,7 @@ registerRenderer("scene", (() => {
             return;
         }
         _history.forEach(h => {
-            const hms = new Date(h.ts).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit" });
+            const hms = new Date(h.ts).toLocaleTimeString(window.AtelierI18n.locale, { hour: "2-digit", minute: "2-digit" });
             const esteticasUnicas = new Set(h.data.map(esteticaIcon));
             const row = document.createElement("div");
             row.className = "sc-hist-row";

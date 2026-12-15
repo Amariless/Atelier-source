@@ -39,7 +39,7 @@
 }
 .gdd-toast.show { opacity: 1; transform: translateY(0); }
 .gdd-toast--download { border-left: 3px solid var(--accent); }
-.gdd-toast--warn { border-left: 3px solid #f59e0b; }
+.gdd-toast--warn { border-left: 3px solid var(--warning); }
 /* ── Avisos flotantes ── */
 .gdd-tabs-root { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; padding: 0; background: transparent; }
 .gdd-doctabs-row { display: flex; align-items: stretch; flex-shrink: 0; background: none; border-bottom: 1px solid var(--border); margin: 0 16px; padding-top: 12px; }
@@ -156,7 +156,7 @@
     border-radius: var(--radius);
 }
 .gdd-tpl-delete-btn { color: var(--error); }
-.gdd-tpl-delete-btn:hover { border-color: var(--error); background: rgba(248,113,113,.1); }
+.gdd-tpl-delete-btn:hover { border-color: var(--error); background: color-mix(in srgb, var(--error) 10%, transparent); }
 .gdd-section-block { flex-shrink: 0; padding: 10px 0 0; border: 1px solid var(--border); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--text-primary) 3%, var(--bg-surface)); box-shadow: none; }
 .gdd-block-title {
     font-size: .68rem;
@@ -180,7 +180,7 @@
     flex-shrink: 0; border-radius: 0; border: none; border-right: 1px solid var(--border);
     color: var(--text-secondary); font-size: .68rem; padding: 11px 10px;
 }
-#gdd-clear-btn:hover { color: var(--error); background: rgba(248,113,113,.08); }
+#gdd-clear-btn:hover { color: var(--error); background: color-mix(in srgb, var(--error) 8%, transparent); }
 #gdd-projects-btn:hover { color: var(--text-primary); background: var(--bg-hover); }
 .gdd-generate-btn {
     display: inline-flex;
@@ -284,14 +284,14 @@
     color: var(--text-muted);
     border: 1px solid var(--border);
 }
-.gdd-sec-badge.partial { color: var(--warning); border-color: var(--warning); background: rgba(251,191,36,.08); }
-.gdd-sec-badge.filled { color: var(--success); border-color: var(--success); background: rgba(74,222,128,.08); }
+.gdd-sec-badge.partial { color: var(--warning); border-color: var(--warning); background: color-mix(in srgb, var(--warning) 8%, transparent); }
+.gdd-sec-badge.filled { color: var(--success); border-color: var(--success); background: color-mix(in srgb, var(--success) 8%, transparent); }
 .gdd-sec-dup, .gdd-sec-remove {
     background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: .8rem;
     padding: 2px 5px; border-radius: var(--radius-sm); transition: color .1s, background .1s; flex-shrink: 0;
 }
 .gdd-sec-dup:hover { color: var(--text-primary); background: var(--bg-hover); }
-.gdd-sec-remove:hover { color: var(--error); background: rgba(248,113,113,.1); }
+.gdd-sec-remove:hover { color: var(--error); background: color-mix(in srgb, var(--error) 10%, transparent); }
 .gdd-sec-subs {
     border-top: 1px solid var(--border); padding: 8px 10px; background: var(--bg-base);
     display: flex; flex-direction: column; gap: 6px;
@@ -455,7 +455,7 @@
     padding: 5px 12px; cursor: pointer; transition: all .15s; flex-shrink: 0; margin-left: auto;
 }
 .gdd-copy-btn:hover { color: var(--text-primary); border-color: var(--accent-dim); background: var(--bg-hover); }
-.gdd-copy-btn.copied { color: var(--success); border-color: var(--success); background: rgba(74,222,128,.08); }
+.gdd-copy-btn.copied { color: var(--success); border-color: var(--success); background: color-mix(in srgb, var(--success) 8%, transparent); }
 .gdd-result-area {
     flex: 1; background: var(--bg-base); border: none; outline: none; resize: none;
     color: var(--text-secondary); font-family: var(--font-mono); font-size: clamp(11px, .85vw, 13px);
@@ -594,7 +594,7 @@
     display: block; background: none; border: none; color: var(--text-muted); cursor: pointer;
     font-size: .68rem; padding: 1px 2px; margin-bottom: 6px; opacity: .7; transition: opacity .12s, color .12s;
 }
-.gdd-pv-img-remove:hover { opacity: 1; color: var(--error, #e05252); }
+.gdd-pv-img-remove:hover { opacity: 1; color: var(--error); }
 .gdd-pv-block-text .gdd-pv-content-display { min-height: 0; }
 /* Estado (Milestones/Roadmap): casilla clicable en vez de escribir el emoji a mano */
 .gdd-pv-estado-cell { cursor: pointer; text-align: center; user-select: none; transition: background .12s; }
@@ -707,14 +707,14 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 .gn-combo-tag {
     display: inline-flex; align-items: center; gap: 3px; margin-left: 2px;
     padding: 1px 6px; border-radius: var(--pill); background: var(--accent-dim, var(--accent));
-    color: var(--bg-base, #0c0c0c); font-size: .68rem; font-weight: 600; white-space: nowrap;
+    color: var(--bg-base); font-size: .68rem; font-weight: 600; white-space: nowrap;
 }
 .gn-combo-tag .gdd-icon { width: 11px; height: 11px; }
 /* flex-wrap: en una columna estrecha los botones pasan a otra fila. */
 .gn-left-footer { flex-shrink: 0; display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--border); background: none; }
 .gn-left-footer > button { flex: 1 1 auto; min-width: 0; }
 .gn-footer-del { flex: 0 0 auto !important; padding-left: 9px; padding-right: 9px; }
-.gn-footer-del:hover { color: var(--error, #f87171); border-color: var(--error, #f87171); }
+.gn-footer-del:hover { color: var(--error); border-color: var(--error); }
 .gn-save-menu-wrap { position: relative; flex: 1 1 auto; min-width: 0; }
 .gn-save-menu-wrap .gdd-generate-btn { width: 100%; }
 .gn-save-menu {
@@ -763,7 +763,7 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 .gn-esc-item.dragging { opacity: .4; }
 .gn-esc-item.drag-over { outline: 2px dashed var(--accent); outline-offset: -2px; }
 .gn-esc-del { background: none; border: none; color: var(--text-muted); cursor: pointer; padding: 2px 4px; opacity: .6; flex-shrink: 0; }
-.gn-esc-del:hover { opacity: 1; color: var(--warning, #f87171); }
+.gn-esc-del:hover { opacity: 1; color: var(--warning, var(--error)); }
 .gn-esc-del .gdd-icon, .gn-bloque-del .gdd-icon { width: 12px; height: 12px; }
 .gn-export-bar { flex-shrink: 0; flex-wrap: wrap; gap: 8px; border-bottom: 1px solid var(--border); background: none; padding: 10px 16px; }
 .gn-view-toggle { margin-bottom: 10px; width: 100%; }
@@ -778,7 +778,7 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
     background: var(--bg-hover);
     color: var(--text-muted);
 }
-.gn-esc-badge--revision { background: color-mix(in srgb, #f59e0b 25%, transparent); color: #f59e0b; }
+.gn-esc-badge--revision { background: color-mix(in srgb, var(--warning) 25%, transparent); color: var(--warning); }
 .gn-esc-badge--final { background: color-mix(in srgb, #22c55e 25%, transparent); color: #22c55e; }
 .gn-esc-meta-row { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
 .gn-color-swatches { display: flex; gap: 4px; }
@@ -835,7 +835,7 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
     color: var(--text-primary); font-family: var(--font); font-size: .82rem; resize: vertical; min-height: 40px;
 }
 .gn-bloque-del { position: absolute; top: 6px; right: 6px; background: none; border: none; color: var(--text-muted); cursor: pointer; opacity: .5; }
-.gn-bloque-del:hover { opacity: 1; color: var(--warning, #f87171); }
+.gn-bloque-del:hover { opacity: 1; color: var(--warning, var(--error)); }
 .gn-add-row { display: flex; gap: 8px; flex-shrink: 0; }
 /* ── Guion Literario (prosa) ── */
 .gl-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -1009,7 +1009,7 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 }
 .sb-tool-btn .gdd-icon { width: 18px; height: 18px; }
 .gdd-mini-btn .gdd-icon, .sb-zoom-btn .gdd-icon, .sb-dock-mini-btn .gdd-icon { width: 16px; height: 16px; }
-.sb-tool-btn.active { background: var(--accent); color: var(--accent-fg, #0c0f14); border: none; }
+.sb-tool-btn.active { background: var(--accent); color: var(--accent-fg); border: none; }
 .sb-shape-flyout-wrap { position: relative; height: 36px; width: 36px; }
 .sb-shape-main-btn { width: 100%; height: 100%; }
 .sb-shape-caret {

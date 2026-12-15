@@ -441,6 +441,18 @@
                     </div>
                 </div>` : ""}
 
+                <div class="cfg-section-title" style="margin-top:18px;">Idioma</div>
+                <div class="stg-field-row">
+                    <div class="stg-field">
+                        <select class="stg-select" id="stg-gen-language">
+                            <option value="auto" ${window.AtelierI18n.choice === "auto" ? "selected" : ""}>Como el sistema</option>
+                            ${Object.entries(window.AtelierI18n.languages).map(([code, name]) =>
+                                `<option value="${code}" translate="no" ${window.AtelierI18n.choice === code ? "selected" : ""}>${name}</option>`).join("")}
+                        </select>
+                        <span class="stg-vocab-hint">La app se recarga para aplicarlo. Las herramientas en marcha se reinician.</span>
+                    </div>
+                </div>
+
                 <div class="cfg-section-title" style="margin-top:18px;">Acerca de</div>
                 <div class="stg-field-row">
                     <div class="stg-field">
@@ -464,6 +476,10 @@
         if (gfx) gfx.onchange = async function () {
             try { await invoke("set_graphics_mode", { mode: this.value }); }
             catch (e) { alert("No se pudo guardar: " + (e.message || e)); }
+        };
+        document.getElementById("stg-gen-language").onchange = function () {
+            window.AtelierI18n.set(this.value);
+            location.reload();
         };
         document.getElementById("stg-gen-restore").onchange = function () {
             try { localStorage.setItem("atelier-restore-session", this.checked ? "1" : "0"); } catch (e) {}
@@ -895,6 +911,10 @@
                     </div>
                     <p class="stg-hint">La X de cada metadato te pregunta si además de dejar de buscarlo, quieres borrarlo de las canciones que ya tienes guardadas en tu carpeta.</p>
                 </div>
+                <div class="stg-field">
+                    ${AtelierUI.check({ bind: "ask_swap", checked: cfg.ask_swap !== false, label: "Preguntar si el artista y el título parecen estar invertidos" })}
+                    <p class="stg-hint">Si buscar como Artista - Título no da resultados pero Título - Artista sí, se ofrece invertirlos al terminar. Al decir que no puedes marcar "No volver a preguntar"; aquí se vuelve a activar.</p>
+                </div>
                 <div class="stg-footer">
                     <button type="button" class="ui-btn pri stg-save-btn" id="stg-md-save">Guardar</button>
                     <button type="button" class="ui-btn sm stg-btn" id="stg-md-reset" title="Solo restablece carpeta/calidad/campos: no borra tus claves de API">Restablecer</button>
@@ -986,13 +1006,14 @@
                 redownload_quality: document.getElementById("stg-md-quality").value,
                 enabled_fields: Object.fromEntries(CORE_KEYS.map(k => [k, !!activeCore[k]])),
                 extra_fields: activeExtra,
+                ask_swap: _area.querySelector('[data-bind="ask_swap"]').checked,
             };
             const msg = document.getElementById("stg-md-msg");
             try { await saveJson("MusicMetadataUpdater/config.json", data); flashMsg(msg, true); }
             catch (e) { flashMsg(msg, false); }
         };
         wireResetButton("stg-md-reset", "stg-md-msg", "MusicMetadataUpdater/config.json",
-            { default_folder: "", redownload_quality: "320", enabled_fields: ENABLED_FIELDS_DEFAULT, extra_fields: [] },
+            { default_folder: "", redownload_quality: "320", enabled_fields: ENABLED_FIELDS_DEFAULT, extra_fields: [], ask_swap: true },
             renderMetadataView);
         renderApiKeysSection(document.getElementById("stg-apikeys-mount"));
     }

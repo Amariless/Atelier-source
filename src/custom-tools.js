@@ -66,6 +66,7 @@
             inputArea.style.display = "none";
             const root = document.createElement("div");
             root.className = "ct-root";
+            root.setAttribute("translate", "no"); // el texto de las herramientas propias es del usuario
             output.innerHTML = "";
             output.appendChild(root);
             try {

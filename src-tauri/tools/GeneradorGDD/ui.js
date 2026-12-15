@@ -383,15 +383,28 @@ registerRenderer("gdd", (() => {
     function escAttr(s) { return esc(s).replace(/"/g, "&quot;"); }
 
     // ── Catálogo ──────────────────────────────────────────
+    let _catalog = {};
+
+    // El contenido por defecto se busca por nombre de sección: las claves se
+    // traducen junto con los nombres.
+    function catalogInLanguage(raw) {
+        const i18n = window.AtelierI18n;
+        if (!i18n || i18n.lang === "es") return raw;
+        const out = i18n.deep(raw);
+        out.contenido = Object.fromEntries(Object.entries(out.contenido || {}).map(([k, v]) => [i18n.t(k), v]));
+        return out;
+    }
+
     function initCatalog() {
         if (typeof GDD_CATALOG === "undefined") { console.error("GDD: falta catalog.json"); return; }
-        S.secciones = GDD_CATALOG.secciones || [];
-        S.plantillaCats = (GDD_CATALOG.plantillas || []).map(cat => ({
+        _catalog = catalogInLanguage(GDD_CATALOG);
+        S.secciones = _catalog.secciones || [];
+        S.plantillaCats = (_catalog.plantillas || []).map(cat => ({
             categoria: cat.categoria,
             items: (cat.items || []).map(p => ({ ...p })),
         }));
         S.plantillas = S.plantillaCats.flatMap(c => c.items);
-        S.generos = GDD_CATALOG.generos || [];
+        S.generos = _catalog.generos || [];
     }
 
     function loadCustomTemplates() {
@@ -406,7 +419,7 @@ registerRenderer("gdd", (() => {
     // El texto de ejemplo del catálogo es solo marcador: una sección sin editar
     // cuenta como vacía al generar.
     function mkSubFromCatalog(nombre) {
-        const tpl = (GDD_CATALOG.contenido && GDD_CATALOG.contenido[nombre]) || "";
+        const tpl = (_catalog.contenido && _catalog.contenido[nombre]) || "";
         const tplType = detectContentType(tpl).type;
         if (tplType === "checklist" || tplType === "table") {
             return { titulo: nombre, contenido: tpl, editado: false, _original: tpl, hijos: [], placeholder: "" };
@@ -417,7 +430,7 @@ registerRenderer("gdd", (() => {
         return { titulo: nombre, contenido: "", editado: false, _original: "", hijos: [], placeholder: "" };
     }
     function placeholderFor(titulo) {
-        return (GDD_CATALOG.contenido && GDD_CATALOG.contenido[titulo]) || "";
+        return (_catalog.contenido && _catalog.contenido[titulo]) || "";
     }
     function normalizarSub(s) {
         if (typeof s === "string") return mkSubEmpty(s);

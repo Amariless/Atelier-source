@@ -44,7 +44,10 @@
   --pill: 99px;
   --pad: 8px;                     /* margen entre la hoja y el borde de la ventana */
   --sheet-r: 12px;
-  --sheet-sh: 0 1px 2px rgba(0,0,0,.4), 0 8px 22px rgba(0,0,0,.35);
+  /* Sin difuminado: una sombra difuminada en una caja tan grande deja a WebKitGTK
+     en unos 20 cuadros por segundo. El suavizado se imita con capas, aquí y en
+     los temas. */
+  --sheet-sh: 0 1px 0 rgba(0,0,0,.35), 0 2px 0 1px rgba(0,0,0,.12), 0 4px 0 2px rgba(0,0,0,.1), 0 6px 0 4px rgba(0,0,0,.08), 0 8px 0 6px rgba(0,0,0,.05);
   --ui-hl: rgba(255,255,255,.08);
 
   --dot: color-mix(in srgb, var(--text-primary) 11%, transparent);
@@ -106,7 +109,7 @@ input[type="text"], input[type="number"], input[type="search"], input[type="url"
   transition: border-color .15s; -webkit-user-select: text; user-select: text;
 }
 :where(input, select, textarea):focus { border-color: var(--accent); }
-input::placeholder, textarea::placeholder { color: var(--text-muted); }
+input::placeholder, textarea::placeholder { color: var(--text-secondary); }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 /* WebKitGTK dibuja el combo cerrado con el widget nativo salvo que se le quite
    la apariencia; la flecha se repone con dos degradados. */
@@ -167,7 +170,7 @@ body.fs-active #titlebar { display: none; }
 .tb-ib:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-primary); }
 .tb-ib:disabled { opacity: .35; cursor: default; }
 .tb-ib svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-#tb-close:hover { background: #e5484d; color: #fff; }
+#tb-close:hover { background: var(--error); color: #fff; }
 #update-btn svg.spin { animation: spin 1s linear infinite; }
 #update-btn.has-update { color: var(--tool); }
 #update-btn.has-update::after { content: ""; position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: var(--radius-sm); background: var(--tool); outline: 2px solid var(--bg-base); }
@@ -193,7 +196,7 @@ html[data-sidebar-pos="right"] #app { flex-direction: row-reverse; padding: 0 0 
   flex: 1; min-width: 0; position: relative; display: flex; flex-direction: column; overflow: hidden;
   background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--sheet-r); box-shadow: var(--sheet-sh);
 }
-#welcome { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .8rem; color: var(--text-muted); }
+#welcome { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .8rem; color: var(--text-secondary); }
 #welcome-icon { opacity: .25; }
 #welcome-icon svg.ic { width: 40px; height: 40px; }
 #welcome p { font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; }
@@ -204,7 +207,7 @@ html[data-sidebar-pos="right"] #app { flex-direction: row-reverse; padding: 0 0 
 /* ── Riel de herramientas ──────────────────────────────────────────────── */
 #sidebar {
   width: 170px; min-width: 170px; display: flex; flex-direction: column; overflow: hidden;
-  transition: width .18s ease, min-width .18s ease;
+  transition: width .18s cubic-bezier(.2,.8,.2,1), min-width .18s cubic-bezier(.2,.8,.2,1);
 }
 #sidebar.rail-mini { width: 50px; min-width: 50px; }
 #tool-list { flex: 1; padding: 4px 6px; display: flex; flex-direction: column; gap: 2px; overflow-x: hidden; overflow-y: auto; }
@@ -220,21 +223,20 @@ html[data-sidebar-pos="right"] #app { flex-direction: row-reverse; padding: 0 0 
 .tool-item-icon { width: 18px; height: 18px; flex: none; display: inline-grid; place-items: center; color: var(--tool); }
 .tool-item.active .tool-item-icon { color: inherit; }
 .tool-item-icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-.tool-item-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#sidebar.rail-mini .tool-item-name { display: none; }
+.tool-item-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: opacity .18s ease; }
+#sidebar.rail-mini .tool-item-name { opacity: 0; }
 #sidebar.rail-mini .tool-item:hover::after {
   content: attr(data-tip); position: absolute; left: 46px; top: 50%; transform: translateY(-50%); z-index: 20;
   padding: 3px 8px; border-radius: var(--radius); background: var(--text-primary); color: var(--bg-surface);
   font-size: 11px; font-weight: 500; white-space: nowrap; pointer-events: none;
 }
 html[data-sidebar-pos="right"] #sidebar.rail-mini .tool-item:hover::after { left: auto; right: 46px; }
-.tool-group { flex: none; height: 22px; margin: 12px 6px 2px; padding: 0 4px; display: flex; align-items: center; gap: 8px; color: var(--text-secondary); }
-.tool-group.first { margin-top: 6px; }
-.tool-group::before { content: attr(data-label); font: 500 10px var(--font-mono); letter-spacing: .09em; text-transform: uppercase; white-space: nowrap; }
+.tool-group { position: relative; flex: none; height: 20px; margin: 8px 6px 0; padding: 0 4px; display: flex; align-items: center; gap: 8px; color: var(--text-secondary); }
+.tool-group.first { margin-top: 2px; }
+.tool-group::before { content: attr(data-label); font: 500 10px var(--font-mono); letter-spacing: .09em; text-transform: uppercase; white-space: nowrap; transition: opacity .18s ease; }
 .tool-group::after { content: ""; flex: 1; height: 1px; background: var(--border); }
-#sidebar.rail-mini .tool-group { height: 1px; margin: 8px 10px; padding: 0; background: var(--border); }
-#sidebar.rail-mini .tool-group::before, #sidebar.rail-mini .tool-group::after { display: none; }
-#sidebar.rail-mini .tool-group.first { display: none; }
+/* Contraído queda solo la línea, a lo ancho de los íconos. */
+#sidebar.rail-mini .tool-group::before { position: absolute; opacity: 0; }
 
 /* ── Barra inferior ────────────────────────────────────────────────────── */
 #statusbar {

@@ -319,6 +319,8 @@ window.AtelierReloadTools = async function () {
 
 async function init() {
     window.AtelierIcons.hydrate();
+    // La bandeja y los diálogos los dibuja Rust.
+    invoke("set_ui_strings", { strings: window.AtelierI18n.strings }).catch(() => {});
     allTools = await invoke("list_tools");
     tools = allTools.filter(isShown);
     await loadAssets();

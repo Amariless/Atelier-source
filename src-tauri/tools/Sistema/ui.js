@@ -1015,7 +1015,7 @@ function fmtBytes(b) {
     if (b >= 1024 ** 2) return `${(b / 1024 ** 2).toFixed(1)} MB`;
     return `${Math.round(b / 1024)} KB`;
 }
-const plural = (n, one, many) => `${n.toLocaleString("es")} ${n === 1 ? one : many}`;
+const plural = (n, one, many) => `${n.toLocaleString(window.AtelierI18n.locale)} ${n === 1 ? one : many}`;
 
 // Estado de la limpieza: en marcha (con avance), terminada o fallida. El
 // resultado queda a la vista hasta la próxima.
@@ -1035,7 +1035,7 @@ function renderCleanStatus(state, stats, detail) {
         const parts = [];
         if (stats.removed) parts.push(`${plural(stats.removed, "archivo borrado", "archivos borrados")}.`);
         if (stats.skipped) parts.push(`${plural(stats.skipped, "se conservó porque está en uso", "se conservaron porque están en uso")}.`);
-        parts.push(`Terminado a las ${new Date().toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" })}.`);
+        parts.push(`Terminado a las ${new Date().toLocaleTimeString(window.AtelierI18n.locale, { hour: "2-digit", minute: "2-digit" })}.`);
         text = parts.join(" ");
     } else {
         name = "warning";
@@ -1173,7 +1173,7 @@ function renderHealth() {
     if (S.healthError) {
         head = `<div class="sis-health-summary sis-health-summary--bad">${icon("warning")} No se pudo revisar: ${escHtml(S.healthError)}</div>`;
     } else if (!S.checkingHealth) {
-        const when = S.healthAt.toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" });
+        const when = S.healthAt.toLocaleTimeString(window.AtelierI18n.locale, { hour: "2-digit", minute: "2-digit" });
         head = `<div class="sis-health-summary sis-health-summary--${pending ? "warn" : "ok"}">${icon(pending ? "warning" : "check_circle")} ${pending ? plural(pending, "punto para revisar", "puntos para revisar") : "Todo en orden"} · ${when}</div>`;
     }
     wrap.innerHTML = head + S.health.map((h, i) => `

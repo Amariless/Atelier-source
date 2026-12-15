@@ -28,6 +28,8 @@ const S = {
     detailView: 'songs',
     busy:       false,
     toolId:     null,
+    askSwap:    true,       // preguntar si artista y título parecen invertidos
+    swapQueue:  [],         // candidatos de la pasada en curso
     redownloadQuality: DEFAULT_REDOWNLOAD_QUALITY,
     // Qué campos están habilitados en Settings > Metadata Editor
     // (config.json, misma fuente que ya usa el backend -- ver
@@ -137,6 +139,104 @@ function resolveNameMismatches(eng, items) {
         };
     });
 }
+// ── Artista y título invertidos ─────────────────────────────────────────
+// Qué datos dio la búsqueda con el orden invertido, en una línea.
+function swapFoundText(f) {
+    const parts = [];
+    if (f.album) parts.push(`álbum: ${f.album}`);
+    if (f.genre) parts.push(`género: ${f.genre}`);
+    if (f.year)  parts.push(`año: ${f.year}`);
+    if (f.cover) parts.push("portada");
+    if (f.lyrics) parts.push("letra");
+    return parts.join(" · ");
+}
+
+// Guarda en Configuración si se vuelve a preguntar.
+async function saveAskSwap(ask) {
+    try {
+        const dir = await invoke("get_user_data_dir");
+        const path = `${dir}/${S.toolId}/config.json`;
+        let cfg = {};
+        if (await invoke("fs_exists", { path })) {
+            cfg = JSON.parse(new TextDecoder().decode(new Uint8Array(await invoke("fs_read_file", { path }))));
+        }
+        cfg.ask_swap = ask;
+        await invoke("fs_write_file", { path, data: Array.from(new TextEncoder().encode(JSON.stringify(cfg, null, 2))) });
+    } catch (e) { console.warn("No se pudo guardar ask_swap:", e); }
+    S.askSwap = ask;
+}
+
+// items: [{ path, file, artist, title, found }]. Devuelve las rutas que se
+// invierten (vacío si no se invierte ninguna) o null si se cierra.
+function resolveSwapCandidates(items) {
+    return new Promise(resolve => {
+        const bg = ce("div", "md-modal-bg");
+        const rows = items.map((m, i) => `
+            <label class="md-mm-row md-sw-row ui-check" data-i="${i}">
+                <input type="checkbox" checked aria-label="Invertir ${escAttrJs(m.artist)} - ${escAttrJs(m.title)}">
+                <div class="md-mm-names">
+                    <div><span class="md-mm-k">Ahora</span>${escapeHtml(m.artist)} - ${escapeHtml(m.title)}</div>
+                    <div><span class="md-mm-k">Invertido</span><b>${escapeHtml(m.title)} - ${escapeHtml(m.artist)}</b></div>
+                    <div class="md-sw-found">${escapeHtml(swapFoundText(m.found))}</div>
+                </div>
+            </label>`).join("");
+        const n = items.length;
+        bg.innerHTML = `
+            <div class="md-modal md-mm-modal">
+                <div class="md-modal-header"><span>${n === 1 ? "Un archivo parece tener el artista y el título al revés" : `${n} archivos parecen tener el artista y el título al revés`}</span></div>
+                <div class="md-mm-hint">Buscando como Artista - Título no apareció nada, pero buscando como Título - Artista sí. Invertirlos renombra el archivo, corrige sus etiquetas y busca los datos de nuevo.</div>
+                <div class="md-modal-body md-mm-list">${rows}</div>
+                <div class="md-sw-never">${AtelierUI.check({ bind: "never", checked: false, label: "No volver a preguntar" })}
+                    <span class="md-sw-never-hint">Se puede reactivar en Configuración, en Metadata Editor.</span></div>
+                <div class="md-modal-footer md-mm-foot">
+                    <button type="button" class="ui-btn sm md-btn-secondary" data-act="no">No invertir</button>
+                    <button type="button" class="ui-btn pri md-run-btn" data-act="yes">Invertir las marcadas</button>
+                </div>
+            </div>`;
+        document.body.appendChild(bg);
+        const never = () => bg.querySelector('[data-bind="never"]').checked;
+        const sync = () => {
+            const k = bg.querySelectorAll(".md-sw-row input:checked").length;
+            const yes = bg.querySelector('[data-act="yes"]');
+            yes.disabled = k === 0;
+            yes.textContent = k === 1 ? "Invertir 1 archivo" : `Invertir ${k} archivos`;
+        };
+        bg.addEventListener("change", sync);
+        sync();
+        const close = v => { bg.remove(); resolve(v); };
+        bg.querySelector('[data-act="no"]').onclick = async () => {
+            // «No volver a preguntar» solo vale al decir que no.
+            if (never()) await saveAskSwap(false);
+            close([]);
+        };
+        bg.querySelector('[data-act="yes"]').onclick = () => {
+            close([...bg.querySelectorAll(".md-sw-row")].filter(r => r.querySelector("input").checked).map(r => items[+r.dataset.i]));
+        };
+        bg.addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropagation(); close(null); } });
+        bg.querySelector('[data-act="yes"]').focus();
+    });
+}
+
+// Aplica las inversiones elegidas y deja el resultado en el registro.
+async function applySwaps(picked, logLine = () => {}) {
+    let ok = 0, failed = 0;
+    for (const m of picked) {
+        try {
+            const updated = await invoke("md_apply_swap", { path: m.path });
+            ok++;
+            if (S.scanData) {
+                const i = S.scanData.songs.findIndex(x => x.path === m.path);
+                if (i !== -1) S.scanData.songs[i] = updated;
+            }
+            logLine(`${m.title} - ${m.artist}: invertido`, "success");
+        } catch (e) {
+            failed++;
+            logLine(`${m.file}: no se pudo invertir (${e.message || e})`, "error");
+        }
+    }
+    return { ok, failed };
+}
+
 function escAttrJs(s) { return (s||"").replace(/&/g,"&amp;").replace(/"/g,"&quot;"); }
 
 // Mismo mecanismo que ya usa
@@ -195,6 +295,7 @@ async function loadMetadataConfig() {
         const text = new TextDecoder().decode(new Uint8Array(bytes));
         const cfg = JSON.parse(text);
         S.redownloadQuality = (cfg.redownload_quality && String(cfg.redownload_quality)) || DEFAULT_REDOWNLOAD_QUALITY;
+        S.askSwap = cfg.ask_swap !== false;
         if (cfg.enabled_fields && typeof cfg.enabled_fields === "object") {
             S.enabledFields = Object.assign({}, S.enabledFields, cfg.enabled_fields);
         }
@@ -324,6 +425,11 @@ registerRenderer("metadata", {
   <div class="ui-tabs md-tabs">
     <button class="ui-tab md-tab active" data-tab="update">Actualizar</button>
     <button class="ui-tab md-tab"        data-tab="scan">Escanear</button>
+  </div>
+
+  <div class="md-nokeys" id="md-nokeys" role="status" hidden>
+    <span>No tienes ninguna llave de búsqueda. Atelier usa solo las fuentes que no la piden, así que encontrará menos portadas, álbumes, años y géneros. Las de Discogs y Last.fm son gratuitas; la de Spotify pide una cuenta Premium.</span>
+    <button type="button" class="ui-btn sm" id="md-add-keys">Agregar llaves</button>
   </div>
 
   <div class="md-panel" id="md-panel-update">
@@ -651,6 +757,18 @@ registerRenderer("metadata", {
         }
         activity.finish(updateErr ? "La actualización se interrumpió" : "Actualización terminada", !updateErr);
 
+        // Archivos que solo dieron resultados con el artista y el título al revés.
+        if (!updateErr && S.swapQueue.length) {
+            const queue = S.swapQueue.splice(0);
+            const picked = await resolveSwapCandidates(queue);
+            if (picked && picked.length) {
+                const r = await applySwaps(picked, logLine);
+                S.scanData = null;
+                q("#md-scan-results").classList.add("hidden");
+                logLine(`Invertidos: ${r.ok}${r.failed ? `, ${r.failed} con error` : ""}`, r.failed ? "error" : "success");
+            }
+        }
+
         if (!isOnActualizarTab()) {
             if (updateErr) {
                 window.AlejoNotify?.push(`Error actualizando metadatos: ${updateErr.message || updateErr}`);
@@ -797,6 +915,8 @@ registerRenderer("metadata", {
         if (file) loadImageBlobIntoCoverEditor(file);
     });
     q("#md-cover-save").onclick = () => saveCover();
+    q("#md-add-keys").onclick = openApiKeys;
+    refreshKeyHint();
     q("#md-cover-picker-close").onclick = () => { clearTimeout(_coverHoverTimer); hideCoverZoomPortal(); q("#md-cover-picker-modal").classList.add("hidden"); };
 
     q("#md-song-picker-close").onclick = () => closeSongPicker("closed");
@@ -816,11 +936,33 @@ registerRenderer("metadata", {
   onOutput() {},
   onDone() {},
 
+  // Las llaves se pueden haber guardado mientras tanto.
+  onShow() { refreshKeyHint(); },
+
   // El overlay de portada vive en <body>: hay que ocultarlo al salir de la
   // herramienta.
   onHide() { hideCoverZoomPortal(); },
 
 }); // registerRenderer
+
+// Sin llaves la búsqueda usa menos fuentes: se dice en la propia herramienta.
+async function refreshKeyHint() {
+    const hint = document.getElementById("md-nokeys");
+    if (!hint) return;
+    const k = await invoke("get_api_keys").catch(() => null);
+    hint.hidden = !k || !!(k.DISCOGS_TOKEN || k.LASTFM_KEY || (k.SPOTIFY_CLIENT_ID && k.SPOTIFY_CLIENT_SECRET));
+}
+
+function openApiKeys() {
+    window.AtelierShell.open("Settings");
+    // La sección se pinta un momento después de abrir Configuración.
+    let tries = 0;
+    const timer = setInterval(() => {
+        const section = document.getElementById("stg-apikeys-mount");
+        if (section?.offsetParent) section.scrollIntoView({ block: "start" });
+        if (section?.offsetParent || ++tries > 20) clearInterval(timer);
+    }, 150);
+}
 
 // Panel de actividad de la actualización: fase, barra, tiempo y las canciones
 // que se están procesando. Siempre hay algo moviéndose mientras trabaja.
@@ -913,7 +1055,12 @@ function onEngineEvent(msg, helpers) {
         case "phase":
             activity.phase(msg.label, msg.done, msg.total);
             return;
+        case "swap_candidate":
+            S.swapQueue.push({ path: msg.path, file: msg.file, artist: msg.artist, title: msg.title, found: msg.found || {} });
+            logLine(`${msg.file}: parece tener artista y título al revés`, "dim");
+            return;
         case "start":
+            S.swapQueue = [];
             ["cnt-updated", "cnt-skipped", "cnt-notfound", "cnt-errors"].forEach(id => setCounter(id, 0));
             activity.start(msg.total);
             return;
@@ -1436,9 +1583,21 @@ async function doResearchSingle(path, starEl) {
     starEl.classList.add("busy");
     snapshotForUndo(path);
     try {
-        const updated = await Engine().updateSingle(path);
+        let updated = await Engine().updateSingle(path);
+        let oldPath = path;
+        // Sin ningún dato: se comprueba si el nombre está al revés.
+        const empty = !updated.album && !updated.genre && !updated.year && !updated.has_cover && !updated.has_lyrics;
+        if (empty && S.askSwap) {
+            const f = await invoke("md_check_swap", { path }).catch(() => null);
+            if (f) {
+                const stem = path.split(/[\\/]/).pop().replace(/\.[^.]+$/, "");
+                const cut = stem.indexOf(" - ");
+                const picked = await resolveSwapCandidates([{ path, file: updated.file, artist: stem.slice(0, cut).trim(), title: stem.slice(cut + 3).trim(), found: f }]);
+                if (picked && picked.length) updated = await invoke("md_apply_swap", { path });
+            }
+        }
         if (S.scanData) {
-            const idx = S.scanData.songs.findIndex(s => s.path === path);
+            const idx = S.scanData.songs.findIndex(s => s.path === oldPath);
             if (idx !== -1) S.scanData.songs[idx] = updated;
         }
         renderDetail(S.detailView);

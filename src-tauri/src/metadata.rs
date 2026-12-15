@@ -106,6 +106,9 @@ pub struct UpdateCounters {
     // No encontrado: se buscó y no había datos; se cuenta aparte de los
     // omitidos.
     pub not_found: usize,
+    // Archivos cuyo nombre parece tener artista y título invertidos (se
+    // ofrece invertirlos al terminar).
+    pub swap: usize,
 }
 
 #[derive(Deserialize, Default)]
@@ -1207,7 +1210,8 @@ async fn fetch_cover_url(url: &str) -> Option<Vec<u8>> {
 }
 
 async fn fetch_cover_mb(release_id: &str) -> Option<Vec<u8>> {
-    let url = format!("https://coverartarchive.org/release/{release_id}/front");
+    // Sin tamaño devuelve el original, que puede pesar 15 MB dentro de cada canción.
+    let url = format!("https://coverartarchive.org/release/{release_id}/front-1200");
     fetch_cover_url(&url).await
 }
 
@@ -1809,6 +1813,59 @@ async fn deezer_covers(artist: &str, title: &str) -> Vec<String> {
         }
     }
     out
+}
+
+/// Nombre de álbum comparable: sin "(Deluxe…)" ni puntuación.
+fn album_key(name: &str) -> String {
+    let base = name.split(['(', '[']).next().unwrap_or(name);
+    base.chars().filter(|c| c.is_alphanumeric()).flat_map(|c| c.to_lowercase()).collect()
+}
+
+/// La portada de ese álbum en Deezer y, si no está, en iTunes.
+async fn find_album_cover(artist: &str, album: &str) -> Option<Vec<u8>> {
+    let wanted = album_key(album);
+    if wanted.is_empty() {
+        return None;
+    }
+    let term = format!("{artist} {}", album.split(['(', '[']).next().unwrap_or(album).trim());
+    let sources: [(&str, &[(&str, &str)], &str); 2] = [
+        ("https://api.deezer.com/search/album", &[("q", &term), ("limit", "10")], "data"),
+        ("https://itunes.apple.com/search", &[("term", &term), ("entity", "album"), ("limit", "10")], "results"),
+    ];
+    for (base, params, list) in sources {
+        let Ok(url) = reqwest::Url::parse_with_params(base, params) else { continue };
+        let Ok(resp) = HTTP.get(url).send().await else { continue };
+        let Ok(json) = resp.json::<serde_json::Value>().await else { continue };
+        for item in json[list].as_array().into_iter().flatten() {
+            let name = item["title"].as_str().or_else(|| item["collectionName"].as_str()).unwrap_or("");
+            let by = item["artist"]["name"].as_str().or_else(|| item["artistName"].as_str()).unwrap_or("");
+            if album_key(name) != wanted || !artist_match(artist, by) {
+                continue;
+            }
+            let art = item["cover_xl"]
+                .as_str()
+                .map(str::to_string)
+                .or_else(|| item["artworkUrl100"].as_str().map(|u| u.replace("100x100", "600x600")));
+            if let Some(bytes) = match art { Some(u) => fetch_cover_url(&u).await, None => None } {
+                return Some(bytes);
+            }
+        }
+    }
+    None
+}
+
+/// Al importar una biblioteca se sabe de qué álbum es cada canción: se pone esa
+/// portada en vez de la del recopilatorio que salga por título. `false` si no hay.
+#[tauri::command]
+pub async fn md_album_cover(app: AppHandle, path: String, artist: String, album: String) -> Result<bool, String> {
+    if !read_enabled_fields(&app).cover {
+        return Ok(false);
+    }
+    let Some(bytes) = find_album_cover(&artist, &album).await else { return Ok(false) };
+    use base64::Engine as _;
+    let cover = CoverInput { mime: "image/jpeg".to_string(), data: base64::engine::general_purpose::STANDARD.encode(bytes) };
+    write_song_tags(Path::new(&path), &TagUpdates { cover: Some(cover), ..Default::default() })?;
+    Ok(true)
 }
 
 // Cover Art Archive: portadas subidas por la comunidad de MusicBrainz.
@@ -2688,6 +2745,46 @@ pub(crate) fn read_enabled_fields(app: &AppHandle) -> EnabledFields {
     serde_json::from_value(obj.clone()).unwrap_or_default()
 }
 
+// Preguntar si artista y título parecen invertidos (Configuración > Metadata
+// Editor). Por defecto sí.
+pub(crate) fn read_ask_swap(app: &AppHandle) -> bool {
+    let path = crate::user_data_dir(app).join("MusicMetadataUpdater").join("config.json");
+    let Ok(s) = std::fs::read_to_string(&path) else { return true };
+    let Ok(json) = serde_json::from_str::<serde_json::Value>(&s) else { return true };
+    json.get("ask_swap").and_then(|v| v.as_bool()).unwrap_or(true)
+}
+
+fn has_online_data(i: &SearchAllResult) -> bool {
+    i.album.is_some() || i.year.is_some() || i.genre.is_some() || i.cover.is_some() || i.lyrics.is_some()
+}
+
+#[derive(Serialize, Clone)]
+pub struct SwapFound {
+    pub album: Option<String>,
+    pub genre: Option<String>,
+    pub year: Option<u32>,
+    pub cover: bool,
+    pub lyrics: bool,
+}
+
+// Busca con el orden invertido (Título - Artista). Solo devuelve algo si esa
+// búsqueda sí da datos.
+async fn probe_swap(artist: &str, title: &str, cache: Arc<Mutex<Cache>>, keys: &ApiKeys) -> Option<SwapFound> {
+    if artist.trim().is_empty() || title.trim().is_empty() || artist.trim().eq_ignore_ascii_case(title.trim()) {
+        return None;
+    }
+    let r = search_all(title, artist, cache, false, keys).await;
+    if !has_online_data(&r) { return None; }
+    Some(SwapFound { album: r.album, genre: r.genre, year: r.year, cover: r.cover.is_some(), lyrics: r.lyrics.is_some() })
+}
+
+fn swap_event(file: &str, path: &Path, artist: &str, title: &str, f: &SwapFound) -> serde_json::Value {
+    serde_json::json!({
+        "type": "swap_candidate", "file": file, "path": path.to_string_lossy(),
+        "artist": artist, "title": title, "found": f,
+    })
+}
+
 // Además del panel (limitado a 200 líneas), cada evento se añade a un log en
 // disco para diagnóstico.
 fn emit_update(app: &AppHandle, payload: serde_json::Value) {
@@ -2739,6 +2836,7 @@ async fn process_file(
     force_fields: &HashSet<String>,
     keys: &ApiKeys,
     enabled: &EnabledFields,
+    ask_swap: bool,
 ) {
     let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
     let stem = Path::new(&file_name)
@@ -2900,6 +2998,15 @@ async fn process_file(
                 }
             }
         } else {
+            let cached_empty = cached.as_ref().map(|c| c.album.is_none() && c.year.is_none() && c.genre.is_none()
+                && c.cover_hash.is_none() && c.lyrics.is_none()).unwrap_or(false);
+            if ask_swap && cached_empty {
+                if let Some(f) = probe_swap(&new_artist, &new_title, cache.clone(), keys).await {
+                    emit_update(app, swap_event(&file_name, path, &new_artist, &new_title, &f));
+                    counters.lock().await.swap += 1;
+                    return;
+                }
+            }
             emit_update(app, serde_json::json!({"type": "skip", "file": file_name, "reason": "sin cambios"}));
             counters.lock().await.skipped += 1;
         }
@@ -2926,6 +3033,16 @@ async fn process_file(
             )
         }
     );
+
+    // Si Artista - Título no da nada pero Título - Artista sí, el nombre
+    // probablemente está al revés: no se escribe nada y se ofrece invertirlo.
+    if ask_swap && !info.from_cache && !has_online_data(&info) {
+        if let Some(f) = probe_swap(&new_artist, &new_title, cache.clone(), keys).await {
+            emit_update(app, swap_event(&file_name, path, &new_artist, &new_title, &f));
+            counters.lock().await.swap += 1;
+            return;
+        }
+    }
 
     let apply_album = if needs_album { info.album.clone() } else { None };
     let apply_genre = if needs_genre { info.genre.clone() } else { None };
@@ -3055,6 +3172,7 @@ pub async fn md_update_folder(
     let workers = workers.clamp(1, 12) as usize;
     let force: Arc<HashSet<String>> = Arc::new(force_fields.unwrap_or_default().into_iter().collect());
     let enabled: Arc<EnabledFields> = Arc::new(read_enabled_fields(&app));
+    let ask_swap = online && read_ask_swap(&app);
     let counters = Arc::new(Mutex::new(UpdateCounters::default()));
     let done = Arc::new(AtomicUsize::new(0));
 
@@ -3084,7 +3202,7 @@ pub async fn md_update_folder(
         let enabled2 = enabled.clone();
         set.spawn(async move {
             let _permit = permit;
-            process_file(&app2, &path, online, cache2.clone(), counters2, &force2, &keys2, &enabled2).await;
+            process_file(&app2, &path, online, cache2.clone(), counters2, &force2, &keys2, &enabled2, ask_swap).await;
             let n = done2.fetch_add(1, Ordering::SeqCst) + 1;
             emit_update(&app2, serde_json::json!({"type": "progress", "done": n, "total": total}));
             // La caché se guarda cada 25 archivos: reescribirla en cada uno es
@@ -3553,6 +3671,62 @@ pub async fn md_update_single(app: AppHandle, path: String) -> Result<SongEntry,
     })
 }
 
+// ── Artista y título invertidos ──────────────────────────────────────────
+
+fn split_artist_title(path: &Path) -> Option<(String, String)> {
+    let stem = path.file_stem()?.to_str()?;
+    let idx = stem.find(" - ")?;
+    let (a, t) = (stem[..idx].trim(), stem[idx + 3..].trim());
+    if a.is_empty() || t.is_empty() { return None; }
+    Some((a.to_string(), t.to_string()))
+}
+
+async fn keys_for(app: &AppHandle) -> ApiKeys {
+    let stored = crate::api_keys::get_api_keys(app.clone()).unwrap_or_default();
+    let id = stored.get("SPOTIFY_CLIENT_ID").cloned().unwrap_or_default();
+    let secret = stored.get("SPOTIFY_CLIENT_SECRET").cloned().unwrap_or_default();
+    let spotify_token = spotify_get_token(&id, &secret).await.unwrap_or_default();
+    ApiKeys {
+        discogs_token: stored.get("DISCOGS_TOKEN").cloned().unwrap_or_default(),
+        lastfm_key: stored.get("LASTFM_KEY").cloned().unwrap_or_default(),
+        spotify_token,
+    }
+}
+
+// Comprueba una canción suelta: si «Título - Artista» da datos, los devuelve.
+#[tauri::command]
+pub async fn md_check_swap(app: AppHandle, path: String) -> Result<Option<SwapFound>, String> {
+    let p = PathBuf::from(&path);
+    let Some((artist, title)) = split_artist_title(&p) else { return Ok(None) };
+    let folder = p.parent().ok_or_else(|| "Ruta inválida".to_string())?.to_path_buf();
+    let mut cache = Cache::new(&folder);
+    cache.load().map_err(|e| e.to_string())?;
+    let keys = keys_for(&app).await;
+    Ok(probe_swap(&artist, &title, Arc::new(Mutex::new(cache)), &keys).await)
+}
+
+// Invierte artista y título: renombra el archivo a «Título - Artista», corrige
+// las etiquetas y vuelve a buscar los datos.
+#[tauri::command]
+pub async fn md_apply_swap(app: AppHandle, path: String) -> Result<SongEntry, String> {
+    let p = PathBuf::from(&path);
+    let (artist, title) = split_artist_title(&p)
+        .ok_or_else(|| "El archivo debe llamarse 'Artista - Título' para poder invertirlo.".to_string())?;
+    let new_name = format!("{title} - {artist}");
+    let r = rename_file_impl(&path, &new_name)?;
+    if !r.success {
+        return Err(r.message.unwrap_or_else(|| "No se pudo renombrar el archivo".to_string()));
+    }
+    let new_path = r.new_path.ok_or_else(|| "No se pudo renombrar el archivo".to_string())?;
+    let np = PathBuf::from(&new_path);
+    let updates = TagUpdates { artist: Some(title.clone()), title: Some(artist.clone()), ..Default::default() };
+    let np2 = np.clone();
+    tokio::task::spawn_blocking(move || write_song_tags(&np2, &updates))
+        .await
+        .map_err(|e| e.to_string())??;
+    md_update_single(app, new_path).await
+}
+
 // ══════════════════════════════════════════════════════════════════════════
 //  análisis de espectro de audio: OPCIONAL, bajo demanda.
 // ══════════════════════════════════════════════════════════════════════════
@@ -3782,6 +3956,34 @@ mod backup_tests {
         assert!(t.genre.is_none(), "el género agregado debía quedar vacío: {:?}", t.genre);
         assert!(md_backup_info(dir.to_string_lossy().to_string()).is_none());
         let _ = std::fs::remove_file(backup_path_for(&dir));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod swap_tests {
+    use super::*;
+
+    #[test]
+    fn splits_artist_and_title_from_the_file_name() {
+        assert_eq!(split_artist_title(Path::new("/m/Queen - Bohemian Rhapsody.mp3")),
+            Some(("Queen".to_string(), "Bohemian Rhapsody".to_string())));
+        // Solo el primer " - " separa; el resto es del título.
+        assert_eq!(split_artist_title(Path::new("A - B - C.flac")), Some(("A".to_string(), "B - C".to_string())));
+        assert_eq!(split_artist_title(Path::new("sin separador.mp3")), None);
+        assert_eq!(split_artist_title(Path::new(" - vacío.mp3")), None);
+    }
+
+    #[test]
+    fn swapped_rename_puts_the_title_first() {
+        let dir = std::env::temp_dir().join(format!("atelier-swap-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("Bohemian Rhapsody - Queen.mp3");
+        std::fs::write(&f, b"x").unwrap();
+        let (a, t) = split_artist_title(&f).unwrap();
+        let r = rename_file_impl(f.to_str().unwrap(), &format!("{t} - {a}")).unwrap();
+        assert!(r.success);
+        assert!(dir.join("Queen - Bohemian Rhapsody.mp3").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -13,13 +13,16 @@ registerRenderer("musichub", {
   <div class="mh-tabs ui-tabs">
     <button class="mh-tab ui-tab active" data-tab="downloader">Descargas<em id="mh-dl-count" style="display:none">0</em></button>
     <button class="mh-tab ui-tab"        data-tab="explorer">Explorar</button>
+    <button class="mh-tab ui-tab"        data-tab="import">Importar biblioteca</button>
   </div>
   <div class="mh-panel" id="mh-panel-downloader"></div>
   <div class="mh-panel" id="mh-panel-explorer"></div>
+  <div class="mh-panel" id="mh-panel-import"></div>
 </div>`;
 
         const dlPanel = area.querySelector("#mh-panel-downloader");
         const exPanel = area.querySelector("#mh-panel-explorer");
+        const imPanel = area.querySelector("#mh-panel-import");
 
         // Descargar arranca montado de una -- es la pestaña por defecto, y
         // además window.AlejoDownloaderAPI (ver ui.js) tiene que estar
@@ -50,17 +53,27 @@ registerRenderer("musichub", {
         // archivos aparte de esto -- se expone en window a propósito.
         window._mhActiveSubtab = "downloader";
 
+        let imMounted = false;
+        function mountImportIfNeeded() {
+            if (imMounted) return;
+            imMounted = true;
+            getRenderer("importar").render(tool, imPanel);
+        }
+
         area.querySelectorAll(".mh-tab").forEach(t => {
             t.onclick = () => {
                 if (t.classList.contains("active")) return;
                 area.querySelectorAll(".mh-tab").forEach(x => x.classList.toggle("active", x === t));
                 if (t.dataset.tab === "explorer") mountExplorerIfNeeded();
+                if (t.dataset.tab === "import") mountImportIfNeeded();
+                imPanel.style.display = t.dataset.tab === "import" ? "flex" : "none";
                 dlPanel.style.display = t.dataset.tab === "downloader" ? "flex" : "none";
                 exPanel.style.display = t.dataset.tab === "explorer"   ? "flex" : "none";
                 window._mhActiveSubtab = t.dataset.tab;
             };
         });
         exPanel.style.display = "none";
+        imPanel.style.display = "none";
         window.AtelierTabs.remember("musica", area.querySelectorAll(".mh-tab"));
     },
 

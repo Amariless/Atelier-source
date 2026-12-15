@@ -517,7 +517,7 @@ function pushTrayStatus(active) {
         : "Temporizador";
     const endEpochMs = Date.now() + _seconds * 1000;
     window.AtelierStatus?.set("pomo", { end: endEpochMs, label });
-    invoke("reloj_set_active", { active: true, endEpochMs, label }).catch(() => {});
+    invoke("reloj_set_active", { active: true, endEpochMs, label: window.AtelierI18n.t(label) }).catch(() => {});
 }
 
 // Notificación de escritorio al terminar una fase.
@@ -541,7 +541,8 @@ async function sendDesktopNotification(title, body) {
     try {
         const ok = await ensureNotifyPermission();
         if (!ok) return;
-        await invoke("plugin:notification|notify", { options: { title, body } });
+        const t = window.AtelierI18n.t;
+        await invoke("plugin:notification|notify", { options: { title: t(title), body: t(body) } });
     } catch (e) {
         console.warn("Reloj: no se pudo mostrar la notificación:", e);
     }
@@ -1418,8 +1419,8 @@ const RelojRenderer = {
     const tick = () => {
         const now      = new Date();
         const localTz  = Intl.DateTimeFormat().resolvedOptions().timeZone;
-        const fmtTime  = tz => now.toLocaleTimeString("es-CO",  { timeZone: tz, hour12: false });
-        const fmtDate  = tz => now.toLocaleDateString("es-CO",  { timeZone: tz, weekday: "long", year: "numeric", month: "long", day: "numeric" });
+        const fmtTime  = tz => now.toLocaleTimeString(window.AtelierI18n.locale,  { timeZone: tz, hour12: false });
+        const fmtDate  = tz => now.toLocaleDateString(window.AtelierI18n.locale,  { timeZone: tz, weekday: "long", year: "numeric", month: "long", day: "numeric" });
 
         const lEl = q("#clock-local");
         if (lEl) lEl.textContent = fmtTime(localTz);
@@ -1510,7 +1511,7 @@ const RelojRenderer = {
     const WMO_DESC = {0:"Despejado",1:"Mayormente despejado",2:"Parcialmente nublado",3:"Nublado",45:"Niebla",51:"Llovizna",61:"Lluvia ligera",63:"Lluvia moderada",65:"Lluvia fuerte",80:"Chubascos",81:"Chubascos moderados",82:"Chubascos fuertes",95:"Tormenta",99:"Tormenta severa"};
     const ico  = c => AtelierIcons.svg(WMO[c] || "thermo");
     const desc = c => WMO_DESC[c] || "";
-    const fmtT = iso => new Date(iso).toLocaleTimeString("es-CO", { hour:"2-digit", minute:"2-digit", hour12: false });
+    const fmtT = iso => new Date(iso).toLocaleTimeString(window.AtelierI18n.locale, { hour:"2-digit", minute:"2-digit", hour12: false });
 
     // Tooltip explicativo por caja: el texto se arma según el valor
     // real de esa caja (no es un texto fijo genérico), para que el usuario

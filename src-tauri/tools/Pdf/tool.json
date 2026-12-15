@@ -1,0 +1,7 @@
+{
+  "name": "PDF",
+  "icon": "pdf",
+  "description": "Mesa de trabajo para PDF: unir, ordenar, firmar, comprimir, escanear y exportar, todo en tu equipo",
+  "input": "pdf",
+  "persistent": true
+}

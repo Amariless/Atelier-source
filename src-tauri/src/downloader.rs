@@ -412,7 +412,7 @@ fn music_dir() -> Result<PathBuf, String> {
 // ── yt-dlp ──
 // yt-dlp: se descarga y actualiza en una carpeta de datos propia; si no está, se
 // usa el del PATH.
-fn ytdlp_data_dir() -> PathBuf {
+pub(crate) fn ytdlp_data_dir() -> PathBuf {
     let base = dirs::data_dir().unwrap_or_else(std::env::temp_dir);
     let dir = base.join("atelier");
     // La carpeta se llamaba "alejo-tools": se mueve una vez para no volver a
@@ -1045,6 +1045,80 @@ async fn find_best_candidate(artist: &str, title: &str, expected_duration_secs: 
         }
     }
     pick_best(probe_candidates(pool, artist, title, 25).await).map(|(c, _, p)| (c.url, p))
+}
+
+// ── Coincidencia para importar una biblioteca ──
+#[derive(Serialize)]
+pub struct LibraryMatch {
+    pub url: String,
+    pub label: String,
+    pub channel: String,
+    pub source: String,
+    pub duration_secs: Option<u64>,
+    /// "ok": la misma canción casi con seguridad. "doubt": conviene revisarla.
+    pub confidence: &'static str,
+}
+
+/// Puntuación y margen de duración que se exigen para bajarla sin preguntar.
+fn confidence_of(c: &RawCandidate, score: i32, expected: Option<u64>) -> &'static str {
+    let timed = expected.map_or(true, |d| duration_close(c, d, 0.05, 8));
+    if score >= SAME_SONG_SCORE && timed { "ok" } else { "doubt" }
+}
+
+fn rank_for_library(pool: &[RawCandidate], artist: &str, title: &str, expected: Option<u64>) -> Vec<LibraryMatch> {
+    let mut ranked: Vec<(&RawCandidate, i32)> = pool.iter().map(|c| (c, candidate_score(c, artist, title))).collect();
+    let off = |c: &RawCandidate| match (expected, c.duration) {
+        (Some(e), Some(d)) => d.abs_diff(e),
+        (Some(_), None) => u64::MAX,
+        _ => 0,
+    };
+    // Primero las seguras; entre ellas, la de mejor puntuación y duración más cercana.
+    ranked.sort_by_key(|(c, score)| (confidence_of(c, *score, expected) != "ok", -*score, off(c)));
+    ranked
+        .into_iter()
+        .take(6)
+        .map(|(c, score)| LibraryMatch {
+            url: c.url.clone(),
+            label: c.title.clone(),
+            channel: c.channel.clone(),
+            source: source_label(&c.url),
+            duration_secs: c.duration,
+            confidence: confidence_of(c, score, expected),
+        })
+        .collect()
+}
+
+/// Candidatas para una canción de una lista importada, la mejor primero. No
+/// descarga ni analiza el audio: con miles de canciones hay que ser ligero.
+#[tauri::command]
+pub async fn lib_match(artist: String, title: String, duration: Option<u64>) -> Result<Vec<LibraryMatch>, String> {
+    let pool = gather_candidates(&artist, &title).await;
+    let mut seen = std::collections::HashSet::new();
+    let pool: Vec<RawCandidate> = pool.into_iter().filter(|c| seen.insert(c.url.clone())).collect();
+    Ok(rank_for_library(&pool, &artist, &title, duration.filter(|d| *d > 0)))
+}
+
+#[cfg(test)]
+mod library_tests {
+    use super::*;
+
+    fn cand(title: &str, channel: &str, duration: u64) -> RawCandidate {
+        RawCandidate { url: format!("https://youtu.be/{title}{duration}"), duration: Some(duration), title: title.into(), channel: channel.into() }
+    }
+
+    #[test]
+    fn prefers_the_original_and_flags_doubts() {
+        let pool = [
+            cand("Coldplay - Yellow (Live)", "Fan", 269),
+            cand("Yellow", "Coldplay - Topic", 266),
+            cand("Coldplay - Yellow (cover)", "Someone", 266),
+        ];
+        let out = rank_for_library(&pool, "Coldplay", "Yellow", Some(267));
+        assert_eq!((out[0].channel.as_str(), out[0].confidence), ("Coldplay - Topic", "ok"));
+        // Sin nada parecido, se ofrece pero marcada para revisar.
+        let out = rank_for_library(&[cand("Otra cosa", "Nadie", 100)], "Coldplay", "Yellow", Some(267));
+        assert_eq!(out[0].confidence, "doubt");
+    }
 }
 
 // ── Fuentes alternativas ──

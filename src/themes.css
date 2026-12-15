@@ -30,7 +30,7 @@
   --accent: var(--tool-color, #ff6a4d); --accent-fg: #0c0f14;
   --text-primary: #12151c; --text-secondary: #566074; --text-muted: #788296;
   --border: #cfd4de; --success: #17874a; --error: #d64545; --warning: #b9770a;
-  --dot: rgba(18,21,28,.13); --sheet-sh: 0 1px 2px rgba(18,21,28,.08), 0 8px 22px rgba(18,21,28,.07);
+  --dot: rgba(18,21,28,.13); --sheet-sh: 0 1px 0 rgba(18,21,28,.06), 0 2px 0 1px rgba(18,21,28,.025), 0 4px 0 2px rgba(18,21,28,.02), 0 6px 0 4px rgba(18,21,28,.015), 0 8px 0 6px rgba(18,21,28,.01);
   --ui-hl: rgba(255,255,255,.7);
 }
 [data-theme="atelier-dark"] {
@@ -39,7 +39,7 @@
   --accent: var(--tool-color, #ff6a4d); --accent-fg: #0c0f14;
   --text-primary: #e8ebf2; --text-secondary: #98a1b3; --text-muted: #6f7a8f;
   --border: #262c37; --success: #43c07b; --error: #f0706a; --warning: #f5a524;
-  --dot: rgba(232,235,242,.1); --sheet-sh: 0 1px 2px rgba(0,0,0,.4), 0 8px 22px rgba(0,0,0,.35);
+  --dot: rgba(232,235,242,.1); --sheet-sh: 0 1px 0 rgba(0,0,0,.35), 0 2px 0 1px rgba(0,0,0,.12), 0 4px 0 2px rgba(0,0,0,.1), 0 6px 0 4px rgba(0,0,0,.08), 0 8px 0 6px rgba(0,0,0,.05);
 }
 
 /* ── Industrial: ámbar sobre grafito, esquinas rectas, tablero de retícula ── */
@@ -117,7 +117,7 @@
   --font: var(--font-mono); --font-display: var(--font-mono);
   --dot: rgba(51,255,51,.07); --board-size: 100% 3px;
   --board: repeating-linear-gradient(0deg, var(--dot) 0 1px, transparent 1px 3px);
-  --sheet-sh: 0 0 0 1px var(--border), 0 0 26px rgba(51,255,51,.12);
+  --sheet-sh: 0 0 0 1px var(--border), 0 0 0 4px rgba(51,255,51,.045), 0 0 0 8px rgba(51,255,51,.028), 0 0 0 13px rgba(51,255,51,.014);
 }
 [data-theme="crt-amber"] {
   color-scheme: dark;
@@ -129,7 +129,7 @@
   --font: var(--font-mono); --font-display: var(--font-mono);
   --dot: rgba(255,176,0,.07); --board-size: 100% 3px;
   --board: repeating-linear-gradient(0deg, var(--dot) 0 1px, transparent 1px 3px);
-  --sheet-sh: 0 0 0 1px var(--border), 0 0 26px rgba(255,176,0,.12);
+  --sheet-sh: 0 0 0 1px var(--border), 0 0 0 4px rgba(255,176,0,.045), 0 0 0 8px rgba(255,176,0,.028), 0 0 0 13px rgba(255,176,0,.014);
 }
 
 /* ── Monocromo: dos tintas, sin matices ──────────────────────────────── */
@@ -187,7 +187,7 @@
   --font-display: 'Orbitron', var(--font);
   --dot: rgba(0,232,255,.1); --board-size: 28px 28px;
   --board: linear-gradient(var(--dot) 1px, transparent 1px), linear-gradient(90deg, var(--dot) 1px, transparent 1px);
-  --sheet-sh: 0 0 0 1px rgba(0,232,255,.28), 0 0 32px rgba(0,232,255,.1);
+  --sheet-sh: 0 0 0 1px rgba(0,232,255,.28), 0 0 0 4px rgba(0,232,255,.045), 0 0 0 8px rgba(0,232,255,.028), 0 0 0 13px rgba(0,232,255,.014);
 }
 [data-theme="y2k-pink"] {
   color-scheme: dark;
@@ -199,7 +199,7 @@
   --font-display: 'Orbitron', var(--font);
   --dot: rgba(255,72,212,.1); --board-size: 28px 28px;
   --board: linear-gradient(var(--dot) 1px, transparent 1px), linear-gradient(90deg, var(--dot) 1px, transparent 1px);
-  --sheet-sh: 0 0 0 1px rgba(255,72,212,.3), 0 0 32px rgba(255,72,212,.1);
+  --sheet-sh: 0 0 0 1px rgba(255,72,212,.3), 0 0 0 4px rgba(255,72,212,.045), 0 0 0 8px rgba(255,72,212,.028), 0 0 0 13px rgba(255,72,212,.014);
 }
 
 /* ── Vaporwave ───────────────────────────────────────────────────────── */
@@ -212,7 +212,7 @@
   --radius-sm: 5px; --radius: 8px; --radius-lg: 14px; --sheet-r: 16px; --pad: 10px;
   --dot: rgba(1,205,254,.14); --board-size: 32px 32px;
   --board: linear-gradient(var(--dot) 1px, transparent 1px), linear-gradient(90deg, var(--dot) 1px, transparent 1px);
-  --sheet-sh: 0 0 0 1px rgba(255,113,206,.3), 0 10px 34px rgba(255,113,206,.1);
+  --sheet-sh: 0 0 0 1px rgba(255,113,206,.3), 0 1px 0 rgba(255,113,206,.05), 0 2px 0 1px rgba(255,113,206,.035), 0 4px 0 2px rgba(255,113,206,.028), 0 6px 0 4px rgba(255,113,206,.02), 0 8px 0 6px rgba(255,113,206,.012);
 }
 
 /* ── Paletas conocidas ───────────────────────────────────────────────── */

@@ -25,6 +25,14 @@ mod macos;
 mod capture;
 mod tool_looks;
 mod user_tools;
+mod pdftools;
+mod convert;
+mod pdfops;
+mod engines;
+mod i18n;
+mod importer;
+mod rename;
+mod upscale;
 
 /// Contador para darle un label único a cada mini-ventana de búsqueda que
 /// se abre (ver open_mini_browser): Tauri exige labels únicos por ventana.
@@ -259,8 +267,8 @@ fn get_tool_ui(app: AppHandle, tool_id: String) -> String {
 
     // Scripts en orden fijo: algunos registran módulos que otros usan.
     for name in [
-        "engine.js", "ui.js", "ui-explorer.js", "ui-shell.js",
-        "guion.js", "guion-literario.js", "diseno-sonoro.js", "storyboard.js",
+        "engine.js", "ui.js", "ui-explorer.js", "ui-import.js", "ui-shell.js",
+        "ops.js", "editor.js", "guion.js", "guion-literario.js", "diseno-sonoro.js", "storyboard.js",
     ] {
         let path = dir.join(name);
         if path.exists() {
@@ -285,8 +293,25 @@ fn get_tools_dir(app: AppHandle) -> String {
 //  FILE PICKER NATIVO (rfd)
 // ══════════════════════════════════════════════════════
 
+/// Respuesta preparada para un diálogo de archivos (solo con la característica
+/// `ui-test`): la primera línea de ATELIER_TEST_DIALOGS, con las rutas separadas por tabulador.
+#[cfg(feature = "ui-test")]
+fn test_dialog_answer() -> Option<Vec<String>> {
+    let path = std::env::var("ATELIER_TEST_DIALOGS").ok()?;
+    let text = std::fs::read_to_string(&path).ok()?;
+    let mut lines = text.lines();
+    let first = lines.next()?.to_string();
+    let rest: Vec<&str> = lines.collect();
+    std::fs::write(&path, rest.join("\n")).ok()?;
+    Some(first.split('\t').filter(|s| !s.is_empty()).map(String::from).collect())
+}
+
 #[tauri::command]
 fn pick_paths(folder: bool, multiple: bool, mode: Option<String>) -> Vec<String> {
+    #[cfg(feature = "ui-test")]
+    if let Some(a) = test_dialog_answer() {
+        return a;
+    }
     if folder {
         return match FileDialog::new().pick_folder() {
             Some(p) => vec![p.to_string_lossy().to_string()],
@@ -298,7 +323,7 @@ fn pick_paths(folder: bool, multiple: bool, mode: Option<String>) -> Vec<String>
     match m {
         "compress" => {
             dialog = dialog.add_filter(
-                "Archivos comprimibles",
+                i18n::tr("Archivos comprimibles"),
                 &["jpg","jpeg","png","webp","bmp","tiff","tif",
                   "mp3","wav","flac","ogg","aac","m4a",
                   "mp4","avi","mov","mkv","webm",
@@ -306,8 +331,30 @@ fn pick_paths(folder: bool, multiple: bool, mode: Option<String>) -> Vec<String>
             );
         }
         "any" => {}
+        "lists" => {
+            dialog = dialog.add_filter(
+                i18n::tr("Listas y exportaciones"),
+                &["zip","json","csv","xml","m3u","m3u8","pls","mbp","txt"],
+            );
+        }
+        "pdf" => {
+            dialog = dialog.add_filter("PDF", &["pdf"]);
+        }
+        "images" => {
+            dialog = dialog.add_filter(
+                i18n::tr("Imágenes"),
+                &["jpg","jpeg","png","webp","bmp","gif","tif","tiff"],
+            );
+        }
+        // Lo que la mesa de PDF acepta: PDF e imágenes que pasan a ser páginas.
+        "pdf-add" => {
+            dialog = dialog.add_filter(
+                i18n::tr("PDF e imágenes"),
+                &["pdf","jpg","jpeg","png","webp","bmp","gif","tif","tiff"],
+            );
+        }
         "icon" => {
-            dialog = dialog.add_filter("Íconos e imágenes", &["ico","png","jpg","jpeg","webp","svg","bmp"]);
+            dialog = dialog.add_filter(i18n::tr("Íconos e imágenes"), &["ico","png","jpg","jpeg","webp","svg","bmp"]);
         }
         _ => {
             dialog = dialog.add_filter("Audio", &["mp3","flac","ogg","m4a","wav","aac"]);
@@ -321,6 +368,36 @@ fn pick_paths(folder: bool, multiple: bool, mode: Option<String>) -> Vec<String>
             Some(p) => vec![p.to_string_lossy().to_string()],
             None    => vec![],
         }
+    }
+}
+
+/// Diálogo "Guardar como". `exts` son las extensiones sin punto; devuelve
+/// la ruta elegida o cadena vacía si se canceló.
+#[tauri::command]
+fn pick_save_path(default_name: String, filter_name: String, exts: Vec<String>, directory: Option<String>) -> String {
+    #[cfg(feature = "ui-test")]
+    if let Some(a) = test_dialog_answer() {
+        return a.into_iter().next().unwrap_or_default();
+    }
+    let mut dialog = FileDialog::new().set_file_name(&default_name);
+    if let Some(d) = directory.filter(|d| std::path::Path::new(d).is_dir()) {
+        dialog = dialog.set_directory(d);
+    }
+    if !exts.is_empty() {
+        let refs: Vec<&str> = exts.iter().map(|s| s.as_str()).collect();
+        dialog = dialog.add_filter(&filter_name, &refs);
+    }
+    match dialog.save_file() {
+        Some(p) => {
+            let mut p = p;
+            if p.extension().is_none() {
+                if let Some(e) = exts.first() {
+                    p.set_extension(e);
+                }
+            }
+            p.to_string_lossy().to_string()
+        }
+        None => String::new(),
     }
 }
 
@@ -586,7 +663,11 @@ async fn install_update(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 fn open_url(url: String) -> Result<(), String> {
-    open::that(url).map_err(|e| e.to_string())
+    #[cfg(target_os = "linux")]
+    if user_tools::xdg_open(&url).is_ok() {
+        return Ok(());
+    }
+    open::that_detached(url).map_err(|e| e.to_string())
 }
 
 // ── Autocompletado de WebView2 ──
@@ -1149,10 +1230,20 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            pick_save_path,
+            convert::convert_targets, convert::convert_formats, convert::convert_run, convert::convert_cancel,
+            engines::engine_list, engines::engine_install,
+            rename::rename_files, upscale::upscale_preview,
+            pdfops::pdf_apply, pdfops::pdf_cancel, pdfops::pdf_temp_path, pdfops::pdf_session_clear,
+            pdfops::pdf_export_text, pdfops::pdf_blank_pages, pdfops::pdf_extract_images,
+            pdfops::pdf_split_smart, pdfops::pdf_blank, pdfops::pdf_ocr_languages,
+            pdftools::pdf_info, pdftools::pdf_render, pdftools::pdf_assemble, pdftools::pdf_split,
+            pdftools::pdf_images_to_pdf, pdftools::pdf_to_images,
             // herramientas
             list_tools,
             get_tool_style,
             get_tool_ui,
+            i18n::set_ui_strings,
             get_tools_dir,
             get_user_data_dir,
             get_graphics_mode,
@@ -1186,6 +1277,14 @@ pub fn run() {
             metadata::md_undo_last_update,
             metadata::md_apply_name_choice,
             metadata::md_update_single,
+            metadata::md_check_swap,
+            downloader::lib_match,
+            importer::lib_parse,
+            importer::lib_parse_text,
+            importer::lib_lookup,
+            importer::lib_write_lists,
+            metadata::md_album_cover,
+            metadata::md_apply_swap,
             metadata::md_analyze_spectrum,
             metadata::md_clear_cache,
             metadata::md_clear_field_in_folder,
@@ -1355,6 +1454,10 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
         .run(|_app, _event| {
+            // Las copias temporales de PDF (sin cifrar) no se quedan en el disco.
+            if let tauri::RunEvent::Exit = _event {
+                pdfops::clear_on_exit(_app);
+            }
             // Con la ventana oculta, el icono del Dock la vuelve a mostrar.
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen { .. } = _event {

@@ -1,0 +1,7 @@
+{
+  "name": "Convertir",
+  "icon": "swap",
+  "description": "Convierte archivos de un formato a otro: imágenes, documentos, datos, audio, video y más, todo en tu equipo",
+  "input": "convertir",
+  "persistent": true
+}

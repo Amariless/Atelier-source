@@ -88,7 +88,7 @@ html .stg-subview-icon-btn:hover { border-color: var(--accent); }
 }
 .stg-num-slider-fill {
     position: absolute; top: 0; left: 0; bottom: 0;
-    background: var(--accent-dim, rgba(240,165,0,.25));
+    background: var(--accent-dim);
     opacity: .5;
     pointer-events: none;
 }
@@ -186,7 +186,7 @@ html .stg-subview-icon-btn:hover { border-color: var(--accent); }
     transition: color 0.15s;
 }
 .apikeys-remove-btn:hover {
-    color: var(--error, #e05252);
+    color: var(--error);
 }
 .apikeys-add-btn {
     align-self: flex-start;
@@ -199,7 +199,7 @@ html .stg-subview-icon-btn:hover { border-color: var(--accent); }
 }
 .apikeys-save-btn {
     background: var(--accent);
-    color: var(--bg-base, #0c0c0c);
+    color: var(--bg-base);
     border-color: var(--accent);
     font-weight: 700;
 }
@@ -210,8 +210,8 @@ html .stg-subview-icon-btn:hover { border-color: var(--accent); }
     font-size: 0.75rem;
     color: var(--text-muted);
 }
-.apikeys-save-msg.ok { color: var(--success, #4ade80); }
-.apikeys-save-msg.err { color: var(--error, #e05252); }
+.apikeys-save-msg.ok { color: var(--success); }
+.apikeys-save-msg.err { color: var(--error); }
 /* ── Settings v2: landing + subvistas ── */
 /* ── Navegación ── */
 .stg-nav {
@@ -291,18 +291,18 @@ html .stg-subview-icon-btn:hover { border-color: var(--accent); }
    posición del panel lateral) -- misma base que .stg-btn, solo agrega el
    estado "elegida". */
 .stg-btn-toggle.active {
-    background: var(--accent); color: var(--bg-base, #0c0c0c);
+    background: var(--accent); color: var(--bg-base);
     border-color: var(--accent);
 }
 .stg-footer { display: flex; align-items: center; gap: 12px; margin-top: 10px; border-top: 1px solid var(--border); padding-top: 12px; background: none; }
 .stg-save-btn {
-    background: var(--accent); color: var(--bg-base, #0c0c0c); border: 1px solid var(--accent);
+    background: var(--accent); color: var(--bg-base); border: 1px solid var(--accent);
     border-radius: var(--radius, var(--radius-sm)); font-weight: 700; font-size: .82rem; padding: 8px 18px; cursor: pointer;
 }
 .stg-save-btn:hover { filter: brightness(1.1); }
 .stg-save-msg { font-size: .75rem; color: var(--text-muted); }
-.stg-save-msg.ok { color: var(--success, #4ade80); }
-.stg-save-msg.err { color: var(--error, #e05252); }
+.stg-save-msg.ok { color: var(--success); }
+.stg-save-msg.err { color: var(--error); }
 .stg-loading, .stg-empty { font-size: .8rem; color: var(--text-muted); padding: 10px 0; font-style: italic; }
 .stg-checks { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
 .stg-metafields-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
@@ -325,7 +325,7 @@ html .stg-subview-icon-btn:hover { border-color: var(--accent); }
     width: 20px; height: 20px; border-radius: var(--pill); display: flex; align-items: center; justify-content: center;
     font-size: .7rem; flex-shrink: 0; transition: color .12s, background .12s;
 }
-.stg-metafield-x:hover { color: var(--error, #e05252); background: rgba(224,82,82,.14); }
+.stg-metafield-x:hover { color: var(--error); background: color-mix(in srgb, var(--error) 14%, transparent); }
 .stg-metafields-add { display: flex; gap: 8px; }
 .stg-metafields-add .stg-select { flex: 1; }
 /* Texto
