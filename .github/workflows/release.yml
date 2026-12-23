@@ -1,36 +1,43 @@
 name: Release
 
-# Compila los instaladores de Windows (NSIS), Linux (AppImage, en Ubuntu
-# 22.04 para que funcione en distros antiguas) y macOS (universal, sin
-# comprobar: si falla no detiene a los demás) al subir una etiqueta `v*`.
-# Los deja como artefactos del workflow: `scripts/release.sh` los descarga,
-# los firma en local para el actualizador (la clave nunca sube a GitHub) y
-# los publica en Amariless/Atelier.
+# Compila los instaladores de Windows (NSIS) y Linux (AppImage, en Ubuntu 22.04
+# para que funcione en distros antiguas) al subir una etiqueta `v*`. A mano se
+# puede pedir solo Windows, o añadir macOS (universal, sin comprobar: cuesta diez
+# veces más minutos y si falla no detiene a los demás).
+#
+# Los deja como artefactos del workflow, sin tokens de otros repositorios ni
+# claves: `scripts/release.sh` los descarga, los firma en local para el
+# actualizador y los publica en Amariless/Atelier.
 
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      only:
+        description: Qué compilar
+        type: choice
+        options: [windows-y-linux, windows]
+        default: windows-y-linux
+      macos:
+        description: Compilar también macOS
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
 
 jobs:
   build:
-    name: build (${{ matrix.os }})
+    name: build (${{ matrix.name }})
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-22.04
-            name: appimage
-            args: --bundles appimage
-          - os: windows-latest
-            name: nsis
-            args: --bundles nsis
-          - os: macos-latest
-            name: macos
-            args: --target universal-apple-darwin --bundles app,dmg
-            experimental: true
-    runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.experimental == true }}
+        name: ${{ fromJSON(inputs.only == 'windows' && '["nsis"]' || inputs.macos && '["appimage","nsis","macos"]' || '["appimage","nsis"]') }}
+    runs-on: ${{ matrix.name == 'nsis' && 'windows-latest' || matrix.name == 'macos' && 'macos-latest' || 'ubuntu-22.04' }}
+    continue-on-error: ${{ matrix.name == 'macos' }}
+    env:
+      BUNDLE_ARGS: ${{ matrix.name == 'nsis' && '--bundles nsis' || matrix.name == 'macos' && '--target universal-apple-darwin --bundles app,dmg' || '--bundles appimage' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -51,7 +58,9 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+          # Los plugins de GStreamer van dentro del AppImage: sin ellos no suena nada.
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav gstreamer1.0-pulseaudio gstreamer1.0-alsa
 
       - name: Quitar datos personales
         shell: bash
@@ -62,7 +71,8 @@ jobs:
       - name: Compilar
         env:
           NO_STRIP: 'true'
-        run: npx tauri build ${{ matrix.args }}
+        shell: bash
+        run: npx tauri build $BUNDLE_ARGS
 
       # Con libwayland-client dentro, el AppImage abre en negro en equipos con otro Mesa.
       - name: Quitar libwayland-client del AppImage
