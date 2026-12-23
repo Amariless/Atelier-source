@@ -5,6 +5,7 @@ Atelier 0.2.0
 - Audio and video previews work out of the box in the Linux AppImage.
 - The Linux AppImage no longer needs libfuse2.
 - New .deb and .rpm packages.
+- Converting many images at once is about three times faster.
 - Tools load when you open them, image resizing is faster and there is a light mode for modest computers.
 - Music import picks the right song more often and can continue after you close the app.
 - Downloaded helpers (yt-dlp, Syncthing) are verified before use, and yt-dlp stays up to date.

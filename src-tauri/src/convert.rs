@@ -691,6 +691,8 @@ struct Ctx<'a> {
     job_id: &'a str,
     opts: &'a ConvertOptions,
     av: &'a Avail,
+    /// Nombres de salida ya repartidos en este lote, para que dos conversiones a la vez no se pisen.
+    claimed: Mutex<HashSet<String>>,
 }
 
 impl Ctx<'_> {
@@ -707,6 +709,15 @@ impl Ctx<'_> {
     }
     fn cancelled(&self) -> bool {
         self.job.cancel.load(Ordering::SeqCst)
+    }
+    /// Como unique_path, y además aparta el nombre hasta que termine el lote.
+    fn claim(&self, dir: &Path, stem: &str, ext: &str) -> PathBuf {
+        let mut claimed = self.claimed.lock().unwrap_or_else(|e| e.into_inner());
+        // En minúsculas: en Windows y macOS «Foto.jpg» y «foto.jpg» son el mismo archivo.
+        let key = |p: &Path| p.to_string_lossy().to_lowercase();
+        let path = free_path(dir, stem, ext, |p| !p.exists() && !claimed.contains(&key(p)));
+        claimed.insert(key(&path));
+        path
     }
 }
 
@@ -2012,13 +2023,17 @@ fn run_office(ctx: &Ctx, input: &Path, output: &Path, to: &str, tmp_root: &Path)
 // ══════════════════════════════════════════════════════
 
 fn unique_path(dir: &Path, stem: &str, ext: &str) -> PathBuf {
+    free_path(dir, stem, ext, |p| !p.exists())
+}
+
+fn free_path(dir: &Path, stem: &str, ext: &str, free: impl Fn(&Path) -> bool) -> PathBuf {
     let first = dir.join(format!("{stem}.{ext}"));
-    if !first.exists() {
+    if free(&first) {
         return first;
     }
     for n in 2..10_000 {
         let p = dir.join(format!("{stem} ({n}).{ext}"));
-        if !p.exists() {
+        if free(&p) {
             return p;
         }
     }
@@ -2192,7 +2207,7 @@ fn convert_one(ctx: &Ctx, index: usize, count: usize, input: &str, target: &str,
     let mut outcome: R<Vec<String>> = Ok(Vec::new());
     if enlarge_image {
         ctx.emit(index, count, &name, None, "running");
-        let out = unique_path(&final_dir, &stem, target);
+        let out = ctx.claim(&final_dir, &stem, target);
         outcome = enlarge(ctx, index, &path, &out, &from, target, edges, &tmp)
             .map(|()| vec![out.to_string_lossy().to_string()])
             .inspect_err(|_| {
@@ -2241,7 +2256,7 @@ fn convert_one(ctx: &Ctx, index: usize, count: usize, input: &str, target: &str,
             }
             folder.join(format!("{stem}.{}", e.to))
         } else if last {
-            unique_path(&final_dir, &stem, e.to)
+            ctx.claim(&final_dir, &stem, e.to)
         } else {
             if let Err(err) = private_dir(&tmp) {
                 outcome = Err(err);
@@ -2287,28 +2302,52 @@ pub(crate) fn run_batch(
     let av = detect();
     let edges = all_edges(&av, false);
     let target = norm_ext(target);
-    let ctx = Ctx { app, job: &job, job_id, opts, av: &av };
-    let mut results = Vec::new();
+    let ctx = Ctx { app, job: &job, job_id, opts, av: &av, claimed: Mutex::default() };
     let count = files.len();
-    for (i, f) in files.iter().enumerate() {
+    let one = |i: usize, f: &String| {
         if ctx.cancelled() {
-            results.push(FileResult {
+            return FileResult {
                 input: f.clone(),
                 ok: false,
                 outputs: vec![],
                 route: vec![],
                 error: Some("Cancelado".into()),
                 cancelled: true,
-            });
-            continue;
+            };
         }
         let r = convert_one(&ctx, i, count, f, &target, &edges);
         let name = Path::new(f).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
         ctx.emit(i, count, &name, Some(1.0), if r.ok { "done" } else if r.cancelled { "cancelled" } else { "error" });
-        results.push(r);
-    }
+        r
+    };
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let slots: Vec<Mutex<Option<FileResult>>> = files.iter().map(|_| Mutex::new(None)).collect();
+    std::thread::scope(|s| {
+        for _ in 0..workers_for(files, &target, &edges, opts) {
+            s.spawn(|| loop {
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                let Some(f) = files.get(i) else { break };
+                *slots[i].lock().unwrap_or_else(|e| e.into_inner()) = Some(one(i, f));
+            });
+        }
+    });
     drop_job(job_id);
-    results
+    slots.into_iter().filter_map(|r| r.into_inner().unwrap_or_else(|e| e.into_inner())).collect()
+}
+
+/// Cuántos archivos se convierten a la vez. Solo las imágenes que convierte Atelier mismo, que usan un
+/// núcleo cada una; FFmpeg ya reparte su trabajo y LibreOffice no admite dos copias.
+fn workers_for(files: &[String], target: &str, edges: &[Edge], opts: &ConvertOptions) -> usize {
+    let native = opts.factor().is_none()
+        && files.iter().all(|f| {
+            find_route(edges, &kind_of(Path::new(f)), target).is_some_and(|r| r.len() == 1 && r[0].engine == Engine::Image)
+        });
+    if !native {
+        return 1;
+    }
+    // La mitad de los núcleos y como mucho cuatro: cada foto descomprimida ocupa decenas de MB.
+    let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2);
+    (cores / 2).clamp(1, 4).min(files.len())
 }
 
 #[tauri::command]
@@ -2333,6 +2372,53 @@ mod tests {
         let p = dir.join(name);
         std::fs::File::create(&p).unwrap().write_all(text.as_bytes()).unwrap();
         p
+    }
+
+    #[test]
+    fn parallel_batch_never_reuses_an_output_name() {
+        let d = tmpdir("claim");
+        std::fs::create_dir_all(d.join("out")).unwrap();
+        let img = image::RgbImage::from_pixel(64, 64, image::Rgb([10, 200, 30]));
+        let files: Vec<String> = ["a.png", "a.bmp", "a (2).png", "A.tiff", "b.png", "b.bmp"]
+            .iter()
+            .map(|n| {
+                let p = d.join(n);
+                img.save(&p).unwrap();
+                p.to_string_lossy().to_string()
+            })
+            .collect();
+        let opts = ConvertOptions { outdir: Some(d.join("out").to_string_lossy().to_string()), ..Default::default() };
+        let out = run_batch(None, "claim", &files, "jpg", &opts);
+        assert!(out.iter().all(|r| r.ok), "{:?}", out.iter().find_map(|r| r.error.clone()));
+        assert_eq!(out.iter().map(|r| r.input.clone()).collect::<Vec<_>>(), files);
+        let names: HashSet<String> = out.iter().map(|r| r.outputs[0].to_lowercase()).collect();
+        assert_eq!(names.len(), files.len());
+        assert_eq!(std::fs::read_dir(d.join("out")).unwrap().count(), files.len());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    // Medida: `cargo test --release -- --ignored bulk_images_speed --nocapture`.
+    #[test]
+    #[ignore]
+    fn bulk_images_speed() {
+        let d = tmpdir("bulk");
+        let files: Vec<String> = (0..40u32)
+            .map(|i| {
+                let img = image::RgbImage::from_fn(2400, 1600, |x, y| {
+                    image::Rgb([((x + i * 7) % 256) as u8, ((y * 3) % 256) as u8, ((x * y / 97) % 256) as u8])
+                });
+                let p = d.join(format!("foto{i}.png"));
+                img.save(&p).unwrap();
+                p.to_string_lossy().to_string()
+            })
+            .collect();
+        for target in ["jpg", "webp"] {
+            let start = std::time::Instant::now();
+            let out = run_batch(None, "bulk", &files, target, &ConvertOptions::default());
+            assert!(out.iter().all(|r| r.ok), "{:?}", out.iter().find(|r| !r.ok).and_then(|r| r.error.clone()));
+            println!("40 imágenes de 2400x1600 a {target}: {:.2} s", start.elapsed().as_secs_f32());
+        }
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     fn tmpdir(name: &str) -> PathBuf {
