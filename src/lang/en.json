@@ -3702,7 +3702,12 @@
     "Colores del escritorio": "Desktop colors",
     "color no válido": "invalid color",
     "sin carpeta de configuración": "no settings folder",
-    "Automático": "Automatic"
+    "Automático": "Automatic",
+    "con tu gestor de paquetes (se llama «tesseract» o «tesseract-ocr», más el paquete de tu idioma)": "with your package manager (it is called \"tesseract\" or \"tesseract-ocr\", plus the package for your language)",
+    "el servidor respondió {s1}": "the server answered {s1}",
+    "la respuesta de GitHub no trae archivos": "the GitHub response has no files",
+    "la última versión no trae un archivo para este sistema": "the latest release has no file for this system",
+    "la versión no publica sumas de verificación": "the release does not publish checksums"
   },
   "ignore": [
     "Color {s1}",

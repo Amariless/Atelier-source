@@ -8,7 +8,7 @@
 
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
@@ -281,7 +281,7 @@ pub async fn engine_install(app: AppHandle, id: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let s = spec(&id).ok_or("Motor desconocido")?;
         let parts = install_command(s).ok_or("No se encontró un instalador en este equipo. Usa la página oficial.")?;
-        let mut cmd = Command::new(&parts[0]);
+        let mut cmd = crate::hostenv::std_command(&parts[0]);
         cmd.args(&parts[1..]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         #[cfg(windows)]
         {

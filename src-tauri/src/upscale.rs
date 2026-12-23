@@ -96,7 +96,7 @@ fn ai_pass(
     std::fs::create_dir_all(tmp).map_err(|e| e.to_string())?;
     let (input, output) = (tmp.join("ia-entrada.png"), tmp.join("ia-salida.png"));
     img.to_rgb8().save(&input).map_err(|e| e.to_string())?;
-    let mut cmd = Command::new(bin);
+    let mut cmd = crate::hostenv::std_command(bin);
     cmd.arg("-i").arg(&input).arg("-o").arg(&output).args(["-s", "4", "-n", model_file(model), "-f", "png"]);
     if let Some(dir) = models_dir(bin) {
         cmd.arg("-m").arg(dir);

@@ -248,7 +248,7 @@ fn magick_formats(bin: &Path) -> (HashSet<String>, HashSet<String>) {
             }
         }
     }
-    let mut cmd = Command::new(bin);
+    let mut cmd = crate::hostenv::std_command(bin);
     cmd.args(["-list", "format"]).stdin(Stdio::null()).stderr(Stdio::null());
     #[cfg(windows)]
     {
@@ -1685,7 +1685,7 @@ fn probe_duration(ffmpeg: &Path, input: &Path) -> Option<f64> {
     let dir = ffmpeg.parent()?;
     let probe = dir.join(format!("ffprobe{}", std::env::consts::EXE_SUFFIX));
     let probe = if probe.is_file() { probe } else { PathBuf::from("ffprobe") };
-    let mut cmd = Command::new(probe);
+    let mut cmd = crate::hostenv::std_command(probe);
     cmd.args(["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0"]).arg(input);
     #[cfg(windows)]
     {
@@ -1787,7 +1787,7 @@ fn ffmpeg_codec_args(to: &str, from: &str, o: &ConvertOptions) -> Vec<String> {
 fn run_ffmpeg(ctx: &Ctx, input: &Path, output: &Path, from: &str, to: &str, frac: &dyn Fn(f32)) -> R<()> {
     let ffmpeg = tool(ctx, "ffmpeg", "FFmpeg")?;
     let duration = probe_duration(ffmpeg, input);
-    let mut cmd = Command::new(ffmpeg);
+    let mut cmd = crate::hostenv::std_command(ffmpeg);
     cmd.args(["-y", "-hide_banner", "-loglevel", "error", "-nostdin", "-progress", "pipe:1", "-nostats", "-i"])
         .arg(input)
         .args(ffmpeg_codec_args(to, from, ctx.opts))
@@ -1818,7 +1818,7 @@ fn run_magick(ctx: &Ctx, input: &Path, output: &Path, from: &str, to: &str, tmp:
     if !animated_ok && matches!(from, "psd" | "psb" | "gif" | "tiff" | "ico" | "apng" | "webp" | "heic" | "avif") {
         first.push_str("[0]");
     }
-    let mut cmd = Command::new(magick);
+    let mut cmd = crate::hostenv::std_command(magick);
     cmd.arg(first);
     if from == "xcf" {
         cmd.args(["-background", "none", "-flatten"]);
@@ -1850,7 +1850,7 @@ fn move_file(from: &Path, to: &Path) -> R<()> {
 
 fn run_ghostscript(ctx: &Ctx, input: &Path, output: &Path, from: &str, to: &str) -> R<()> {
     let gs = tool(ctx, "ghostscript", "Ghostscript")?;
-    let mut cmd = Command::new(gs);
+    let mut cmd = crate::hostenv::std_command(gs);
     cmd.args(["-dNOPAUSE", "-dBATCH", "-dSAFER", "-dQUIET"]);
     match to {
         "pdf" => cmd.arg("-sDEVICE=pdfwrite"),
@@ -1886,7 +1886,7 @@ fn drop_links(dir: &Path) {
 fn run_7z(ctx: &Ctx, input: &Path, output: &Path, from: &str, to: &str, tmp: &Path) -> R<()> {
     let seven = tool(ctx, "sevenzip", "7-Zip")?;
     let run = |args: &[&str], cwd: Option<&Path>| -> R<()> {
-        let mut cmd = Command::new(seven);
+        let mut cmd = crate::hostenv::std_command(seven);
         // "-p" con algo evita que se quede esperando una contraseña.
         cmd.args(args);
         if let Some(c) = cwd {
@@ -1932,7 +1932,7 @@ fn run_7z(ctx: &Ctx, input: &Path, output: &Path, from: &str, to: &str, tmp: &Pa
 
 fn run_assimp(ctx: &Ctx, input: &Path, output: &Path, to: &str) -> R<()> {
     let assimp = tool(ctx, "assimp", "Assimp")?;
-    let mut cmd = Command::new(assimp);
+    let mut cmd = crate::hostenv::std_command(assimp);
     cmd.arg("export").arg(input).arg(output);
     match to {
         "gltf" => {
@@ -1948,7 +1948,7 @@ fn run_assimp(ctx: &Ctx, input: &Path, output: &Path, to: &str) -> R<()> {
 
 fn run_calibre(ctx: &Ctx, input: &Path, output: &Path) -> R<()> {
     let calibre = tool(ctx, "calibre", "Calibre")?;
-    let mut cmd = Command::new(calibre);
+    let mut cmd = crate::hostenv::std_command(calibre);
     cmd.arg(input).arg(output);
     labelled("Calibre", run_cmd(ctx.job, cmd, |_| {}))
 }
@@ -1968,7 +1968,7 @@ fn pandoc_format(ext: &str, writing: bool) -> &str {
 
 fn run_pandoc(ctx: &Ctx, input: &Path, output: &Path, from: &str, to: &str) -> R<()> {
     let pandoc = tool(ctx, "pandoc", "Pandoc")?;
-    let mut cmd = Command::new(pandoc);
+    let mut cmd = crate::hostenv::std_command(pandoc);
     cmd.arg("-f").arg(pandoc_format(from, false)).arg("-t").arg(pandoc_format(to, true));
     if matches!(to, "html" | "tex" | "typ" | "man" | "adoc") {
         cmd.arg("--standalone");
@@ -1994,7 +1994,7 @@ fn run_office(ctx: &Ctx, input: &Path, output: &Path, to: &str, tmp_root: &Path)
         "csv" => "csv:Text - txt - csv (StarCalc):44,34,76",
         other => other,
     };
-    let mut cmd = Command::new(soffice);
+    let mut cmd = crate::hostenv::std_command(soffice);
     cmd.arg(profile_url)
         .args(["--headless", "--norestore", "--convert-to", filter, "--outdir"])
         .arg(&outdir)
@@ -2700,7 +2700,7 @@ mod tests {
     fn cancel_stops_external_process() {
         let Some(ff) = crate::engines::find("ffmpeg") else { return };
         let job = register_job("cancel-test");
-        let mut cmd = Command::new(ff);
+        let mut cmd = crate::hostenv::std_command(ff);
         cmd.args(["-re", "-f", "lavfi", "-i", "sine=duration=600", "-f", "null", "-"]);
         let j2 = job.clone();
         let t = std::thread::spawn(move || {

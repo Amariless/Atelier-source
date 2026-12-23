@@ -419,14 +419,7 @@ mod external_capture {
     use tokio::process::Command;
 
     async fn which(bin: &str) -> bool {
-        Command::new("which")
-            .arg(bin)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .await
-            .map(|s| s.success())
-            .unwrap_or(false)
+        crate::hostenv::on_path(bin).is_some()
     }
 
     #[derive(Clone, Copy, PartialEq, Debug)]
@@ -481,33 +474,33 @@ mod external_capture {
                 run_quiet(c).await
             }
             Grabber::Spectacle => {
-                let mut c = Command::new("spectacle");
+                let mut c = crate::hostenv::tokio_command("spectacle");
                 c.args(["-b", "-n", "-r", "-o"]).arg(path);
                 run_quiet(c).await
             }
             Grabber::GnomeScreenshot => {
-                let mut c = Command::new("gnome-screenshot");
+                let mut c = crate::hostenv::tokio_command("gnome-screenshot");
                 c.args(["-a", "-f"]).arg(path);
                 run_quiet(c).await
             }
             Grabber::Maim => {
-                let mut c = Command::new("maim");
+                let mut c = crate::hostenv::tokio_command("maim");
                 c.arg("-s").arg(path);
                 run_quiet(c).await
             }
             Grabber::Scrot => {
-                let mut c = Command::new("scrot");
+                let mut c = crate::hostenv::tokio_command("scrot");
                 c.args(["-s", "-o"]).arg(path);
                 run_quiet(c).await
             }
             Grabber::ImageMagick => {
-                let mut c = Command::new("import");
+                let mut c = crate::hostenv::tokio_command("import");
                 c.arg(path);
                 run_quiet(c).await
             }
             Grabber::Flameshot => {
                 // --raw escribe el PNG en la salida estándar al aceptar.
-                let out = Command::new("flameshot")
+                let out = crate::hostenv::tokio_command("flameshot")
                     .args(["gui", "--raw"])
                     .stdin(Stdio::null())
                     .stderr(Stdio::null())
@@ -519,7 +512,7 @@ mod external_capture {
                 }
             }
             Grabber::GrimSlurp => {
-                let region = Command::new("slurp")
+                let region = crate::hostenv::tokio_command("slurp")
                     .stdin(Stdio::null())
                     .stderr(Stdio::null())
                     .output()
@@ -527,7 +520,7 @@ mod external_capture {
                 let Ok(r) = region else { return false };
                 let geom = String::from_utf8_lossy(&r.stdout).trim().to_string();
                 if !r.status.success() || geom.is_empty() { return false; }
-                let mut c = Command::new("grim");
+                let mut c = crate::hostenv::tokio_command("grim");
                 c.args(["-g", &geom]).arg(path);
                 run_quiet(c).await
             }
@@ -547,7 +540,7 @@ mod external_capture {
             Grabber::ImageMagick => ("import", &["-window", "root"]),
             Grabber::Flameshot => return false,
         };
-        let mut c = Command::new(bin);
+        let mut c = crate::hostenv::tokio_command(bin);
         c.args(args).arg(path);
         run_quiet(c).await && path.exists()
     }
@@ -598,11 +591,11 @@ mod external_capture {
             let hint = if cfg!(target_os = "macos") {
                 "con Homebrew: brew install tesseract tesseract-lang"
             } else {
-                "con tu gestor de paquetes (ej. sudo pacman -S tesseract tesseract-data-spa)"
+                "con tu gestor de paquetes (se llama «tesseract» o «tesseract-ocr», más el paquete de tu idioma)"
             };
             return Err(format!("Para escanear texto hace falta \"tesseract\". Instálalo {hint}"));
         }
-        let out = Command::new("tesseract")
+        let out = crate::hostenv::tokio_command("tesseract")
             .arg(path)
             .arg("stdout")
             .stdout(Stdio::piped())

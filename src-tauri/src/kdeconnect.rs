@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::process::Stdio;
 use once_cell::sync::Lazy;
 use regex::Regex;
+#[cfg(not(target_os = "linux"))]
 use tokio::process::Command;
 
 use crate::console_encoding::decode_console_bytes;
@@ -180,7 +181,7 @@ pub async fn kc_install() -> Result<bool, String> {
         let Some((_, args)) = manager.filter(|_| in_path("pkexec")) else {
             return Err(format!("No se pudo instalar desde la app. Ejecuta en una terminal: {}", kc_install_info().command));
         };
-        let status = Command::new("pkexec")
+        let status = crate::hostenv::tokio_command("pkexec")
             .args(*args)
             .status()
             .await
@@ -210,7 +211,7 @@ async fn daemon_alive() -> bool {
     }
     #[cfg(not(windows))]
     {
-        Command::new("pgrep")
+        crate::hostenv::tokio_command("pgrep")
             .args(["-x", "kdeconnectd"])
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -250,7 +251,7 @@ pub async fn kc_connect() -> Result<(), String> {
     // En Windows puede hacer falta abrir su ícono de bandeja, que lo lanza.
     #[cfg(windows)]
     if let Some(indicator) = cli_path().map(|p| p.with_file_name("kdeconnect-indicator.exe")).filter(|p| p.is_file()) {
-        let _ = Command::new(indicator).spawn();
+        let _ = crate::hostenv::tokio_command(indicator).spawn();
         if wait_for_daemon().await { return Ok(()); }
     }
     Err(match asked {
@@ -268,7 +269,7 @@ async fn run_kc(args: &[&str], timeout_secs: u64) -> Result<(i32, String, String
     let _guard = KC_LOCK.lock().await;
     let cli = cli_path().ok_or("KDE Connect no está instalado en este equipo.")?;
 
-    let mut cmd = Command::new(&cli);
+    let mut cmd = crate::hostenv::tokio_command(&cli);
     cmd.args(args);
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).stdin(Stdio::null());
     cmd.kill_on_drop(true);

@@ -53,12 +53,7 @@ fn vendored_syncthing_path(app: &AppHandle) -> PathBuf {
 // En Linux y macOS se prefiere el Syncthing del sistema.
 #[cfg(not(windows))]
 fn system_syncthing_path() -> Option<PathBuf> {
-    let out = std::process::Command::new("which").arg("syncthing").output().ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    if path.is_empty() { None } else { Some(PathBuf::from(path)) }
+    crate::hostenv::on_path("syncthing")
 }
 
 fn syncthing_exe_path(app: &AppHandle) -> Option<PathBuf> {
@@ -98,7 +93,7 @@ fn spawn_hidden(exe: &Path, args: &[&str]) -> std::io::Result<std::process::Chil
 
 #[cfg(not(windows))]
 fn spawn_hidden(exe: &Path, args: &[&str]) -> std::io::Result<std::process::Child> {
-    std::process::Command::new(exe).args(args).spawn()
+    crate::hostenv::std_command(exe).args(args).spawn()
 }
 
 async fn st_ping() -> bool {
@@ -230,41 +225,20 @@ fn extract_binary(bytes: &[u8], dest: &Path) -> Result<(), String> {
 async fn download_and_extract_syncthing(dest_dir: &Path) -> Result<PathBuf, String> {
     std::fs::create_dir_all(dest_dir).map_err(|e| e.to_string())?;
 
-    let release: serde_json::Value = HTTP_ST
-        .get("https://api.github.com/repos/syncthing/syncthing/releases/latest")
-        .send()
+    let bytes = crate::fetch::latest_release_file("syncthing/syncthing", is_our_asset, "sha256sum.txt.asc")
         .await
-        .map_err(|e| format!("No se pudo consultar la última versión de Syncthing: {e}"))?
-        .json()
-        .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| format!("No se pudo descargar Syncthing: {e}"))?;
 
-    let url = release["assets"]
-        .as_array()
-        .ok_or("La respuesta de GitHub no trae assets")?
-        .iter()
-        .find(|a| a["name"].as_str().is_some_and(is_our_asset))
-        .ok_or("La última release de Syncthing no trae una versión para este sistema")?["browser_download_url"]
-        .as_str()
-        .ok_or("El asset no trae URL de descarga")?;
-
-    let bytes = HTTP_ST
-        .get(url)
-        .timeout(std::time::Duration::from_secs(180))
-        .send()
-        .await
-        .map_err(|e| format!("No se pudo descargar Syncthing: {e}"))?
-        .bytes()
-        .await
-        .map_err(|e| e.to_string())?;
-
+    // A un temporal y luego renombrar: uno a medias quedaría como instalado.
     let dest = dest_dir.join(SYNCTHING_BIN_NAME);
-    extract_binary(&bytes, &dest)?;
+    let partial = dest.with_extension("part");
+    extract_binary(&bytes, &partial)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
+        std::fs::set_permissions(&partial, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
     }
+    std::fs::rename(&partial, &dest).map_err(|e| e.to_string())?;
     Ok(dest)
 }
 
@@ -582,7 +556,7 @@ pub async fn st_device_id_offline(app: AppHandle) -> Result<String, String> {
     }
     let home_str = home.to_string_lossy().to_string();
     for args in [vec!["device-id", "--home", &home_str], vec!["--device-id", "--home", &home_str]] {
-        let out = tokio::process::Command::new(&exe)
+        let out = crate::hostenv::tokio_command(&exe)
             .args(&args)
             .stdin(std::process::Stdio::null())
             .output()

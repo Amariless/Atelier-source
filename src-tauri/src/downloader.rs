@@ -437,23 +437,13 @@ fn our_ytdlp_path() -> PathBuf {
 // paso queda al día solo con las actualizaciones normales del sistema.
 // Solo se cae a nuestra propia copia (nunca al revés) si esto no encuentra
 // nada.
+#[cfg(windows)]
+fn system_ytdlp_path() -> Option<PathBuf> {
+    None
+}
 #[cfg(not(windows))]
 fn system_ytdlp_path() -> Option<PathBuf> {
-    let out = std::process::Command::new("which").arg("yt-dlp").output().ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    if path.is_empty() { None } else { Some(PathBuf::from(path)) }
-}
-
-fn resolved_ytdlp_path() -> Option<PathBuf> {
-    #[cfg(not(windows))]
-    if let Some(system) = system_ytdlp_path() {
-        return Some(system);
-    }
-    let ours = our_ytdlp_path();
-    if ours.exists() { Some(ours) } else { None }
+    crate::hostenv::on_path("yt-dlp")
 }
 
 /// Navegador del que yt-dlp toma las cookies. Apagado por defecto: usarlas puede
@@ -480,16 +470,7 @@ async fn download_ytdlp() -> Result<PathBuf, String> {
     std::fs::create_dir_all(&dest_dir).map_err(|e| format!("No se pudo crear {}: {e}", dest_dir.display()))?;
     let dest = dest_dir.join(YTDLP_BIN_NAME);
 
-    let client = reqwest::Client::builder()
-        .user_agent("Atelier-DescargarMusica/1.0")
-        .timeout(Duration::from_secs(20))
-        .build()
-        .map_err(|e| e.to_string())?;
-
-    // Los tres son builds
-    // autocontenidos (PyInstaller) -- no dependen de tener Python
-    // instalado aparte, mismo criterio que ya asume run_ytdlp() más abajo
-    // para el caso de Windows (ver sus comentarios sobre --encoding).
+    // Compilaciones autocontenidas: no necesitan Python aparte.
     #[cfg(windows)]
     let asset_name = "yt-dlp.exe";
     #[cfg(target_os = "linux")]
@@ -497,45 +478,14 @@ async fn download_ytdlp() -> Result<PathBuf, String> {
     #[cfg(target_os = "macos")]
     let asset_name = "yt-dlp_macos";
 
-    let release: serde_json::Value = client
-        .get("https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest")
-        .send()
+    let bytes = crate::fetch::latest_release_file("yt-dlp/yt-dlp", |n| n == asset_name, "SHA2-256SUMS")
         .await
-        .map_err(|e| format!("No se pudo consultar la última versión de yt-dlp: {e}"))?
-        .json()
-        .await
-        .map_err(|e| e.to_string())?;
-
-    let assets = release
-        .get("assets")
-        .and_then(|v| v.as_array())
-        .ok_or("La respuesta de GitHub no trae assets")?;
-    let asset = assets
-        .iter()
-        .find(|a| a.get("name").and_then(|n| n.as_str()) == Some(asset_name))
-        .ok_or_else(|| format!("No se encontró el asset \"{asset_name}\" en el último release de yt-dlp"))?;
-    let url = asset
-        .get("browser_download_url")
-        .and_then(|v| v.as_str())
-        .ok_or("El asset no trae URL de descarga")?;
-
-    let bytes = client
-        .get(url)
-        .timeout(Duration::from_secs(180))
-        .send()
-        .await
-        .map_err(|e| format!("No se pudo descargar yt-dlp: {e}"))?
-        .bytes()
-        .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| format!("No se pudo descargar yt-dlp: {e}"))?;
 
     // A un temporal y luego renombrar: un binario a medias quedaría como instalado.
     let partial = dest.with_extension("part");
     std::fs::write(&partial, &bytes).map_err(|e| format!("No se pudo guardar {}: {e}", partial.display()))?;
 
-    // El archivo descargado no viene con el bit de ejecución puesto -- sin
-    // esto, el spawn de más abajo fallaría con "Permission denied" a pesar
-    // de que el archivo ya está en disco.
     #[cfg(not(windows))]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -546,16 +496,78 @@ async fn download_ytdlp() -> Result<PathBuf, String> {
     Ok(dest)
 }
 
-/// Descarga yt-dlp la primera vez que hace falta.
+/// Los sitios cambian a menudo: un yt-dlp de hace meses deja de funcionar.
+const SYSTEM_MAX_AGE_DAYS: i64 = 120;
+const OWN_REFRESH_AFTER: Duration = Duration::from_secs(14 * 24 * 60 * 60);
+
+/// Días desde 1970 de una versión «AAAA.MM.DD» de yt-dlp.
+fn version_day(version: &str) -> Option<i64> {
+    let mut n = version.trim().split('.').map(|p| p.parse::<i64>().ok());
+    let (y, m, d) = (n.next()??, n.next()??, n.next()??);
+    if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+        return None;
+    }
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * ((m + 9) % 12) + 2) / 5 + d - 1;
+    Some(era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468)
+}
+
+/// ¿El yt-dlp del sistema está atrasado? Se pregunta una vez por sesión.
+async fn system_is_stale(bin: &Path) -> bool {
+    static STALE: tokio::sync::OnceCell<bool> = tokio::sync::OnceCell::const_new();
+    *STALE
+        .get_or_init(|| async {
+            let Ok(out) = ytdlp_command(bin.to_path_buf()).arg("--version").output().await else { return false };
+            let today = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs() as i64 / 86_400);
+            version_day(&String::from_utf8_lossy(&out.stdout)).is_some_and(|day| today - day > SYSTEM_MAX_AGE_DAYS)
+        })
+        .await
+}
+
+/// La copia propia se pone al día sola, sin hacer esperar a quien la usa.
+fn refresh_own_if_old(path: &Path) {
+    static ASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let old = std::fs::metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.elapsed().ok())
+        .is_some_and(|age| age > OWN_REFRESH_AFTER);
+    if old && !ASKED.swap(true, Ordering::SeqCst) {
+        tokio::spawn(async {
+            let _guard = YTDLP_DOWNLOAD_LOCK.lock().await;
+            // Si falla (sin red, o en Windows con el programa en uso) queda la anterior.
+            let _ = download_ytdlp().await;
+        });
+    }
+}
+
+/// El yt-dlp a usar: el del sistema si está al día y, si no, la copia propia,
+/// que se descarga la primera vez que hace falta.
 pub(crate) async fn ensure_ytdlp() -> Result<PathBuf, String> {
-    if let Some(p) = resolved_ytdlp_path() {
-        return Ok(p);
+    let system = system_ytdlp_path();
+    if let Some(bin) = &system {
+        if !system_is_stale(bin).await {
+            return Ok(bin.clone());
+        }
+    }
+    let ours = our_ytdlp_path();
+    if ours.exists() {
+        refresh_own_if_old(&ours);
+        return Ok(ours);
     }
     let _guard = YTDLP_DOWNLOAD_LOCK.lock().await;
-    if let Some(p) = resolved_ytdlp_path() {
-        return Ok(p); // se resolvió mientras esperábamos el lock
+    if ours.exists() {
+        return Ok(ours); // se descargó mientras esperábamos
     }
-    download_ytdlp().await
+    // Sin red, un programa atrasado es mejor que ninguno.
+    match (download_ytdlp().await, system) {
+        (Err(_), Some(bin)) => Ok(bin),
+        (result, _) => result,
+    }
 }
 
 
@@ -612,7 +624,7 @@ pub fn dl_cancel(job: String) -> bool {
 /// de ahí también `--encoding` en cada llamada), sin ventana en Windows y en su
 /// propio grupo de procesos para poder matarlo entero.
 fn ytdlp_command(bin: PathBuf) -> Command {
-    let mut cmd = Command::new(bin);
+    let mut cmd = crate::hostenv::tokio_command(bin);
     cmd.arg("--no-warnings").arg("--encoding").arg("utf-8");
     if let Some(browser) = COOKIES_BROWSER.lock().ok().and_then(|g| g.clone()) {
         cmd.arg("--cookies-from-browser").arg(browser);
@@ -633,7 +645,7 @@ fn ytdlp_command(bin: PathBuf) -> Command {
 fn kill_process_tree(pid: u32) {
     #[cfg(unix)]
     {
-        let _ = std::process::Command::new("kill")
+        let _ = crate::hostenv::std_command("kill")
             .args(["-KILL", "--", &format!("-{pid}")])
             .stdout(Stdio::null()).stderr(Stdio::null()).stdin(Stdio::null())
             .status();
@@ -1538,7 +1550,6 @@ const FFMPEG_ASSET: &str = "ffmpeg-master-latest-win64-gpl-shared.zip";
 
 #[cfg(windows)]
 async fn download_ffmpeg(dest: &Path, report: impl Fn(f32)) -> Result<(), String> {
-    use sha2::{Digest, Sha256};
     let client = reqwest::Client::builder()
         .user_agent("Atelier-DescargarMusica/1.0")
         .connect_timeout(Duration::from_secs(20))
@@ -1552,7 +1563,7 @@ async fn download_ffmpeg(dest: &Path, report: impl Fn(f32)) -> Result<(), String
 
     report(0.0);
     let sums = get("checksums.sha256").await?.text().await.map_err(|e| e.to_string())?;
-    let expected = checksum_for(&sums, FFMPEG_ASSET).ok_or("la lista de sumas no incluye el archivo")?;
+    let expected = crate::fetch::checksum_for(&sums, FFMPEG_ASSET).ok_or("la lista de sumas no incluye el archivo")?;
 
     let mut response = get(FFMPEG_ASSET).await?;
     let total = response.content_length().filter(|t| *t > 0);
@@ -1566,9 +1577,7 @@ async fn download_ffmpeg(dest: &Path, report: impl Fn(f32)) -> Result<(), String
             report(percent as f32);
         }
     }
-    if format!("{:x}", Sha256::digest(&bytes)) != expected {
-        return Err("el archivo descargado no coincide con su suma de verificación".to_string());
-    }
+    crate::fetch::verify(&bytes, &expected)?;
 
     let dest = dest.to_path_buf();
     tokio::task::spawn_blocking(move || extract_ffmpeg(&bytes, &dest))
@@ -1576,15 +1585,6 @@ async fn download_ffmpeg(dest: &Path, report: impl Fn(f32)) -> Result<(), String
         .map_err(|e| e.to_string())?
 }
 
-/// Suma de un archivo en una lista con líneas «suma  nombre».
-#[cfg(any(windows, test))]
-fn checksum_for(list: &str, name: &str) -> Option<String> {
-    list.lines().find_map(|line| {
-        let mut parts = line.split_whitespace();
-        let (sum, file) = (parts.next()?, parts.next()?);
-        (file.trim_start_matches('*') == name).then(|| sum.to_ascii_lowercase())
-    })
-}
 
 /// Saca de la carpeta bin/ del zip ffmpeg, ffprobe y sus bibliotecas. Los
 /// ejecutables se colocan al final: una instalación a medias no cuenta.
@@ -3092,12 +3092,5 @@ mod ffmpeg_tests {
         let installed = dir.join("ffmpeg.exe").exists();
         let _ = std::fs::remove_dir_all(&dir);
         assert!(result.is_err() && !installed);
-    }
-
-    #[test]
-    fn finds_the_checksum_of_the_exact_file() {
-        let list = "AA11  other-ffmpeg.zip\nBB22 *ffmpeg.zip\n";
-        assert_eq!(checksum_for(list, "ffmpeg.zip").as_deref(), Some("bb22"));
-        assert_eq!(checksum_for(list, "missing.zip"), None);
     }
 }

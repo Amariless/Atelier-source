@@ -3925,7 +3925,7 @@ mod backup_tests {
     use super::*;
 
     fn make_mp3(path: &Path, title: &str) {
-        let st = std::process::Command::new("ffmpeg")
+        let st = crate::hostenv::std_command("ffmpeg")
             .args(["-v", "quiet", "-y", "-f", "lavfi", "-i", "anullsrc=r=22050:cl=mono", "-t", "10",
                    "-metadata", &format!("title={title}"), "-metadata", "artist=Original"])
             .arg(path).status();

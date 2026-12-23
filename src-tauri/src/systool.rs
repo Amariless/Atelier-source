@@ -176,7 +176,7 @@ use crate::macos::gpu_snapshot;
 
 #[cfg(target_os = "linux")]
 async fn gpu_snapshot() -> (Option<f32>, Option<String>) {
-    let out = tokio::process::Command::new("nvidia-smi")
+    let out = crate::hostenv::tokio_command("nvidia-smi")
         .args(["--query-gpu=utilization.gpu,name", "--format=csv,noheader,nounits"])
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -405,20 +405,12 @@ mod ddcci {
 #[cfg(target_os = "linux")]
 mod linux_brightness {
     use std::process::Stdio;
-    use tokio::process::Command;
 
     /// Los pedidos a ddcutil se serializan: I2C es lento y frágil.
     static DDC_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
     async fn which(bin: &str) -> bool {
-        Command::new("which")
-            .arg(bin)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .await
-            .map(|s| s.success())
-            .unwrap_or(false)
+        crate::hostenv::on_path(bin).is_some()
     }
 
     /// Lista las carpetas de /sys/class/backlight -- panel interno de
@@ -465,7 +457,7 @@ mod linux_brightness {
     /// resumido reporta como "Invalid display" monitores que en realidad
     /// responden bien a getvcp/setvcp, ver comentario de sys_list_monitors).
     async fn detect() -> Vec<(String, String)> {
-        let out = Command::new("ddcutil")
+        let out = crate::hostenv::tokio_command("ddcutil")
             .args(["detect"])
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -504,7 +496,7 @@ mod linux_brightness {
             if attempt > 0 {
                 tokio::time::sleep(std::time::Duration::from_millis(150)).await;
             }
-            let out = Command::new("ddcutil")
+            let out = crate::hostenv::tokio_command("ddcutil")
                 .args(["getvcp", "10", "--brief", "--bus", bus])
                 .stdout(Stdio::piped())
                 .stderr(Stdio::null())
@@ -549,7 +541,7 @@ mod linux_brightness {
             if attempt > 0 {
                 tokio::time::sleep(std::time::Duration::from_millis(150)).await;
             }
-            let status = Command::new("ddcutil")
+            let status = crate::hostenv::tokio_command("ddcutil")
                 .args(["setvcp", "10", &pct.min(100).to_string(), "--bus", bus])
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
@@ -568,7 +560,7 @@ mod linux_brightness {
     /// Apaga el panel por DDC/CI, sin reintentos largos.
     pub async fn set_power(bus: &str, on: bool) {
         let _guard = DDC_LOCK.lock().await;
-        let _ = Command::new("ddcutil")
+        let _ = crate::hostenv::tokio_command("ddcutil")
             .args(["setvcp", "d6", if on { "1" } else { "5" }, "--bus", bus, "--noverify"])
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -1037,7 +1029,7 @@ fn apply_execution_state(awake: bool) {
     if awake {
         // Cada llamada relanza un inhibidor corto y retira el anterior: si
         // Atelier se cierra de golpe, el bloqueo caduca solo en un par de minutos.
-        let fresh = std::process::Command::new(INHIBIT.0)
+        let fresh = crate::hostenv::std_command(INHIBIT.0)
             .args(INHIBIT.1)
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
@@ -1383,7 +1375,7 @@ $cs = Get-CimInstance Win32_ComputerSystem
             .map(|v| v.trim_matches('"').to_string())
             .unwrap_or_else(|| "Linux".to_string());
 
-        let kernel = tokio::process::Command::new("uname")
+        let kernel = crate::hostenv::tokio_command("uname")
             .arg("-r")
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -1763,7 +1755,7 @@ struct GpuProcEntry {
 #[tauri::command]
 pub async fn sys_gpu_per_process() -> std::collections::HashMap<u32, f32> {
     let mut map = std::collections::HashMap::new();
-    let out = tokio::process::Command::new("nvidia-smi")
+    let out = crate::hostenv::tokio_command("nvidia-smi")
         .args(["pmon", "-c", "1", "-s", "u"])
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -1873,7 +1865,7 @@ pub fn sys_open_file_location(path: String) -> Result<(), String> {
     // método (y refleje un error en el código de salida si el servicio no
     // existe) -- sin esto, dbus-send devuelve éxito con solo haber podido
     // ENVIAR el mensaje, sin importar si algo del otro lado lo atendió.
-    let via_dbus = std::process::Command::new("dbus-send")
+    let via_dbus = crate::hostenv::std_command("dbus-send")
         .args([
             "--session",
             "--print-reply",
@@ -2997,17 +2989,9 @@ pub async fn sys_program_icon(icon_source: String) -> Option<String> {
 #[cfg(target_os = "linux")]
 mod linux_packages {
     use std::process::Stdio;
-    use tokio::process::Command;
 
     async fn which(bin: &str) -> bool {
-        Command::new("which")
-            .arg(bin)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .await
-            .map(|s| s.success())
-            .unwrap_or(false)
+        crate::hostenv::on_path(bin).is_some()
     }
 
     /// Detecta qué gestor de paquetes tiene esta distro -- alcanza con el
@@ -3031,7 +3015,7 @@ mod linux_packages {
         // info detallada. LC_ALL=C fuerza los nombres de campo en inglés
         // sin importar el idioma del sistema -- se parsea por nombre de
         // campo más abajo, no puede depender de la localización.
-        let out = Command::new("pacman")
+        let out = crate::hostenv::tokio_command("pacman")
             .args(["-Qei"])
             .env("LC_ALL", "C")
             .stdout(Stdio::piped())
@@ -3078,7 +3062,7 @@ mod linux_packages {
         }
         // -Rns elimina también dependencias huérfanas y configuración; la
         // interfaz confirma antes.
-        let status = Command::new("pkexec")
+        let status = crate::hostenv::tokio_command("pkexec")
             .args(["pacman", "-Rns", "--noconfirm", name])
             .status()
             .await
@@ -3279,7 +3263,7 @@ pub fn sys_delete_leftover(path: String) -> Result<(), String> {
 #[tauri::command]
 pub fn sys_schedule_shutdown(minutes: u32) -> Result<(), String> {
     let secs = minutes.saturating_mul(60);
-    let status = std::process::Command::new("shutdown")
+    let status = crate::hostenv::std_command("shutdown")
         .args(["/s", "/t", &secs.to_string()])
         .status()
         .map_err(|e| format!("No se pudo programar el apagado: {e}"))?;
@@ -3293,7 +3277,7 @@ pub fn sys_schedule_shutdown(minutes: u32) -> Result<(), String> {
 #[cfg(windows)]
 #[tauri::command]
 pub fn sys_cancel_shutdown() -> Result<(), String> {
-    let _ = std::process::Command::new("shutdown").arg("/a").status();
+    let _ = crate::hostenv::std_command("shutdown").arg("/a").status();
     Ok(())
 }
 
@@ -3315,7 +3299,7 @@ pub fn sys_cancel_shutdown() -> Result<(), String> {
 #[tauri::command]
 pub fn sys_schedule_shutdown(minutes: u32) -> Result<(), String> {
     let when = if minutes == 0 { "now".to_string() } else { format!("+{minutes}") };
-    let status = std::process::Command::new("shutdown")
+    let status = crate::hostenv::std_command("shutdown")
         .args(["-h", &when])
         .status()
         .map_err(|e| format!("No se pudo programar el apagado: {e}"))?;
@@ -3329,7 +3313,7 @@ pub fn sys_schedule_shutdown(minutes: u32) -> Result<(), String> {
 #[cfg(target_os = "linux")]
 #[tauri::command]
 pub fn sys_cancel_shutdown() -> Result<(), String> {
-    let _ = std::process::Command::new("shutdown").arg("-c").status();
+    let _ = crate::hostenv::std_command("shutdown").arg("-c").status();
     Ok(())
 }
 

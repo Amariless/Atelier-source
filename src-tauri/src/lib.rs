@@ -34,6 +34,8 @@ mod importer;
 mod rename;
 mod upscale;
 mod resize;
+mod fetch;
+mod hostenv;
 mod system_theme;
 
 /// Contador para darle un label único a cada mini-ventana de búsqueda que
@@ -669,6 +671,10 @@ fn open_url(url: String) -> Result<(), String> {
     if user_tools::xdg_open(&url).is_ok() {
         return Ok(());
     }
+    // En Linux, sin las rutas del AppImage, que el navegador heredaría.
+    #[cfg(target_os = "linux")]
+    return user_tools::xdg_open(&url).map_err(|e| e.to_string());
+    #[cfg(not(target_os = "linux"))]
     open::that_detached(url).map_err(|e| e.to_string())
 }
 

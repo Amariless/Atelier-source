@@ -1340,7 +1340,7 @@ fn run_quiet(mut cmd: Command) -> R<std::process::Output> {
 pub async fn pdf_ocr_languages() -> Vec<String> {
     tauri::async_runtime::spawn_blocking(|| {
         let Some(bin) = crate::engines::find("tesseract") else { return Vec::new() };
-        let mut cmd = Command::new(bin);
+        let mut cmd = crate::hostenv::std_command(bin);
         cmd.arg("--list-langs");
         let Ok(out) = run_quiet(cmd) else { return Vec::new() };
         String::from_utf8_lossy(&out.stdout)
@@ -1389,7 +1389,7 @@ fn ocr(app: Option<&AppHandle>, doc: &mut Document, path: &str, password: &str, 
                             let png = work.join(format!("p{i}.png"));
                             img.save(&png).map_err(|e| e.to_string())?;
                             let base = work.join(format!("t{i}"));
-                            let mut cmd = Command::new(bin);
+                            let mut cmd = crate::hostenv::std_command(bin);
                             cmd.arg(&png).arg(&base).args(["-l", &o.lang, "--dpi", "300", "-c", "textonly_pdf=1", "pdf"]);
                             cmd.env("OMP_THREAD_LIMIT", "1");
                             let res = run_quiet(cmd)?;
@@ -1455,7 +1455,7 @@ fn ocr(app: Option<&AppHandle>, doc: &mut Document, path: &str, password: &str, 
 
 fn ghostscript(input: &str, output: &str, extra: &[&str]) -> R<()> {
     let bin = crate::engines::find("ghostscript").ok_or("Ghostscript no está instalado")?;
-    let mut cmd = Command::new(bin);
+    let mut cmd = crate::hostenv::std_command(bin);
     cmd.args(["-sDEVICE=pdfwrite", "-dNOPAUSE", "-dBATCH", "-dQUIET", "-dSAFER"])
         .args(extra)
         .arg("-o")

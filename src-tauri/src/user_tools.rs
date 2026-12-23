@@ -455,6 +455,10 @@ pub(crate) fn appimage_env() -> (Vec<String>, Vec<(String, String)>) {
     };
     let mut rm: Vec<String> = ["APPDIR", "APPIMAGE", "ARGV0", "OWD"].iter().map(|s| s.to_string()).collect();
     let mut set = vec![];
+    // El lanzador fuerza un tema GTK que no es el del escritorio.
+    if std::env::var_os("APPIMAGE_GTK_THEME").is_some() {
+        rm.extend(["GTK_THEME".to_string(), "APPIMAGE_GTK_THEME".to_string()]);
+    }
     for (k, v) in std::env::vars() {
         if rm.contains(&k) || !v.contains(&appdir) {
             continue;
