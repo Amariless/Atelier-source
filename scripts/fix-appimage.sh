@@ -5,6 +5,9 @@
 # otra) y falla con "Could not create default EGL display: EGL_BAD_PARAMETER": la ventana abre en negro en
 # equipos con otro Mesa (reproducido en CachyOS con Mesa reciente). Sin ella usa la del sistema y funciona.
 #
+# De paso fija el "runtime" (lo que monta y arranca el AppImage): el estático de type2-runtime, con versión
+# y suma comprobadas. No necesita libfuse2, que las distros recientes ya no traen.
+#
 # Uso: scripts/fix-appimage.sh ruta/Atelier_x.y.z_amd64.AppImage
 # Sustituye el archivo, y falla si el resultado todavía lleva la biblioteca. No firma: de eso se encarga
 # scripts/release.sh, después, sobre el archivo ya arreglado.
@@ -14,6 +17,19 @@ APPIMAGE="$(readlink -f "${1:?uso: fix-appimage.sh archivo.AppImage}")"
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/tauri"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
+
+RUNTIME_VERSION=20251108
+RUNTIME_SHA256=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+RUNTIME="$CACHE/type2-runtime-$RUNTIME_VERSION-x86_64"
+RUNTIME_URL="https://github.com/AppImage/type2-runtime/releases/download/$RUNTIME_VERSION/runtime-x86_64"
+
+sum_ok() { echo "$RUNTIME_SHA256  $1" | sha256sum --check --status; }
+if ! { [ -f "$RUNTIME" ] && sum_ok "$RUNTIME"; }; then
+  mkdir -p "$CACHE"
+  curl -fsSL --retry 3 -o "$RUNTIME.part" "$RUNTIME_URL" || { echo "ERROR: no se pudo descargar $RUNTIME_URL" >&2; exit 1; }
+  sum_ok "$RUNTIME.part" || { rm -f "$RUNTIME.part"; echo "ERROR: el runtime descargado no tiene la suma esperada" >&2; exit 1; }
+  mv "$RUNTIME.part" "$RUNTIME"
+fi
 
 # appimagetool viene dentro del complemento que Tauri ya descargó para empaquetar.
 PLUGIN="$CACHE/linuxdeploy-plugin-appimage.AppImage"
@@ -30,10 +46,19 @@ EXTRACTED="$WORK/src/squashfs-root"
 
 find "$EXTRACTED" -name 'libwayland-client.so*' -print -delete
 
+# Textos de licencia de las bibliotecas que van dentro (donde hay dpkg, como en la compilación de GitHub).
+if command -v dpkg >/dev/null 2>&1; then
+  find "$EXTRACTED/usr/lib" -name '*.so*' -printf '*/%f\n' | sort -u | xargs -r dpkg -S 2>/dev/null |
+    sed 's|: /.*||' | tr ',' '\n' | sed 's/^ *//; s/:.*//' | sort -u |
+    while read -r pkg; do
+      if [ -f "/usr/share/doc/$pkg/copyright" ]; then
+        install -Dm644 "/usr/share/doc/$pkg/copyright" "$EXTRACTED/usr/share/doc/$pkg/copyright"
+      fi
+    done
+fi
+
 OUT="$WORK/nuevo.AppImage"
-# Se conserva el "runtime" del AppImage original (sus primeros bytes): así no se descarga nada.
-head -c "$("$APPIMAGE" --appimage-offset)" "$APPIMAGE" > "$WORK/runtime"
-ARCH=x86_64 "$TOOL" --runtime-file "$WORK/runtime" "$EXTRACTED" "$OUT" >/dev/null 2>&1
+ARCH=x86_64 "$TOOL" --runtime-file "$RUNTIME" "$EXTRACTED" "$OUT" >/dev/null 2>&1
 chmod +x "$OUT"
 
 # Comprobación: el resultado NO debe llevar libwayland-client y debe seguir siendo un AppImage.
@@ -43,6 +68,8 @@ if find "$CHECK/squashfs-root" -name 'libwayland-client.so*' | grep -q .; then
   echo "ERROR: el AppImage nuevo todavía lleva libwayland-client" >&2; exit 1
 fi
 [ -x "$CHECK/squashfs-root/AppRun" ] || { echo "ERROR: el AppImage nuevo no tiene AppRun" >&2; exit 1; }
+# Un runtime dinámico pediría libfuse2 al usuario.
+LC_ALL=C ldd "$OUT" 2>&1 | grep -qE "statically linked|not a dynamic executable" || { echo "ERROR: el runtime del AppImage no es estático" >&2; exit 1; }
 
 mv "$OUT" "$APPIMAGE"
-echo "AppImage sin libwayland-client: $APPIMAGE"
+echo "AppImage listo (sin libwayland-client, runtime estático $RUNTIME_VERSION): $APPIMAGE"

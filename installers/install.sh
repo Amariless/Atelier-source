@@ -152,11 +152,12 @@ chmod +x "$PART"
 mv -f "$PART" "$APPIMAGE"
 printf '%s\n' "$VERSION" > "$APP_DIR/version"
 
-# Los AppImage necesitan libfuse2. Si no está, el lanzador usa el modo que
-# extrae a una carpeta temporal (arranca más lento, pero funciona).
+# El AppImage monta su contenido con fusermount (FUSE 3 o 2; no pide libfuse2).
+# Si no está, el lanzador usa el modo que extrae a una carpeta temporal
+# (arranca más lento, pero funciona).
 cat > "$LAUNCHER" <<LAUNCH
 #!/bin/sh
-if ! { /sbin/ldconfig -p 2>/dev/null || ldconfig -p 2>/dev/null; } | grep -q 'libfuse\.so\.2'; then
+if ! command -v fusermount3 >/dev/null 2>&1 && ! command -v fusermount >/dev/null 2>&1; then
   export APPIMAGE_EXTRACT_AND_RUN=1
 fi
 exec "$APPIMAGE" "\$@"
@@ -187,14 +188,14 @@ case ":$PATH:" in
   *":$BIN_DIR:"*) ;;
   *) say "Aviso: $BIN_DIR no está en tu PATH. Agrégalo para poder escribir 'atelier' en la terminal." ;;
 esac
-if ! { /sbin/ldconfig -p 2>/dev/null || ldconfig -p 2>/dev/null; } | grep -q 'libfuse\.so\.2'; then
+if ! command -v fusermount3 >/dev/null 2>&1 && ! command -v fusermount >/dev/null 2>&1; then
   . /etc/os-release 2>/dev/null || true
   case "${ID:-} ${ID_LIKE:-}" in
-    *arch*) HINT="sudo pacman -S fuse2" ;;
-    *fedora*|*rhel*) HINT="sudo dnf install fuse-libs" ;;
-    *suse*) HINT="sudo zypper install libfuse2" ;;
-    *ubuntu*|*debian*) HINT="sudo apt install libfuse2 (en Ubuntu 24.04: libfuse2t64)" ;;
-    *) HINT="instala el paquete libfuse2 de tu distribución" ;;
+    *arch*) HINT="sudo pacman -S fuse3" ;;
+    *fedora*|*rhel*) HINT="sudo dnf install fuse3" ;;
+    *suse*) HINT="sudo zypper install fuse3" ;;
+    *ubuntu*|*debian*) HINT="sudo apt install fuse3" ;;
+    *) HINT="instala el paquete fuse3 de tu distribución" ;;
   esac
-  say "Nota: no se encontró libfuse2. Funciona igual, pero abre más lento. Para arreglarlo: $HINT"
+  say "Nota: no se encontró fusermount. Funciona igual, pero abre más lento. Para arreglarlo: $HINT"
 fi
