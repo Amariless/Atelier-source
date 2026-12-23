@@ -65,6 +65,8 @@
     "Actualizar desde {s1}": "Update from {s1}",
     "Más tarde": "Later",
     "Actualizar ahora": "Update now",
+    "Esta copia se instaló con un paquete. Descarga el nuevo de la página de versiones e instálalo.": "This copy was installed from a package. Download the new one from the releases page and install it.",
+    "Abrir la página": "Open the page",
     "Ocultar": "Hide",
     "Descargando…": "Downloading…",
     "Instalando…": "Installing…",

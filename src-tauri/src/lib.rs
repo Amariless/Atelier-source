@@ -579,7 +579,7 @@ async fn start_resizing(window: tauri::Window, direction: String) -> Result<(), 
 //  ACTUALIZACIONES
 // ══════════════════════════════════════════════════════
 // Compara la versión de esta build con la última release publicada en
-// Amariless/Atelier-releases (latest.json firmado, ver tauri.conf.json).
+// Amariless/Atelier (latest.json firmado, ver tauri.conf.json).
 // No mira ninguna carpeta local.
 
 #[derive(Serialize)]
@@ -589,6 +589,8 @@ struct UpdateInfo {
     version: Option<String>,
     notes: Option<String>,
     can_install: bool,
+    /// Instalada con .deb o .rpm: se actualiza instalando el paquete nuevo.
+    from_package: bool,
     /// Comando que instala la versión nueva desde una terminal.
     command: &'static str,
     terminal: &'static str,
@@ -596,9 +598,9 @@ struct UpdateInfo {
 
 fn update_command() -> (&'static str, &'static str) {
     #[cfg(not(windows))]
-    { ("curl -fsSL https://raw.githubusercontent.com/Amariless/Atelier-releases/main/install.sh | sh", "una terminal") }
+    { ("curl -fsSL https://raw.githubusercontent.com/Amariless/Atelier/main/install.sh | sh", "una terminal") }
     #[cfg(windows)]
-    { ("irm https://raw.githubusercontent.com/Amariless/Atelier-releases/main/install.ps1 | iex", "PowerShell") }
+    { ("irm https://raw.githubusercontent.com/Amariless/Atelier/main/install.ps1 | iex", "PowerShell") }
 }
 
 // En Linux el updater solo sabe reemplazar un AppImage en ejecución.
@@ -607,6 +609,11 @@ fn can_self_install() -> bool {
     { std::env::var_os("APPIMAGE").is_some() }
     #[cfg(not(target_os = "linux"))]
     { true }
+}
+
+// El comando de terminal pondría un AppImage al lado del paquete ya instalado.
+fn from_package() -> bool {
+    cfg!(target_os = "linux") && !can_self_install() && std::env::current_exe().is_ok_and(|exe| exe.starts_with("/usr"))
 }
 
 #[tauri::command]
@@ -627,6 +634,7 @@ async fn check_update(app: AppHandle) -> Result<UpdateInfo, String> {
         version: update.as_ref().map(|u| u.version.clone()),
         notes: update.as_ref().and_then(|u| u.body.clone()),
         can_install: can_self_install(),
+        from_package: from_package(),
     })
 }
 
@@ -667,10 +675,6 @@ async fn install_update(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 fn open_url(url: String) -> Result<(), String> {
-    #[cfg(target_os = "linux")]
-    if user_tools::xdg_open(&url).is_ok() {
-        return Ok(());
-    }
     // En Linux, sin las rutas del AppImage, que el navegador heredaría.
     #[cfg(target_os = "linux")]
     return user_tools::xdg_open(&url).map_err(|e| e.to_string());

@@ -719,9 +719,23 @@ function _resetUpdateBtn() {
 // reemplazarse sola; el comando de terminal queda como alternativa.
 function _showUpdate(info, automatic = false) {
     _announcedVersion = info.version;
+    const title = `Atelier ${info.version} disponible`;
+    if (info.from_package) {
+        window.AtelierDialog.open({
+            title,
+            text: [
+                [`Tienes la ${info.current}.`, info.notes].filter(Boolean).join(" "),
+                "Esta copia se instaló con un paquete. Descarga el nuevo de la página de versiones e instálalo.",
+            ],
+            closeLabel: "Más tarde",
+            focusClose: automatic,
+            actions: [{ label: "Abrir la página", primary: true, run: () => invoke("open_url", { url: "https://github.com/Amariless/Atelier/releases/latest" }).catch(e => { const id = window.AtelierNotify?.push(""); window.AtelierNotify?.update(id, String(e), "error"); }) }],
+        });
+        return;
+    }
     const self = info.can_install;
     window.AtelierDialog.open({
-        title: `Atelier ${info.version} disponible`,
+        title,
         text: [
             [`Tienes la ${info.current}.`, info.notes].filter(Boolean).join(" "),
             self ? "Se descarga, se instala y la app se reinicia sola."
