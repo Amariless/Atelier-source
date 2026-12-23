@@ -446,7 +446,7 @@
                 <div class="stg-field-row">
                     <div class="stg-field">
                         <select class="stg-select" id="stg-gen-language">
-                            <option value="auto" ${window.AtelierI18n.choice === "auto" ? "selected" : ""}>Como el sistema</option>
+                            <option value="auto" ${window.AtelierI18n.choice === "auto" ? "selected" : ""}>${window.AtelierI18n.t("Automático")} (${window.AtelierI18n.autoName})</option>
                             ${Object.entries(window.AtelierI18n.languages).map(([code, name]) =>
                                 `<option value="${code}" translate="no" ${window.AtelierI18n.choice === code ? "selected" : ""}>${name}</option>`).join("")}
                         </select>

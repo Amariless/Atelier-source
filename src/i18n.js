@@ -22,9 +22,9 @@
     const languages = read("lang/languages.json") || { es: "Español" };
     const system = (navigator.language || "es").slice(0, 2).toLowerCase();
     const choice = stored();
-    let lang = choice !== "auto" && languages[choice] ? choice
-        : languages[system] ? system
-        : languages.en ? "en" : "es";
+    // Lo que usaría "Automático": el idioma del sistema si está, y si no, inglés.
+    const auto = languages[system] ? system : languages.en ? "en" : "es";
+    let lang = choice !== "auto" && languages[choice] ? choice : auto;
     const data = lang === "es" ? null : read(`lang/${lang}.json`);
     if (!data) lang = "es";
 
@@ -32,6 +32,7 @@
         lang,
         choice,
         languages,
+        autoName: languages[auto] || "Español",
         locale: data?._meta?.locale || "es-CO",
         strings: data?.strings || {},
         missing: new Set(),

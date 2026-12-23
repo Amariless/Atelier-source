@@ -138,7 +138,7 @@ function stepLook() {
         html: `<p class="wl-lead">Un taller de herramientas para tu equipo: música, archivos, PDF y más. Todo ocurre aquí, sin cuentas.</p>
             <div class="wl-field"><label for="wl-lang">Idioma</label>
                 <select class="ui-inp" id="wl-lang">
-                    <option value="auto"${I18n.choice === "auto" ? " selected" : ""}>${esc(t("Como el sistema"))}</option>
+                    <option value="auto"${I18n.choice === "auto" ? " selected" : ""}>${esc(t("Automático"))} (${esc(I18n.autoName)})</option>
                     ${Object.entries(I18n.languages).map(([c, n]) => `<option value="${c}" translate="no"${I18n.choice === c ? " selected" : ""}>${esc(n)}</option>`).join("")}
                 </select>
                 <small>Cambia al instante.</small></div>
