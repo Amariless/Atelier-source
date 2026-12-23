@@ -2,7 +2,7 @@
 name = "atelier"
 version = "0.1.7"
 description = "Herramientas de escritorio"
-authors = ["Alejo"]
+authors = ["Amariless"]
 edition = "2021"
 
 [lib]

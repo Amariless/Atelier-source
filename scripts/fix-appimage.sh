@@ -3,7 +3,7 @@
 #
 # Por qué: con libwayland-client.so.0 dentro, WebKitGTK usa SU copia con el Mesa/EGL del sistema (que espera
 # otra) y falla con "Could not create default EGL display: EGL_BAD_PARAMETER": la ventana abre en negro en
-# equipos con otro Mesa (probado en Linux Mint 22). Sin ella usa la del sistema y funciona.
+# equipos con otro Mesa (reproducido en CachyOS con Mesa reciente). Sin ella usa la del sistema y funciona.
 #
 # Uso: scripts/fix-appimage.sh ruta/Atelier_x.y.z_amd64.AppImage
 # Sustituye el archivo, y falla si el resultado todavía lleva la biblioteca. No firma: de eso se encarga
