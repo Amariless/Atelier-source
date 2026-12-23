@@ -207,6 +207,12 @@ window.AtelierTabs = {
     },
 };
 
+// El pellizco del touchpad y Ctrl + rueda acercan toda la página en el webview:
+// en una app de escritorio rompe el diseño y no hay cómo volver. Las herramientas
+// que acercan algo (el visor de PDF, el lienzo) lo hacen con sus propios controles.
+addEventListener("wheel", e => { if (e.ctrlKey) e.preventDefault(); }, { passive: false, capture: true });
+for (const type of ["gesturestart", "gesturechange", "gestureend"]) addEventListener(type, e => e.preventDefault());
+
 // ════════════════════════════════════════════════════════
 //  SISTEMA DE RENDERERS
 // ════════════════════════════════════════════════════════
