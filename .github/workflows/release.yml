@@ -60,7 +60,14 @@ jobs:
           sudo apt-get update
           # Los plugins de GStreamer van dentro del AppImage: sin ellos no suena nada.
           sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev \
-            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav gstreamer1.0-pulseaudio gstreamer1.0-alsa
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav gstreamer1.0-pulseaudio gstreamer1.0-alsa nasm
+
+      # FFmpeg reducida para el AppImage (scripts/ffmpeg-minimal.sh): se compila una vez y se guarda.
+      - uses: actions/cache@v4
+        if: runner.os == 'Linux'
+        with:
+          path: ~/.cache/tauri/ffmpeg-min
+          key: ffmpeg-min-${{ matrix.name }}-${{ hashFiles('scripts/ffmpeg-minimal.sh') }}
 
       - name: Quitar datos personales
         shell: bash

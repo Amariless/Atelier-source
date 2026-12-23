@@ -34,11 +34,13 @@ Rust crates and their licenses are listed in `src-tauri/Cargo.lock`.
 
 The Linux AppImage also carries unmodified libraries from Ubuntu 22.04, so that
 audio and video previews work on any distribution: WebKitGTK, GTK and GStreamer
-(LGPL and others), and FFmpeg with x264, x265, Xvid, Rubber Band, vid.stab and
-ZVBI, which are GPL. Their license texts are inside the AppImage under
+(LGPL and others). Their license texts are inside the AppImage under
 `usr/share/doc/`, and their source code is in the Ubuntu archive
-(https://launchpad.net/ubuntu/jammy/+source/ffmpeg and the matching pages for
-each package).
+(https://launchpad.net/ubuntu/jammy).
+
+Its FFmpeg libraries are built from the FFmpeg 4.4.8 release with decoders only
+(`scripts/ffmpeg-minimal.sh` has the exact options), under LGPL 2.1 or later.
+Source: https://ffmpeg.org/releases/ffmpeg-4.4.8.tar.xz
 
 The AppImage starts with the runtime from
 https://github.com/AppImage/type2-runtime (MIT, with libfuse under LGPL 2.1 and

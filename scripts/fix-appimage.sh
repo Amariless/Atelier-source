@@ -46,9 +46,19 @@ EXTRACTED="$WORK/src/squashfs-root"
 
 find "$EXTRACTED" -name 'libwayland-client.so*' -print -delete
 
+# La FFmpeg de Ubuntu se cambia por una solo con decodificadores (ver ffmpeg-minimal.sh). Solo en
+# compilaciones sobre Ubuntu 22.04, que llevan FFmpeg 4.4.
+if [ -f "$EXTRACTED/usr/lib/libavcodec.so.58" ]; then
+  SCRIPTS="$(dirname "$(readlink -f "$0")")"
+  FFMPEG="${FFMPEG_DIR:-$CACHE/ffmpeg-min}"
+  "$SCRIPTS/ffmpeg-minimal.sh" "$FFMPEG"
+  python3 -I "$SCRIPTS/appimage-ffmpeg.py" "$EXTRACTED" "$FFMPEG"
+  install -Dm644 "$FFMPEG/COPYING.LGPLv2.1" "$EXTRACTED/usr/share/doc/ffmpeg/COPYING.LGPLv2.1"
+fi
+
 # Textos de licencia de las bibliotecas que van dentro (donde hay dpkg, como en la compilación de GitHub).
 if command -v dpkg >/dev/null 2>&1; then
-  find "$EXTRACTED/usr/lib" -name '*.so*' -printf '*/%f\n' | sort -u | xargs -r dpkg -S 2>/dev/null |
+  find "$EXTRACTED/usr/lib" -name '*.so*' ! -name 'libavcodec.so*' ! -name 'libavformat.so*' ! -name 'libavutil.so*' ! -name 'libavfilter.so*' ! -name 'libsw*' -printf '*/%f\n' | sort -u | { xargs -r dpkg -S 2>/dev/null || true; } |
     sed 's|: /.*||' | tr ',' '\n' | sed 's/^ *//; s/:.*//' | sort -u |
     while read -r pkg; do
       if [ -f "/usr/share/doc/$pkg/copyright" ]; then
