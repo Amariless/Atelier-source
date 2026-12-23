@@ -479,7 +479,7 @@ async function askToReview() {
     filter = "review";
     paint();
     const parts = [c.review && `Dudosas: ${c.review}`, c.missing && `No encontradas: ${c.missing}`].filter(Boolean).map(t).join(" · ");
-    window.AlejoNotify?.push(`${t("Importación terminada. Faltan por revisar.")} ${parts}`);
+    window.AtelierNotify?.push(`${t("Importación terminada. Faltan por revisar.")} ${parts}`);
     if (!root.offsetParent || document.querySelector("dialog[open]")) return;
     await UI.dialog({
         title: "Faltan canciones por revisar",

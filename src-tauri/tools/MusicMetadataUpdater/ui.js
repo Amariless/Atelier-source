@@ -771,10 +771,10 @@ registerRenderer("metadata", {
 
         if (!isOnActualizarTab()) {
             if (updateErr) {
-                window.AlejoNotify?.push(`Error actualizando metadatos: ${updateErr.message || updateErr}`);
+                window.AtelierNotify?.push(`Error actualizando metadatos: ${updateErr.message || updateErr}`);
             } else {
                 const updated = q("#cnt-updated")?.textContent || "0";
-                window.AlejoNotify?.push(`Actualización de metadatos terminada: ${updated} actualizada(s)`);
+                window.AtelierNotify?.push(`Actualización de metadatos terminada: ${updated} actualizada(s)`);
             }
         }
 
@@ -1753,7 +1753,7 @@ async function openCoverPicker(song, stillWanted = () => true) {
     const title = song.title || (song.file || "").replace(/\.[^.]+$/, "");
     if (!artist && !title) return;
 
-    const notifId = window.AlejoNotify?.push(`Buscando portadas de "${title}"…`);
+    const notifId = window.AtelierNotify?.push(`Buscando portadas de "${title}"…`);
     let candidates = [];
     try {
         candidates = (await invoke("find_cover_candidates", { artist, title })) || [];
@@ -1761,18 +1761,18 @@ async function openCoverPicker(song, stillWanted = () => true) {
         candidates = [];
     }
     if (!stillWanted()) {
-        window.AlejoNotify?.update(notifId, `Búsqueda de portadas de "${title}" descartada`, "success");
+        window.AtelierNotify?.update(notifId, `Búsqueda de portadas de "${title}" descartada`, "success");
         return;
     }
 
     if (!candidates.length) {
         // Google Imágenes: la imagen elegida se puede copiar y pegar en el modal
         // de portada.
-        window.AlejoNotify?.update(notifId, `Ninguna fuente tenía portada de "${title}": buscando en Google Imágenes`, "error");
+        window.AtelierNotify?.update(notifId, `Ninguna fuente tenía portada de "${title}": buscando en Google Imágenes`, "error");
         openGoogleImagesSearch(song);
         return;
     }
-    window.AlejoNotify?.update(notifId, `${candidates.length} portada(s) encontradas para "${title}"`, "success");
+    window.AtelierNotify?.update(notifId, `${candidates.length} portada(s) encontradas para "${title}"`, "success");
     showCoverPicker(song, candidates);
 }
 
@@ -2024,13 +2024,13 @@ async function openMetadataSearch(song, field) {
     const title = song.title || (song.file || "").replace(/\.[^.]+$/, "");
     if (!artist && !title) return;
 
-    const notifId = window.AlejoNotify?.push(`Buscando información de "${title}"…`);
+    const notifId = window.AtelierNotify?.push(`Buscando información de "${title}"…`);
     try {
         const res = await invoke("find_metadata_page", { artist, title, field });
-        window.AlejoNotify?.update(notifId, `${res.source}: ${artist} - ${title}`, "success");
+        window.AtelierNotify?.update(notifId, `${res.source}: ${artist} - ${title}`, "success");
         invoke("open_mini_browser", { url: res.url, title: `${res.source} - ${artist || title}` }).catch(() => {});
     } catch (e) {
-        window.AlejoNotify?.update(notifId, e?.message || e || `No se encontró información de "${title}"`, "error");
+        window.AtelierNotify?.update(notifId, e?.message || e || `No se encontró información de "${title}"`, "error");
     }
 }
 
@@ -2040,13 +2040,13 @@ async function openLyricsSearch(song) {
     const title = song.title || (song.file || "").replace(/\.[^.]+$/, "");
     if (!artist && !title) return;
 
-    const notifId = window.AlejoNotify?.push(`Buscando letra de "${title}"…`);
+    const notifId = window.AtelierNotify?.push(`Buscando letra de "${title}"…`);
     try {
         const res = await invoke("find_lyrics_page", { artist, title });
-        window.AlejoNotify?.update(notifId, `${res.source}: ${title}`, "success");
+        window.AtelierNotify?.update(notifId, `${res.source}: ${title}`, "success");
         invoke("open_mini_browser", { url: res.url, title: `${res.source}: Letra de ${title}` }).catch(() => {});
     } catch (e) {
-        window.AlejoNotify?.update(notifId, e?.message || e || `No se encontró la letra de "${title}"`, "error");
+        window.AtelierNotify?.update(notifId, e?.message || e || `No se encontró la letra de "${title}"`, "error");
     }
 }
 
@@ -2082,22 +2082,22 @@ async function openAlternateSource(song, field) {
         const artist = song.artist || "";
         const title = song.title || (song.file || "").replace(/\.[^.]+$/, "");
         const label = artist ? `${artist} - ${title}` : title;
-        const notifId = window.AlejoNotify ? window.AlejoNotify.push(`Buscando páginas alternativas de "${label}"…`) : null;
+        const notifId = window.AtelierNotify ? window.AtelierNotify.push(`Buscando páginas alternativas de "${label}"…`) : null;
         try {
             list = (field === "letra" || field === "lyrics")
                 ? await invoke("find_lyrics_page_all", { artist, title })
                 : await invoke("find_metadata_page_all", { artist, title, field });
             list = list || [];
             _altSourceCache.set(key, list);
-            if (notifId && window.AlejoNotify) {
-                window.AlejoNotify.update(notifId, list.length
+            if (notifId && window.AtelierNotify) {
+                window.AtelierNotify.update(notifId, list.length
                     ? `${list.length} página(s) alternativa(s) para "${label}"`
                     : `Sin alternativas para "${label}"`, "success");
             }
         } catch (e) {
             list = [];
-            if (notifId && window.AlejoNotify) {
-                window.AlejoNotify.update(notifId, e?.message || e || `No se encontraron alternativas para "${label}"`, "error");
+            if (notifId && window.AtelierNotify) {
+                window.AtelierNotify.update(notifId, e?.message || e || `No se encontraron alternativas para "${label}"`, "error");
             }
         }
     }
@@ -2461,7 +2461,7 @@ async function openSongPicker(song, btn) {
     // El botón queda deshabilitado mientras dura la búsqueda.
     const originalLabel = btn ? btn.textContent : null;
     if (btn) { btn.disabled = true; btn.textContent = "Buscando…"; }
-    const notifId = window.AlejoNotify?.push(`Buscando fuentes de "${song.title}"…`);
+    const notifId = window.AtelierNotify?.push(`Buscando fuentes de "${song.title}"…`);
     let candidates = [];
     try {
         candidates = (await invoke("dl_find_song_candidates", {
@@ -2474,10 +2474,10 @@ async function openSongPicker(song, btn) {
     }
     if (btn) { btn.disabled = false; btn.textContent = originalLabel; }
     if (!candidates.length) {
-        window.AlejoNotify?.update(notifId, `No se encontró ninguna fuente en línea para "${song.title}"`, "error");
+        window.AtelierNotify?.update(notifId, `No se encontró ninguna fuente en línea para "${song.title}"`, "error");
         return "no-candidates";
     }
-    window.AlejoNotify?.update(notifId, `${candidates.length} fuente(s) encontradas para "${song.title}"`, "success");
+    window.AtelierNotify?.update(notifId, `${candidates.length} fuente(s) encontradas para "${song.title}"`, "success");
     return showSongPicker(song, candidates);
 }
 

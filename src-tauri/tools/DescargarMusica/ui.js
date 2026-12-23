@@ -109,7 +109,7 @@ function destinationMenu() {
     });
     items.push({
         label: "Abrir la carpeta actual", icon: "external",
-        run: () => invoke("open_url", { url: downloadTarget() || S.systemFolder }).catch((e) => window.AlejoNotify?.push(`No se pudo abrir la carpeta: ${e}`)),
+        run: () => invoke("open_url", { url: downloadTarget() || S.systemFolder }).catch((e) => window.AtelierNotify?.push(`No se pudo abrir la carpeta: ${e}`)),
     });
     return { title: "Destino de las descargas", items };
 }
@@ -131,7 +131,7 @@ async function setDestination({ direct = false, folder }) {
         Object.assign(cfg, { direct_download: S.directDownload, download_folder: S.customFolder, recent_folder: S.recentFolder });
         await invoke("fs_write_file", { path, data: Array.from(new TextEncoder().encode(JSON.stringify(cfg, null, 2))) });
     } catch (e) {
-        window.AlejoNotify?.push(`El destino cambió, pero no se pudo guardar: ${e}`);
+        window.AtelierNotify?.push(`El destino cambió, pero no se pudo guardar: ${e}`);
     }
 }
 
@@ -1143,9 +1143,9 @@ async function writePlaylistFile(name, songs) {
             lists: [{ name: name || "Playlist", entries: done.map(s => ({ path: s.file_path, title: s.title, duration: 0 })) }],
             formats,
         });
-        window.AlejoNotify?.push(`Lista "${name || "Playlist"}" guardada en la carpeta Listas`);
+        window.AtelierNotify?.push(`Lista "${name || "Playlist"}" guardada en la carpeta Listas`);
     } catch (e) {
-        window.AlejoNotify?.push(`No se pudo crear la lista: ${e}`);
+        window.AtelierNotify?.push(`No se pudo crear la lista: ${e}`);
     }
 }
 
@@ -1411,7 +1411,7 @@ function finalizeCardDone(cardIdx, filePath, sourceUrl) {
     // está mirando esta pestaña, la card recién actualizada ahí mismo ya
     // se lo muestra, no hace falta un toast aparte.
     if (entry && !isOnDescargarTab()) {
-        window.AlejoNotify?.push(`Se descargó "${songLabel(entry)}"`);
+        window.AtelierNotify?.push(`Se descargó "${songLabel(entry)}"`);
     }
 }
 
@@ -1494,7 +1494,7 @@ function handleProgressMsg(msg) {
             if (!isOnDescargarTab()) {
                 const entry = S.singles[cardIdx];
                 const label = entry ? songLabel(entry) : "una canción";
-                window.AlejoNotify?.push(`Falló la descarga de "${label}"`);
+                window.AtelierNotify?.push(`Falló la descarga de "${label}"`);
             }
         }
     }
@@ -1900,7 +1900,7 @@ function doDownloadPlaylist() {
         // lote (no una por canción, sería spam), y solo si no estás
         // mirando esta pestaña.
         if (!isOnDescargarTab()) {
-            window.AlejoNotify?.push(`Se terminó de descargar la playlist "${S.playlistTitle || "seleccionada"}" (${toDownload.length} canción(es))`);
+            window.AtelierNotify?.push(`Se terminó de descargar la playlist "${S.playlistTitle || "seleccionada"}" (${toDownload.length} canción(es))`);
         }
         drainDownloadQueue();
     }).catch(err => {
@@ -1922,7 +1922,7 @@ function doDownloadPlaylist() {
 
 // ── API para otras herramientas ──
 // API para que otras herramientas (Explorar) envíen descargas aquí.
-window.AlejoDownloaderAPI = {
+window.AtelierDownloaderAPI = {
     // entry: { title, title_raw?, channel, url, duration?, thumbnail_url? }.
     // Pasa por dl_fetch_info como el flujo normal. Devuelve Promise<boolean>:
     // false si falla o se descarta por duplicada.

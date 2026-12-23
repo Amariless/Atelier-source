@@ -25,7 +25,7 @@ registerRenderer("musichub", {
         const imPanel = area.querySelector("#mh-panel-import");
 
         // Descargar arranca montado de una -- es la pestaña por defecto, y
-        // además window.AlejoDownloaderAPI (ver ui.js) tiene que estar
+        // además window.AtelierDownloaderAPI (ver ui.js) tiene que estar
         // listo para cuando Explorar mande una descarga, aunque el usuario
         // todavía no haya entrado a esa pestaña ni una vez.
         getRenderer("downloader").render(tool, dlPanel);

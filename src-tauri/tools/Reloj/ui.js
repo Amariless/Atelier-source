@@ -1111,7 +1111,7 @@ const RelojRenderer = {
         // mirando), esto avisa en el panel lateral -- pero solo si no
         // estás ya mirando esta herramienta.
         if (!isOnRelojTab()) {
-            window.AlejoNotify?.push(endedPhase === "work" ? "Pomodoro: ¡hora de descansar!" : "Pomodoro: ¡hora de volver al trabajo!");
+            window.AtelierNotify?.push(endedPhase === "work" ? "Pomodoro: ¡hora de descansar!" : "Pomodoro: ¡hora de volver al trabajo!");
         }
 
         const d = q("#pomo-display");
@@ -1132,7 +1132,7 @@ const RelojRenderer = {
         sendDesktopNotification("¡Tiempo cumplido!", "El temporizador de Atelier llegó a cero.");
         // Ídem pomodoro más arriba -- panel lateral aparte del toast de escritorio, solo si
         // no estás mirando esta herramienta.
-        if (!isOnRelojTab()) window.AlejoNotify?.push("Temporizador: ¡tiempo cumplido!");
+        if (!isOnRelojTab()) window.AtelierNotify?.push("Temporizador: ¡tiempo cumplido!");
         const d = q("#pomo-display");
         r._startNegCount(d);
         q("#pomo-start").disabled = true;

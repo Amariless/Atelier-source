@@ -180,9 +180,9 @@ async function refreshAll() {
                     const wasSyncing = prevState === "syncing" || prevState === "scanning";
                     const knownGoodStates = ["idle", "syncing", "scanning"];
                     if (wasSyncing && curState === "idle") {
-                        window.AlejoNotify?.push(`"${label}" terminó de sincronizar`);
+                        window.AtelierNotify?.push(`"${label}" terminó de sincronizar`);
                     } else if (!knownGoodStates.includes(curState)) {
-                        window.AlejoNotify?.push(`Error sincronizando "${label}": ${curState}`);
+                        window.AtelierNotify?.push(`Error sincronizando "${label}": ${curState}`);
                     }
                 });
             }

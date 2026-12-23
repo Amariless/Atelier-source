@@ -373,10 +373,10 @@ async function onDownloadClick(btn, s) {
     // sin necesidad de limpiar nada aquí.
     btn.innerHTML = '<span class="ex-btn-spinner"></span>';
     const label = s.artist ? `${s.artist} - ${s.title}` : s.title;
-    const notifId = window.AlejoNotify ? window.AlejoNotify.push(`Descargando ${label}`) : null;
+    const notifId = window.AtelierNotify ? window.AtelierNotify.push(`Descargando ${label}`) : null;
     try {
-        if (!window.AlejoDownloaderAPI) throw new Error("Audio Downloader no disponible");
-        const ok = await window.AlejoDownloaderAPI.downloadFromExternal({
+        if (!window.AtelierDownloaderAPI) throw new Error("Audio Downloader no disponible");
+        const ok = await window.AtelierDownloaderAPI.downloadFromExternal({
             title:         label,
             title_raw:     s.title,
             channel:       s.artist,
@@ -388,12 +388,12 @@ async function onDownloadClick(btn, s) {
         btn.innerHTML = AtelierIcons.svg("check");
         btn.classList.add("done");
         btn.title = "Descargada: mírala en Audio Downloader";
-        if (notifId && window.AlejoNotify) window.AlejoNotify.update(notifId, `Se descargó ${label}`, "success");
+        if (notifId && window.AtelierNotify) window.AtelierNotify.update(notifId, `Se descargó ${label}`, "success");
     } catch (e) {
         btn.disabled = false;
         btn.innerHTML = idleHtml;
-        if (notifId && window.AlejoNotify) {
-            window.AlejoNotify.update(notifId, `Falló la descarga de ${label}`, "error", () => onDownloadClick(btn, s));
+        if (notifId && window.AtelierNotify) {
+            window.AtelierNotify.update(notifId, `Falló la descarga de ${label}`, "error", () => onDownloadClick(btn, s));
         }
     }
 }

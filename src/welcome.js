@@ -342,7 +342,7 @@ async function finish() {
     close();
     try { await window.AtelierReloadTools?.(); } catch (e) { /* la lista se vuelve a leer al reiniciar */ }
     if (failed.length) {
-        const n = window.AlejoNotify;
+        const n = window.AtelierNotify;
         n?.update(n.push("Cambiando herramientas…"), t(`No se pudo cambiar: ${failed.join("; ")}`), "error");
     }
 }

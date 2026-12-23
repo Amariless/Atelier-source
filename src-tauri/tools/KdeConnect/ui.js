@@ -75,7 +75,7 @@ async function install(button, dialog) {
         const finished = await invoke("kc_install");
         dialog.close();
         if (finished) await start();
-        else window.AlejoNotify?.push("Sigue los pasos de la instalación y luego pulsa «Buscar de nuevo».");
+        else window.AtelierNotify?.push("Sigue los pasos de la instalación y luego pulsa «Buscar de nuevo».");
     } catch (e) {
         button.disabled = false;
         button.textContent = label;

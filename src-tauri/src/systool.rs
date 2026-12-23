@@ -907,7 +907,7 @@ mod magfx {
     static MAG_TX: once_cell::sync::Lazy<std::sync::mpsc::Sender<MagCommand>> = once_cell::sync::Lazy::new(|| {
         let (tx, rx) = std::sync::mpsc::channel::<MagCommand>();
         std::thread::Builder::new()
-            .name("alejo-magnification".to_string())
+            .name("atelier-magnification".to_string())
             .spawn(move || {
                 let init_ok = unsafe { MagInitialize() != 0 };
                 for cmd in rx {

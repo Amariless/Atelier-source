@@ -33,8 +33,8 @@
             writeText: (path, text) => invoke("fs_write_file", { path, data: Array.from(new TextEncoder().encode(String(text))) }),
             open: (target) => invoke("open_url", { url: String(target) }),
             notify(text) {
-                const n = window.AlejoNotify?.push(String(text));
-                window.AlejoNotify?.update(n, String(text), "success");
+                const n = window.AtelierNotify?.push(String(text));
+                window.AtelierNotify?.update(n, String(text), "success");
             },
             copy: (text) => window.AtelierClipboard.writeText(text),
             paste: () => window.AtelierClipboard.readText(),

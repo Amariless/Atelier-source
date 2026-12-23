@@ -25,7 +25,7 @@ const toolInputArea = document.getElementById("tool-input-area");
 const toolOutput    = document.getElementById("tool-output");
 
 // ── Notificaciones globales ──
-// Notificaciones globales (window.AlejoNotify): avisos breves de cualquier
+// Notificaciones globales (window.AtelierNotify): avisos breves de cualquier
 // herramienta sin tenerla abierta.
 (function () {
     const dot   = document.getElementById("global-notif-dot");
@@ -87,7 +87,7 @@ const toolOutput    = document.getElementById("tool-output");
         }
     }
 
-    window.AlejoNotify = {
+    window.AtelierNotify = {
         push(text) {
             const id = ++seq;
             notifs.push({ id, text, status: "pending", retry: null });
@@ -769,17 +769,17 @@ async function checkForUpdate(manual) {
     let nid = null;
     if (manual) {
         _updateBtn.disabled = true; _updateBtn.innerHTML = UPDATE_ICON_SPIN; _updateBtn.title = "Buscando...";
-        nid = window.AlejoNotify?.push("Buscando actualizaciones…");
+        nid = window.AtelierNotify?.push("Buscando actualizaciones…");
     }
     try {
         const info = await invoke("check_update");
         _pendingUpdate = info.available ? info : null;
         if (info.available && manual) {
-            window.AlejoNotify?.update(nid, `Versión ${info.version} disponible`, "success");
+            window.AtelierNotify?.update(nid, `Versión ${info.version} disponible`, "success");
             _resetUpdateBtn();
             _showUpdate(info);
         } else if (manual) {
-            window.AlejoNotify?.update(nid, `Atelier ya está al día (versión ${info.current})`, "success");
+            window.AtelierNotify?.update(nid, `Atelier ya está al día (versión ${info.current})`, "success");
             _updateBtn.innerHTML = UPDATE_ICON_CHECK;
             _updateBtn.title = `Ya está al día (versión ${info.current})`;
             setTimeout(_resetUpdateBtn, 2500);
@@ -792,7 +792,7 @@ async function checkForUpdate(manual) {
         }
     } catch (e) {
         if (manual) {
-            window.AlejoNotify?.update(nid, "No se pudo buscar actualizaciones: " + e, "error");
+            window.AtelierNotify?.update(nid, "No se pudo buscar actualizaciones: " + e, "error");
             _updateBtn.innerHTML = UPDATE_ICON_ERROR;
             _updateBtn.title = "No se pudo buscar actualizaciones: " + e;
             setTimeout(_resetUpdateBtn, 4000);

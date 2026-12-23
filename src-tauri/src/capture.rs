@@ -554,7 +554,7 @@ mod external_capture {
         let Some(grabber) = detect_grabber().await else {
             return Err("No se encontró ninguna herramienta de captura. Instala una: spectacle (KDE), gnome-screenshot (GNOME), grim y slurp (Sway, Hyprland), flameshot, maim o scrot".to_string());
         };
-        let tmp_path = super::temp_capture_path("alejo-cap");
+        let tmp_path = super::temp_capture_path("atelier-cap");
 
         // Si ya hay un código QR a la vista, se lee sin pedir que se seleccione.
         if mode == "qr" && grab_screen_to_file(grabber, &tmp_path).await {
@@ -615,7 +615,7 @@ mod external_capture {
     /// tolera mejor la imprecisión que pedir un solo píxel.
     pub async fn pick_color() -> Result<String, String> {
         let grabber = detect_grabber().await.ok_or("No se encontró ninguna herramienta de captura para elegir el color")?;
-        let path = super::temp_capture_path("alejo-colorpick");
+        let path = super::temp_capture_path("atelier-colorpick");
         if !grab_region_to_file(grabber, &path).await || !path.exists() {
             let _ = std::fs::remove_file(&path);
             return Err("Se canceló la selección".to_string());
@@ -757,7 +757,7 @@ async fn ocr_recognize(img: image::RgbaImage) -> Result<String, String> {
     } else {
         image::imageops::resize(&img, (w as f32 * factor) as u32, (h as f32 * factor) as u32, image::imageops::FilterType::CatmullRom)
     };
-    let tmp_path = temp_capture_path("alejo-ocr");
+    let tmp_path = temp_capture_path("atelier-textcap");
     img.save(&tmp_path).map_err(|e| e.to_string())?;
     let path_str = tmp_path.to_string_lossy().replace('\'', "''");
 

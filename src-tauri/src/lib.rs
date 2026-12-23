@@ -717,8 +717,8 @@ fn disable_webview_autofill(_win: &tauri::WebviewWindow) {}
 // En las mini ventanas, copiar deja solo el texto, sin enlaces ni publicidad.
 const MINI_BROWSER_INIT_SCRIPT: &str = r#"
 (function() {
-  if (window.__alejoMiniBrowserInit) return;
-  window.__alejoMiniBrowserInit = true;
+  if (window.__atelierMiniBrowserInit) return;
+  window.__atelierMiniBrowserInit = true;
 
   function addStyle(css) {
     try {
@@ -801,10 +801,10 @@ const MINI_BROWSER_INIT_SCRIPT: &str = r#"
   }
 
   function addCopyButton() {
-    if (document.getElementById('__alejo_copy_btn')) return;
+    if (document.getElementById('__atelier_copy_btn')) return;
     if (!document.body) return;
     var btn = document.createElement('button');
-    btn.id = '__alejo_copy_btn';
+    btn.id = '__atelier_copy_btn';
     btn.type = 'button';
     btn.textContent = 'Copiar texto limpio';
     btn.style.cssText = 'position:fixed;bottom:14px;right:14px;z-index:2147483647;'
