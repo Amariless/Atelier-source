@@ -852,7 +852,7 @@ fn save_image(img: &image::DynamicImage, out: &Path, ext: &str, quality: u8) -> 
         "ico" => {
             // Los íconos llegan a 256 x 256.
             let small = if img.width() > 256 || img.height() > 256 {
-                img.resize(256, 256, image::imageops::FilterType::Lanczos3)
+                crate::resize::resize_fit(img, 256, 256, crate::resize::Filter::Lanczos3)
             } else {
                 img.clone()
             };
@@ -877,7 +877,7 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> R<()> {
 fn resize_max(img: image::DynamicImage, max_side: Option<u32>) -> image::DynamicImage {
     match max_side {
         Some(m) if m >= 16 && img.width().max(img.height()) > m => {
-            img.resize(m, m, image::imageops::FilterType::Lanczos3)
+            crate::resize::resize_fit(&img, m, m, crate::resize::Filter::Lanczos3)
         }
         _ => img,
     }

@@ -11,7 +11,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use base64::Engine as _;
-use image::{imageops::FilterType, DynamicImage, GenericImageView, GrayImage, Luma, RgbaImage};
+use image::{DynamicImage, GenericImageView, GrayImage, Luma, RgbaImage};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
@@ -61,7 +61,7 @@ fn model_file(model: &str) -> &'static str {
 // Sin máscara de enfoque: amplificaba el ruido de los JPEG.
 fn classic(img: &DynamicImage, factor: u32) -> RgbaImage {
     let (w, h) = img.dimensions();
-    img.resize_exact(w * factor, h * factor, FilterType::Lanczos3).to_rgba8()
+    crate::resize::resize_rgba(&img.to_rgba8(), w * factor, h * factor, crate::resize::Filter::Lanczos3)
 }
 
 fn check_size(img: &DynamicImage, factor: u32, ai: bool) -> Result<(), String> {
@@ -104,7 +104,7 @@ fn ai_pass(
     run(cmd).map_err(|e| format!("Real-ESRGAN: {e}"))?;
     let out = image::open(&output).map_err(|_| "Real-ESRGAN no generó la imagen. Hace falta una tarjeta gráfica compatible con Vulkan.".to_string())?;
     let (w, h) = img.dimensions();
-    Ok(if factor == 4 { out.to_rgba8() } else { out.resize_exact(w * factor, h * factor, FilterType::Lanczos3).to_rgba8() })
+    Ok(if factor == 4 { out.to_rgba8() } else { crate::resize::resize_rgba(&out.to_rgba8(), w * factor, h * factor, crate::resize::Filter::Lanczos3) })
 }
 
 /// Cuánto vuelve cada punto al clásico (0 = IA, 255 = clásico), a la resolución
@@ -115,7 +115,7 @@ fn protection(img: &DynamicImage, ai: &RgbaImage, guard: bool, keep: &[[f32; 4]]
     if guard {
         // Si al reducir lo que hizo la IA no sale la imagen original, es que
         // cambió formas: ahí no se le hace caso.
-        let small = image::imageops::resize(ai, w, h, FilterType::Lanczos3);
+        let small = crate::resize::resize_rgba(ai, w, h, crate::resize::Filter::Lanczos3);
         let original = img.to_rgb8();
         for (x, y, m) in mask.enumerate_pixels_mut() {
             let (a, b) = (small.get_pixel(x, y).0, original.get_pixel(x, y).0);
@@ -154,7 +154,7 @@ pub fn run(img: &DynamicImage, s: &Settings, tmp: &Path, runner: &dyn Fn(Command
     if let Some(bin) = s.ai {
         let ai = ai_pass(img, bin, s.model, factor, tmp, runner)?;
         let mask = protection(img, &ai, s.guard, s.keep, (0, 0), img.dimensions());
-        let mask = image::imageops::resize(&mask, out.width(), out.height(), FilterType::Triangle);
+        let mask = crate::resize::resize_gray(&mask, out.width(), out.height(), crate::resize::Filter::Triangle);
         blend(&mut out, &ai, s.strength, &mask);
     }
     let out = DynamicImage::ImageRgba8(out);
@@ -212,7 +212,7 @@ pub async fn upscale_preview(path: String, factor: u32, model: String, x: f32, y
         // La capa "con IA" lleva ya la protección: mezclarla en pantalla con la
         // intensidad da exactamente el resultado final.
         let mask = protection(&crop, &ai, guard, &keep, origin, (w, h));
-        let mask = image::imageops::resize(&mask, base.width(), base.height(), FilterType::Triangle);
+        let mask = crate::resize::resize_gray(&mask, base.width(), base.height(), crate::resize::Filter::Triangle);
         let mut with_ai = base.clone();
         blend(&mut with_ai, &ai, 100, &mask);
         Ok(Preview {
@@ -346,7 +346,7 @@ mod tests {
     #[test]
     fn protects_marked_zones_and_changed_shapes() {
         let img = gradient(10, 10);
-        let same = img.resize_exact(40, 40, FilterType::Lanczos3).to_rgba8();
+        let same = img.resize_exact(40, 40, image::imageops::FilterType::Lanczos3).to_rgba8();
         let other = RgbaImage::from_pixel(40, 40, image::Rgba([255, 255, 255, 255]));
         let free = protection(&img, &same, true, &[], (0, 0), (10, 10));
         assert!(free.pixels().all(|p| p.0[0] < 64));

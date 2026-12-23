@@ -731,7 +731,6 @@ fn name_of(d: &Dictionary, key: &[u8]) -> Option<Vec<u8>> {
 /// reemplazó el contenido.
 fn recompress_image(stream: &mut Stream, quality: u8, max_side: u32) -> bool {
     use image::codecs::jpeg::JpegEncoder;
-    use image::imageops::FilterType;
     use image::{DynamicImage, ImageFormat};
 
     let d = &stream.dict;
@@ -787,7 +786,7 @@ fn recompress_image(stream: &mut Stream, quality: u8, max_side: u32) -> bool {
         let f = max_side as f32 / img.width().max(img.height()) as f32;
         let nw = ((img.width() as f32 * f).round() as u32).max(1);
         let nh = ((img.height() as f32 * f).round() as u32).max(1);
-        img.resize_exact(nw, nh, FilterType::Triangle)
+        crate::resize::resize_exact(&img, nw, nh, crate::resize::Filter::Triangle)
     } else {
         img
     };
