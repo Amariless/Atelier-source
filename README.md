@@ -1,74 +1,80 @@
-# Atelier
+<p align="center">
+  <img src="docs/banner.png" alt="Atelier" width="100%">
+</p>
 
-Aplicación de escritorio con herramientas para música, preproducción, reloj,
-sincronización, KDE Connect y sistema. Tauri 2, interfaz en JavaScript sin
-framework y backend en Rust.
+> **Looking for the app?** Download it from **[Amariless/Atelier](https://github.com/Amariless/Atelier/releases/latest)**. This repository holds the source code.
 
-## Estado por sistema
+<p>
+  <img src="https://img.shields.io/badge/license-MIT-d9822b" alt="MIT license">
+  <img src="https://img.shields.io/badge/Tauri-2-3d444d" alt="Tauri 2">
+  <img src="https://img.shields.io/badge/Rust-backend-3d444d" alt="Rust">
+  <img src="https://img.shields.io/badge/JavaScript-no_framework-3d444d" alt="Plain JavaScript">
+</p>
 
-| Sistema | Estado |
-|---|---|
-| Linux (x86_64) | Es donde se desarrolla y se prueba. |
-| Windows 10 y 11 | Se compila en la CI. |
-| macOS 11 o posterior | **Sin comprobar.** Nunca se ha ejecutado en un Mac: se esperan fallos. |
+Atelier is a desktop app with tools for converting files, PDF, music, pre-production, focus timers, phone sync and system controls. It is built with Tauri 2: a plain JavaScript interface with no framework, and a Rust backend. It runs on Linux and Windows.
 
-En macOS no hay cambio de brillo, filtros de color, búsqueda de drivers ni
-revisión de actualizaciones del sistema. La música necesita `ffmpeg`
-(`brew install ffmpeg`) y el reconocimiento de texto, `tesseract`
-(`brew install tesseract tesseract-lang`).
+## How it works
 
-## Estructura
+```mermaid
+flowchart LR
+  S["Shell · src/<br/>window, themes, welcome,<br/>shared UI kit"]
+  T["Tools · src-tauri/tools/&lt;Tool&gt;/<br/>tool.json + ui.js + style.css"]
+  U["Your own tools<br/>app data folder"]
+  R["Rust backend · src-tauri/src/<br/>convert, PDF, downloads, metadata,<br/>Syncthing, KDE Connect, system"]
+  E["External programs<br/>yt-dlp, ffmpeg, Syncthing,<br/>Pandoc, LibreOffice…"]
+  S --> T
+  S --> U
+  T -- "Tauri invoke" --> R
+  R -. "downloaded or found on the system" .-> E
+```
 
-| Carpeta | Contenido |
-|---|---|
-| `src/` | Ventana principal, temas y componentes comunes |
-| `src-tauri/src/` | Backend en Rust |
-| `src-tauri/tools/<Herramienta>/` | `tool.json`, `ui.js` y `style.css` de cada herramienta |
-| `src-tauri/templates/custom/` | Plantillas y guía de las herramientas propias |
-| `installers/` | Instaladores por consola y README del repo público |
-| `scripts/` | Publicación y comprobaciones |
+- **Shell** (`src/`): the main window, themes (`themes.css`, `themes.js`), the welcome guide and shared components (`ui-kit.css`, `ui-controls.js`).
+- **Tools** (`src-tauri/tools/<Tool>/`): each tool is a folder with `tool.json`, `ui.js` and `style.css`, loaded when you open it. `tools-order.json` sets the order.
+- **Rust backend** (`src-tauri/src/`): one module per area, for example `convert.rs`, `pdfops.rs`, `downloader.rs`, `metadata.rs`, `syncthing.rs`, `kdeconnect.rs`, `systool.rs`.
+- **External programs** such as yt-dlp, FFmpeg and Syncthing are downloaded from their own releases when a feature needs them, and checked before use. Others are used only if installed.
+- **User data** lives in the app's data folder, never inside `tools/`.
 
-Los datos de cada persona se guardan en la carpeta de datos de la app, no en
-`tools/`.
+## Build it
 
-## Herramientas propias
-
-Cualquiera puede crear herramientas desde Configuración, en Herramientas, sin
-recompilar: la [guía](src-tauri/templates/custom/GUIA.md) explica la
-estructura, las funciones disponibles y la carpeta `extras/` para librerías,
-scripts y dependencias. La misma guía se lee dentro de la app.
-
-## Desarrollo
+You need Node.js, npm and a stable Rust toolchain, plus the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/) for your system (WebKitGTK on Linux, WebView2 on Windows).
 
 ```bash
 npm ci
+npm run tauri dev       # run with hot reload
+npm run tauri build     # installers in src-tauri/target/release/bundle/
 ```
 
-```bash
-npm run tauri dev
-```
-
-Comprobaciones:
+Checks:
 
 ```bash
 cargo test --lib --manifest-path src-tauri/Cargo.toml
-```
-
-```bash
 node scripts/check-themes.mjs
 ```
 
-## Publicar una versión
+## Project layout
 
-1. Sube la versión en `src-tauri/tauri.conf.json`.
-2. Ejecuta `scripts/release.sh "notas de la versión"`.
+```
+src/                         main window, themes, welcome guide, shared components
+  lang/                      translations (en.json; Spanish is the source text)
+  fonts/                     bundled fonts and their OFL licenses
+src-tauri/
+  src/                       Rust backend, one module per area
+  tools/<Tool>/              one folder per tool
+  templates/custom/          templates and guide for your own tools
+installers/                  install.sh and install.ps1
+scripts/                     release, AppImage fixes, checks
+```
 
-El script etiqueta la versión, espera a que la CI compile (Windows, Linux y
-macOS), firma en local para el actualizador y publica todo en
-`Amariless/Atelier` junto con los instaladores. Si la compilación de
-macOS falla, la versión sale sin ella.
+## Write your own tool
 
-## Más
+A custom tool is a folder with a few text files and needs no rebuild. Create one in the app from *Settings → Tools*. The [guide](src-tauri/templates/custom/GUIA.md) (in Spanish, also readable inside the app) covers the structure, the available functions and the `extras/` folder for libraries, scripts and dependencies.
 
-- [PLAN.md](PLAN.md): decisiones y pendientes.
-- [docs/plan-idiomas.md](docs/plan-idiomas.md): cómo añadir idiomas.
+## Translations
+
+The source text is Spanish. English lives in `src/lang/en.json`. [`docs/TRADUCCIONES.md`](docs/TRADUCCIONES.md) (in Spanish) explains how to add a language.
+
+## License
+
+MIT, see [LICENSE](LICENSE). You can use, change and share the code as long as the copyright notice stays.
+
+Third-party material keeps its own license, listed in [THIRD_PARTY.md](THIRD_PARTY.md): the fonts (SIL OFL 1.1), Material Symbols icons (Apache 2.0), line icons based on Feather (MIT) and Lucide (ISC), and the WebKitGTK, GTK and GStreamer libraries carried unmodified in the Linux AppImage (LGPL and others). Rust crates and their licenses are in `src-tauri/Cargo.lock`.

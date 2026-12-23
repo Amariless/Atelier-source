@@ -1,19 +1,20 @@
 #!/usr/bin/env bash
 # Publica una versión de Atelier en el repositorio público de builds
-# (Amariless/Atelier): Windows, Linux y macOS (si compiló), más el
-# `latest.json` del actualizador.
+# (Amariless/Atelier): Windows y Linux, más el `latest.json` del actualizador.
 #
 #   1. Etiqueta la versión de tauri.conf.json (vX.Y.Z) y la sube: GitHub
-#      Actions compila los tres sistemas (workflow «Release»).
+#      Actions compila Windows y Linux (workflow «Release»).
 #   2. Descarga lo compilado, lo firma en local para el actualizador (la
 #      clave ~/.tauri/atelier-updater.key nunca sube a GitHub) y escribe
 #      latest.json.
 #   3. Crea la release pública con todo, más `SHA256SUMS` para que el
 #      instaladores (installers/) verifiquen la descarga.
-#   4. Copia los instaladores y el README (installers/) al repo público, para
-#      que comandos y enlaces sean siempre los de esta versión.
+#   4. Copia los instaladores (installers/) al repo público, para que los
+#      comandos de instalación sean siempre los de esta versión.
 #
 # Uso: scripts/release.sh ["notas de la versión"]
+# Sin argumento, las notas salen de RELEASE_NOTES.md (en inglés).
+# Con ATELIER_DRAFT=1 la release queda en borrador y no se hace el paso 4.
 # Requisitos: gh con sesión y la clave del actualizador.
 set -euo pipefail
 
@@ -22,15 +23,21 @@ cd "$ROOT"
 PUBLIC="Amariless/Atelier"
 KEY="${TAURI_SIGNING_KEY_FILE:-$HOME/.tauri/atelier-updater.key}"
 NOTES="${1:-}"
+DRAFT="${ATELIER_DRAFT:-}"
 
 VERSION="$(node -p "require('./src-tauri/tauri.conf.json').version")"
 TAG="v$VERSION"
 OUT="$ROOT/dist/release/$TAG"
 echo "== Atelier $TAG"
 
+if [ -z "$NOTES" ]; then
+  [ "$(head -n1 RELEASE_NOTES.md)" = "Atelier $VERSION" ] || { echo "RELEASE_NOTES.md no es de la versión $VERSION: actualízalo o pasa las notas como argumento." >&2; exit 1; }
+  NOTES="$(tail -n +2 RELEASE_NOTES.md | sed '/./,$!d')"
+fi
+
 [ -f "$KEY" ] || { echo "Falta la clave del actualizador: $KEY" >&2; exit 1; }
 if gh release view "$TAG" --repo "$PUBLIC" >/dev/null 2>&1; then
-  echo "La versión $TAG ya está publicada en $PUBLIC (sube la versión en tauri.conf.json)." >&2
+  echo "La versión $TAG ya existe en $PUBLIC, publicada o en borrador (sube la versión en tauri.conf.json)." >&2
   exit 1
 fi
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
@@ -73,22 +80,6 @@ for ext in deb rpm; do
   FILES+=("$OUT/${PKG##*/}")
 done
 
-# macOS no está comprobado: si su compilación falló, se publica sin él.
-MAC=""
-FOUND_TAR="$(find "$OUT/ci" -name '*.app.tar.gz' | head -n1)"
-FOUND_DMG="$(find "$OUT/ci" -name '*.dmg' | head -n1)"
-if [ -n "$FOUND_TAR" ] && [ -n "$FOUND_DMG" ]; then
-  MAC=1
-  MAC_TAR="$OUT/Atelier_${VERSION}_universal.app.tar.gz"
-  MAC_DMG="$OUT/Atelier_${VERSION}_universal.dmg"
-  cp "$FOUND_TAR" "$MAC_TAR"
-  cp "$FOUND_DMG" "$MAC_DMG"
-  SIGNED+=("$MAC_TAR")
-  FILES+=("$MAC_DMG" "$MAC_TAR")
-else
-  echo "Aviso: no hay compilación de macOS; la versión sale solo para Windows y Linux." >&2
-fi
-
 export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}"
 for f in "${SIGNED[@]}"; do
   npx tauri signer sign -f "$KEY" "$f" >/dev/null
@@ -108,16 +99,9 @@ const platforms = {
   'linux-x86_64': { signature: sig(appimage), url: `${base}/${appimage}` },
   'windows-x86_64': { signature: sig(setup), url: `${base}/${setup}` },
 }
-// Un solo paquete universal sirve a los dos procesadores de Mac.
-const mac = `Atelier_${version}_universal.app.tar.gz`
-if (fs.existsSync(path.join(out, `${mac}.sig`))) {
-  for (const arch of ['aarch64', 'x86_64']) {
-    platforms[`darwin-${arch}`] = { signature: sig(mac), url: `${base}/${mac}` }
-  }
-}
 const latest = {
   version,
-  notes: notes || `Atelier ${version}`,
+  notes,
   pub_date: new Date().toISOString(),
   platforms,
 }
@@ -125,38 +109,55 @@ fs.writeFileSync(path.join(out, 'latest.json'), JSON.stringify(latest, null, 2))
 JS
 
 # 3. release pública
-BODY="${NOTES:-Atelier $VERSION}
+BODY="$NOTES
 
 **Windows**: install or update with one PowerShell command:
 \`\`\`
 irm https://raw.githubusercontent.com/$PUBLIC/main/install.ps1 | iex
 \`\`\`
-Or download and run \`Atelier_${VERSION}_x64-setup.exe\`.
+Or download and run \`${SETUP##*/}\`.
 
 **Linux**: install or update with one command:
 \`\`\`
 curl -fsSL https://raw.githubusercontent.com/$PUBLIC/main/install.sh | sh
 \`\`\`
-Or download \`Atelier_${VERSION}_amd64.AppImage\` and make it executable."
-if [ -n "$MAC" ]; then
+Or download \`${APPIMAGE##*/}\` and make it executable."
+PACKAGES=""
+for f in "${FILES[@]}"; do
+  case "$f" in
+    *.deb) PACKAGES="$PACKAGES
+- Debian, Ubuntu, Mint: \`sudo apt install ./${f##*/}\`" ;;
+    *.rpm) PACKAGES="$PACKAGES
+- Fedora: \`sudo dnf install ./${f##*/}\`
+- openSUSE: \`sudo zypper install --allow-unsigned-rpm ./${f##*/}\`" ;;
+  esac
+done
+if [ -n "$PACKAGES" ]; then
   BODY="$BODY
 
-**macOS (untested)**: this build has never been run on a Mac, so expect bugs. macOS 11 or newer. Install or update with:
-\`\`\`
-curl -fsSL https://raw.githubusercontent.com/$PUBLIC/main/install.sh | sh
-\`\`\`
-If you use \`Atelier_${VERSION}_universal.dmg\` instead, macOS will block it because it is not notarized: allow it in System Settings > Privacy & Security."
+**Linux packages** (they do not update on their own, the app tells you when there is a new version):
+$PACKAGES"
 fi
-gh release create "$TAG" --repo "$PUBLIC" --title "Atelier $VERSION" --notes "$BODY" \
+BODY="$BODY
+
+Source code: https://github.com/Amariless/Atelier-source"
+
+DRAFT_FLAG=()
+[ "$DRAFT" != 1 ] || DRAFT_FLAG=(--draft)
+gh release create "$TAG" --repo "$PUBLIC" "${DRAFT_FLAG[@]}" --title "Atelier $VERSION" --notes "$BODY" \
   "${FILES[@]}" "${SIGNED[@]/%/.sig}" "$OUT/latest.json" "$OUT/SHA256SUMS"
-# 4. instaladores y README en el repo público (solo si cambiaron)
+if [ "$DRAFT" = 1 ]; then
+  echo "== $TAG quedó en borrador en $PUBLIC. Revísala y publícala desde GitHub."
+  echo "   Los instaladores del repo público no se tocaron: si cambiaron, cópialos desde installers/."
+  exit 0
+fi
+# 4. instaladores en el repo público (solo si cambiaron)
 PUB_DIR="$(mktemp -d)"
 gh repo clone "$PUBLIC" "$PUB_DIR" -- -q
 cp installers/install.sh installers/install.ps1 installers/atelier.png "$PUB_DIR/"
-node scripts/public-readme.mjs "$VERSION" "$MAC" > "$PUB_DIR/README.md"
 if [ -n "$(git -C "$PUB_DIR" status --porcelain)" ]; then
-  git -C "$PUB_DIR" add install.sh install.ps1 atelier.png README.md
-  git -C "$PUB_DIR" commit -q -m "Instaladores y README de Atelier $VERSION"
+  git -C "$PUB_DIR" add install.sh install.ps1 atelier.png
+  git -C "$PUB_DIR" commit -q -m "Instaladores de Atelier $VERSION"
   git -C "$PUB_DIR" push -q origin HEAD
 fi
 rm -rf "$PUB_DIR"
