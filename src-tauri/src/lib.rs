@@ -1203,7 +1203,12 @@ pub fn run() {
             let mut builder = WebviewWindowBuilder::from_config(app.handle(), &conf)?;
             if opaque {
                 // La interfaz lo lee para dejar las esquinas rectas.
-                builder = builder.transparent(false).initialization_script("window.__ATELIER_OPAQUE__ = true;");
+                // Sin transparencia el webview se ve blanco hasta que pinta la página:
+                // un fondo del color del tablero oscuro evita el destello.
+                builder = builder
+                    .transparent(false)
+                    .background_color(tauri::window::Color(14, 17, 22, 255))
+                    .initialization_script("window.__ATELIER_OPAQUE__ = true;");
             }
             builder.build()?;
             migrate_user_state(app.handle());

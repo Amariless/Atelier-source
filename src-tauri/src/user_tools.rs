@@ -415,10 +415,18 @@ pub fn custom_tool_save_data(app: AppHandle, id: String, data: serde_json::Value
 
 // ── Activar y desactivar ──────────────────────────────────────────────────
 
+/// Apagar Sincronización detiene Syncthing solo si lo inició esta sesión de Atelier.
+/// Syncthing usa la carpeta de configuración estándar: uno que el usuario ya tenía
+/// en marcha (servicio del sistema, otro programa) responde a la misma clave y no
+/// debe apagarse desde aquí.
+fn should_stop_syncthing(active: bool, started_by_atelier: bool) -> bool {
+    !active && started_by_atelier
+}
+
 /// Lo que una herramienta deja funcionando fuera de su pantalla.
 async fn apply_side_effects(app: &AppHandle, id: &str, active: bool) {
     match id {
-        "SyncManager" if !active => {
+        "SyncManager" if should_stop_syncthing(active, crate::syncthing::is_running()) => {
             let _ = crate::syncthing::st_stop().await;
         }
         "Sistema" => crate::set_screenshot_hotkey_active(app, active),
@@ -702,6 +710,16 @@ pub async fn tool_deps_install(app: AppHandle, id: String) -> Result<DepsResult,
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn turning_off_sync_only_stops_a_syncthing_atelier_started() {
+        assert!(should_stop_syncthing(false, true));
+        // Uno que ya estaba en marcha fuera de Atelier se deja como está.
+        assert!(!should_stop_syncthing(false, false));
+        // Volver a activarla nunca detiene nada.
+        assert!(!should_stop_syncthing(true, true));
+        assert!(!should_stop_syncthing(true, false));
+    }
 
     fn scratch(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("atelier-user-tools-{name}-{}", std::process::id()));
