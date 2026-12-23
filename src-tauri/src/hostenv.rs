@@ -41,6 +41,7 @@ pub fn tokio_command(program: impl AsRef<std::ffi::OsStr>) -> tokio::process::Co
 
 /// Dónde está un programa del sistema. No usa `which`, que no viene en todas
 /// las distribuciones, ni mira dentro del AppImage.
+#[cfg(not(windows))]
 pub fn on_path(name: &str) -> Option<PathBuf> {
     let appdir = std::env::var("APPDIR").ok().filter(|d| !d.is_empty());
     let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
@@ -50,6 +51,7 @@ pub fn on_path(name: &str) -> Option<PathBuf> {
         .find(|path| runnable(path))
 }
 
+#[cfg(not(windows))]
 fn runnable(path: &std::path::Path) -> bool {
     let Ok(meta) = std::fs::metadata(path) else { return false };
     #[cfg(unix)]
