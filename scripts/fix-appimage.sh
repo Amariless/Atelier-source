@@ -69,7 +69,12 @@ if find "$CHECK/squashfs-root" -name 'libwayland-client.so*' | grep -q .; then
 fi
 [ -x "$CHECK/squashfs-root/AppRun" ] || { echo "ERROR: el AppImage nuevo no tiene AppRun" >&2; exit 1; }
 # Un runtime dinámico pediría libfuse2 al usuario.
-LC_ALL=C ldd "$OUT" 2>&1 | grep -qE "statically linked|not a dynamic executable" || { echo "ERROR: el runtime del AppImage no es estático" >&2; exit 1; }
+# ldd sale con error ante un ejecutable estático: se mira lo que dice, no su código de salida.
+LINKS="$(LC_ALL=C ldd "$OUT" 2>&1 || true)"
+case "$LINKS" in
+  *"statically linked"*|*"not a dynamic executable"*) ;;
+  *) echo "ERROR: el runtime del AppImage no es estático" >&2; exit 1 ;;
+esac
 
 mv "$OUT" "$APPIMAGE"
 echo "AppImage listo (sin libwayland-client, runtime estático $RUNTIME_VERSION): $APPIMAGE"
