@@ -1,0 +1,35 @@
+# Idiomas de Atelier
+
+El código se escribe en español. Ese texto es la clave de cada traducción, así que no hay que inventar identificadores ni envolver cada cadena.
+
+## Cómo funciona
+
+- `src/i18n.js` elige el idioma (Ajustes > General > Idioma; por defecto, el del sistema, y si no está disponible, inglés), carga `src/lang/<código>.json` y traduce el DOM a medida que cambia: textos, `title`, `placeholder`, `aria-label`, `alt`, `data-tip` y los mensajes de `alert`/`confirm`/`prompt`.
+- Lo que no pasa por el DOM se pide a mano con `AtelierI18n.t("texto")` (notificaciones del sistema) o `AtelierI18n.deep(objeto)` (plantillas de documentos).
+- La bandeja y los diálogos de archivos los dibuja Rust: reciben el diccionario al arrancar (`set_ui_strings`) y usan `i18n::tr` / `i18n::tr_with`.
+- `translate="no"` en un elemento deja su contenido como está. Úsalo en contenido del usuario. Los campos editables, `<code>`, `<pre>` y las herramientas propias ya se respetan.
+- Los huecos `{s1}`, `{s2}`... representan lo que cambia: `"{s1} páginas": "{s1} pages"`. En la traducción se pueden reordenar u omitir.
+
+## Añadir un idioma
+
+1. Copia `src/lang/en.json` a `src/lang/<código>.json` (`fr`, `pt`, `de`, `it`...).
+2. Cambia `_meta.name` y `_meta.locale` (por ejemplo `"Français"` y `"fr-FR"`; el locale decide el formato de fechas y horas).
+3. Traduce los **valores** de `strings`. Las claves se quedan en español. La lista `ignore` son textos que no se traducen (nombres propios, código); no hace falta tocarla.
+4. Añade el código y el nombre a `src/lang/languages.json`.
+5. Comprueba que no falte nada:
+
+```bash
+python3 scripts/i18n-extract.py
+```
+
+## Al cambiar la interfaz
+
+El mismo comando lista los textos nuevos que aún no están en cada idioma. Añádelos a `strings` (o a `ignore` si no son texto de la interfaz).
+
+Para ver en vivo lo que no se tradujo, abre la consola y mira `AtelierI18n.missing`.
+
+## Todavía en español
+
+- El vocabulario del generador de escenas (`tools/GeneradorEscenas/engine.js`). Las frases se arman con concordancia de género, así que cada idioma necesita su propio vocabulario y su propia gramática, no solo un diccionario.
+- Las plantillas de las herramientas propias y su guía dentro de la app (`src-tauri/templates/custom/`).
+- Los documentos que el usuario ya guardó: se muestran tal como se escribieron.
