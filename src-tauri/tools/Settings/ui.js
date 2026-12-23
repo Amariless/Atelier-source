@@ -434,10 +434,11 @@
                     <div class="stg-field">
                         <select class="stg-select" id="stg-gen-graphics">
                             <option value="auto" ${curGraphics === "auto" ? "selected" : ""}>Automático (recomendado)</option>
+                            <option value="light" ${curGraphics === "light" ? "selected" : ""}>Ligero -- menos memoria y procesador, para equipos modestos</option>
                             <option value="safe" ${curGraphics === "safe" ? "selected" : ""}>Compatible -- más lento, por si la ventana se cierra sola o se ve rota</option>
                             <option value="default" ${curGraphics === "default" ? "selected" : ""}>Sin ajustes</option>
                         </select>
-                        <span class="stg-vocab-hint">Automático solo aplica un ajuste con el controlador NVIDIA propietario. El cambio se aplica al volver a abrir Atelier.</span>
+                        <span class="stg-vocab-hint">Automático elige el modo ligero en equipos de dos núcleos o poca memoria, y aplica un ajuste con el controlador NVIDIA propietario. El cambio se aplica al volver a abrir Atelier.</span>
                     </div>
                 </div>` : ""}
 

@@ -1024,7 +1024,7 @@ fn get_graphics_mode() -> String {
     graphics_mode_file()
         .and_then(|p| std::fs::read_to_string(p).ok())
         .map(|s| s.trim().to_string())
-        .filter(|s| s == "safe" || s == "default")
+        .filter(|s| s == "safe" || s == "default" || s == "light")
         .unwrap_or_else(|| "auto".to_string())
 }
 
@@ -1032,25 +1032,43 @@ fn get_graphics_mode() -> String {
 fn set_graphics_mode(mode: String) -> Result<(), String> {
     let path = graphics_mode_file().ok_or("No se encontró la carpeta de configuración")?;
     if let Some(dir) = path.parent() { std::fs::create_dir_all(dir).map_err(|e| e.to_string())?; }
-    let mode = if mode == "safe" || mode == "default" { mode } else { "auto".to_string() };
+    let mode = if mode == "safe" || mode == "default" || mode == "light" { mode } else { "auto".to_string() };
     std::fs::write(path, mode).map_err(|e| e.to_string())
+}
+
+// Equipo modesto: dos núcleos o menos, o 4 GB de memoria o menos.
+#[cfg(target_os = "linux")]
+fn is_modest_machine() -> bool {
+    let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
+    let kb = std::fs::read_to_string("/proc/meminfo").ok().and_then(|m| {
+        m.lines().find(|l| l.starts_with("MemTotal:"))
+            .and_then(|l| l.split_whitespace().nth(1)?.parse::<u64>().ok())
+    });
+    cores <= 2 || kb.map_or(false, |k| k <= 4 * 1024 * 1024)
 }
 
 // Con el controlador NVIDIA propietario en Wayland la ventana puede cerrarse sola
 // («Error 71» al hablar con el compositor): se evita sin perder aceleración al
 // desactivar su sincronización explícita. El modo seguro además pasa cada cuadro
-// por memoria compartida. No usar WEBKIT_DISABLE_DMABUF_RENDERER ni
-// WEBKIT_DISABLE_COMPOSITING_MODE: con WebKitGTK 2.54 la ventana queda invisible.
-// Una variable que ya esté definida se respeta.
+// por memoria compartida.
+//
+// En un equipo modesto (modo ligero, que también es el automático ahí) se apaga
+// el dibujo por DMA-BUF: el proceso web pasa de unos 260 MB a unos 110 MB y el
+// procesador en reposo baja a la mitad. Funciona porque en Linux la ventana
+// principal es opaca (ver tauri.linux.conf.json); con una ventana transparente,
+// WebKitGTK 2.54 deja de repintarla y queda invisible. WEBKIT_DISABLE_COMPOSITING_MODE
+// sigue sin servir. Una variable que ya esté definida se respeta.
 #[cfg(target_os = "linux")]
 fn apply_webkit_workarounds() {
     let mode = std::env::var("ATELIER_GRAPHICS").unwrap_or_else(|_| get_graphics_mode());
     let vars: &[&str] = match mode.as_str() {
         "safe" => &["__NV_DISABLE_EXPLICIT_SYNC", "WEBKIT_DMABUF_RENDERER_FORCE_SHM"],
         "default" => &[],
+        "light" => &["WEBKIT_DISABLE_DMABUF_RENDERER"],
         _ if std::path::Path::new("/proc/driver/nvidia/version").exists() => {
             &["__NV_DISABLE_EXPLICIT_SYNC"]
         }
+        _ if is_modest_machine() => &["WEBKIT_DISABLE_DMABUF_RENDERER"],
         _ => &[],
     };
     for var in vars {
@@ -1329,6 +1347,7 @@ pub fn run() {
             syncthing::st_status,
             syncthing::st_get_folders,
             syncthing::st_get_folder_status,
+            syncthing::st_folder_completion,
             syncthing::st_add_folder,
             syncthing::st_remove_folder,
             syncthing::st_set_folder_paused,

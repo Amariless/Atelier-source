@@ -1350,7 +1350,7 @@
         modal.style.display = "flex"; body.innerHTML = "Cargando…";
         const nombres = await listarGuardados();
         body.innerHTML = nombres.length
-            ? nombres.map(n => `<div class="gdd-std-row"><span class="gdd-std-name">${U.esc(n)}</span><button type="button" class="ui-btn sm gdd-mini-btn" data-open="${U.escAttr(n)}">Abrir</button><button type="button" class="ui-btn sm gdd-mini-btn gdd-tpl-delete-btn" data-del="${U.escAttr(n)}">${U.icon("delete")}</button></div>`).join("")
+            ? nombres.map(n => `<div class="gdd-std-row"><span class="gdd-std-name">${U.esc(n)}</span><button type="button" class="ui-btn sm gdd-mini-btn" data-open="${U.escAttr(n)}">Abrir</button><button type="button" class="ui-btn sm gdd-mini-btn gdd-tpl-delete-btn" title="Eliminar" aria-label="Eliminar" data-del="${U.escAttr(n)}">${U.icon("delete")}</button></div>`).join("")
             : `<div class="gdd-placeholder-sm">Todavía no guardaste ningún storyboard.</div>`;
         body.querySelectorAll("[data-open]").forEach(b => b.onclick = () => { cargarDisco(b.dataset.open); modal.style.display = "none"; });
         body.querySelectorAll("[data-del]").forEach(b => b.onclick = () => eliminarDisco(b.dataset.del));
@@ -1449,7 +1449,7 @@
             </div>
             <div class="gdd-modal-overlay" id="sb-modal-guardados" style="display:none">
               <div class="gdd-modal">
-                <div class="gdd-modal-header"><span>${U.icon("folder")} Mis storyboards</span><button type="button" class="gdd-modal-close" id="sb-guardados-close">${U.icon("close")}</button></div>
+                <div class="gdd-modal-header"><span>${U.icon("folder")} Mis storyboards</span><button type="button" class="gdd-modal-close" title="Cerrar" aria-label="Cerrar" id="sb-guardados-close">${U.icon("close")}</button></div>
                 <div class="gdd-modal-body" id="sb-modal-guardados-body"></div>
               </div>
             </div>

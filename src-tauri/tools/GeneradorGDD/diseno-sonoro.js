@@ -87,7 +87,7 @@
         function pasoUno() {
             overlay.innerHTML = `
                 <div class="gdd-modal gn-formato-modal">
-                    <div class="gdd-modal-header"><span>¿Cómo quieres organizar este diseño sonoro?</span><button type="button" class="gdd-modal-close" id="ds-formato-close">${U.icon("close")}</button></div>
+                    <div class="gdd-modal-header"><span>¿Cómo quieres organizar este diseño sonoro?</span><button type="button" class="gdd-modal-close" title="Cerrar" aria-label="Cerrar" id="ds-formato-close">${U.icon("close")}</button></div>
                     <div class="gdd-modal-body">
                         <button type="button" class="gn-formato-opt" data-tipo="lineal">
                             <strong>Lineal</strong>
@@ -105,7 +105,7 @@
         function pasoDos(tipo) {
             overlay.innerHTML = `
                 <div class="gdd-modal gn-formato-modal">
-                    <div class="gdd-modal-header"><span>¿Con qué campos empezamos?</span><button type="button" class="gdd-modal-close" id="ds-formato-close">${U.icon("close")}</button></div>
+                    <div class="gdd-modal-header"><span>¿Con qué campos empezamos?</span><button type="button" class="gdd-modal-close" title="Cerrar" aria-label="Cerrar" id="ds-formato-close">${U.icon("close")}</button></div>
                     <div class="gdd-modal-body">
                         <p class="gn-formato-modal-hint">Es solo el punto de partida -- después puedes agregar, editar o borrar campos cuando quieras, y hasta tener campos distintos en cada categoría.</p>
                         <button type="button" class="gn-formato-opt" data-preset="tiempo">
@@ -312,7 +312,7 @@
         modal.style.display = "flex"; body.innerHTML = "Cargando…";
         const nombres = await listarGuardados();
         body.innerHTML = nombres.length
-            ? nombres.map(n => `<div class="gdd-std-row"><span class="gdd-std-name">${U.esc(n)}</span><button type="button" class="ui-btn sm gdd-mini-btn" data-open="${U.escAttr(n)}">Abrir</button><button type="button" class="ui-btn sm gdd-mini-btn gdd-tpl-delete-btn" data-del="${U.escAttr(n)}">${U.icon("delete")}</button></div>`).join("")
+            ? nombres.map(n => `<div class="gdd-std-row"><span class="gdd-std-name">${U.esc(n)}</span><button type="button" class="ui-btn sm gdd-mini-btn" data-open="${U.escAttr(n)}">Abrir</button><button type="button" class="ui-btn sm gdd-mini-btn gdd-tpl-delete-btn" title="Eliminar" aria-label="Eliminar" data-del="${U.escAttr(n)}">${U.icon("delete")}</button></div>`).join("")
             : `<div class="gdd-placeholder-sm">Todavía no guardaste ningún documento de diseño sonoro.</div>`;
         body.querySelectorAll("[data-open]").forEach(b => b.onclick = () => { cargarDisco(b.dataset.open); modal.style.display = "none"; });
         body.querySelectorAll("[data-del]").forEach(b => b.onclick = () => eliminarDisco(b.dataset.del));
@@ -360,7 +360,7 @@
             <td class="ds-td-add"><button type="button" class="ds-row-add" data-addafter="${j}" title="Insertar debajo">${U.icon("add")}</button></td>
             <td class="ds-td-text"><input class="ds-cell-input ds-cell-nombre" data-nombre="${j}" value="${U.escAttr(q.nombre)}" placeholder="Nombre del sonido"/></td>
             ${campos.map(f => renderCell(f, q, j)).join("")}
-            <td class="ds-td-del"><button type="button" class="gn-bloque-del" data-cuedel="${j}" title="Borrar">${U.icon("close")}</button></td>
+            <td class="ds-td-del"><button type="button" class="gn-bloque-del" title="Quitar" aria-label="Quitar" data-cuedel="${j}" title="Borrar">${U.icon("close")}</button></td>
         </tr>`;
     }
     function renderCamposPanel(c) {
@@ -371,7 +371,7 @@
                     <select class="ui-inp gdd-select" data-campof="tipo" data-cf="${i}">
                         ${FIELD_TYPES.map(([id, label]) => `<option value="${id}"${f.tipo === id ? " selected" : ""}>${label}</option>`).join("")}
                     </select>
-                    <button type="button" class="gn-bloque-del" data-campodel="${i}" title="Borrar campo">${U.icon("close")}</button>
+                    <button type="button" class="gn-bloque-del" title="Quitar" aria-label="Quitar" data-campodel="${i}" title="Borrar campo">${U.icon("close")}</button>
                     ${f.tipo === "desplegable" || f.tipo === "desplegable_multi" ? `
                     <textarea class="ds-campo-opciones" data-campof="opciones" data-cf="${i}" placeholder="Una opción por renglón">${U.esc((f.opciones || []).join("\n"))}</textarea>` : ""}
                 </div>`).join("")}
@@ -463,13 +463,13 @@
             </div>
             <div class="gdd-modal-overlay" id="ds-modal-guardados" style="display:none">
               <div class="gdd-modal">
-                <div class="gdd-modal-header"><span>${U.icon("folder")} Mis documentos de diseño sonoro</span><button type="button" class="gdd-modal-close" id="ds-guardados-close">${U.icon("close")}</button></div>
+                <div class="gdd-modal-header"><span>${U.icon("folder")} Mis documentos de diseño sonoro</span><button type="button" class="gdd-modal-close" title="Cerrar" aria-label="Cerrar" id="ds-guardados-close">${U.icon("close")}</button></div>
                 <div class="gdd-modal-body" id="ds-modal-guardados-body"></div>
               </div>
             </div>
             <div class="gdd-modal-overlay hidden" id="ds-campos-modal">
               <div class="gdd-modal ds-campos-modal-inner">
-                <div class="gdd-modal-header"><span>${U.icon("settings")} Campos de esta ${S.tipoProyecto === "listas" ? "categoría" : "lista"}</span><button type="button" class="gdd-modal-close" id="ds-campos-close">${U.icon("close")}</button></div>
+                <div class="gdd-modal-header"><span>${U.icon("settings")} Campos de esta ${S.tipoProyecto === "listas" ? "categoría" : "lista"}</span><button type="button" class="gdd-modal-close" title="Cerrar" aria-label="Cerrar" id="ds-campos-close">${U.icon("close")}</button></div>
                 <div class="gdd-modal-body">${c ? renderCamposPanel(c) : ""}</div>
               </div>
             </div>`;

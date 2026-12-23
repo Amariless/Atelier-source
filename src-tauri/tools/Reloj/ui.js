@@ -649,9 +649,9 @@ const RelojRenderer = {
     <div class="pomo-sublabel" id="pomo-sublabel">Sesión 0 · Listo</div>
 
     <div class="pomo-controls">
-      <button class="ui-btn sm pomo-btn secondary" id="pomo-reset">Reiniciar</button>
-      <button class="ui-btn pri pomo-btn primary"   id="pomo-start">Iniciar</button>
-      <button class="ui-btn sm pomo-btn secondary" id="pomo-pause" disabled>Pausar</button>
+      <button class="ui-btn sm pomo-btn secondary" id="pomo-reset" title="Vuelve el contador al principio.">Reiniciar</button>
+      <button class="ui-btn pri pomo-btn primary"   id="pomo-start" title="Empieza a contar. Puedes pausar sin perder el tiempo que llevas.">Iniciar</button>
+      <button class="ui-btn sm pomo-btn secondary" id="pomo-pause" title="Detiene el contador sin perder el tiempo que llevas. Después puedes continuar." disabled>Pausar</button>
     </div>
 
     <div class="pomo-laps" id="pomo-laps" style="display:none"></div>
@@ -995,6 +995,7 @@ const RelojRenderer = {
 
         // botón pausa actúa también como LAP
         q("#pomo-pause").textContent = "Vuelta";
+        q("#pomo-pause").title = window.AtelierI18n.t("Marca una vuelta sin parar el contador.");
         q("#pomo-pause").onclick     = () => r._lap();
         // reset actúa como parar
         q("#pomo-reset").textContent = "Detener";
@@ -1064,6 +1065,7 @@ const RelojRenderer = {
     clearInterval(_soundInterval);
     _waitingClick = false; _negSeconds = 0; _laps = []; _lastLapTime = 0;
     q("#pomo-pause") && (q("#pomo-pause").textContent = "Pausar");
+    q("#pomo-pause") && (q("#pomo-pause").title = window.AtelierI18n.t("Detiene el contador sin perder el tiempo que llevas. Después puedes continuar."));
     q("#pomo-pause") && (q("#pomo-pause").onclick = () => this._pause());
     q("#pomo-reset") && (q("#pomo-reset").textContent = "Reiniciar");
     this._resetDisplay();

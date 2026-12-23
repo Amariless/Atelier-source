@@ -344,7 +344,7 @@
         modal.style.display = "flex"; body.innerHTML = "Cargando…";
         const nombres = await listarGuardados();
         body.innerHTML = nombres.length
-            ? nombres.map(n => `<div class="gdd-std-row"><span class="gdd-std-name">${U.esc(n)}</span><button type="button" class="ui-btn sm gdd-mini-btn" data-open="${U.escAttr(n)}">Abrir</button><button type="button" class="ui-btn sm gdd-mini-btn gdd-tpl-delete-btn" data-del="${U.escAttr(n)}">${U.icon("close")}</button></div>`).join("")
+            ? nombres.map(n => `<div class="gdd-std-row"><span class="gdd-std-name">${U.esc(n)}</span><button type="button" class="ui-btn sm gdd-mini-btn" data-open="${U.escAttr(n)}">Abrir</button><button type="button" class="ui-btn sm gdd-mini-btn gdd-tpl-delete-btn" title="Eliminar" aria-label="Eliminar" data-del="${U.escAttr(n)}">${U.icon("close")}</button></div>`).join("")
             : `<div class="gdd-placeholder-sm">Todavía no guardaste ningún guion literario.</div>`;
         body.querySelectorAll("[data-open]").forEach(b => b.onclick = () => { cargarDisco(b.dataset.open); modal.style.display = "none"; });
         body.querySelectorAll("[data-del]").forEach(b => b.onclick = () => eliminarDisco(b.dataset.del));
@@ -405,7 +405,7 @@
                     <div class="gl-pj-sec" data-si="${i}">
                         <div class="gl-pj-sec-head">
                             <input class="ui-inp gdd-input" data-secf="titulo" data-si="${i}" value="${U.escAttr(s.titulo)}"/>
-                            <button type="button" class="gn-bloque-del" data-secdel="${i}" title="Borrar sección">${U.icon("close")}</button>
+                            <button type="button" class="gn-bloque-del" title="Quitar" aria-label="Quitar" data-secdel="${i}" title="Borrar sección">${U.icon("close")}</button>
                         </div>
                         <div class="gdd-rich gl-pj-sec-body" contenteditable="true" data-secf="contenido" data-si="${i}" data-placeholder="Escribe aquí…">${s.contenido || ""}</div>
                     </div>`).join("") || `<div class="gdd-placeholder-sm">Sin secciones -- elige una de la lista de arriba para empezar (historia, físico, actitud…).</div>`}
@@ -427,7 +427,7 @@
                 ${S.relaciones.map((r, i) => {
                     const pa = S.personajes.find(p => p.id === r.a), pb = S.personajes.find(p => p.id === r.b);
                     if (!pa || !pb) return "";
-                    return `<div class="gdd-std-row"><span class="gdd-std-name">${U.esc(pa.nombre)} ↔ ${U.esc(pb.nombre)}${r.tipo ? `: ${U.esc(r.tipo)}` : ""}</span><button type="button" class="ui-btn sm gdd-mini-btn gdd-tpl-delete-btn" data-reldel="${i}">${U.icon("close")}</button></div>`;
+                    return `<div class="gdd-std-row"><span class="gdd-std-name">${U.esc(pa.nombre)} ↔ ${U.esc(pb.nombre)}${r.tipo ? `: ${U.esc(r.tipo)}` : ""}</span><button type="button" class="ui-btn sm gdd-mini-btn gdd-tpl-delete-btn" title="Eliminar" aria-label="Eliminar" data-reldel="${i}">${U.icon("close")}</button></div>`;
                 }).join("")}
               </div>
             </div>`;
@@ -533,7 +533,7 @@
             </div>
             <div class="gdd-modal-overlay" id="gl-modal-guardados" style="display:none">
               <div class="gdd-modal">
-                <div class="gdd-modal-header"><span>${U.icon("folder")} Mis guiones literarios</span><button type="button" class="gdd-modal-close" id="gl-guardados-close">${U.icon("close")}</button></div>
+                <div class="gdd-modal-header"><span>${U.icon("folder")} Mis guiones literarios</span><button type="button" class="gdd-modal-close" title="Cerrar" aria-label="Cerrar" id="gl-guardados-close">${U.icon("close")}</button></div>
                 <div class="gdd-modal-body" id="gl-modal-guardados-body"></div>
               </div>
             </div>`;

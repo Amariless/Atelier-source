@@ -58,7 +58,7 @@
         overlay.className = "gdd-modal-overlay";
         overlay.innerHTML = `
             <div class="gdd-modal gn-formato-modal">
-                <div class="gdd-modal-header"><span>¿Qué formato de escena usa este guion?</span><button type="button" class="gdd-modal-close" id="gn-formato-close">${U.icon("close")}</button></div>
+                <div class="gdd-modal-header"><span>¿Qué formato de escena usa este guion?</span><button type="button" class="gdd-modal-close" title="Cerrar" aria-label="Cerrar" id="gn-formato-close">${U.icon("close")}</button></div>
                 <div class="gdd-modal-body">
                     <p class="gn-formato-modal-hint">Se aplica a TODAS las escenas de este guion, para que no queden mezcladas -- se puede cambiar después desde el botón de formato en el panel izquierdo.</p>
                     <button type="button" class="gn-formato-opt" data-fmt="cine">
@@ -291,7 +291,7 @@
                 <div class="gdd-std-row">
                     <span class="gdd-std-name">${U.esc(n)}</span>
                     <button type="button" class="ui-btn sm gdd-mini-btn" data-open="${U.escAttr(n)}">Abrir</button>
-                    <button type="button" class="ui-btn sm gdd-mini-btn gdd-tpl-delete-btn" data-del="${U.escAttr(n)}">${U.icon("delete")}</button>
+                    <button type="button" class="ui-btn sm gdd-mini-btn gdd-tpl-delete-btn" title="Eliminar" aria-label="Eliminar" data-del="${U.escAttr(n)}">${U.icon("delete")}</button>
                 </div>`).join("")
             : `<div class="gdd-placeholder-sm">Todavía no guardaste ningún guion.</div>`;
         body.querySelectorAll("[data-open]").forEach(b => b.onclick = () => { cargarDisco(b.dataset.open); modal.style.display = "none"; });
@@ -398,7 +398,7 @@
             ${exportBarHtml()}
             <div class="gdd-modal-overlay" id="gn-modal-guardados" style="display:none">
               <div class="gdd-modal">
-                <div class="gdd-modal-header"><span>${U.icon("folder")} Mis guiones guardados</span><button type="button" class="gdd-modal-close" id="gn-guardados-close">${U.icon("close")}</button></div>
+                <div class="gdd-modal-header"><span>${U.icon("folder")} Mis guiones guardados</span><button type="button" class="gdd-modal-close" title="Cerrar" aria-label="Cerrar" id="gn-guardados-close">${U.icon("close")}</button></div>
                 <div class="gdd-modal-body" id="gn-modal-guardados-body"></div>
               </div>
             </div>`;
@@ -437,7 +437,7 @@
         if (b.tipo === "accion") {
             return `<div class="gn-bloque gn-bloque--accion" data-j="${j}">
                 <textarea class="gn-bloque-txt" data-j="${j}" placeholder="Descripción de la acción…">${U.esc(b.texto)}</textarea>
-                <button type="button" class="gn-bloque-del" data-j="${j}">${U.icon("close")}</button>
+                <button type="button" class="gn-bloque-del" title="Quitar" aria-label="Quitar" data-j="${j}">${U.icon("close")}</button>
             </div>`;
         }
         if (b.tipo === "eleccion") {
@@ -445,7 +445,7 @@
                 <div class="gn-bloque-elc-head">
                     <span class="gn-bloque-elc-tag">Elección</span>
                     <input class="ui-inp gdd-input gn-eleccion-destino" data-j="${j}" value="${U.escAttr(b.destino)}" placeholder="Lleva a… (opcional)"/>
-                    <button type="button" class="gn-bloque-del" data-j="${j}">${U.icon("close")}</button>
+                    <button type="button" class="gn-bloque-del" title="Quitar" aria-label="Quitar" data-j="${j}">${U.icon("close")}</button>
                 </div>
                 <textarea class="gn-bloque-txt" data-j="${j}" placeholder="Texto de la opción que ve el jugador…">${U.esc(b.texto)}</textarea>
             </div>`;
@@ -454,7 +454,7 @@
             <div class="gn-bloque-dlg-head">
                 <input class="ui-inp gdd-input gn-personaje" list="gn-personajes-datalist" data-j="${j}" value="${U.escAttr(b.personaje)}" placeholder="PERSONAJE"/>
                 <input class="ui-inp gdd-input gn-acotacion" data-j="${j}" value="${U.escAttr(b.acotacion)}" placeholder="(acotación, opcional)"/>
-                <button type="button" class="gn-bloque-del" data-j="${j}">${U.icon("close")}</button>
+                <button type="button" class="gn-bloque-del" title="Quitar" aria-label="Quitar" data-j="${j}">${U.icon("close")}</button>
             </div>
             <textarea class="gn-bloque-txt" data-j="${j}" placeholder="Línea de diálogo…">${U.esc(b.texto)}</textarea>
         </div>`;

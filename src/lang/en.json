@@ -1764,7 +1764,6 @@
     "Automático (recomendado)": "Automatic (recommended)",
     "Compatible -- más lento, por si la ventana se cierra sola o se ve rota": "Compatible -- slower, in case the window closes by itself or looks broken",
     "Sin ajustes": "No tweaks",
-    "Automático solo aplica un ajuste con el controlador NVIDIA propietario. El cambio se aplica al volver a abrir Atelier.": "Automatic only applies a tweak with the proprietary NVIDIA driver. The change applies the next time you open Atelier.",
     "Ventana": "Window",
     "Al cerrar la ventana": "When closing the window",
     "Cerrar normal": "Close normally",
@@ -3624,7 +3623,15 @@
     "Pausar y cerrar": "Pause and close",
     "Pausando: Atelier se cierra cuando terminen las canciones en curso.": "Pausing: Atelier closes when the songs in progress finish.",
     "Navegador no admitido": "Browser not supported",
-    "Canciones que quedaron a medias al cerrar: {n}. Enteras: {a}. Se bajarán de nuevo: {b}.": "Songs left half done when it closed: {n}. Complete: {a}. They will be downloaded again: {b}."
+    "Canciones que quedaron a medias al cerrar: {n}. Enteras: {a}. Se bajarán de nuevo: {b}.": "Songs left half done when it closed: {n}. Complete: {a}. They will be downloaded again: {b}.",
+    "Ligero -- menos memoria y procesador, para equipos modestos": "Light -- less memory and processor use, for modest computers",
+    "Automático elige el modo ligero en equipos de dos núcleos o poca memoria, y aplica un ajuste con el controlador NVIDIA propietario. El cambio se aplica al volver a abrir Atelier.": "Automatic picks light mode on computers with two cores or little memory, and applies a fix with the proprietary NVIDIA driver. The change applies the next time you open Atelier.",
+    "Enviando {s1}%": "Sending {s1}%",
+    "Identificador no válido": "Invalid identifier",
+    "Vuelve el contador al principio.": "Puts the counter back at the start.",
+    "Empieza a contar. Puedes pausar sin perder el tiempo que llevas.": "Starts counting. You can pause without losing the time so far.",
+    "Detiene el contador sin perder el tiempo que llevas. Después puedes continuar.": "Stops the counter without losing the time so far. You can continue afterwards.",
+    "Marca una vuelta sin parar el contador.": "Marks a lap without stopping the counter."
   },
   "ignore": [
     "Color {s1}",
@@ -3836,6 +3843,7 @@
     "Brave",
     "Edge",
     "Vivaldi",
-    "Opera"
+    "Opera",
+    "Linux"
   ]
 }

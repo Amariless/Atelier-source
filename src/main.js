@@ -174,6 +174,7 @@ window.ensureToolMounted = async function ensureToolMounted(toolId) {
     const entry = getOrCreatePersistentContainer(tool);
     if (entry.initialized) return true;
     entry.initialized = true;
+    await ensureAssets(tool);
     const renderer = getRenderer(tool.input);
     // render() reescribe el style del contenedor: hay que volver a ocultarlo
     // tanto al empezar como cuando termina su parte asíncrona.
@@ -253,7 +254,7 @@ function loadToolStyle(tool) {
 }
 
 async function activateToolStyle(tool) {
-    await loadToolStyle(tool);
+    await ensureAssets(tool);
     for (const [id, pending] of _toolStyles) (await pending).sheet.disabled = id !== tool.id;
 }
 
@@ -261,10 +262,15 @@ async function activateToolStyle(tool) {
 //  CARGA DINÁMICA DE ui.js
 // ════════════════════════════════════════════════════════
 const _loadedUiScripts = new Set();
+const _loadingUi = new Map(); // tool.id -> Promise: dos aperturas seguidas no ejecutan el código dos veces
 
-async function loadToolUi(tool) {
-    if (!tool.has_ui) return;
-    if (_loadedUiScripts.has(tool.id)) return;
+function loadToolUi(tool) {
+    if (!tool.has_ui || _loadedUiScripts.has(tool.id)) return Promise.resolve();
+    if (!_loadingUi.has(tool.id)) _loadingUi.set(tool.id, runToolUi(tool).finally(() => _loadingUi.delete(tool.id)));
+    return _loadingUi.get(tool.id);
+}
+
+async function runToolUi(tool) {
     let code;
     try { code = await invoke("get_tool_ui", { toolId: tool.id }); }
     catch(e) { console.error(`Error invocando get_tool_ui para ${tool.id}:`, e); return; }
@@ -288,13 +294,38 @@ async function loadToolUi(tool) {
 // ════════════════════════════════════════════════════════
 const isShown = (tool) => tool.enabled !== false;
 
-// Código y estilos de las herramientas visibles, en paralelo. Las propias leen
-// su código cada vez que se abren.
-function loadAssets() {
-    return Promise.all([
-        ...tools.filter(t => t.has_ui && !t.custom).map(loadToolUi),
-        ...tools.filter(t => t.has_style).map(loadToolStyle),
-    ]);
+// El código y el estilo de cada herramienta se leen y se analizan al abrirla
+// por primera vez, no todos al arrancar: son más de un megabyte de JavaScript y
+// 300 KB de CSS que en un equipo modesto retrasan la primera pantalla y se
+// quedan en memoria aunque nunca se usen. Las propias del usuario leen su código
+// cada vez que se abren.
+function ensureAssets(tool) {
+    return Promise.all([tool.custom ? null : loadToolUi(tool), loadToolStyle(tool)]);
+}
+
+// Equipos de dos núcleos o poca memoria: modo ligero. No se precargan las demás
+// herramientas ni se vuelven a montar las que estaban abiertas en la sesión
+// anterior; cada una se monta cuando se abre. Se puede forzar con
+// localStorage "atelier-light" = "1" o "0".
+const LIGHT = (() => {
+    const forced = localStorage.getItem("atelier-light");
+    if (forced === "1" || forced === "0") return forced === "1";
+    return (navigator.hardwareConcurrency || 4) <= 2 || (navigator.deviceMemory || 8) <= 4;
+})();
+document.documentElement.dataset.light = LIGHT ? "1" : "0";
+
+// En equipos con recursos, ya con la ventana a la vista, se van leyendo las demás
+// en los ratos libres para que abrirlas sea inmediato.
+function prefetchAssets() {
+    if (LIGHT) return;
+    const idle = window.requestIdleCallback || (f => setTimeout(f, 400));
+    const queue = tools.filter(t => !t.custom && !(_loadedUiScripts.has(t.id) && _toolStyles.has(t.id)));
+    const next = () => {
+        const tool = queue.shift();
+        if (!tool) return;
+        ensureAssets(tool).catch(() => {}).finally(() => idle(next, { timeout: 4000 }));
+    };
+    idle(next, { timeout: 4000 });
 }
 
 // Tras crear, editar o activar herramientas, sin reiniciar. Una
@@ -311,7 +342,8 @@ window.AtelierReloadTools = async function () {
         _toolStyles.delete(id);
         (await pending)?.remove();
     }
-    await loadAssets();
+    // Solo lo que ya se había leído, más la herramienta a la vista.
+    await Promise.all(tools.filter(t => t.id === activeTool?.id || _loadedUiScripts.has(t.id) || _toolStyles.has(t.id)).map(ensureAssets));
     renderSidebar();
     window.AtelierShell.refresh();
     if (activeTool) await activateToolStyle(activeTool);
@@ -323,7 +355,6 @@ async function init() {
     invoke("set_ui_strings", { strings: window.AtelierI18n.strings }).catch(() => {});
     allTools = await invoke("list_tools");
     tools = allTools.filter(isShown);
-    await loadAssets();
     window.AtelierShell.connect({
         tools: () => tools,
         select: id => { const t = tools.find(x => x.id === id); if (t) selectTool(t); },
@@ -343,6 +374,7 @@ async function init() {
     });
 
     await restoreSession();
+    prefetchAssets();
 }
 
 function renderSidebar() {
@@ -498,7 +530,8 @@ async function restoreSession() {
     // Primero la que estaba a la vista; el resto se monta detrás.
     const active = tools.find(t => t.id === session.active);
     if (active) await selectTool(active);
-    const others = (session.open || []).filter(id => id !== session.active);
+    // En modo ligero las demás se montan cuando se abren.
+    const others = LIGHT ? [] : (session.open || []).filter(id => id !== session.active);
     await Promise.all(others.map(id => window.ensureToolMounted(id)
         .catch(e => console.error(`No se pudo reabrir ${id}:`, e))));
     saveSession();
@@ -771,6 +804,7 @@ setInterval(() => checkForUpdate(false), 6 * 60 * 60 * 1000);
 // Maximizada o en pantalla completa la ventana llega hasta los bordes del
 // monitor y va con esquinas rectas.
 if (navigator.userAgent.includes("Windows")) document.documentElement.dataset.os = "windows";
+else if (navigator.userAgent.includes("Linux")) document.documentElement.dataset.os = "linux";
 let _cornerTimer = null;
 function updateWindowCorners() {
     clearTimeout(_cornerTimer);

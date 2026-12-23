@@ -258,7 +258,7 @@ window.GDD_DOCS = window.GDD_DOCS || {
             overlay.id = "gdd-combo-modal";
             overlay.innerHTML = `
                 <div class="gdd-modal gdd-combo-modal">
-                    <div class="gdd-modal-header"><span>${U.icon("apps")} Proyectos combinados</span><button type="button" class="gdd-modal-close" id="gdd-combo-close">${U.icon("close")}</button></div>
+                    <div class="gdd-modal-header"><span>${U.icon("apps")} Proyectos combinados</span><button type="button" class="gdd-modal-close" title="Cerrar" aria-label="Cerrar" id="gdd-combo-close">${U.icon("close")}</button></div>
                     <div class="gdd-modal-body" id="gdd-combo-body">Cargando…</div>
                 </div>`;
             document.body.appendChild(overlay);
@@ -1474,7 +1474,7 @@ registerRenderer("gdd", (() => {
             row.innerHTML = `
                 <div class="gdd-std-info"><span class="gdd-std-name">${AtelierIcons.svg("doc", "in")} ${esc(name)}</span></div>
                 <button type="button" class="ui-btn sm gdd-mini-btn" data-action="load">Abrir</button>
-                <button type="button" class="ui-btn sm gdd-mini-btn gdd-tpl-delete-btn" data-action="del" title="Eliminar">${AtelierIcons.svg("trash")}</button>`;
+                <button type="button" class="ui-btn sm gdd-mini-btn gdd-tpl-delete-btn" title="Eliminar" aria-label="Eliminar" data-action="del" title="Eliminar">${AtelierIcons.svg("trash")}</button>`;
             row.querySelector('[data-action="load"]').onclick = () => cargarProyecto(name);
             row.querySelector('[data-action="del"]').onclick = () => eliminarProyecto(name);
             body.appendChild(row);
@@ -1953,7 +1953,7 @@ registerRenderer("gdd", (() => {
 
             <div class="gdd-modal-overlay" id="gdd-modal-std" style="display:none">
               <div class="gdd-modal">
-                <div class="gdd-modal-header"><span>Añadir sección estándar</span><button type="button" class="gdd-modal-close" id="gdd-std-close">${AtelierIcons.svg("x")}</button></div>
+                <div class="gdd-modal-header"><span>Añadir sección estándar</span><button type="button" class="gdd-modal-close" title="Cerrar" aria-label="Cerrar" id="gdd-std-close">${AtelierIcons.svg("x")}</button></div>
                 <div class="gdd-modal-search-wrap"><input class="ui-inp gdd-input" id="gdd-std-search" type="text" autocomplete="off" placeholder="Buscar sección…"/></div>
                 <div class="gdd-modal-body" id="gdd-modal-std-body"></div>
               </div>
@@ -1961,7 +1961,7 @@ registerRenderer("gdd", (() => {
 
             <div class="gdd-modal-overlay" id="gdd-modal-custom" style="display:none">
               <div class="gdd-modal">
-                <div class="gdd-modal-header"><span>Sección personalizada</span><button type="button" class="gdd-modal-close" id="gdd-custom-close">${AtelierIcons.svg("x")}</button></div>
+                <div class="gdd-modal-header"><span>Sección personalizada</span><button type="button" class="gdd-modal-close" title="Cerrar" aria-label="Cerrar" id="gdd-custom-close">${AtelierIcons.svg("x")}</button></div>
                 <div class="gdd-modal-body">
                   <label class="gdd-label">Nombre de la sección</label>
                   <input class="ui-inp gdd-input" id="gdd-custom-name" type="text" autocomplete="off" placeholder="Mi Sección" style="margin-top:4px"/>
@@ -1982,7 +1982,7 @@ registerRenderer("gdd", (() => {
 
             <div class="gdd-modal-overlay" id="gdd-modal-proyectos" style="display:none">
               <div class="gdd-modal">
-                <div class="gdd-modal-header"><span><span data-icon-slot="folder"></span> Mis GDDs guardados</span><button type="button" class="gdd-modal-close" id="gdd-proyectos-close"><span data-icon-slot="close"></span></button></div>
+                <div class="gdd-modal-header"><span><span data-icon-slot="folder"></span> Mis GDDs guardados</span><button type="button" class="gdd-modal-close" title="Cerrar" aria-label="Cerrar" id="gdd-proyectos-close"><span data-icon-slot="close"></span></button></div>
                 <div class="gdd-modal-body" id="gdd-modal-proyectos-body"></div>
               </div>
             </div>`;

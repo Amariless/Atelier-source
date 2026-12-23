@@ -389,6 +389,17 @@ pub async fn st_get_folder_status(id: String) -> Result<serde_json::Value, Strin
     st_get(&format!("/rest/db/status?folder={id}")).await
 }
 
+/// Cuánto lleva de una carpeta un dispositivo remoto: sirve para mostrar
+/// «Enviando» cuando el otro equipo está recibiendo de este.
+#[tauri::command]
+pub async fn st_folder_completion(folder: String, device: String) -> Result<serde_json::Value, String> {
+    let ok = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
+    if !ok(&folder) || !ok(&device) {
+        return Err("Identificador no válido".into());
+    }
+    st_get(&format!("/rest/db/completion?folder={folder}&device={device}")).await
+}
+
 #[tauri::command]
 pub async fn st_add_folder(path: String, label: String, folder_type: Option<String>) -> Result<(), String> {
     let my_id = st_get("/rest/system/status")

@@ -149,6 +149,21 @@ async function refreshAll() {
             const newFolderStatus = {};
             S.folders.forEach((f, i) => { newFolderStatus[f.id] = statuses[i]; });
 
+            // Lo que este equipo está enviando: un dispositivo conectado que aún
+            // no tiene toda la carpeta. Syncthing no lo dice en el estado local,
+            // que sigue en "idle" mientras el otro recibe.
+            const sending = {};
+            await Promise.all(S.folders.map(async (f, i) => {
+                if (f.paused || !statuses[i] || statuses[i].state !== "idle") return;
+                const remotes = (f.devices || []).map(d => d.deviceID)
+                    .filter(id => id !== S.myId && S.connections[id] && S.connections[id].connected);
+                const done = await Promise.all(remotes.map(id =>
+                    invoke("st_folder_completion", { folder: f.id, device: id }).catch(() => null)));
+                const behind = done.filter(c => c && c.needBytes > 0 && c.globalBytes > 0);
+                if (behind.length) sending[f.id] = Math.floor(Math.min(...behind.map(c => c.completion ?? 0)));
+            }));
+            S.sending = sending;
+
             // "terminó de sincronizar" o "hubo un error" -- se detecta por TRANSICIÓN
             // de estado (comparado contra el poll anterior), no por el
             // estado en sí, para no repetir la misma notificación en cada
@@ -312,6 +327,7 @@ function folderStateBadge(f) {
         const pct = st.globalBytes ? Math.round((st.inSyncBytes / st.globalBytes) * 100) : 0;
         return `<span class="sm-badge syncing">Sincronizando ${pct}%</span>`;
     }
+    if (state === "idle" && S.sending && f.id in S.sending) return `<span class="sm-badge syncing">Enviando ${S.sending[f.id]}%</span>`;
     if (state === "idle") return `<span class="sm-badge ok">Al día</span>`;
     if (state === "scanning") return `<span class="sm-badge syncing">Escaneando</span>`;
     return `<span class="sm-badge">${state || "-"}</span>`;
