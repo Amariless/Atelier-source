@@ -493,6 +493,7 @@ async function pollOnce(kind) {
                     devices = Object.values((conns && conns.connections) || {}).filter(c => c && c.connected).length;
                 } catch (e) { /* queda el último valor */ }
             }
+            if (!timers.sync) return; // se apagó mientras contestaba
             data.sync = { running: !!st.running, devices };
         } else if (kind === "phone") {
             const alive = await invoke("kc_status");
@@ -509,12 +510,16 @@ async function pollOnce(kind) {
     requestRender();
 }
 const POLL = { res: 3000, sync: 10000, phone: 12000 };
+// Widgets que solo tienen sentido con su herramienta activada.
+const NEEDS_TOOL = { sync: "SyncManager", phone: "KdeConnect" };
 const timers = {};
 function syncPollers() {
     for (const kind of Object.keys(POLL)) {
         // "disk" vive de los mismos datos que "res": si está activo, el sondeo de recursos corre aunque "res" esté oculto.
         const own = cfg.on[kind] && !WIDGETS[kind].hideIn.includes(activeToolId);
-        const wanted = (own || (kind === "res" && cfg.on.disk)) && !document.hidden;
+        const off = NEEDS_TOOL[kind] && !bridge.tools().some(t => t.id === NEEDS_TOOL[kind]);
+        if (off && data[kind]) { delete data[kind]; requestRender(); }
+        const wanted = !off && (own || (kind === "res" && cfg.on.disk)) && !document.hidden;
         if (wanted && !timers[kind]) {
             pollOnce(kind);
             timers[kind] = setInterval(() => pollOnce(kind), POLL[kind]);
@@ -628,14 +633,14 @@ window.AtelierShell = {
     glyph: glyphFor,
     groupOrder: GROUP_ORDER,
     // main.js entrega aquí lo que la barra y la paleta necesitan de él.
-    connect(b) { bridge = { ...bridge, ...b }; requestRender(); },
+    connect(b) { bridge = { ...bridge, ...b }; syncPollers(); requestRender(); },
     open: id => bridge.select?.(id),
     toolChanged(tool) {
         activeToolId = tool ? tool.id : null;
         syncPollers();
         requestRender();
     },
-    refresh: requestRender,
+    refresh() { syncPollers(); requestRender(); },
     isRailOpen: () => !sidebar.classList.contains("rail-mini"),
     setRail: applyRail,
 };

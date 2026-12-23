@@ -810,7 +810,8 @@ const RelojRenderer = {
         clearInterval(_alarmPollInterval);
         _alarmPollInterval = setInterval(async () => {
             const openDropdown = q(".pomo-alarm-dropdown:not(.hidden)");
-            if (document.hidden || openDropdown) return;
+            // Con otra herramienta a la vista no hay desplegables que actualizar.
+            if (document.hidden || openDropdown || !q(".pomo-root")?.getClientRects().length) return;
             const before = JSON.stringify(_alarms.map(a => a.path));
             await r._loadAlarms();
             const after = JSON.stringify(_alarms.map(a => a.path));
@@ -1461,7 +1462,7 @@ const RelojRenderer = {
         }
     };
     tick();
-    _clockInterval = setInterval(() => { if (!document.hidden) tick(); }, 1000);
+    _clockInterval = setInterval(() => { if (!document.hidden && q("#clock-local")?.getClientRects().length) tick(); }, 1000);
   },
 
   _stopClock() { clearInterval(_clockInterval); },
