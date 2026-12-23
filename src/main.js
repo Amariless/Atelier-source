@@ -380,6 +380,7 @@ async function init() {
     });
 
     await restoreSession();
+    window.AtelierWelcome?.maybeShow(tools);
     prefetchAssets();
 }
 

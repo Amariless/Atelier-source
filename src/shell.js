@@ -544,6 +544,7 @@ function paletteEntries() {
         { group: "Acciones", name: "Expandir o contraer el riel", icon: "menu", run: () => document.getElementById("rail-toggle")?.click() },
         { group: "Acciones", name: "Personalizar la barra inferior", icon: "tune", run: () => { const b = bar.querySelector('[data-w="cust"]'); if (b) togglePopover("cust", b); } },
         { group: "Acciones", name: "Buscar actualizaciones", icon: "sync", run: () => bridge.checkUpdate() },
+        { group: "Acciones", name: "Ver la bienvenida", icon: "info", run: () => window.AtelierWelcome?.open(bridge.tools?.() || []) },
     ];
     return [...toolEntries, ...actions];
 }
