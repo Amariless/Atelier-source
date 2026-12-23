@@ -36,8 +36,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$src = "C:\Users\User\alejo-tools\src-tauri\target\release"
-$dst = "C:\Programas\Misc\atelier"
+$src = Join-Path $PSScriptRoot "src-tauri\target\release"
+# Carpeta de instalación: ATELIER_INSTALL_DIR, o la de programas del usuario.
+$dst = if ($env:ATELIER_INSTALL_DIR) { $env:ATELIER_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA "Programs\Atelier" }
 
 # robocopy en modo /L (solo lista, no copia nada) para saber si habria
 # cambios sin arriesgarse a tocar archivos mientras la app los tiene

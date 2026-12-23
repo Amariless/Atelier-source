@@ -1,3 +1,3 @@
 @echo off
-cd /d C:\Users\User\alejo-tools
+cd /d "%~dp0.."
 npm run tauri dev

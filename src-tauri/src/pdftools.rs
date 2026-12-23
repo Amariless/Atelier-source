@@ -1531,7 +1531,7 @@ mod tests {
             &mut doc,
             &MetaFields {
                 title: Some("Año nuevo".into()),
-                author: Some("Alejo".into()),
+                author: Some("Ana".into()),
                 subject: None,
                 keywords: None,
             },
