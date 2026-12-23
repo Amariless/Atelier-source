@@ -73,7 +73,7 @@
           "gstreamer1(element-autoaudiosink)()(64bit)",
           "gstreamer1(element-appsink)()(64bit)"
         ],
-        "recommends": ["gstreamer1-plugin-libav", "gstreamer-plugins-libav"]
+        "recommends": ["gstreamer1-plugin-libav", "gstreamer1-plugin-openh264", "gstreamer-plugins-libav"]
       }
     },
     "windows": {
