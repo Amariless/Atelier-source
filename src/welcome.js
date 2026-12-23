@@ -338,6 +338,7 @@ async function finish() {
         catch (e) { failed.push(`${x.name}: ${e}`); }
     }
     window.AtelierPrefs.set(SEEN, "1");
+    window.AtelierShell.setRail(true); // que se vean los nombres de lo que se acaba de elegir
     close();
     try { await window.AtelierReloadTools?.(); } catch (e) { /* la lista se vuelve a leer al reiniciar */ }
     if (failed.length) {
