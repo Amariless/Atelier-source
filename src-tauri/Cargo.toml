@@ -1,6 +1,6 @@
 [package]
 name = "atelier"
-version = "0.1.7"
+version = "0.2.0"
 description = "Herramientas de escritorio"
 authors = ["Amariless"]
 edition = "2021"

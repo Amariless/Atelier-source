@@ -65,6 +65,13 @@ fi
 rm -rf "$CHECK"
 SIGNED=("$APPIMAGE" "$SETUP")   # lo que descarga el actualizador
 FILES=("$SETUP" "$APPIMAGE")    # todo lo que se publica
+# Los paquetes de Linux se publican sin firma del actualizador: se instalan a mano.
+for ext in deb rpm; do
+  PKG="$(find "$OUT/ci" -name "*.$ext" | head -n1)"
+  [ -n "$PKG" ] || continue
+  cp "$PKG" "$OUT/"
+  FILES+=("$OUT/${PKG##*/}")
+done
 
 # macOS no está comprobado: si su compilación falló, se publica sin él.
 MAC=""
