@@ -380,7 +380,7 @@ async function init() {
     });
 
     await restoreSession();
-    window.AtelierWelcome?.maybeShow(tools);
+    window.AtelierWelcome?.maybeShow(tools)?.catch(() => {});
     prefetchAssets();
 }
 

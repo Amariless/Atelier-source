@@ -3663,7 +3663,38 @@
     "Puedes volver a ver esta guía desde la paleta de comandos (Ctrl K).": "You can see this guide again from the command palette (Ctrl K).",
     "Pasos": "Steps",
     "Atrás": "Back",
-    "La firma de la descarga no es válida, así que no se instaló nada. Tu versión actual sigue intacta.": "The download signature is not valid, so nothing was installed. Your current version is untouched."
+    "La firma de la descarga no es válida, así que no se instaló nada. Tu versión actual sigue intacta.": "The download signature is not valid, so nothing was installed. Your current version is untouched.",
+    "Recursos, brillo, pantallas y el atajo de captura.": "Resources, brightness, displays and the capture shortcut.",
+    "Descargar, etiquetar y convertir audio": "Download, tag and convert audio",
+    "PDF, conversión de archivos y un reloj para trabajar": "PDF, file conversion and a clock to work with",
+    "Creación": "Creation",
+    "Escenas, guiones y conversión de medios": "Scenes, scripts and media conversion",
+    "Mis equipos": "My devices",
+    "Sincronizar y conectar con el teléfono": "Sync and connect with your phone",
+    "Ninguna": "None",
+    "Empezar vacío y activar después": "Start empty and turn things on later",
+    "Idioma y tema": "Language and theme",
+    "Conexión": "Connection",
+    "Ver menos temas": "Show fewer themes",
+    "Ver todos los temas": "Show all themes",
+    "Un taller de herramientas para tu equipo: música, archivos, PDF y más. Todo ocurre aquí, sin cuentas.": "A workshop of tools for your computer: music, files, PDF and more. Everything happens here, no accounts.",
+    "Cambia al instante.": "Changes right away.",
+    "Se ve al elegirlo. Puedes cambiarlo cuando quieras en Configuración.": "You see it as you pick it. You can change it any time in Settings.",
+    "Elige tus herramientas": "Choose your tools",
+    "Para qué la vas a usar": "What will you use it for",
+    "Con todo apagado, Atelier muestra solo Configuración. Puedes activar cualquiera cuando quieras en Configuración, en Herramientas.": "With everything off, Atelier shows only Settings. You can turn any tool on later in Settings, under Tools.",
+    "Conecta tus equipos": "Connect your devices",
+    "Mantiene carpetas iguales entre equipos con Syncthing. Atelier solo detiene el Syncthing que él mismo inició.": "Keeps folders identical across devices with Syncthing. Atelier only stops a Syncthing that it started itself.",
+    "Todo listo": "All set",
+    "Atelier empieza vacío": "Atelier starts empty",
+    "No elegiste ninguna herramienta. Atelier mostrará solo Configuración.": "You didn't choose any tool. Atelier will show only Settings.",
+    "Apagadas": "Turned off",
+    "Para activar o apagar herramientas después: Configuración, Herramientas. Esta guía vuelve con Ctrl K y \"Ver la bienvenida\".": "To turn tools on or off later: Settings, Tools. This guide comes back with Ctrl K and \"Show the welcome guide\".",
+    "Cambiando herramientas…": "Changing tools…",
+    "No se pudo cambiar: {s1}": "Couldn't change: {s1}",
+    "Un taller para tu equipo": "A workshop for your computer",
+    "Paso {s1} de {s2}": "Step {s1} of {s2}",
+    "{s1} de {s2} activas": "{s1} of {s2} on"
   },
   "ignore": [
     "Color {s1}",
@@ -3876,6 +3907,7 @@
     "Edge",
     "Vivaldi",
     "Opera",
-    "Linux"
+    "Linux",
+    "Pdf"
   ]
 }
