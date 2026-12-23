@@ -42,7 +42,7 @@
     "active": true,
     "targets": "all",
     "resources": {
-      "tools": "tools",
+      "bundle-tools": "tools",
       "../LICENSE": "LICENSE",
       "../THIRD_PARTY.md": "THIRD_PARTY.md",
       "../licenses": "licenses",

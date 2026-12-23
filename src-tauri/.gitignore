@@ -6,13 +6,8 @@
 # will have schema files for capabilities auto-completion
 /gen/schemas
 
-# NUEVO: binarios de terceros empaquetados DENTRO de la app (no descargados
-# en tiempo de ejecución -- ver kdeconnect.rs/syncthing.rs) -- se
-# construyen a mano una vez en esta máquina (copiados desde la instalación
-# oficial) y viven en tools/<Herramienta>/vendor/. Quedan afuera de git a
-# propósito: son ~500MB en miles de archivos (KDE Connect trae Qt +
-# KDE Frameworks completos) -- versionarlos infla el repo para siempre.
-# tools_dir()/get_tool_ui() los sirve igual que cualquier otro archivo de
-# tools/, así que esto no afecta el build ni el bundle final, solo qué
-# entra a git.
+# Binarios de terceros que alguien copie a mano junto a una herramienta (ver syncthing.rs).
 /tools/*/vendor/
+
+# Copia de tools/ que arma build.rs para el paquete (solo lo que git conoce).
+/bundle-tools/
