@@ -224,13 +224,13 @@ function stepTools() {
 function stepMusic() {
     const light = document.documentElement.dataset.light === "1";
     return {
-        title: "Tu música y programas opcionales",
+        title: "Tu música",
         html: `<div class="wl-panel" style="--tc:${esc(colorOf(toolOf("DescargarMusica") || all[0]))}"><span class="wl-label">Carpeta de música</span>
                 <div class="wl-row"><code class="wl-path" translate="no" data-folder>...</code><button type="button" class="ui-btn sm" data-pick>Elegir otra</button></div>
                 <small>Aquí se guardan las canciones que descargues.</small></div>
-            <div class="wl-panel"><span class="wl-label">Programas opcionales</span>
+            <div class="wl-panel"><span class="wl-label">Programa opcional</span>
                 <ul class="wl-engines" data-engines><li class="wl-note">Buscando...</li></ul>
-                <small>El descargador de música baja yt-dlp solo la primera vez que lo uses. Nada se instala sin que lo pidas.</small></div>
+                <small>El descargador baja yt-dlp solo la primera vez que lo uses. Convertir, PDF y las demás herramientas piden lo que necesiten cuando las abras. Nada se instala sin que lo pidas.</small></div>
             ${light ? `<p class="wl-note">Atelier detectó un equipo modesto y activó el modo ligero: cada herramienta se carga al abrirla para usar menos memoria.</p>` : ""}`,
         async wire(box) {
             const show = async () => { box.querySelector("[data-folder]").innerHTML = `<bdi dir="ltr">${esc((await musicFolder()).folder || t("Carpeta Música del usuario"))}</bdi>`; };
@@ -244,10 +244,11 @@ function stepMusic() {
             const list = box.querySelector("[data-engines]");
             const paint = async refresh => {
                 const engines = await window.AtelierUI.engines(refresh);
-                const missing = engines.filter(e => !e.available);
+                // Solo lo que usa la música; lo demás lo ofrece cada herramienta al abrirla.
+                const missing = engines.filter(e => e.id === "ffmpeg" && !e.available);
                 list.innerHTML = missing.length
                     ? missing.map(e => `<li><span><b translate="no">${esc(e.name)}</b><small>${esc(t(e.adds))}</small></span><button type="button" class="ui-btn sm" data-install="${esc(e.id)}">Instalar</button></li>`).join("")
-                    : `<li class="wl-note">Todo lo opcional ya está instalado.</li>`;
+                    : `<li class="wl-note">FFmpeg ya está instalado.</li>`;
             };
             paint(false).catch(() => { list.innerHTML = ""; });
             list.onclick = async e => {

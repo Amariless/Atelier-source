@@ -3694,7 +3694,11 @@
     "No se pudo cambiar: {s1}": "Couldn't change: {s1}",
     "Un taller para tu equipo": "A workshop for your computer",
     "Paso {s1} de {s2}": "Step {s1} of {s2}",
-    "{s1} de {s2} activas": "{s1} of {s2} on"
+    "{s1} de {s2} activas": "{s1} of {s2} on",
+    "Tu música": "Your music",
+    "Programa opcional": "Optional program",
+    "El descargador baja yt-dlp solo la primera vez que lo uses. Convertir, PDF y las demás herramientas piden lo que necesiten cuando las abras. Nada se instala sin que lo pidas.": "The downloader fetches yt-dlp only the first time you use it. Convert, PDF and the other tools ask for what they need when you open them. Nothing is installed unless you ask.",
+    "FFmpeg ya está instalado.": "FFmpeg is already installed."
   },
   "ignore": [
     "Color {s1}",
