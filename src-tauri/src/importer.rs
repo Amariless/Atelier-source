@@ -175,6 +175,18 @@ fn first_artist(field: &str, comma_list: bool) -> String {
     kept.split(", ").next().unwrap_or("").replace('\u{1}', ",")
 }
 
+/// Hay una importación bajando canciones: cerrar la app pide confirmación.
+pub static IMPORT_ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[tauri::command]
+pub fn import_set_active(active: bool) {
+    IMPORT_ACTIVE.store(active, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub(crate) fn import_active() -> bool {
+    IMPORT_ACTIVE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// La lista de "Me gusta": así la nombra Atelier venga de donde venga.
 const LIKED: &str = "Me gusta";
 

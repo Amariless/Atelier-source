@@ -1398,6 +1398,23 @@
 .im-head, .im-foot { flex-wrap: wrap; gap: 8px; }
 .im-head h3 { margin-right: auto; }
 .im-link { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.im-hint { margin: 0; font-size: 11.5px; line-height: 1.5; color: var(--text-secondary); }
+.im-now { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.im-now[hidden] { display: none; }
+.im-now li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(70px, 140px) 92px; align-items: center; gap: 10px; font-size: 12px; }
+.im-now-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.im-now .ui-progress { display: block; }
+.im-now small { font-size: 11px; color: var(--text-secondary); text-align: right; font-variant-numeric: tabular-nums; }
+.im-bulk { display: flex; flex-wrap: wrap; gap: 8px; }
+.im-bulk:not(:has(button:not([hidden]))) { display: none; }
+.im-likely { flex: none; font-style: normal; font-size: 10.5px; font-weight: 600; padding: 1px 7px; border-radius: var(--pill); color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.im-cands li { flex-wrap: wrap; }
+.im-preview { flex-basis: 100%; display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--text-secondary); }
+.im-preview audio { width: 100%; height: 34px; }
+.im-adv summary { cursor: pointer; font-size: 12px; font-weight: 500; }
+.im-adv .im-field { margin-top: 8px; }
+.im-warn { margin: 8px 0 0; font-size: 11.5px; line-height: 1.5; color: var(--text-secondary); }
+
 .im-link .im-url { flex: 1; min-width: 0; }
 .im-bulk { display: flex; flex-wrap: wrap; gap: 8px; }
 .im-bulk:not(:has(> :not([hidden]))) { display: none; }

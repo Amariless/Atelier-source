@@ -1206,6 +1206,12 @@ pub fn run() {
                     }
                     if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                         save_window_state(&app_handle, &win_for_event);
+                        // Una importación bajando canciones: se pregunta antes de cerrar.
+                        if importer::import_active() {
+                            api.prevent_close();
+                            let _ = app_handle.emit("close-ask", "window");
+                            return;
+                        }
                         let sync_active = syncthing::is_running();
                         let timer_active = tray::is_timer_active();
                         let always_bg = tray::should_always_background();
@@ -1283,6 +1289,9 @@ pub fn run() {
             importer::lib_parse_text,
             importer::lib_lookup,
             importer::lib_write_lists,
+            importer::import_set_active,
+            downloader::lib_recover, downloader::dl_preview_url, downloader::dl_set_cookies,
+            tray::app_quit, tray::app_hide_to_tray,
             metadata::md_album_cover,
             metadata::md_apply_swap,
             metadata::md_analyze_spectrum,

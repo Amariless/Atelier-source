@@ -224,7 +224,7 @@ fn bitrate_is_standard(b: u32) -> bool {
     STANDARD_BITRATES.iter().any(|&s| (b as i32 - s as i32).abs() <= 4)
 }
 
-fn read_song_full(path: &Path) -> (SongTag, Option<u32>, Option<u64>) {
+pub(crate) fn read_song_full(path: &Path) -> (SongTag, Option<u32>, Option<u64>) {
     let tagged_file = match Probe::open(path).and_then(|p| p.read()) {
         Ok(f) => f,
         Err(_) => return (SongTag::default(), None, None),

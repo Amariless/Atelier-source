@@ -456,6 +456,22 @@ fn resolved_ytdlp_path() -> Option<PathBuf> {
     if ours.exists() { Some(ours) } else { None }
 }
 
+/// Navegador del que yt-dlp toma las cookies. Apagado por defecto: usarlas puede
+/// hacer que el sitio bloquee la cuenta de ese navegador.
+static COOKIES_BROWSER: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+#[tauri::command]
+pub fn dl_set_cookies(browser: Option<String>) -> Result<(), String> {
+    let browser = browser.map(|b| b.trim().to_lowercase()).filter(|b| !b.is_empty());
+    if let Some(b) = &browser {
+        if !["firefox", "chrome", "chromium", "brave", "edge", "opera", "vivaldi", "safari"].contains(&b.as_str()) {
+            return Err("Navegador no admitido".into());
+        }
+    }
+    *COOKIES_BROWSER.lock().map_err(|e| e.to_string())? = browser;
+    Ok(())
+}
+
 /// Evita que dos descargas simultáneas del binario se pisen.
 static YTDLP_DOWNLOAD_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
@@ -598,6 +614,9 @@ pub fn dl_cancel(job: String) -> bool {
 fn ytdlp_command(bin: PathBuf) -> Command {
     let mut cmd = Command::new(bin);
     cmd.arg("--no-warnings").arg("--encoding").arg("utf-8");
+    if let Some(browser) = COOKIES_BROWSER.lock().ok().and_then(|g| g.clone()) {
+        cmd.arg("--cookies-from-browser").arg(browser);
+    }
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).stdin(Stdio::null());
     cmd.env("PYTHONIOENCODING", "utf-8").env("PYTHONUTF8", "1");
     cmd.kill_on_drop(true);
@@ -832,18 +851,24 @@ const SEARCH_SECS: u64 = 12;
 
 /// Candidato con el título y canal del sitio, para puntuar el parecido antes de
 /// sondear la calidad.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 struct RawCandidate {
     url: String,
     duration: Option<u64>,
     title: String,
     channel: String,
+    /// Reproducciones, si el sitio las da.
+    views: Option<u64>,
+    /// Canal verificado por el sitio.
+    verified: bool,
+    /// Directo o estreno en vivo.
+    live: bool,
 }
 
 async fn search_candidates_meta(extractor_prefix: &str, count: u32, artist: &str, title: &str) -> Vec<RawCandidate> {
     let query = format!("{extractor_prefix}{count}:{artist} {title}");
     let result = run_ytdlp(
-        &["--flat-playlist", "--print", "%(webpage_url)s|||%(duration)s|||%(title)s|||%(channel,uploader)s", &query],
+        &["--flat-playlist", "--print", "%(webpage_url)s|||%(duration)s|||%(view_count)s|||%(channel_is_verified)s|||%(live_status)s|||%(title)s|||%(channel,uploader)s", &query],
         SEARCH_SECS,
     ).await;
     let (code, out, _err) = match result {
@@ -855,15 +880,18 @@ async fn search_candidates_meta(extractor_prefix: &str, count: u32, artist: &str
     out.trim()
         .lines()
         .filter_map(|line| {
-            let mut parts = line.splitn(4, "|||");
+            let mut parts = line.splitn(7, "|||");
             let url = parts.next()?.trim().to_string();
             if url.is_empty() || url.eq_ignore_ascii_case("na") { return None; }
             let duration = parts.next()
                 .and_then(|d| d.trim().parse::<f64>().ok())
                 .map(|d| d.round() as u64);
+            let views = parts.next().and_then(|v| v.trim().parse::<u64>().ok());
+            let verified = parts.next().is_some_and(|v| v.trim().eq_ignore_ascii_case("true"));
+            let live = parts.next().is_some_and(|v| matches!(v.trim(), "is_live" | "is_upcoming"));
             let title = na_or_empty(parts.next().unwrap_or(""));
             let channel = na_or_empty(parts.next().unwrap_or(""));
-            Some(RawCandidate { url, duration, title, channel })
+            Some(RawCandidate { url, duration, title, channel, views, verified, live })
         })
         .collect()
 }
@@ -915,6 +943,108 @@ fn candidate_score(c: &RawCandidate, artist: &str, wanted_title: &str) -> i32 {
 /// título y artista y no es otra versión.
 const SAME_SONG_SCORE: i32 = 4;
 
+/// Marcas de cosas que no son la canción: noticias y entrevistas, doblajes,
+/// homenajes, bucles y discos enteros. Penalizan salvo que se hayan pedido.
+/// (marcas, penalización, impide bajarla sin preguntar). Un remaster es la misma
+/// grabación: solo resta.
+const OTHER_THINGS: &[(&[&str], i32, bool)] = &[
+    (&["noticias", "noticiero", "telemedellin", "news", "entrevista", "interview", "reportaje", "documental", "documentary"], 5, true),
+    (&["doblaje", "doblada", "dubbed", "dub", "fandub"], 4, true),
+    (&["tribute", "tributo", "homenaje", "reaccion", "reaction", "originally performed", "made famous", "in the style of", "full vocal version"], 4, true),
+    (&["loop", "1 hour", "1 hora", "10 hours", "full album", "album completo", "greatest hits", "mix"], 3, true),
+    (&["unplugged", "concert", "concierto", "festival", "grammys", "tiny desk", "session", "sessions", "performance", "performs", "ao vivo", "directo"], 3, true),
+    (&["remaster", "remastered", "remasterizado", "remasterizada"], 2, false),
+];
+
+/// Clave para comparar títulos sin acentos ni artículos iniciales ("La Rebelión" = "Rebelion").
+fn fold_key(s: &str) -> String {
+    let folded: String = s
+        .chars()
+        .flat_map(|c| c.to_lowercase())
+        .map(|c| match c {
+            'á' | 'à' | 'ä' | 'â' | 'ã' => 'a',
+            'é' | 'è' | 'ë' | 'ê' => 'e',
+            'í' | 'ì' | 'ï' | 'î' => 'i',
+            'ó' | 'ò' | 'ö' | 'ô' | 'õ' => 'o',
+            'ú' | 'ù' | 'ü' | 'û' => 'u',
+            'ñ' => 'n',
+            'ç' => 'c',
+            c => c,
+        })
+        .collect();
+    let words: Vec<&str> = folded.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    let skip = usize::from(words.len() > 1 && matches!(words[0], "la" | "el" | "los" | "las" | "the" | "a" | "un" | "una"));
+    words[skip..].concat()
+}
+
+/// Puntuación para elegir la fuente de una canción de una biblioteca importada:
+/// la de `candidate_score` más lo que dicen la duración, el canal y las
+/// reproducciones. `expected` es la duración que dice el servicio de origen.
+fn library_score(c: &RawCandidate, artist: &str, title: &str, expected: Option<u64>) -> i32 {
+    let mut score = candidate_score(c, artist, title);
+    let cand_words = padded_words(&c.title);
+    let wanted_words = padded_words(title);
+    let mut other_version = c.live;
+    // El título pedido tiene que aparecer en el del resultado (sin acentos ni artículo).
+    let wanted_base = base_title(title);
+    let want = fold_key(if wanted_base.is_empty() { title } else { &wanted_base });
+    let title_hit = !want.is_empty() && fold_key(&c.title).contains(&want);
+    let counted = !name_key(&wanted_base).is_empty() && name_key(&c.title).contains(&name_key(&wanted_base));
+    if title_hit && !counted { score += 2; }
+    if !title_hit {
+        score -= 3;
+        other_version = true;
+    }
+    for (markers, penalty, hard) in OTHER_THINGS {
+        if markers.iter().any(|m| {
+            let m = format!(" {m} ");
+            cand_words.contains(&m) && !wanted_words.contains(&m)
+        }) {
+            score -= penalty;
+            other_version |= hard;
+        }
+    }
+    // Una versión en vivo, un cover, un remix...: aunque todo lo demás encaje, se pregunta.
+    other_version |= UNWANTED_MARKERS.iter().any(|m| {
+        let m = format!(" {m} ");
+        cand_words.contains(&m) != wanted_words.contains(&m)
+    });
+    if c.live { score -= 4; }
+    // Canal oficial: verificado, o la cuenta que YouTube genera con el catálogo del artista.
+    if c.verified { score += 1; }
+    if c.channel.ends_with("- Topic") { score += 1; }
+    for m in ["official video", "video oficial", "videoclip oficial", "audio oficial"] {
+        if cand_words.contains(&format!(" {m} ")) { score += 1; break; }
+    }
+    // Una canción con muy pocas reproducciones suele ser una subida cualquiera.
+    match c.views {
+        Some(v) if v >= 5_000_000 => score += 2,
+        Some(v) if v >= 500_000 => score += 1,
+        Some(v) if v < 2_000 => score -= 1,
+        _ => {}
+    }
+    if let Some(want) = expected {
+        match c.duration {
+            Some(d) => {
+                let off = d.abs_diff(want) as f64;
+                let w = want as f64;
+                score += if off <= 3.0_f64.max(w * 0.02) { 2 }
+                    else if off <= 6.0_f64.max(w * 0.05) { 1 }
+                    else if off <= 15.0_f64.max(w * 0.12) { 0 }
+                    else if off <= w * 0.25 { -2 }
+                    else { -4 };
+            }
+            None => score -= 1,
+        }
+    }
+    if other_version { score = score.min(LIBRARY_OK_SCORE - 1); }
+    score
+}
+
+/// Puntuación (con `library_score`) desde la que se baja sin preguntar, si además
+/// la duración encaja.
+const LIBRARY_OK_SCORE: i32 = 6;
+
 fn duration_close(c: &RawCandidate, expected: u64, ratio: f64, floor: u64) -> bool {
     let tolerance = ((expected as f64 * ratio) as u64).max(floor);
     c.duration.is_some_and(|d| d.abs_diff(expected) <= tolerance)
@@ -964,7 +1094,7 @@ async fn gather_candidates(artist: &str, title: &str) -> Vec<RawCandidate> {
     let mut candidates = yt;
     candidates.extend(sc);
     if let Some((url, duration)) = bc {
-        candidates.push(RawCandidate { url, duration, title: title.to_string(), channel: artist.to_string() });
+        candidates.push(RawCandidate { url, duration, title: title.to_string(), channel: artist.to_string(), ..Default::default() });
     }
     candidates
 }
@@ -1057,16 +1187,18 @@ pub struct LibraryMatch {
     pub duration_secs: Option<u64>,
     /// "ok": la misma canción casi con seguridad. "doubt": conviene revisarla.
     pub confidence: &'static str,
+    /// Puntuación de parecido: sirve para repartir entre fuentes casi igual de buenas.
+    pub score: i32,
 }
 
 /// Puntuación y margen de duración que se exigen para bajarla sin preguntar.
 fn confidence_of(c: &RawCandidate, score: i32, expected: Option<u64>) -> &'static str {
     let timed = expected.map_or(true, |d| duration_close(c, d, 0.05, 8));
-    if score >= SAME_SONG_SCORE && timed { "ok" } else { "doubt" }
+    if score >= LIBRARY_OK_SCORE && timed { "ok" } else { "doubt" }
 }
 
 fn rank_for_library(pool: &[RawCandidate], artist: &str, title: &str, expected: Option<u64>) -> Vec<LibraryMatch> {
-    let mut ranked: Vec<(&RawCandidate, i32)> = pool.iter().map(|c| (c, candidate_score(c, artist, title))).collect();
+    let mut ranked: Vec<(&RawCandidate, i32)> = pool.iter().map(|c| (c, library_score(c, artist, title, expected))).collect();
     let off = |c: &RawCandidate| match (expected, c.duration) {
         (Some(e), Some(d)) => d.abs_diff(e),
         (Some(_), None) => u64::MAX,
@@ -1084,8 +1216,22 @@ fn rank_for_library(pool: &[RawCandidate], artist: &str, title: &str, expected: 
             source: source_label(&c.url),
             duration_secs: c.duration,
             confidence: confidence_of(c, score, expected),
+            score,
         })
         .collect()
+}
+
+/// Dirección directa del audio de una fuente, para escucharla antes de elegir.
+/// Pide un formato que el reproductor del sistema sepa abrir (nada de HLS).
+#[tauri::command]
+pub async fn dl_preview_url(url: String) -> Result<String, String> {
+    let sel = "bestaudio[protocol^=http][ext=m4a]/bestaudio[protocol^=http][ext=mp3]/bestaudio[protocol^=http]/bestaudio";
+    let (code, out, err) = run_ytdlp(&["--no-playlist", "-f", sel, "-g", &url], 30).await?;
+    let line = out.lines().map(str::trim).find(|l| l.starts_with("http"));
+    match (code, line) {
+        (0, Some(l)) => Ok(l.to_string()),
+        _ => Err(tail_chars(err.trim(), 200)),
+    }
 }
 
 /// Candidatas para una canción de una lista importada, la mejor primero. No
@@ -1103,7 +1249,94 @@ mod library_tests {
     use super::*;
 
     fn cand(title: &str, channel: &str, duration: u64) -> RawCandidate {
-        RawCandidate { url: format!("https://youtu.be/{title}{duration}"), duration: Some(duration), title: title.into(), channel: channel.into() }
+        RawCandidate { url: format!("https://youtu.be/{title}{duration}"), duration: Some(duration), title: title.into(), channel: channel.into(), ..Default::default() }
+    }
+
+    /// Búsquedas de verdad contra YouTube/SoundCloud (hace falta yt-dlp en el PATH y red):
+    /// imprime cada candidato con su puntuación. `cargo test --lib real_matches -- --ignored --nocapture`
+    #[tokio::test]
+    #[ignore]
+    async fn real_matches() {
+        let cases: &[(&str, &str, u64)] = &[
+            ("Puerto Candelaria", "¿Qué pasará mañana?", 247),
+            ("Soda Stereo", "De Música Ligera", 212),
+            ("Queen", "Bohemian Rhapsody", 355),
+            ("Juan Luis Guerra 4.40", "Rosalía", 206),
+            ("Carlos Vives", "La Gota Fría", 214),
+            ("Joe Arroyo", "La Rebelión", 368),
+            ("Eagles", "Hotel California", 391),
+            ("Rosalía", "Malamente", 150),
+            ("Shakira", "Hips Don't Lie", 218),
+            ("Coldplay", "Yellow", 267),
+            ("Bad Bunny", "Dákiti", 205),
+            ("Gustavo Cerati", "Crimen", 260),
+            ("Los Hermanos Zuleta", "El Hijo de Tuta", 250),
+        ];
+        for (artist, title, secs) in cases {
+            let pool = gather_candidates(artist, title).await;
+            let mut seen = std::collections::HashSet::new();
+            let pool: Vec<RawCandidate> = pool.into_iter().filter(|c| seen.insert(c.url.clone())).collect();
+            println!("\n== {artist} - {title} ({secs} s)");
+            let ranked = rank_for_library(&pool, artist, title, Some(*secs));
+            for m in ranked.iter().take(4) {
+                let c = pool.iter().find(|c| c.url == m.url).unwrap();
+                println!("  {:>3} {:5} {:>4}s {:>9} {} | {} | {}", library_score(c, artist, title, Some(*secs)), m.confidence,
+                    m.duration_secs.unwrap_or(0), c.views.map_or("?".into(), |v| v.to_string()), if c.verified { "V" } else { " " }, c.channel, c.title);
+            }
+        }
+    }
+
+    #[test]
+    fn matches_titles_without_accents_and_flags_other_songs() {
+        let mut right = cand("Joe Arroyo - Rebelion (Audio Oficial)", "Joe Arroyo", 379);
+        right.verified = true;
+        right.views = Some(2_800_000);
+        let mut other = cand("Puerto Candelaria - Love Trail (Official video)", "Puerto Candelaria", 236);
+        other.verified = true;
+        other.views = Some(17_000_000);
+        assert!(library_score(&right, "Joe Arroyo", "La Rebelión", Some(368)) >= LIBRARY_OK_SCORE);
+        assert!(library_score(&other, "Puerto Candelaria", "¿Qué pasará mañana?", Some(247)) < LIBRARY_OK_SCORE);
+        let mut news = cand("Puerto Candelaria en Telemedellín noticias", "Telemedellin", 61);
+        news.views = Some(900);
+        assert!(library_score(&news, "Puerto Candelaria", "Cumbia", Some(240)) < 0);
+        assert_eq!(fold_key("La Rebelión"), fold_key("Rebelion"));
+    }
+
+    #[test]
+    fn recovers_interrupted_downloads() {
+        let dir = std::env::temp_dir().join(format!("atelier-recover-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // Un mp3 cortado por el cierre: se borra, con sus restos.
+        std::fs::write(dir.join("Queen - Bohemian Rhapsody.mp3"), vec![0u8; 3000]).unwrap();
+        std::fs::write(dir.join("Queen - Bohemian Rhapsody.webm"), b"x").unwrap();
+        // Solo restos, sin archivo final.
+        std::fs::write(dir.join("Eagles - Hotel California.webm.part"), b"x").unwrap();
+        // Otra canción que no estaba en curso: no se toca.
+        std::fs::write(dir.join("Coldplay - Yellow.webm"), b"x").unwrap();
+        let a = recover_one(&dir, &RecoverItem { title: "Queen - Bohemian Rhapsody".into(), duration: 355 });
+        assert_eq!(a.state, "damaged");
+        assert!(!dir.join("Queen - Bohemian Rhapsody.mp3").exists() && !dir.join("Queen - Bohemian Rhapsody.webm").exists());
+        let b = recover_one(&dir, &RecoverItem { title: "Eagles - Hotel California".into(), duration: 391 });
+        assert_eq!(b.state, "missing");
+        assert!(!dir.join("Eagles - Hotel California.webm.part").exists());
+        assert!(dir.join("Coldplay - Yellow.webm").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn does_not_retry_failures_that_will_not_change() {
+        for e in [
+            "ERROR: [soundcloud] x: This video is DRM protected",
+            "ERROR: [youtube] x: Sign in to confirm you're not a bot",
+            "ERROR: unable to download video data: HTTP Error 403: Forbidden",
+            "ERROR: [youtube] x: Video unavailable. This video is not available in your country",
+        ] {
+            assert!(is_final_failure(e), "{e}");
+        }
+        assert!(!is_final_failure("ERROR: unable to download video data: Connection reset by peer"));
+        assert!(!is_final_failure("La descarga dejó de avanzar."));
+        assert!(!is_final_failure("ERROR: unable to write message to a page: Connection reset"));
     }
 
     #[test]
@@ -1478,10 +1711,23 @@ async fn run_download_video(
 
 // --retries no cubre fallos previos a la descarga (extraer la página): se
 // reintenta la invocación entera.
+/// Fallos que repetir no arregla (DRM, vídeo bloqueado o retirado, edad) o que
+/// empeoran con la insistencia (403, 429, "no eres un robot"): se devuelven al
+/// primer intento para que quien llama cambie de fuente o espere.
+fn is_final_failure(err: &str) -> bool {
+    let e = err.to_lowercase();
+    ["drm", "not a bot", "not available", "unavailable", "blocked", "copyright", "private video", "has been removed",
+     "confirm your age", "age-restricted", "age restricted", "inappropriate for some", "http error 403", "http error 429",
+     "too many requests", "sign in", "members-only", "geo restrict", "geo-block", "in your country"]
+        .iter()
+        .any(|k| e.contains(k))
+}
+
 async fn run_ytdlp_with_retry(progress: Option<&ProgressCtx<'_>>, args: Vec<String>) -> Result<(), String> {
     let mut last_err = String::new();
     for attempt in 0..3 {
         if attempt > 0 {
+            if is_final_failure(&last_err) { break; }
             tokio::time::sleep(Duration::from_secs(3)).await;
         }
         let result = if let Some(p) = progress {
@@ -2052,6 +2298,68 @@ fn artist_of<'a>(title: &'a str, channel: &'a str) -> &'a str {
 
 /// Borra lo que yt-dlp deja a medias al cancelar (`.part`, `.ytdl`, fragmentos)
 /// de un título concreto; nunca toca archivos terminados.
+#[derive(Deserialize)]
+pub struct RecoverItem {
+    pub title: String,
+    #[serde(default)]
+    pub duration: u64,
+}
+
+#[derive(Serialize)]
+pub struct Recovered {
+    /// "ok" (archivo entero), "damaged" (había uno incompleto: ya se quitó) o "missing".
+    pub state: &'static str,
+    pub path: Option<String>,
+}
+
+/// Revisa las canciones que estaban bajándose cuando se cerró la app: si el
+/// archivo final está entero lo da por bueno; si quedó a medias lo borra, junto
+/// con los restos de la descarga, para que se vuelva a bajar.
+#[tauri::command]
+pub async fn lib_recover(folder: String, items: Vec<RecoverItem>) -> Result<Vec<Recovered>, String> {
+    let dir = PathBuf::from(folder.trim());
+    tauri::async_runtime::spawn_blocking(move || {
+        items.iter().map(|it| recover_one(&dir, it)).collect()
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+fn recover_one(dir: &Path, it: &RecoverItem) -> Recovered {
+    let safe = sanitize_filename(&it.title);
+    let none = Recovered { state: "missing", path: None };
+    if safe.is_empty() { return none; }
+    let mut found = None;
+    for ext in ["mp3", "m4a", "opus"] {
+        let p = dir.join(format!("{safe}.{ext}"));
+        if p.is_file() { found = Some(p); break; }
+    }
+    // Restos de la descarga y de la conversión de esta canción.
+    let leftovers = |keep: Option<&Path>| {
+        let Ok(rd) = std::fs::read_dir(dir) else { return };
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            let Some(rest) = name.strip_prefix(&format!("{safe}.")) else { continue };
+            let temp = ["webm", "part", "ytdl", "temp", "opus.part"].iter().any(|x| rest == *x || rest.starts_with(&format!("{x}.")) || rest.contains(".part-Frag") || rest.contains(".temp."));
+            if temp && keep.map_or(true, |k| e.path() != k) { let _ = std::fs::remove_file(e.path()); }
+        }
+    };
+    let Some(path) = found else { leftovers(None); return none; };
+    let (_, _, secs) = crate::metadata::read_song_full(&path);
+    let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+    let secs = secs.unwrap_or(0);
+    // Entera: se lee, dura algo y no mucho menos de lo esperado.
+    let whole = size > 50_000 && secs >= 10 && (it.duration == 0 || secs as f64 >= it.duration as f64 * 0.6);
+    if whole {
+        leftovers(None);
+        Recovered { state: "ok", path: Some(path.to_string_lossy().into_owned()) }
+    } else {
+        let _ = std::fs::remove_file(&path);
+        leftovers(None);
+        Recovered { state: "damaged", path: None }
+    }
+}
+
 fn remove_partial_files(dir: &Path, title: &str) {
     let safe = sanitize_filename(title);
     if safe.is_empty() { return; }
@@ -2666,7 +2974,7 @@ mod score_tests {
     use super::{candidate_score, RawCandidate};
 
     fn c(title: &str, channel: &str) -> RawCandidate {
-        RawCandidate { url: "https://x".into(), duration: None, title: title.into(), channel: channel.into() }
+        RawCandidate { url: "https://x".into(), duration: None, title: title.into(), channel: channel.into(), ..Default::default() }
     }
 
     #[test]

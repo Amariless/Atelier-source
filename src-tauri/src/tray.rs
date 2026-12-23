@@ -114,8 +114,35 @@ fn open_specific_tool(app: &AppHandle, tool_id: &str) {
     }
 }
 
-// Cierra Syncthing de forma ordenada antes de salir.
+/// Pide cerrar la app. Con una importación en marcha no cierra: muestra la ventana
+/// y deja que el usuario elija entre pausar, llevarla a la bandeja o cerrar.
 pub(crate) fn quit_app(app: &AppHandle) {
+    if crate::importer::import_active() {
+        if let Some(win) = app.get_webview_window("main") {
+            let _ = win.show();
+            let _ = win.set_focus();
+        }
+        let _ = app.emit("close-ask", "tray");
+        return;
+    }
+    quit_app_now(app);
+}
+
+#[tauri::command]
+pub fn app_quit(app: AppHandle) {
+    quit_app_now(&app);
+}
+
+#[tauri::command]
+pub fn app_hide_to_tray(app: AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.hide();
+    }
+    ensure_tray(&app);
+}
+
+// Cierra Syncthing de forma ordenada antes de salir.
+pub(crate) fn quit_app_now(app: &AppHandle) {
     let app2 = app.clone();
     tauri::async_runtime::spawn(async move {
         if crate::syncthing::is_running() {
