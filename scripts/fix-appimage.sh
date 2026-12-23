@@ -46,6 +46,13 @@ EXTRACTED="$WORK/src/squashfs-root"
 
 find "$EXTRACTED" -name 'libwayland-client.so*' -print -delete
 
+# Tauri deja .DirIcon apuntando a la carpeta de compilación: en otro equipo ese enlace está roto y los
+# lanzadores muestran un icono genérico. Se rehace relativo.
+find "$EXTRACTED" -type l -lname '*.AppDir/*' -print0 | while IFS= read -r -d '' link; do
+  target="$(readlink "$link")"
+  ln -sfnr "$EXTRACTED/${target##*.AppDir/}" "$link"
+done
+
 # La FFmpeg de Ubuntu se cambia por una solo con decodificadores (ver ffmpeg-minimal.sh). Solo en
 # compilaciones sobre Ubuntu 22.04, que llevan FFmpeg 4.4.
 if [ -f "$EXTRACTED/usr/lib/libavcodec.so.58" ]; then
@@ -78,6 +85,8 @@ if find "$CHECK/squashfs-root" -name 'libwayland-client.so*' | grep -q .; then
   echo "ERROR: el AppImage nuevo todavía lleva libwayland-client" >&2; exit 1
 fi
 [ -x "$CHECK/squashfs-root/AppRun" ] || { echo "ERROR: el AppImage nuevo no tiene AppRun" >&2; exit 1; }
+BROKEN="$(find "$CHECK/squashfs-root" -xtype l -printf '%P -> %l\n')"
+[ -z "$BROKEN" ] || { echo "ERROR: el AppImage nuevo lleva enlaces rotos: $BROKEN" >&2; exit 1; }
 # Un runtime dinámico pediría libfuse2 al usuario.
 # ldd sale con error ante un ejecutable estático: se mira lo que dice, no su código de salida.
 LINKS="$(LC_ALL=C ldd "$OUT" 2>&1 || true)"
