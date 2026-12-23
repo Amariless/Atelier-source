@@ -64,6 +64,11 @@ jobs:
           NO_STRIP: 'true'
         run: npx tauri build ${{ matrix.args }}
 
+      # Con libwayland-client dentro, el AppImage abre en negro en equipos con otro Mesa.
+      - name: Quitar libwayland-client del AppImage
+        if: runner.os == 'Linux'
+        run: for f in src-tauri/target/release/bundle/appimage/*.AppImage; do bash scripts/fix-appimage.sh "$f"; done
+
       # El actualizador de macOS usa la app comprimida.
       - name: Empaquetar la app de macOS
         if: runner.os == 'macOS'

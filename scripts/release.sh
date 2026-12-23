@@ -55,6 +55,14 @@ SETUP="$OUT/Atelier_${VERSION}_x64-setup.exe"
 cp "$(find "$OUT/ci" -name '*.AppImage' | head -n1)" "$APPIMAGE"
 cp "$(find "$OUT/ci" -name '*-setup.exe' | head -n1)" "$SETUP"
 chmod +x "$APPIMAGE"
+# Un AppImage con libwayland-client abre en negro en equipos con otro Mesa: no se publica.
+CHECK="$(mktemp -d)"
+(cd "$CHECK" && "$APPIMAGE" --appimage-extract 'AppRun' >/dev/null 2>&1 && "$APPIMAGE" --appimage-extract 'usr/lib/libwayland-client*' >/dev/null 2>&1) || true
+if [ ! -e "$CHECK/squashfs-root/AppRun" ]; then rm -rf "$CHECK"; echo "No se pudo abrir el AppImage para comprobarlo." >&2; exit 1; fi
+if find "$CHECK/squashfs-root" -name 'libwayland-client*' | grep -q .; then
+  rm -rf "$CHECK"; echo "El AppImage lleva libwayland-client (abre en negro en algunos equipos): falta scripts/fix-appimage.sh." >&2; exit 1
+fi
+rm -rf "$CHECK"
 SIGNED=("$APPIMAGE" "$SETUP")   # lo que descarga el actualizador
 FILES=("$SETUP" "$APPIMAGE")    # todo lo que se publica
 
