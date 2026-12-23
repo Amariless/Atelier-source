@@ -83,8 +83,8 @@ html, body {
    y respete el recorte. */
 html { --win-r: 12px; background: linear-gradient(transparent, transparent); }
 html[data-os="windows"] { --win-r: 8px; }
-/* En Linux la ventana es opaca (ver tauri.linux.conf.json): sin esquinas que recortar. */
-html[data-os="linux"] { --win-r: 0px; }
+/* Ventana opaca (Linux sin compositor o en modo ligero): sin esquinas que recortar. */
+html[data-opaque="1"] { --win-r: 0px; }
 html[data-window="full"] { --win-r: 0px; }
 body {
   display: flex; flex-direction: column;

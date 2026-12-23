@@ -33,6 +33,7 @@ mod i18n;
 mod importer;
 mod rename;
 mod upscale;
+mod resize;
 
 /// Contador para darle un label único a cada mini-ventana de búsqueda que
 /// se abre (ver open_mini_browser): Tauri exige labels únicos por ventana.
@@ -1047,6 +1048,12 @@ fn is_modest_machine() -> bool {
     cores <= 2 || kb.map_or(false, |k| k <= 4 * 1024 * 1024)
 }
 
+/// Linux con el dibujo ligero (sin DMA-BUF). Con WebKitGTK 2.54 y ese dibujo, una
+/// ventana transparente deja de repintarse y queda invisible, así que en ese caso
+/// la ventana principal se crea opaca (con esquinas rectas).
+#[cfg(target_os = "linux")]
+static LIGHT_RENDER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
 // Con el controlador NVIDIA propietario en Wayland la ventana puede cerrarse sola
 // («Error 71» al hablar con el compositor): se evita sin perder aceleración al
 // desactivar su sincronización explícita. El modo seguro además pasa cada cuadro
@@ -1054,10 +1061,9 @@ fn is_modest_machine() -> bool {
 //
 // En un equipo modesto (modo ligero, que también es el automático ahí) se apaga
 // el dibujo por DMA-BUF: el proceso web pasa de unos 260 MB a unos 110 MB y el
-// procesador en reposo baja a la mitad. Funciona porque en Linux la ventana
-// principal es opaca (ver tauri.linux.conf.json); con una ventana transparente,
-// WebKitGTK 2.54 deja de repintarla y queda invisible. WEBKIT_DISABLE_COMPOSITING_MODE
-// sigue sin servir. Una variable que ya esté definida se respeta.
+// procesador en reposo baja a la mitad. A cambio la ventana es opaca (ver
+// LIGHT_RENDER). WEBKIT_DISABLE_COMPOSITING_MODE sigue sin servir. Una variable
+// que ya esté definida se respeta.
 #[cfg(target_os = "linux")]
 fn apply_webkit_workarounds() {
     let mode = std::env::var("ATELIER_GRAPHICS").unwrap_or_else(|_| get_graphics_mode());
@@ -1076,6 +1082,15 @@ fn apply_webkit_workarounds() {
             std::env::set_var(var, "1");
         }
     }
+    let _ = LIGHT_RENDER.set(std::env::var("WEBKIT_DISABLE_DMABUF_RENDERER").as_deref() == Ok("1"));
+}
+
+/// ¿Se crea la ventana principal sin transparencia? En Linux: sin compositor la
+/// transparencia sale como una caja negra, y con el dibujo ligero no se repinta.
+#[cfg(target_os = "linux")]
+fn window_should_be_opaque() -> bool {
+    let composited = gtk::gdk::Screen::default().map(|s| s.is_composited()).unwrap_or(true);
+    !composited || LIGHT_RENDER.get().copied().unwrap_or(false)
 }
 
 // ── Tamaño de la ventana principal ─────────────────────────────────────────
@@ -1177,6 +1192,20 @@ pub fn run() {
                 .build(),
         )
         .setup(|app| {
+            // La ventana principal se crea aquí, no desde la configuración, para
+            // poder elegir si es transparente antes de que exista el webview.
+            #[cfg(target_os = "linux")]
+            let opaque = window_should_be_opaque();
+            #[cfg(not(target_os = "linux"))]
+            let opaque = false;
+            let conf = app.config().app.windows.iter().find(|w| w.label == "main").cloned()
+                .ok_or("falta la ventana main en tauri.conf.json")?;
+            let mut builder = WebviewWindowBuilder::from_config(app.handle(), &conf)?;
+            if opaque {
+                // La interfaz lo lee para dejar las esquinas rectas.
+                builder = builder.transparent(false).initialization_script("window.__ATELIER_OPAQUE__ = true;");
+            }
+            builder.build()?;
             migrate_user_state(app.handle());
             tray::load_close_mode(app.handle());
             // El ícono de bandeja existe desde el arranque hasta que el usuario

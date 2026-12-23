@@ -811,6 +811,8 @@ setInterval(() => checkForUpdate(false), 6 * 60 * 60 * 1000);
 // monitor y va con esquinas rectas.
 if (navigator.userAgent.includes("Windows")) document.documentElement.dataset.os = "windows";
 else if (navigator.userAgent.includes("Linux")) document.documentElement.dataset.os = "linux";
+// Ventana creada sin transparencia (ver lib.rs): sin esquinas que recortar.
+if (window.__ATELIER_OPAQUE__) document.documentElement.dataset.opaque = "1";
 let _cornerTimer = null;
 function updateWindowCorners() {
     clearTimeout(_cornerTimer);
