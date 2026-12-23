@@ -82,6 +82,7 @@
       }
     },
     "shortDescription": "Herramientas de escritorio",
+    "longDescription": "Herramientas para música, preproducción, conversión de archivos, reloj, sincronización, KDE Connect y sistema.",
     "category": "Utility"
   },
   "plugins": {
