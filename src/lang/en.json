@@ -3662,7 +3662,8 @@
     "Si usas otro equipo o tu teléfono, aquí puedes enlazarlos. Nada de esto se activa solo.": "If you use another computer or your phone, you can link them here. None of this turns on by itself.",
     "Puedes volver a ver esta guía desde la paleta de comandos (Ctrl K).": "You can see this guide again from the command palette (Ctrl K).",
     "Pasos": "Steps",
-    "Atrás": "Back"
+    "Atrás": "Back",
+    "La firma de la descarga no es válida, así que no se instaló nada. Tu versión actual sigue intacta.": "The download signature is not valid, so nothing was installed. Your current version is untouched."
   },
   "ignore": [
     "Color {s1}",

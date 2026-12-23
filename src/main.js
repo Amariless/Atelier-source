@@ -752,7 +752,11 @@ async function _installUpdate(button, dialog) {
         await invoke("install_update");
     } catch (e) {
         unlisten();
-        dialog.status(`No se pudo actualizar: ${e}`);
+        // La firma falla si la descarga llegó alterada o incompleta: no se toca la instalación actual.
+        const bad = /signature/i.test(String(e));
+        dialog.status(bad
+            ? "La firma de la descarga no es válida, así que no se instaló nada. Tu versión actual sigue intacta."
+            : `No se pudo actualizar: ${e}`);
         dialog.showCommand();
         dialog.closeButton.textContent = "Cerrar";
         button.textContent = "Reintentar";
