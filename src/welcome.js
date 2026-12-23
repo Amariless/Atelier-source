@@ -40,7 +40,7 @@ const PROFILES = [
 ];
 
 // Los que más se ven primero; el resto está detrás de "Ver todos".
-const FEATURED = ["atelier-dark", "atelier-light", "industrial-dark", "catppuccin-mocha", "nord", "solarized-light", "rosepine-dark", "gruvbox-dark", "crt-green", "gameboy"];
+const FEATURED = ["atelier-dark", "atelier-light", "system", "industrial-dark", "catppuccin-mocha", "nord", "solarized-light", "rosepine-dark", "crt-green", "gameboy"];
 
 const STEP_NAME = { look: "Idioma y tema", tools: "Herramientas", music: "Música", connect: "Conexión", done: "Listo" };
 
