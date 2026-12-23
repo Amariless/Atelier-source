@@ -5,6 +5,8 @@
     // toolColors: el acento y el riel siguen al color de cada herramienta.
     const FAMILIES = [
         { id: "atelier",    name: "Atelier",       toolColors: true, themes: [["atelier-light", "Claro", "light"], ["atelier-dark", "Oscuro", "dark"]] },
+        // Los colores salen del escritorio (system-theme.js), no de themes.css.
+        { id: "sistema",    name: "Sistema",       themes: [["system", "Colores del escritorio", "auto"]] },
         { id: "industrial", name: "Industrial",    themes: [["industrial-light", "Claro", "light"], ["industrial-dark", "Oscuro", "dark"]] },
         { id: "bios",       name: "BIOS",          themes: [["bios-light", "Claro", "light"], ["bios-blue", "Azul", "dark"], ["bios-dark", "Negro", "dark"]] },
         { id: "crt",        name: "CRT",           themes: [["crt-green", "Verde", "dark"], ["crt-amber", "Ámbar", "dark"]] },

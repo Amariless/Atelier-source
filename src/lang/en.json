@@ -3698,7 +3698,11 @@
     "Tu música": "Your music",
     "Programa opcional": "Optional program",
     "El descargador baja yt-dlp solo la primera vez que lo uses. Convertir, PDF y las demás herramientas piden lo que necesiten cuando las abras. Nada se instala sin que lo pidas.": "The downloader fetches yt-dlp only the first time you use it. Convert, PDF and the other tools ask for what they need when you open them. Nothing is installed unless you ask.",
-    "FFmpeg ya está instalado.": "FFmpeg is already installed."
+    "FFmpeg ya está instalado.": "FFmpeg is already installed.",
+    "Colores del escritorio": "Desktop colors",
+    "color no válido": "invalid color",
+    "sin carpeta de configuración": "no settings folder",
+    "Automático": "Automatic"
   },
   "ignore": [
     "Color {s1}",

@@ -335,6 +335,8 @@ dependencies = [
  "webp",
  "webview2-com",
  "windows 0.61.3",
+ "winreg 0.55.0",
+ "zbus 5.14.0",
  "zip 8.6.0",
 ]
 

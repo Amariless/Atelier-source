@@ -34,6 +34,7 @@ mod importer;
 mod rename;
 mod upscale;
 mod resize;
+mod system_theme;
 
 /// Contador para darle un label único a cada mini-ventana de búsqueda que
 /// se abre (ver open_mini_browser): Tauri exige labels únicos por ventana.
@@ -1204,10 +1205,14 @@ pub fn run() {
             if opaque {
                 // La interfaz lo lee para dejar las esquinas rectas.
                 // Sin transparencia el webview se ve blanco hasta que pinta la página:
-                // un fondo del color del tablero oscuro evita el destello.
+                // un fondo del color del tablero del tema en uso evita el destello.
+                #[cfg(target_os = "linux")]
+                let (r, g, b) = system_theme::startup_background(app.handle());
+                #[cfg(not(target_os = "linux"))]
+                let (r, g, b) = (14, 17, 22);
                 builder = builder
                     .transparent(false)
-                    .background_color(tauri::window::Color(14, 17, 22, 255))
+                    .background_color(tauri::window::Color(r, g, b, 255))
                     .initialization_script("window.__ATELIER_OPAQUE__ = true;");
             }
             builder.build()?;
@@ -1253,6 +1258,10 @@ pub fn run() {
                 let app_handle = app.handle().clone();
                 let win_for_event = win.clone();
                 win.on_window_event(move |event| {
+                    #[cfg(windows)]
+                    if matches!(event, tauri::WindowEvent::ThemeChanged(_) | tauri::WindowEvent::Focused(true)) {
+                        system_theme::window_changed(&app_handle);
+                    }
                     if let tauri::WindowEvent::Resized(_) = event {
                         schedule_window_state_save(&app_handle, &win_for_event);
                     }
@@ -1481,6 +1490,8 @@ pub fn run() {
             toggle_fullscreen,
             tray::reloj_set_active,
             tray::set_close_mode,
+            system_theme::system_colors,
+            system_theme::window_look_save,
             tray::get_close_mode,
             tray::get_startup_mode_cmd,
             tray::set_startup_mode,

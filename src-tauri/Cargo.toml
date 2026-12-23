@@ -98,10 +98,13 @@ quick-xml = "0.42"
 [target.'cfg(target_os = "linux")'.dependencies]
 # Saber si hay compositor (transparencia real) antes de crear la ventana principal.
 gtk = "0.18"
+# Colores del escritorio desde el portal (ya venía como dependencia indirecta).
+zbus = "5"
 
 [target.'cfg(windows)'.dependencies]
 # Desactivar el autocompletado de WebView2.
 webview2-com = "0.38"
+winreg = "0.55"
 windows = { version = "0.61", features = [
     "Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi",
     # Bordes reales de las ventanas (captura por ventana).

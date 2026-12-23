@@ -3,7 +3,21 @@
 // elegidos, sin un destello con los valores por defecto.
 (() => {
     const prefs = window.AtelierPrefs, root = document.documentElement;
-    prefs.watch("atelier-theme", id => window.AtelierThemes.apply(id));
+    // La ventana se crea la próxima vez con el fondo del tema en uso (system_theme.rs).
+    const rememberBackground = () => {
+        const background = getComputedStyle(root).getPropertyValue("--bg-base").trim();
+        if (/^#/.test(background)) window.__TAURI__?.core.invoke("window_look_save", { background }).catch(() => {});
+    };
+    window.AtelierSystemTheme.onChange(rememberBackground);
+    let started = false;
+    prefs.watch("atelier-theme", id => {
+        const theme = window.AtelierThemes.apply(id);
+        rememberBackground();
+        if (started && theme === "system") window.AtelierSystemTheme.refresh();
+    });
+    started = true;
+    // Una lectura al arrancar para que la miniatura del tema Sistema sea la real.
+    window.AtelierSystemTheme.refresh();
     // "zoom" escala toda la interfaz (íconos, márgenes, texto), no solo la letra.
     prefs.watch("atelier-ui-scale", pct => { root.style.zoom = `${parseInt(pct, 10) > 0 ? parseInt(pct, 10) : 100}%`; });
     // Un acento propio pisa el del tema sin tocar el resto de sus colores.
