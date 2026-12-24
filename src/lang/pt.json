@@ -4,6 +4,9 @@
   "locale": "pt-BR"
  },
  "strings": {
+  "Cantidad": "Quantidade",
+  "Fuerza de la estética": "Força da estética",
+  "Nombre de la capa": "Nome da camada",
   "¿Abrir otro documento? Los cambios sin guardar del actual se pierden.": "Abrir outro documento? As alterações não salvas do atual serão perdidas.",
   "páginas": "páginas",
   "Terminó con {s1} paso(s) con errores.": "Terminou com {s1} passo(s) com erro.",

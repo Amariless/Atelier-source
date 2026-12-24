@@ -457,7 +457,7 @@ registerRenderer("scene", (() => {
                     ${[3, 5, 8, 10].map(n =>
                       `<button type="button" class="ui-btn sm sc-count-btn${n === 5 ? " active" : ""}" data-n="${n}">${n}</button>`
                     ).join("")}
-                    <input class="ui-inp sc-input sc-count-custom" id="sc-count"
+                    <input class="ui-inp sc-input sc-count-custom" id="sc-count" aria-label="Cantidad"
                            type="number" min="1" max="20" value="5"/>
                   </div>
                 </div>
@@ -465,7 +465,7 @@ registerRenderer("scene", (() => {
                   <div class="sc-ctrl-label">DENSIDAD</div>
                   <div class="sc-density-row">
                     <span class="sc-density-lbl">Simple</span>
-                    <input class="sc-slider" id="sc-densidad"
+                    <input class="sc-slider" id="sc-densidad" aria-label="Densidad"
                            type="range" min="0" max="1" step="0.1" value="0.7"/>
                     <span class="sc-density-lbl">Detallado</span>
                   </div>
@@ -494,7 +494,7 @@ registerRenderer("scene", (() => {
                   </div>
                   <div class="sc-density-row">
                     <span class="sc-density-lbl">Libre</span>
-                    <input class="sc-slider" id="sc-fuerza"
+                    <input class="sc-slider" id="sc-fuerza" aria-label="Fuerza de la estética"
                            type="range" min="0" max="100" step="5" value="75"/>
                     <span class="sc-density-lbl">Estricta</span>
                   </div>

@@ -4,6 +4,9 @@
   "locale": "fr-FR"
  },
  "strings": {
+  "Cantidad": "Quantité",
+  "Fuerza de la estética": "Intensité du style",
+  "Nombre de la capa": "Nom du calque",
   "¿Abrir otro documento? Los cambios sin guardar del actual se pierden.": "Ouvrir un autre document ? Les modifications non enregistrées du document actuel seront perdues.",
   "páginas": "pages",
   "Terminó con {s1} paso(s) con errores.": "Terminé avec {s1} étape(s) en erreur.",

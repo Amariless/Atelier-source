@@ -1171,28 +1171,28 @@ registerRenderer("downloader", {
         <button class="ui-ib yd-icon-btn" id="yd-clear-btn" title="Limpiar">${ICN("x")}</button>
       </label>
       <div class="yd-quality-wrap" id="yd-format-wrap">
-        <div class="yd-quality-btn" id="yd-format-btn">
+        <div class="yd-quality-btn" id="yd-format-btn" tabindex="0" role="button" data-kbd>
           <span id="yd-format-label">MP3</span>
           <span class="yd-q-arrow">${ICN("dn")}</span>
         </div>
         <div class="yd-quality-menu" id="yd-format-menu">
-          <div class="yd-q-opt" data-val="mp3">MP3 <span class="yd-q-opt-sub">audio, el de siempre</span></div>
-          <div class="yd-q-opt" data-val="m4a">M4A <span class="yd-q-opt-sub">audio AAC</span></div>
-          <div class="yd-q-opt" data-val="opus">Opus <span class="yd-q-opt-sub">audio, máxima calidad</span></div>
-          <div class="yd-q-opt" data-val="mp4">MP4 <span class="yd-q-opt-sub">video</span></div>
+          <div class="yd-q-opt" data-val="mp3" tabindex="0" role="button" data-kbd>MP3 <span class="yd-q-opt-sub">audio, el de siempre</span></div>
+          <div class="yd-q-opt" data-val="m4a" tabindex="0" role="button" data-kbd>M4A <span class="yd-q-opt-sub">audio AAC</span></div>
+          <div class="yd-q-opt" data-val="opus" tabindex="0" role="button" data-kbd>Opus <span class="yd-q-opt-sub">audio, máxima calidad</span></div>
+          <div class="yd-q-opt" data-val="mp4" tabindex="0" role="button" data-kbd>MP4 <span class="yd-q-opt-sub">video</span></div>
         </div>
       </div>
       <div class="yd-quality-wrap" id="yd-quality-wrap">
-        <div class="yd-quality-btn" id="yd-quality-btn">
+        <div class="yd-quality-btn" id="yd-quality-btn" tabindex="0" role="button" data-kbd>
           <span id="yd-quality-label">320 kbps</span>
           <span class="yd-q-arrow">${ICN("dn")}</span>
         </div>
         <div class="yd-quality-menu" id="yd-quality-menu">
-          <div class="yd-q-opt" data-val="320">320 kbps</div>
-          <div class="yd-q-opt" data-val="256">256 kbps</div>
-          <div class="yd-q-opt" data-val="192">192 kbps</div>
-          <div class="yd-q-opt" data-val="128">128 kbps</div>
-          <div class="yd-q-opt" data-val="96">96 kbps</div>
+          <div class="yd-q-opt" data-val="320" tabindex="0" role="button" data-kbd>320 kbps</div>
+          <div class="yd-q-opt" data-val="256" tabindex="0" role="button" data-kbd>256 kbps</div>
+          <div class="yd-q-opt" data-val="192" tabindex="0" role="button" data-kbd>192 kbps</div>
+          <div class="yd-q-opt" data-val="128" tabindex="0" role="button" data-kbd>128 kbps</div>
+          <div class="yd-q-opt" data-val="96" tabindex="0" role="button" data-kbd>96 kbps</div>
         </div>
       </div>
       <button class="ui-btn tg yd-smart-btn" id="yd-smart-toggle">${ICN("zap")}<span>Inteligente</span></button>

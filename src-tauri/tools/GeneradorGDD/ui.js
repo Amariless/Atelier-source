@@ -1900,7 +1900,7 @@ registerRenderer("gdd", (() => {
                       </div>
                       <div class="gdd-field-row gdd-field-row--2">
                         <div class="gdd-field"><label class="gdd-label">Autor</label><input class="ui-inp gdd-input" id="gdd-autor" type="text" autocomplete="off" placeholder="Tu nombre"/></div>
-                        <div class="gdd-field"><label class="gdd-label">Versión</label><input class="ui-inp gdd-input" id="gdd-version" type="text" autocomplete="off" value="0.1"/></div>
+                        <div class="gdd-field"><label class="gdd-label" for="gdd-version">Versión</label><input class="ui-inp gdd-input" id="gdd-version" type="text" autocomplete="off" value="0.1"/></div>
                       </div>
                     </div>
                     <div class="gdd-config-group">

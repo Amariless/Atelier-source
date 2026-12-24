@@ -1395,6 +1395,9 @@ const RelojRenderer = {
             item.className = "tz-item" + (tz === _selectedTz ? " active" : "");
             item.textContent = label;
             item.dataset.tz  = tz;
+            item.dataset.kbd = "";
+            item.tabIndex = 0;
+            item.setAttribute("role", "button");
             item.onclick = () => {
                 _selectedTz = tz;
                 list.querySelectorAll(".tz-item").forEach(i =>

@@ -4,6 +4,9 @@
   "locale": "de-DE"
  },
  "strings": {
+  "Cantidad": "Anzahl",
+  "Fuerza de la estética": "Stärke des Stils",
+  "Nombre de la capa": "Name der Ebene",
   "¿Abrir otro documento? Los cambios sin guardar del actual se pierden.": "Ein anderes Dokument öffnen? Ungespeicherte Änderungen am aktuellen gehen verloren.",
   "páginas": "Seiten",
   "Terminó con {s1} paso(s) con errores.": "Beendet mit {s1} fehlgeschlagenen Schritt(en).",

@@ -1435,7 +1435,7 @@
                 <div class="sb-fields-grid">
                   <div class="gdd-field"><label class="gdd-label">Escena #</label><input class="ui-inp gdd-input" id="sb-escena" value="${U.escAttr(p.escena)}" placeholder="1"/></div>
                   <div class="gdd-field"><label class="gdd-label">Plano #</label><input class="ui-inp gdd-input" id="sb-plano" value="${U.escAttr(p.plano)}" placeholder="3A"/></div>
-                  <div class="gdd-field sb-dur-field"><label class="gdd-label">Duración (s)</label><input class="ui-inp gdd-input sb-no-spin" type="number" id="sb-panel-dur" min="0.2" step="0.1" value="${panelDuracion(p)}"/></div>
+                  <div class="gdd-field sb-dur-field"><label class="gdd-label" for="sb-panel-dur">Duración (s)</label><input class="ui-inp gdd-input sb-no-spin" type="number" id="sb-panel-dur" min="0.2" step="0.1" value="${panelDuracion(p)}"/></div>
                 </div>
                 <textarea class="sb-caption" id="sb-accion" placeholder="Acción / qué pasa en este plano…">${U.esc(p.accion)}</textarea>
                 <textarea class="sb-caption" id="sb-vozoff" placeholder="Voz off / diálogo…">${U.esc(p.vozOff)}</textarea>
@@ -1536,7 +1536,7 @@
               <div class="sb-dock-title">Color</div>
               <div class="sb-tool-group">
                 <span class="sb-color-current" id="sb-color-current" style="background:${tool.color}" title="Color actual"></span>
-                <input type="color" id="sb-color-hex" value="${tool.color}"/>
+                <input type="color" id="sb-color-hex" aria-label="Color" value="${tool.color}"/>
                 <button type="button" class="ui-btn sm gdd-mini-btn" id="sb-eyedrop-btn" title="Elegir color de cualquier parte de la pantalla (o Alt+clic sobre el dibujo)">${U.icon("colorize")}</button>
                 <button type="button" class="ui-btn sm gdd-mini-btn" id="sb-wheel-toggle" title="Rueda de colores">${U.icon("palette")}</button>
               </div>
@@ -1581,7 +1581,7 @@
             <div class="sb-layer-row${active ? " active" : ""}" data-layer="${i}" draggable="true">
               <span class="sb-layer-drag" title="Arrastrar para reordenar">${U.icon("drag_indicator")}</span>
               <button type="button" class="sb-layer-vis" data-layervis="${i}" title="Mostrar/ocultar">${U.icon(layer.visible ? "visibility" : "visibility_off")}</button>
-              <input class="sb-layer-name" data-layername="${i}" value="${U.escAttr(layer.nombre)}"/>
+              <input class="sb-layer-name" aria-label="Nombre de la capa" data-layername="${i}" value="${U.escAttr(layer.nombre)}"/>
               ${layer.blend !== "normal" ? `<span class="sb-layer-blend-badge" title="Modo de fusión: ${blendLabel}">${blendLabel}</span>` : ""}
               <div class="sb-layer-actions">
                 <button type="button" data-layerdup="${i}" title="Duplicar">${U.icon("content_copy")}</button>

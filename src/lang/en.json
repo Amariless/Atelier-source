@@ -4,6 +4,9 @@
     "locale": "en-US"
   },
   "strings": {
+    "Cantidad": "Amount",
+    "Fuerza de la estética": "Style strength",
+    "Nombre de la capa": "Layer name",
     "¿Abrir otro documento? Los cambios sin guardar del actual se pierden.": "Open another document? Unsaved changes to the current one will be lost.",
     "páginas": "pages",
     "Terminó con {s1} paso(s) con errores.": "Finished with {s1} failed step(s).",

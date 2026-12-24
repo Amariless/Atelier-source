@@ -758,14 +758,14 @@
                         <label class="stg-label">Tamaño de la interfaz</label>
                         <div class="stg-num-slider" id="stg-ap-scale-wrap">
                             <div class="stg-num-slider-fill"></div>
-                            <input type="text" class="stg-num-slider-input" id="stg-ap-scale" inputmode="numeric" autocomplete="off">
+                            <input type="text" class="stg-num-slider-input" id="stg-ap-scale" aria-label="Tamaño de la interfaz" inputmode="numeric" autocomplete="off">
                         </div>
                         <span class="stg-vocab-hint">Arrastra para cambiarlo, o haz clic para escribir el número -- escala toda la interfaz (íconos, botones, texto), no solo la letra.</span>
                     </div>
                     <div class="stg-field">
                         <label class="stg-label">Color de acento</label>
                         <div class="stg-row">
-                            <input type="color" class="stg-color-inp" id="stg-ap-accent" value="${escAttr(curAccent || "#ff6a4d")}">
+                            <input type="color" class="stg-color-inp" id="stg-ap-accent" aria-label="Color de acento" value="${escAttr(curAccent || "#ff6a4d")}">
                             <button type="button" class="ui-btn sm stg-btn" id="stg-ap-accent-reset" ${curAccent ? "" : "disabled"}>Restablecer acento</button>
                         </div>
                         <span class="stg-vocab-hint">Reemplaza el color de acento del tema activo, sin cambiar el resto de sus colores. Los colores base de cada tema siguen viviendo en "Temas".</span>
@@ -1061,13 +1061,13 @@
                 ${backHeader("reloj", "Reloj")}
                 <div class="cfg-section-title">Duraciones predeterminadas</div>
                 <div class="stg-field-row">
-                    <div class="stg-field"><label class="stg-label">Trabajo (min)</label><input type="number" class="ui-inp stg-input" id="stg-rl-pomo" value="${cfg.pomodoro_duration}" min="1" max="90"></div>
-                    <div class="stg-field"><label class="stg-label">Descanso corto (min)</label><input type="number" class="ui-inp stg-input" id="stg-rl-short" value="${cfg.short_break}" min="1" max="30"></div>
-                    <div class="stg-field"><label class="stg-label">Descanso largo (min)</label><input type="number" class="ui-inp stg-input" id="stg-rl-long" value="${cfg.long_break}" min="1" max="60"></div>
+                    <div class="stg-field"><label class="stg-label" for="stg-rl-pomo">Trabajo (min)</label><input type="number" class="ui-inp stg-input" id="stg-rl-pomo" value="${cfg.pomodoro_duration}" min="1" max="90"></div>
+                    <div class="stg-field"><label class="stg-label" for="stg-rl-short">Descanso corto (min)</label><input type="number" class="ui-inp stg-input" id="stg-rl-short" value="${cfg.short_break}" min="1" max="30"></div>
+                    <div class="stg-field"><label class="stg-label" for="stg-rl-long">Descanso largo (min)</label><input type="number" class="ui-inp stg-input" id="stg-rl-long" value="${cfg.long_break}" min="1" max="60"></div>
                 </div>
                 <div class="stg-field-row">
-                    <div class="stg-field"><label class="stg-label">Sesiones hasta desc. largo</label><input type="number" class="ui-inp stg-input" id="stg-rl-interval" value="${cfg.long_break_interval}" min="1" max="12"></div>
-                    <div class="stg-field"><label class="stg-label">Temporizador (min)</label><input type="number" class="ui-inp stg-input" id="stg-rl-timer" value="${cfg.timer_minutes}" min="1" max="999"></div>
+                    <div class="stg-field"><label class="stg-label" for="stg-rl-interval">Sesiones hasta desc. largo</label><input type="number" class="ui-inp stg-input" id="stg-rl-interval" value="${cfg.long_break_interval}" min="1" max="12"></div>
+                    <div class="stg-field"><label class="stg-label" for="stg-rl-timer">Temporizador (min)</label><input type="number" class="ui-inp stg-input" id="stg-rl-timer" value="${cfg.timer_minutes}" min="1" max="999"></div>
                 </div>
                 <div class="cfg-section-title" style="margin-top:18px;">Notificaciones</div>
                 <label class="stg-check">
@@ -1084,7 +1084,7 @@
                     <div id="stg-rl-city-results"></div>
                 </div>
                 <div class="stg-field">
-                    <label class="stg-label">Ciudad actual</label>
+                    <label class="stg-label" for="stg-rl-city-name">Ciudad actual</label>
                     <input type="text" class="ui-inp stg-input" id="stg-rl-city-name" value="${escAttr(cfg.weather_city_name)}" readonly>
                     <input type="hidden" id="stg-rl-city-lat" value="${cfg.weather_lat}">
                     <input type="hidden" id="stg-rl-city-lon" value="${cfg.weather_lon}">
@@ -1186,8 +1186,8 @@
             <div class="stg-subview">
                 ${backHeader("scene", "Generador de Escenas")}
                 <div class="stg-field-row">
-                    <div class="stg-field"><label class="stg-label">Cantidad predeterminada</label><input type="number" class="ui-inp stg-input" id="stg-sc-count" value="${cfg.default_count}" min="1" max="20"></div>
-                    <div class="stg-field"><label class="stg-label">Densidad predeterminada (${cfg.default_density})</label><input type="range" id="stg-sc-density" min="0" max="1" step="0.1" value="${cfg.default_density}"></div>
+                    <div class="stg-field"><label class="stg-label" for="stg-sc-count">Cantidad predeterminada</label><input type="number" class="ui-inp stg-input" id="stg-sc-count" value="${cfg.default_count}" min="1" max="20"></div>
+                    <div class="stg-field"><label class="stg-label" for="stg-sc-density">Densidad predeterminada (${cfg.default_density})</label><input type="range" id="stg-sc-density" min="0" max="1" step="0.1" value="${cfg.default_density}"></div>
                 </div>
                 <div class="cfg-section-title" style="margin-top:14px;">Sugerencias activas por defecto</div>
                 <div class="stg-checks">
@@ -1198,7 +1198,7 @@
                 <div class="stg-vocab-grid">
                     ${VOCAB_CATS.map(([key,label]) => `
                         <div class="stg-field">
-                            <label class="stg-label">${label}</label>
+                            <label class="stg-label" for="stg-sc-vocab-${key}">${label}</label>
                             <textarea class="ui-inp stg-input stg-vocab-ta" id="stg-sc-vocab-${key}" rows="2">${escTextarea((vocab[key]||[]).join("\n"))}</textarea>
                         </div>
                     `).join("")}
@@ -1284,7 +1284,7 @@
                     ${STORYBOARD_SHORTCUTS_LABELS.map(([k, label]) => `
                         <div class="stg-shortcut-field">
                             <label class="stg-label">${label}</label>
-                            <input type="text" maxlength="1" class="ui-inp stg-input stg-shortcut-input" data-key="${k}" value="${escAttr(shortcuts[k] || "")}">
+                            <input type="text" maxlength="1" class="ui-inp stg-input stg-shortcut-input" aria-label="${label}" data-key="${k}" value="${escAttr(shortcuts[k] || "")}">
                         </div>`).join("")}
                 </div>
                 <div class="stg-footer">
@@ -1339,13 +1339,13 @@
                 <nav class="stg-nav" id="stg-nav">
                     <div class="stg-nav-title">Ajustes</div>
                     <input type="search" class="stg-nav-search" id="stg-nav-search" placeholder="Buscar ajuste…" aria-label="Buscar ajuste" autocomplete="off" spellcheck="false">
-                    <div class="stg-nav-item stg-nav-item--overview active" data-nav="__overview">
+                    <div class="stg-nav-item stg-nav-item--overview active" data-nav="__overview" tabindex="0" role="button" data-kbd>
                         <span class="stg-nav-item-icon">${AtelierIcons.svg("gear")}</span>
                         <span class="stg-nav-item-label">General</span>
                     </div>
                     <div class="stg-nav-sep"></div>
                     ${SECTIONS.map(s => `
-                        <div class="stg-nav-item" data-nav="${s.id}">
+                        <div class="stg-nav-item" data-nav="${s.id}" tabindex="0" role="button" data-kbd>
                             <span class="stg-nav-item-icon">${sectionIconHtml(s.id)}</span>
                             <span class="stg-nav-item-label">${s.name}</span>
                             <span class="stg-nav-item-badge hidden" data-navbadge="${s.id}" title="Ya tienes esta sección personalizada"></span>

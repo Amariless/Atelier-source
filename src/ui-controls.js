@@ -329,5 +329,10 @@ async function installEngine(id) {
 }
 let dlgDone = false;
 
+// Controles dibujados con un div (data-kbd): responden a Enter y Espacio.
+document.addEventListener("keydown", e => {
+    if ((e.key === "Enter" || e.key === " ") && e.target.matches("[data-kbd]")) { e.preventDefault(); e.target.click(); }
+});
+
 window.AtelierUI = { esc, slider, stepper, select, check, swatches, pop, dialog, engines, installEngine, COLORS };
 })();

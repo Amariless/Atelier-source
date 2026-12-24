@@ -412,7 +412,7 @@ function renderMonitors() {
                 ${m.brightness !== null && m.brightness !== undefined ? `<span class="pct" data-pctlabel>${m.brightness}%</span>` : ""}
             </div>
             ${m.brightness !== null && m.brightness !== undefined
-                ? `<input type="range" class="sis-slider" min="0" max="100" value="${m.brightness}" data-slider>`
+                ? `<input type="range" class="sis-slider" aria-label="Brillo" min="0" max="100" value="${m.brightness}" data-slider>`
                 : `<div class="sis-unsupported">Este monitor no responde a control de brillo por software (¿DDC/CI apagado en el propio monitor?).</div>`
             }
         </div>`).join("");
@@ -846,7 +846,7 @@ function renderProcessHeader() {
     head.innerHTML = S.procColumns.map(col => {
         const active = S.procSortCol === col;
         const arrow = active ? AtelierIcons.svg(S.procSortDir === "asc" ? "up" : "dn", "in") : "";
-        return `<div class="sis-proc-col-head${active ? " sis-proc-col-head--active" : ""}" data-col="${col}" title="Ordenar por ${escHtml((PROC_COLUMN_LABELS[col] || col).toLowerCase())}">
+        return `<div class="sis-proc-col-head${active ? " sis-proc-col-head--active" : ""}" tabindex="0" role="button" data-kbd data-col="${col}" title="Ordenar por ${escHtml((PROC_COLUMN_LABELS[col] || col).toLowerCase())}">
             <span>${escHtml(PROC_COLUMN_LABELS[col] || col)}</span>${arrow ? `<span class="sis-proc-sort-arrow">${arrow}</span>` : ""}
         </div>`;
     }).join("") + `<div class="sis-proc-col-head sis-proc-col-head--actions">Acciones</div>`;
