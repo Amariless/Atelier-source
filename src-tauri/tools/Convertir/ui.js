@@ -382,7 +382,7 @@ function drawFoot() {
             foot.dataset.mode = "run";
             foot.innerHTML = `<span data-step></span><div class="ui-progress"><i></i></div><button type="button" class="ui-btn" data-act="cancel">Cancelar</button>`;
         }
-        foot.querySelector("[data-step]").textContent = `${finished} de ${files.length}`;
+        foot.querySelector("[data-step]").textContent = window.AtelierI18n.t("{s1} de {s2} listos").replace("{s1}", finished).replace("{s2}", files.length);
         foot.querySelector(".ui-progress i").style.width = (files.length ? (done / files.length) * 100 : 0) + "%";
         return;
     }

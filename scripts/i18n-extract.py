@@ -23,7 +23,7 @@ HTML_FILES = list((ROOT / "src").glob("*.html"))
 RUST_FILES = list((ROOT / "src-tauri" / "src").glob("*.rs"))
 JSON_FILES = list((ROOT / "src-tauri" / "tools").glob("*/tool.json"))
 # El vocabulario creativo del generador de escenas es contenido, no interfaz.
-SKIP = {"GeneradorEscenas/engine.js"}
+SKIP = {"GeneradorEscenas/engine.js", "GeneradorEscenas/vocab-en.js"}
 
 
 def js_literals(src):

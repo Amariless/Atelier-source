@@ -4,6 +4,9 @@
 // de relaciones entre ellos, al estilo de Story Architect. Ver
 // window.GDD_DOCS en ui.js.
 (function () {
+
+    // Textos que no pasan por la pantalla (documentos exportados, nombres de archivo) o que se arman a trozos.
+    const tx = (key, ...v) => v.reduce((s, x, i) => s.replace(`{s${i + 1}}`, () => x), window.AtelierI18n.t(key));
     const U = window.GDD_DOCS.utils;
     const AUTOSAVE_KEY = "alejo-gdd-litscript-autosave";
     const ICONS = ["folder", "add", "close", "save", "check", "download", "apps", "fit_screen", "menu_book", "content_copy", "image", "delete", "expand_more"];
@@ -120,41 +123,41 @@
     }
 
     function exportMd() {
-        const l = [`# ${S.titulo || "Guion literario sin título"}`];
-        if (S.autor) l.push(`*por ${S.autor}*`);
+        const l = [`# ${S.titulo || tx("Guion literario sin título")}`];
+        if (S.autor) l.push(`*${tx("por {s1}", S.autor)}*`);
         l.push("");
         if (S.personajes.length) {
-            l.push("## Personajes");
+            l.push(`## ${tx("Personajes")}`);
             S.personajes.forEach(p => {
-                l.push(`### ${p.nombre || "(sin nombre)"}`);
+                l.push(`### ${p.nombre || tx("(sin nombre)")}`);
                 p.secciones.forEach(s => { const t = richToText(s.contenido); if (t) { l.push(`**${s.titulo}:** ${t}`); } });
                 l.push("");
             });
         }
         S.capitulos.forEach(c => {
-            l.push(`## ${c.titulo || "Sin título"} \`${estadoInfo(c.estado).label}\``);
-            if (c.notas && c.notas.trim()) l.push(`> **Sinopsis:** ${c.notas.trim()}`);
+            l.push(`## ${c.titulo || tx("Sin título")} \`${tx(estadoInfo(c.estado).label)}\``);
+            if (c.notas && c.notas.trim()) l.push(`> **${tx("Sinopsis:")}** ${c.notas.trim()}`);
             l.push("");
-            l.push(c.contenido || "*(vacío)*"); l.push("");
+            l.push(c.contenido || `*${tx("(vacío)")}*`); l.push("");
         });
         return l.join("\n");
     }
     function exportTxt() {
         const l = [];
         if (S.titulo) l.push(S.titulo.toUpperCase());
-        if (S.autor) l.push(`por ${S.autor}`);
+        if (S.autor) l.push(tx("por {s1}", S.autor));
         l.push("");
         if (S.personajes.length) {
-            l.push("PERSONAJES"); l.push("=".repeat(30));
+            l.push(tx("PERSONAJES")); l.push("=".repeat(30));
             S.personajes.forEach(p => {
-                l.push(p.nombre.toUpperCase() || "(SIN NOMBRE)");
+                l.push(p.nombre.toUpperCase() || tx("(SIN NOMBRE)"));
                 p.secciones.forEach(s => { const t = richToText(s.contenido); if (t) l.push(`  ${s.titulo}: ${t}`); });
                 l.push("");
             });
         }
         S.capitulos.forEach(c => {
-            l.push(`${(c.titulo || "Sin título").toUpperCase()} [${estadoInfo(c.estado).label}]`); l.push("=".repeat(30));
-            if (c.notas && c.notas.trim()) { l.push(`Sinopsis: ${c.notas.trim()}`); l.push(""); }
+            l.push(`${(c.titulo || tx("Sin título")).toUpperCase()} [${tx(estadoInfo(c.estado).label)}]`); l.push("=".repeat(30));
+            if (c.notas && c.notas.trim()) { l.push(`${tx("Sinopsis:")} ${c.notas.trim()}`); l.push(""); }
             l.push(c.contenido || ""); l.push(""); l.push("");
         });
         return l.join("\n");

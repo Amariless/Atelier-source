@@ -1,6 +1,9 @@
 // Documento «Guion»: diálogos por escena en formato de guion, con estimación de
 // páginas y minutos.
 (function () {
+
+    // Textos que no pasan por la pantalla (documentos exportados, nombres de archivo) o que se arman a trozos.
+    const tx = (key, ...v) => v.reduce((s, x, i) => s.replace(`{s${i + 1}}`, () => x), window.AtelierI18n.t(key));
     const U = window.GDD_DOCS.utils;
     const AUTOSAVE_KEY = "alejo-gdd-guion-autosave";
     const ICONS = ["folder", "add", "close", "save", "check", "download", "content_copy", "delete", "apps", "refresh", "expand_more"];
@@ -121,9 +124,9 @@
     // haya puesto el usuario -- en modo "cine" sigue siendo la convención
     // INT./EXT. - LUGAR - MOMENTO de siempre.
     function encabezadoTexto(escena) {
-        if (S.formatoEscena === "libre") return escena.titulo && escena.titulo.trim() ? escena.titulo.trim() : "Escena sin título";
+        if (S.formatoEscena === "libre") return escena.titulo && escena.titulo.trim() ? escena.titulo.trim() : tx("Escena sin título");
         const e = escena.encabezado;
-        const partes = [e.tipo || "INT.", (e.lugar || "LUGAR SIN NOMBRE").toUpperCase(), "-", e.momento || "DÍA"];
+        const partes = [e.tipo || "INT.", (e.lugar || tx("LUGAR SIN NOMBRE")).toUpperCase(), "-", tx(e.momento || "DÍA")];
         return partes.join(" ");
     }
     function estadoInfo(id) { return ESTADOS.find(s => s.id === id) || ESTADOS[0]; }
@@ -157,23 +160,23 @@
     function exportTxt() {
         const lineas = [];
         if (S.titulo) lineas.push(S.titulo.toUpperCase());
-        if (S.autor) lineas.push(`por ${S.autor}`);
+        if (S.autor) lineas.push(tx("por {s1}", S.autor));
         lineas.push("");
         if (S.personajes.length) {
-            lineas.push("PERSONAJES"); lineas.push("-".repeat(40));
+            lineas.push(tx("PERSONAJES")); lineas.push("-".repeat(40));
             S.personajes.forEach(p => { if (p.nombre.trim()) lineas.push(`  ${p.nombre.trim().toUpperCase()}${p.descripcion ? `: ${p.descripcion.trim()}` : ""}`); });
             lineas.push("");
         }
         S.escenas.forEach((e, i) => {
-            lineas.push(`ESCENA ${i + 1} - ${encabezadoTexto(e)} [${estadoInfo(e.estado).label}]`);
+            lineas.push(`${tx("ESCENA {s1}", i + 1)} - ${encabezadoTexto(e)} [${tx(estadoInfo(e.estado).label)}]`);
             lineas.push("-".repeat(40));
-            if (e.notas && e.notas.trim()) { lineas.push(`  Nota: ${e.notas.trim()}`); }
+            if (e.notas && e.notas.trim()) { lineas.push(`  ${tx("Nota:")} ${e.notas.trim()}`); }
             e.bloques.forEach(b => {
                 if (b.tipo === "accion") {
                     if (b.texto.trim()) lineas.push(b.texto.trim());
                 } else if (b.tipo === "eleccion") {
                     if (!b.texto.trim()) return;
-                    lineas.push(`  > ${b.texto.trim()}${b.destino && b.destino.trim() ? ` (lleva a: ${b.destino.trim()})` : ""}`);
+                    lineas.push(`  > ${b.texto.trim()}${b.destino && b.destino.trim() ? ` (${tx("lleva a: {s1}", b.destino.trim())})` : ""}`);
                 } else {
                     if (!b.personaje.trim()) return;
                     lineas.push(`  ${b.personaje.trim().toUpperCase()}${b.acotacion ? ` (${b.acotacion.trim()})` : ""}:`);
@@ -189,23 +192,23 @@
     // que ya usa el resto de esta herramienta -- se ve prolijo importado
     // en cualquiera de los dos.
     function exportMd() {
-        const lineas = [`# ${S.titulo || "Guion sin título"}`];
-        if (S.autor) lineas.push(`*por ${S.autor}*`);
+        const lineas = [`# ${S.titulo || tx("Guion sin título")}`];
+        if (S.autor) lineas.push(`*${tx("por {s1}", S.autor)}*`);
         lineas.push("");
         if (S.personajes.length) {
-            lineas.push("## Personajes");
+            lineas.push(`## ${tx("Personajes")}`);
             S.personajes.forEach(p => { if (p.nombre.trim()) lineas.push(`- **${p.nombre.trim()}**${p.descripcion ? `: ${p.descripcion.trim()}` : ""}`); });
             lineas.push("");
         }
         S.escenas.forEach((e, i) => {
-            lineas.push(`## Escena ${i + 1} - ${encabezadoTexto(e)} \`${estadoInfo(e.estado).label}\``);
-            if (e.notas && e.notas.trim()) lineas.push(`> **Nota:** ${e.notas.trim()}`);
+            lineas.push(`## ${tx("Escena {s1}", i + 1)} - ${encabezadoTexto(e)} \`${tx(estadoInfo(e.estado).label)}\``);
+            if (e.notas && e.notas.trim()) lineas.push(`> **${tx("Nota:")}** ${e.notas.trim()}`);
             e.bloques.forEach(b => {
                 if (b.tipo === "accion") {
                     if (b.texto.trim()) lineas.push(b.texto.trim());
                 } else if (b.tipo === "eleccion") {
                     if (!b.texto.trim()) return;
-                    lineas.push(`- **Elección:** ${b.texto.trim()}${b.destino && b.destino.trim() ? ` → *${b.destino.trim()}*` : ""}`);
+                    lineas.push(`- **${tx("Elección:")}** ${b.texto.trim()}${b.destino && b.destino.trim() ? ` → *${b.destino.trim()}*` : ""}`);
                 } else {
                     if (!b.personaje.trim()) return;
                     lineas.push(`**${b.personaje.trim().toUpperCase()}**${b.acotacion ? ` *(${b.acotacion.trim()})*` : ""}`);

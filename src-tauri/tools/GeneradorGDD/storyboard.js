@@ -1,4 +1,7 @@
 (function () {
+
+    // Textos que no pasan por la pantalla (documentos exportados, nombres de archivo) o que se arman a trozos.
+    const tx = (key, ...v) => v.reduce((s, x, i) => s.replace(`{s${i + 1}}`, () => x), window.AtelierI18n.t(key));
     const U = window.GDD_DOCS.utils;
     const AUTOSAVE_KEY = "alejo-gdd-storyboard-autosave";
     // Resolución interna del lienzo; al cambiarla se reescala lo dibujado.
@@ -143,10 +146,10 @@
     }
     function panelPreviewTxt(p) {
         const partes = [];
-        if (p.escena) partes.push(`Esc.${p.escena}`);
-        if (p.plano) partes.push(`Pl.${p.plano}`);
+        if (p.escena) partes.push(tx("Esc.{s1}", p.escena));
+        if (p.plano) partes.push(tx("Pl.{s1}", p.plano));
         const txt = (p.accion || p.vozOff || "").slice(0, 24);
-        return (partes.length ? partes.join(" ") + ": " : "") + (txt || "(sin descripción)");
+        return (partes.length ? partes.join(" ") + ": " : "") + (txt || tx("(sin descripción)"));
     }
 
     function scheduleAutosave() {
@@ -1277,17 +1280,17 @@
         });
     }
     function exportMd() {
-        const l = [`# ${S.titulo || "Storyboard sin título"}`];
-        if (S.autor) l.push(`*por ${S.autor}*`);
+        const l = [`# ${S.titulo || tx("Storyboard sin título")}`];
+        if (S.autor) l.push(`*${tx("por {s1}", S.autor)}*`);
         l.push("");
         S.paneles.forEach((p, i) => {
-            const cab = [`Panel ${i + 1}`, p.escena ? `Escena ${p.escena}` : null, p.plano ? `Plano ${p.plano}` : null].filter(Boolean).join(": ");
+            const cab = [tx("Panel {s1}", i + 1), p.escena ? tx("Escena {s1}", p.escena) : null, p.plano ? tx("Plano {s1}", p.plano) : null].filter(Boolean).join(": ");
             l.push(`## ${cab}`);
             const img0 = p.layers && p.layers[0] && p.layers[0].imagen;
             if (img0) l.push(`![panel ${i + 1}](${img0})`);
             l.push("");
-            if (p.accion) l.push(`**Acción:** ${p.accion}`);
-            if (p.vozOff) l.push(`**Voz off / diálogo:** ${p.vozOff}`);
+            if (p.accion) l.push(`**${tx("Acción:")}** ${p.accion}`);
+            if (p.vozOff) l.push(`**${tx("Voz off / diálogo:")}** ${p.vozOff}`);
             l.push("");
         });
         return l.join("\n");
@@ -1469,12 +1472,12 @@
             <section class="sb-dock-section">
               <div class="sb-dock-title">Herramientas</div>
               <div class="sb-tool-grid">
-                ${TOOLS_META.filter(([id]) => !SHAPE_TOOLS.includes(id)).map(([id, icon, label, key]) => `<button type="button" class="sb-tool-btn${tool.kind === id ? " active" : ""}" data-tool="${id}" title="${label} (${key})">${U.icon(icon)}</button>`).join("")}
+                ${TOOLS_META.filter(([id]) => !SHAPE_TOOLS.includes(id)).map(([id, icon, label, key]) => `<button type="button" class="sb-tool-btn${tool.kind === id ? " active" : ""}" data-tool="${id}" title="${tx(label)} (${key})">${U.icon(icon)}</button>`).join("")}
                 <div class="sb-shape-flyout-wrap">
-                  <button type="button" class="sb-tool-btn sb-shape-main-btn${SHAPE_TOOLS.includes(tool.kind) ? " active" : ""}" id="sb-shape-tool-btn" title="${(TOOLS_META.find(t => t[0] === lastShapeTool) || [])[2] || "Forma"} (${(TOOLS_META.find(t => t[0] === lastShapeTool) || [])[3] || ""})">${U.icon((TOOLS_META.find(t => t[0] === lastShapeTool) || [])[1] || "crop_square")}</button>
+                  <button type="button" class="sb-tool-btn sb-shape-main-btn${SHAPE_TOOLS.includes(tool.kind) ? " active" : ""}" id="sb-shape-tool-btn" title="${(TOOLS_META.find(t => t[0] === lastShapeTool) || [])[2] ? tx((TOOLS_META.find(t => t[0] === lastShapeTool) || [])[2]) : tx("Forma")} (${(TOOLS_META.find(t => t[0] === lastShapeTool) || [])[3] || ""})">${U.icon((TOOLS_META.find(t => t[0] === lastShapeTool) || [])[1] || "crop_square")}</button>
                   <button type="button" class="sb-shape-caret" id="sb-shape-flyout-caret" title="Elegir otra forma (mantén presionado)">${AtelierIcons.svg("dn")}</button>
                   <div class="sb-shape-flyout hidden" id="sb-shape-flyout">
-                    ${SHAPE_TOOLS.map(id => { const m = TOOLS_META.find(t => t[0] === id); return `<button type="button" class="sb-tool-btn${tool.kind === id ? " active" : ""}" data-shape="${id}" title="${m[2]} (${m[3]})">${U.icon(m[1])}</button>`; }).join("")}
+                    ${SHAPE_TOOLS.map(id => { const m = TOOLS_META.find(t => t[0] === id); return `<button type="button" class="sb-tool-btn${tool.kind === id ? " active" : ""}" data-shape="${id}" title="${tx(m[2])} (${m[3]})">${U.icon(m[1])}</button>`; }).join("")}
                   </div>
                 </div>
               </div>
@@ -1930,7 +1933,7 @@
         $("sb-dl-sheet").onclick = async () => {
             const dataUrl = await exportContactSheet();
             const a = document.createElement("a");
-            const name = `${U.slugFrom(S.titulo || "storyboard")}-hoja-de-contacto.png`;
+            const name = `${U.slugFrom(S.titulo || "storyboard")}-${tx("hoja-de-contacto")}.png`;
             a.href = dataUrl; a.download = name;
             document.body.appendChild(a); a.click(); a.remove();
             U.notifyDownload(name);

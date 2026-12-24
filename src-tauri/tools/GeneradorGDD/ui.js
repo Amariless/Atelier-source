@@ -23,8 +23,8 @@ window.GDD_DOCS = window.GDD_DOCS || {
         strToBytes(str) { return Array.from(new TextEncoder().encode(str)); },
         bytesToStr(bytes) { return new TextDecoder().decode(new Uint8Array(bytes)); },
         slugFrom(str) {
-            const stripped = (str || "sin-titulo").toLowerCase().normalize("NFD").replace(/[\u0300-\u036F]/g, "");
-            return stripped.replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "sin-titulo";
+            const stripped = (str || window.AtelierI18n.t("sin-titulo")).toLowerCase().normalize("NFD").replace(/[\u0300-\u036F]/g, "");
+            return stripped.replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || window.AtelierI18n.t("sin-titulo");
         },
         // Carpeta base configurable; cada tipo de documento usa su propia
         // subcarpeta.

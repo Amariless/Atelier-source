@@ -11,6 +11,9 @@
 // que después se puede editar libremente, campo por campo. Ver
 // window.GDD_DOCS en ui.js.
 (function () {
+
+    // Textos que no pasan por la pantalla (documentos exportados, nombres de archivo) o que se arman a trozos.
+    const tx = (key, ...v) => v.reduce((s, x, i) => s.replace(`{s${i + 1}}`, () => x), window.AtelierI18n.t(key));
     const U = window.GDD_DOCS.utils;
     const AUTOSAVE_KEY = "alejo-gdd-sound-autosave";
     const ICONS = ["folder", "add", "close", "save", "check", "download", "delete", "apps", "settings", "expand_more"];
@@ -196,15 +199,15 @@
 
     // ── Exportado ────────────────────────────────────────────────────
     function exportMd() {
-        const l = [`# ${S.titulo || "Diseño sonoro sin título"}`];
-        if (S.autor) l.push(`*por ${S.autor}*`);
+        const l = [`# ${S.titulo || tx("Diseño sonoro sin título")}`];
+        if (S.autor) l.push(`*${tx("por {s1}", S.autor)}*`);
         l.push("");
         S.categorias.forEach(c => {
             if (S.tipoProyecto === "listas") l.push(`## ${c.nombre}`);
             const notas = richToText(c.notas);
             if (notas.trim()) { l.push(notas); l.push(""); }
             c.cues.forEach(q => {
-                l.push(`### ${q.nombre || "(sin nombre)"}`);
+                l.push(`### ${q.nombre || tx("(sin nombre)")}`);
                 c.campos.forEach(f => {
                     const t = valorTexto(f, q.valores[f.id]);
                     if (t && t.trim()) {
@@ -220,14 +223,14 @@
     function exportTxt() {
         const l = [];
         if (S.titulo) l.push(S.titulo.toUpperCase());
-        if (S.autor) l.push(`por ${S.autor}`);
+        if (S.autor) l.push(tx("por {s1}", S.autor));
         l.push("");
         S.categorias.forEach(c => {
             if (S.tipoProyecto === "listas") { l.push(c.nombre.toUpperCase()); l.push("-".repeat(30)); }
             const notas = richToText(c.notas);
             if (notas.trim()) { l.push(notas); l.push(""); }
             c.cues.forEach(q => {
-                l.push(`  · ${q.nombre || "(sin nombre)"}`);
+                l.push(`  · ${q.nombre || tx("(sin nombre)")}`);
                 c.campos.forEach(f => {
                     const t = valorTexto(f, q.valores[f.id]);
                     if (t && t.trim()) l.push(`      ${f.nombre}: ${t.split("\n").join(" / ")}`);
@@ -243,7 +246,7 @@
         // (encabezado = unión de todos los campos que aparecen).
         const camposVistos = [];
         S.categorias.forEach(c => c.campos.forEach(f => { if (!camposVistos.some(x => x.id === f.id)) camposVistos.push(f); }));
-        const rows = [["Categoría", "Nombre", ...camposVistos.map(f => f.nombre)]];
+        const rows = [[tx("Categoría"), tx("Nombre"), ...camposVistos.map(f => f.nombre)]];
         S.categorias.forEach(c => c.cues.forEach(q => {
             rows.push([c.nombre, q.nombre, ...camposVistos.map(f => valorTexto(f, q.valores[f.id]).replace(/\n/g, " / "))]);
         }));

@@ -1505,7 +1505,7 @@ fn field_keyword_en(field: &str) -> &'static str {
 fn google_fallback_link(artist: &str, title: &str, field: &str) -> SourceLink {
     let q = format!("{artist} - {title} {}", field_keyword_en(field)).trim().to_string();
     let url = format!("https://www.google.com/search?q={}", urlencoding_component(&q));
-    SourceLink { url, source: "Google (búsqueda)".to_string() }
+    SourceLink { url, source: crate::i18n::tr("Google (búsqueda)") }
 }
 
 #[tauri::command]

@@ -271,7 +271,7 @@ fn get_tool_ui(app: AppHandle, tool_id: String) -> String {
 
     // Scripts en orden fijo: algunos registran módulos que otros usan.
     for name in [
-        "engine.js", "ui.js", "ui-explorer.js", "ui-import.js", "ui-shell.js",
+        "vocab-en.js", "engine.js", "ui.js", "ui-explorer.js", "ui-import.js", "ui-shell.js",
         "ops.js", "editor.js", "guion.js", "guion-literario.js", "diseno-sonoro.js", "storyboard.js",
     ] {
         let path = dir.join(name);

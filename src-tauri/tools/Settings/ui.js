@@ -280,7 +280,9 @@
         nav.querySelectorAll(".stg-nav-item").forEach(el => {
             const id = el.dataset.nav;
             const sec = SECTIONS.find(x => x.id === id);
-            const hay = _fold(`${sec ? sec.name + " " + sec.desc : "General"} ${SECTION_KEYWORDS[id] || ""}`);
+            const words = [...(sec ? [sec.name, sec.desc] : ["General"]), SECTION_KEYWORDS[id] || ""];
+            // Se busca tanto en el idioma que se ve como en español.
+            const hay = _fold(words.flatMap(w => [w, window.AtelierI18n.t(w)]).join(" "));
             const ok = !el.classList.contains("stg-nav-off") && (!qn || qn.split(/\s+/).every(w => hay.includes(w)));
             el.classList.toggle("hidden", !ok);
             if (ok) { shown++; if (!first) first = el; }

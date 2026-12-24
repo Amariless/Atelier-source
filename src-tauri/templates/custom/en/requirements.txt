@@ -1,0 +1,2 @@
+# Python packages your scripts need, one per line. For example:
+# requests

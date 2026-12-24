@@ -720,7 +720,7 @@ function renderPage() {
     wireRowEvents(list, pageItems);
     S._pageItems = pageItems;
     updatePager(filtered.length);
-    setSubtitle(`${filtered.length}${filtered.length !== S.pool.length ? ` de ${S.pool.length}` : ""} recomendaciones`);
+    setSubtitle(`${filtered.length}${filtered.length !== S.pool.length ? ` ${window.AtelierI18n.t("de {s1}").replace("{s1}", S.pool.length)}` : ""} recomendaciones`);
     prefetchStreamUrls(pageItems);
 }
 

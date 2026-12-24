@@ -6,6 +6,20 @@
 
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
+// El vocabulario y la gramática originales son en español. Con la app en otro
+// idioma se eligen las mismas piezas y se redactan en inglés (vocab-en.js); lo
+// que el usuario añadió con sus palabras se deja como está.
+const enIngles = () => !!window.AtelierI18n && window.AtelierI18n.lang !== "es";
+const enIdioma = (frase) => (enIngles() && typeof VOCAB_EN !== "undefined" ? VOCAB_EN[frase] ?? frase : frase);
+const conArticulo = (texto) => (/^[aeiou]/i.test(texto) ? "an " : "a ") + texto;
+// "a lighthouse" + "abandoned" -> "an abandoned lighthouse"
+function adjetivar(lugar, adjetivo) {
+    const m = lugar.match(/^(a|an|the) (.*)$/i);
+    if (!m) return `${adjetivo} ${lugar}`;
+    const resto = `${adjetivo} ${m[2]}`;
+    return m[1].toLowerCase() === "the" ? `${m[1]} ${resto}` : conArticulo(resto);
+}
+
 // ════════════════════════════════════════════════════════════
 //  POOLS GENERALES (vocabulario base, neutral respecto a estética)
 // ════════════════════════════════════════════════════════════
@@ -1013,51 +1027,37 @@ function concordar(mod, genero) {
 //  PARSEO DE LUGARES CUSTOM
 // ════════════════════════════════════════════════════════════
 
+// [lugar, género] de un lugar escrito por el usuario, con su artículo.
+function lugarPropio(item) {
+    const itemLower = item.toLowerCase();
+    let genero;
+    if (itemLower.startsWith("una ") || itemLower.startsWith("la ")) genero = "f";
+    else if (itemLower.startsWith("un ") || itemLower.startsWith("el ")) genero = "m";
+    else genero = itemLower.replace(/s$/, "").endsWith("a") ? "f" : "m";
+
+    if (enIngles()) return [/^(a|an|the) /i.test(item) ? item : conArticulo(item), genero];
+    const lugar = /^(un |una |el |la )/.test(itemLower) ? item : (genero === "f" ? "una " : "un ") + item;
+    return [lugar, genero];
+}
+
 function parsearLugaresCustom(texto) {
     const items = texto.split(",").map((t) => t.trim()).filter(Boolean);
     if (!items.length) return null;
 
-    const resultado = [];
-    for (const item of items) {
+    return items.map((item) => {
         const itemLower = item.toLowerCase();
-        const match = LUGARES_BASE.find(([l]) =>
-            itemLower.includes(l.toLowerCase()) || l.toLowerCase().includes(itemLower)
-        );
-        if (match) {
-            resultado.push(match);
-            continue;
-        }
-        let genero;
-        if (itemLower.startsWith("una ") || itemLower.startsWith("la ")) genero = "f";
-        else if (itemLower.startsWith("un ") || itemLower.startsWith("el ")) genero = "m";
-        else genero = itemLower.replace(/s$/, "").endsWith("a") ? "f" : "m";
-
-        let lugar = item;
-        if (!/^(un |una |el |la )/.test(itemLower)) {
-            lugar = (genero === "f" ? "una " : "un ") + item;
-        }
-        resultado.push([lugar, genero]);
-    }
-    return resultado.length ? resultado : null;
+        return LUGARES_BASE.find(([l]) => {
+            const base = enIdioma(l).toLowerCase();
+            return itemLower.includes(base) || base.includes(itemLower);
+        }) || lugarPropio(item);
+    });
 }
 
 // Lugares personalizados desde Settings se mezclan con LUGARES_BASE
 // (a diferencia del campo "Lugar" de la propia herramienta, que REEMPLAZA
 // el pool entero mientras tenga texto: este es aditivo y permanente).
 function customLugarTuples() {
-    const raw = CUSTOM_VOCAB.lugares || [];
-    return raw.map((item) => {
-        const itemLower = item.toLowerCase();
-        let genero;
-        if (itemLower.startsWith("una ") || itemLower.startsWith("la ")) genero = "f";
-        else if (itemLower.startsWith("un ") || itemLower.startsWith("el ")) genero = "m";
-        else genero = itemLower.replace(/s$/, "").endsWith("a") ? "f" : "m";
-        let lugar = item;
-        if (!/^(un |una |el |la )/.test(itemLower)) {
-            lugar = (genero === "f" ? "una " : "un ") + item;
-        }
-        return [lugar, genero];
-    });
+    return (CUSTOM_VOCAB.lugares || []).map(lugarPropio);
 }
 
 // ════════════════════════════════════════════════════════════
@@ -1110,21 +1110,21 @@ function generarEscena(opts = {}) {
         const partes = [];
         if (Math.random() > 0.1 + (1 - densidad) * 0.3) {
             const modCrudo = pickCategoria(MODIFICADORES, esteticaId, "modificadores", fuerza, CUSTOM_VOCAB.modificadores, usados.modificadores);
-            const mod = concordar(modCrudo, genero);
-            const palabras = lugar.split(" ");
-            partes.push(`${palabras[0]} ${palabras.slice(1).join(" ")} ${mod}`);
+            partes.push(enIngles()
+                ? adjetivar(enIdioma(lugar), enIdioma(modCrudo))
+                : `${lugar} ${concordar(modCrudo, genero)}`);
         } else {
-            partes.push(lugar);
+            partes.push(enIdioma(lugar));
         }
 
         if (Math.random() > Math.max(0.05, 0.5 - densidad * 0.4)) {
-            partes.push(pickEstado(genero, esteticaId, fuerza, genero === "f" ? usados.estadosF : usados.estadosM));
+            partes.push(enIdioma(pickEstado(genero, esteticaId, fuerza, genero === "f" ? usados.estadosF : usados.estadosM)));
         }
         if (Math.random() > Math.max(0.05, 0.35 - densidad * 0.3)) {
-            partes.push(pickCategoria(ATMOSFERAS, esteticaId, "atmosferas", fuerza, CUSTOM_VOCAB.atmosferas, usados.atmosferas));
+            partes.push(enIdioma(pickCategoria(ATMOSFERAS, esteticaId, "atmosferas", fuerza, CUSTOM_VOCAB.atmosferas, usados.atmosferas)));
         }
         if (Math.random() < densidad * 0.6) {
-            partes.push(pickCategoria(COMPLEMENTOS, esteticaId, "complementos", fuerza, CUSTOM_VOCAB.complementos, usados.complementos));
+            partes.push(enIdioma(pickCategoria(COMPLEMENTOS, esteticaId, "complementos", fuerza, CUSTOM_VOCAB.complementos, usados.complementos)));
         }
 
         let frase;
@@ -1133,30 +1133,30 @@ function generarEscena(opts = {}) {
         else frase = partes.slice(0, -1).join(", ") + " " + partes[partes.length - 1];
 
         const escena = { escena: capitalize(frase) };
-        escena.estetica = est.nombre;
+        escena.estetica = enIdioma(est.nombre);
         escena.esteticaIcono = est.icono;
 
         if (extras.paleta !== false) {
-            escena.paleta = capitalize(pickCategoria(PALETAS, esteticaId, "paletas", fuerza, CUSTOM_VOCAB.paletas, usados.paletas));
+            escena.paleta = capitalize(enIdioma(pickCategoria(PALETAS, esteticaId, "paletas", fuerza, CUSTOM_VOCAB.paletas, usados.paletas)));
             escena.paletaHex = pickHex(esteticaId, !!extras.paletaTamanoAleatorio);
         }
         if (extras.hora !== false) {
-            escena.hora = capitalize(pickSimple(HORA_DIA, CUSTOM_VOCAB.hora_dia, usados.hora));
+            escena.hora = capitalize(enIdioma(pickSimple(HORA_DIA, CUSTOM_VOCAB.hora_dia, usados.hora)));
         }
         if (extras.enfoque !== false) {
-            escena.enfoque = capitalize(pickSimple(ENFOQUE, CUSTOM_VOCAB.enfoque, usados.enfoque));
+            escena.enfoque = capitalize(enIdioma(pickSimple(ENFOQUE, CUSTOM_VOCAB.enfoque, usados.enfoque)));
         }
         if (extras.iluminacion) {
-            escena.iluminacion = capitalize(pickCategoria(ILUMINACION, esteticaId, "iluminacion", fuerza, CUSTOM_VOCAB.iluminacion, usados.iluminacion));
+            escena.iluminacion = capitalize(enIdioma(pickCategoria(ILUMINACION, esteticaId, "iluminacion", fuerza, CUSTOM_VOCAB.iluminacion, usados.iluminacion)));
         }
         if (extras.prop) {
-            escena.prop = capitalize(pickSimple(PROP_DESTACADO, CUSTOM_VOCAB.prop_destacado, usados.prop));
+            escena.prop = capitalize(enIdioma(pickSimple(PROP_DESTACADO, CUSTOM_VOCAB.prop_destacado, usados.prop)));
         }
         if (extras.clima) {
-            escena.clima = capitalize(pickSimple(ESTADO_CLIMA, CUSTOM_VOCAB.estado_clima, usados.clima));
+            escena.clima = capitalize(enIdioma(pickSimple(ESTADO_CLIMA, CUSTOM_VOCAB.estado_clima, usados.clima)));
         }
         if (extras.estiloVisual) {
-            escena.estiloVisualTag = pick(ESTILOS_VISUALES_LEGACY);
+            escena.estiloVisualTag = enIdioma(pick(ESTILOS_VISUALES_LEGACY));
         }
 
         escenas.push(escena);
@@ -1255,7 +1255,11 @@ function generarSujeto(opts = {}) {
         const esteticaId = esteticaSel === "aleatoria" ? pick(ESTETICA_IDS) : esteticaSel;
         const est = ESTETICAS[esteticaId] || ESTETICAS[ESTETICA_IDS[0]];
         const genero = GENERO_TIPO[tipo];
-        const modificador = concordar(pickCategoria(MODIFICADORES, esteticaId, "modificadores", fuerza, CUSTOM_VOCAB.modificadores, usados.modificadores), genero);
+        const modCrudo = pickCategoria(MODIFICADORES, esteticaId, "modificadores", fuerza, CUSTOM_VOCAB.modificadores, usados.modificadores);
+        const modificador = enIngles() ? enIdioma(modCrudo) : concordar(modCrudo, genero);
+        const estilo = enIdioma(est.nombre).toLowerCase();
+        // "Ana, a ruined ... " o "A ruined ..."
+        const enSujeto = (resto) => (nombreCustom ? `${nombreCustom}, ${conArticulo(resto)}` : conArticulo(resto));
 
         let frase;
         if (tipo === "personaje") {
@@ -1263,19 +1267,25 @@ function generarSujeto(opts = {}) {
             const atuendo = pickSimple(VESTIMENTA_PERSONAJE, null, usados.atuendo);
             const pose = pickSimple(POSES_PERSONAJE, null, usados.pose);
             const sujetoTxt = nombreCustom ? `${nombreCustom}, un personaje` : "Un personaje";
-            frase = `${sujetoTxt} ${modificador} de ${est.nombre.toLowerCase()}, con ${rasgo}, vistiendo ${atuendo}, ${pose}`;
+            frase = enIngles()
+                ? `${enSujeto(`${modificador} character in ${conArticulo(estilo)} style`)}, with ${enIdioma(rasgo)}, wearing ${enIdioma(atuendo)}, ${enIdioma(pose)}`
+                : `${sujetoTxt} ${modificador} de ${estilo}, con ${rasgo}, vistiendo ${atuendo}, ${pose}`;
         } else if (tipo === "criatura") {
             const anatomia = pickSimple(ANATOMIA_CRIATURA, null, usados.anatomia);
             const comportamiento = pickSimple(COMPORTAMIENTO_CRIATURA, null, usados.comportamiento);
             const habitat = pickSimple(HABITAT_CRIATURA, null, usados.habitat);
             const sujetoTxt = nombreCustom ? `${nombreCustom}, una criatura` : "Una criatura";
-            frase = `${sujetoTxt} ${modificador} de ${est.nombre.toLowerCase()}, con ${anatomia}, que ${comportamiento}, habitando en ${habitat}`;
+            frase = enIngles()
+                ? `${enSujeto(`${modificador} creature in ${conArticulo(estilo)} style`)}, with ${enIdioma(anatomia)}, that ${enIdioma(comportamiento)}, living in ${enIdioma(habitat)}`
+                : `${sujetoTxt} ${modificador} de ${estilo}, con ${anatomia}, que ${comportamiento}, habitando en ${habitat}`;
         } else {
             const material = pickSimple(MATERIAL_PROP, null, usados.material);
             const estado = pickSimple(ESTADO_PROP, null, usados.estado);
             const funcion = pickSimple(FUNCION_PROP, null, usados.funcion);
             const sujetoTxt = nombreCustom ? `${nombreCustom}, un objeto` : "Un objeto";
-            frase = `${sujetoTxt} ${modificador} de ${est.nombre.toLowerCase()}, hecho de ${material}, ${estado}, ${funcion}`;
+            frase = enIngles()
+                ? `${enSujeto(`${modificador} object in ${conArticulo(estilo)} style`)}, made of ${enIdioma(material)}, ${enIdioma(estado)}, ${enIdioma(funcion)}`
+                : `${sujetoTxt} ${modificador} de ${estilo}, hecho de ${material}, ${estado}, ${funcion}`;
         }
 
         // Se reusa la misma forma de objeto que generarEscena() (campo
@@ -1283,20 +1293,20 @@ function generarSujeto(opts = {}) {
         // pueda dibujar estas tarjetas sin ningún cambio.
         const sujeto = {
             escena: capitalize(frase),
-            estetica: est.nombre,
+            estetica: enIdioma(est.nombre),
             esteticaIcono: est.icono,
-            tipoSujeto: ETIQUETA_TIPO[tipo],
+            tipoSujeto: window.AtelierI18n ? window.AtelierI18n.t(ETIQUETA_TIPO[tipo]) : ETIQUETA_TIPO[tipo],
         };
 
         if (extras.paleta !== false) {
-            sujeto.paleta = capitalize(pickCategoria(PALETAS, esteticaId, "paletas", fuerza, CUSTOM_VOCAB.paletas, usados.paletas));
+            sujeto.paleta = capitalize(enIdioma(pickCategoria(PALETAS, esteticaId, "paletas", fuerza, CUSTOM_VOCAB.paletas, usados.paletas)));
             sujeto.paletaHex = pickHex(esteticaId, !!extras.paletaTamanoAleatorio);
         }
         if (extras.enfoque !== false) {
-            sujeto.enfoque = capitalize(pickSimple(ENFOQUE, CUSTOM_VOCAB.enfoque, usados.enfoque));
+            sujeto.enfoque = capitalize(enIdioma(pickSimple(ENFOQUE, CUSTOM_VOCAB.enfoque, usados.enfoque)));
         }
         if (extras.iluminacion) {
-            sujeto.iluminacion = capitalize(pickCategoria(ILUMINACION, esteticaId, "iluminacion", fuerza, CUSTOM_VOCAB.iluminacion, usados.iluminacion));
+            sujeto.iluminacion = capitalize(enIdioma(pickCategoria(ILUMINACION, esteticaId, "iluminacion", fuerza, CUSTOM_VOCAB.iluminacion, usados.iluminacion)));
         }
 
         sujetos.push(sujeto);

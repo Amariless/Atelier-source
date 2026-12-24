@@ -433,7 +433,7 @@ registerRenderer("scene", (() => {
             area.style.cssText = "padding:0;border:none;flex:1;display:flex;flex-direction:column;min-height:0;overflow:hidden;";
 
             const opcionesEstetica = Object.entries(ESTETICAS).map(([id, e]) =>
-                `<option value="${id}">${e.nombre}</option>`
+                `<option value="${id}">${enIdioma(e.nombre)}</option>`
             ).join("");
 
             area.innerHTML = `

@@ -20,6 +20,11 @@ pub fn tr_with(template: &str, args: &[&str]) -> String {
     args.iter().enumerate().fold(tr(template), |out, (i, arg)| out.replace(&format!("{{s{}}}", i + 1), arg))
 }
 
+/// La interfaz está en español: no envió ningún diccionario.
+pub fn spanish() -> bool {
+    STRINGS.read().ok().map_or(true, |s| s.as_ref().map_or(true, |m| m.is_empty()))
+}
+
 #[tauri::command]
 pub fn set_ui_strings(app: tauri::AppHandle, strings: HashMap<String, String>) {
     if let Ok(mut s) = STRINGS.write() {

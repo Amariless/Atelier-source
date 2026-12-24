@@ -187,8 +187,9 @@ mod imp {
                     run: format!("{h} -Sua"), run_only: false, default_on: true,
                 });
             }
+            let vacio = crate::i18n::tr("Sin paquetes huerfanos").replace('\'', "’");
             cleanup.push(format!(
-                "orphans=$(pacman -Qdtq 2>/dev/null); if [ -n \"$orphans\" ]; then {p}pacman -Rns $orphans; else echo 'Sin paquetes huerfanos'; fi; if command -v paccache >/dev/null 2>&1; then {p}paccache -r; fi"
+                "orphans=$(pacman -Qdtq 2>/dev/null); if [ -n \"$orphans\" ]; then {p}pacman -Rns $orphans; else echo '{vacio}'; fi; if command -v paccache >/dev/null 2>&1; then {p}paccache -r; fi"
             ));
         } else if have("apt") {
             v.push(Def {

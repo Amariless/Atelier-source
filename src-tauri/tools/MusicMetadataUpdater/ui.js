@@ -104,7 +104,7 @@ function resolveNameMismatches(eng, items) {
             <div class="md-mm-row" data-i="${i}">
                 <div class="md-mm-names">
                     <div><span class="md-mm-k">Nombre</span>${escapeHtml(m.name_artist)} - ${escapeHtml(m.name_title)}</div>
-                    <div><span class="md-mm-k">Etiquetas</span>${escapeHtml(m.tag_artist || "(vacío)")} - ${escapeHtml(m.tag_title || "(vacío)")}</div>
+                    <div><span class="md-mm-k">Etiquetas</span>${escapeHtml(m.tag_artist || window.AtelierI18n.t("(vacío)"))} - ${escapeHtml(m.tag_title || window.AtelierI18n.t("(vacío)"))}</div>
                 </div>
                 ${mmSegmented("mm-" + i, "name")}
             </div>`).join("");
@@ -1135,12 +1135,14 @@ function renderStats(st) {
     const cp = st.cover?.have||0;
     const cs = st.lyrics_sync?.have||0;
     {
+        // Se traduce cada trozo: el texto completo cambia con las cifras.
+        const tx = (key, n) => window.AtelierI18n.t(key).replace("{s1}", n);
         const gaps = [];
-        if (T - cp > 0) gaps.push(`${T - cp} sin portada`);
-        if (T - cl > 0) gaps.push(`${T - cl} sin letra`);
-        if (T - cg > 0) gaps.push(`${T - cg} sin género`);
+        if (T - cp > 0) gaps.push(tx("{s1} sin portada", T - cp));
+        if (T - cl > 0) gaps.push(tx("{s1} sin letra", T - cl));
+        if (T - cg > 0) gaps.push(tx("{s1} sin género", T - cg));
         window.AtelierStatus?.setContext("MusicMetadataUpdater",
-            T ? `${T} canciones` + (gaps.length ? " · " + gaps.slice(0, 2).join(" · ") : " · todo completo") : "");
+            T ? tx("{s1} canciones", T) + " · " + (gaps.length ? gaps.slice(0, 2).join(" · ") : tx("todo completo")) : "");
     }
     wrap.innerHTML =
         card("Canciones", T, null, "") +

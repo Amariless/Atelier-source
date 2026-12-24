@@ -21,7 +21,13 @@ const IMPORT_MAX_BYTES: u64 = 100 * 1024 * 1024;
 const IMPORT_MAX_FILES: usize = 5000;
 const INSTALL_SCRIPTS: [&str; 5] = ["instalar.py", "instalar.sh", "instalar.ps1", "instalar.js", "instalar.bat"];
 
-const GUIDE: &str = include_str!("../templates/custom/GUIA.md");
+const GUIDE_ES: &str = include_str!("../templates/custom/GUIA.md");
+// En los demás idiomas la guía es la pública del repositorio, en inglés.
+const GUIDE_EN: &str = include_str!("../../docs/build-your-own-tool.md");
+
+fn guide() -> &'static str {
+    if crate::i18n::spanish() { GUIDE_ES } else { GUIDE_EN }
+}
 
 // (ruta dentro de la herramienta, contenido)
 const BLANK_FILES: [(&str, &str); 5] = [
@@ -33,6 +39,18 @@ const BLANK_FILES: [(&str, &str); 5] = [
 ];
 const LINKS_FILES: [(&str, &str); 2] = [
     ("ui.js", include_str!("../templates/custom/links/ui.js")),
+    ("style.css", include_str!("../templates/custom/links/style.css")),
+];
+const BLANK_FILES_EN: [(&str, &str); 5] = [
+    ("ui.js", include_str!("../templates/custom/en/ui.js")),
+    ("style.css", include_str!("../templates/custom/en/style.css")),
+    ("extras/librerias/format.js", include_str!("../templates/custom/en/format.js")),
+    ("extras/scripts/greet.py", include_str!("../templates/custom/en/greet.py")),
+    ("extras/requirements.txt", include_str!("../templates/custom/en/requirements.txt")),
+];
+// Los datos guardados (enlaces, nombre, destino) se llaman igual en los dos.
+const LINKS_FILES_EN: [(&str, &str); 2] = [
+    ("ui.js", include_str!("../templates/custom/en/links.js")),
     ("style.css", include_str!("../templates/custom/links/style.css")),
 ];
 
@@ -129,7 +147,7 @@ fn ensure_layout(root: &Path) -> Result<(), String> {
     for sub in ["librerias", "scripts"] {
         std::fs::create_dir_all(root.join(SHARED).join(sub)).map_err(|e| e.to_string())?;
     }
-    write_atomic(&root.join("GUIA.md"), GUIDE.as_bytes())
+    write_atomic(&root.join("GUIA.md"), guide().as_bytes())
 }
 
 // ── Código que ejecuta la interfaz ────────────────────────────────────────
@@ -220,15 +238,16 @@ pub fn custom_tool_create(app: AppHandle, name: String, template: String) -> Res
     if name.is_empty() {
         return Err("Escribe un nombre".to_string());
     }
+    let es = crate::i18n::spanish();
     let (files, icon, description): (&[(&str, &str)], &str, &str) = match template.as_str() {
-        "links" => (&LINKS_FILES, "link", "Accesos directos"),
-        _ => (&BLANK_FILES, "box", "Herramienta propia"),
+        "links" => (if es { &LINKS_FILES } else { &LINKS_FILES_EN }, "link", "Accesos directos"),
+        _ => (if es { &BLANK_FILES } else { &BLANK_FILES_EN }, "box", "Herramienta propia"),
     };
     let root = custom_root(&app);
     ensure_layout(&root)?;
     let id = free_id(&root, &slug(name));
     let dir = root.join(&id);
-    let manifest = serde_json::json!({ "name": name, "icon": icon, "description": description });
+    let manifest = serde_json::json!({ "name": name, "icon": icon, "description": crate::i18n::tr(description) });
     for (rel, content) in files {
         write_atomic(&dir.join(rel), content.as_bytes())?;
     }
@@ -393,7 +412,7 @@ pub fn custom_tools_dir(app: AppHandle, id: Option<String>) -> Result<String, St
 
 #[tauri::command]
 pub fn custom_tools_guide() -> String {
-    GUIDE.to_string()
+    guide().to_string()
 }
 
 #[tauri::command]

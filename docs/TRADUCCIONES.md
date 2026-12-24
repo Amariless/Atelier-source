@@ -28,8 +28,8 @@ El mismo comando lista los textos nuevos que aún no están en cada idioma. Añ�
 
 Para ver en vivo lo que no se tradujo, abre la consola y mira `AtelierI18n.missing`.
 
-## Todavía en español
+## Lo que no sale del diccionario
 
-- El vocabulario del generador de escenas (`tools/GeneradorEscenas/engine.js`). Las frases se arman con concordancia de género, así que cada idioma necesita su propio vocabulario y su propia gramática, no solo un diccionario.
-- Las plantillas de las herramientas propias y su guía dentro de la app (`src-tauri/templates/custom/`).
+- El vocabulario del generador de escenas: el español vive en `tools/GeneradorEscenas/engine.js` y el inglés en `vocab-en.js`, con su propia gramática para armar las frases. Los demás idiomas reciben las ideas en inglés.
+- Las plantillas de las herramientas propias y su guía: en español, `src-tauri/templates/custom/`; en los demás idiomas, las plantillas de `templates/custom/en/` y la guía pública `docs/build-your-own-tool.md`.
 - Los documentos que el usuario ya guardó: se muestran tal como se escribieron.
