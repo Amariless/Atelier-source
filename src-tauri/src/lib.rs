@@ -442,10 +442,34 @@ fn fs_read_file(path: String) -> Result<Vec<u8>, String> {
 
 #[tauri::command]
 fn fs_write_file(path: String, data: Vec<u8>) -> Result<(), String> {
-    if let Some(parent) = std::path::Path::new(&path).parent() {
-        let _ = std::fs::create_dir_all(parent);
+    write_atomic(std::path::Path::new(&path), &data).map_err(|e| format!("No se pudo escribir {path}: {e}"))
+}
+
+/// Escribe en un temporal junto al destino y lo renombra encima: un corte o un
+/// disco lleno a mitad deja la versión anterior entera. Respeta enlaces
+/// simbólicos (escribe en el destino) y los permisos del archivo que reemplaza.
+fn write_atomic(path: &std::path::Path, data: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    if let Some(parent) = real.parent() {
+        std::fs::create_dir_all(parent)?;
     }
-    std::fs::write(&path, data).map_err(|e| format!("No se pudo escribir {path}: {e}"))
+    let mut tmp = real.clone().into_os_string();
+    tmp.push(".atelier-tmp");
+    let written = (|| {
+        let mut file = std::fs::File::create(&tmp)?;
+        if let Ok(old) = std::fs::metadata(&real) {
+            file.set_permissions(old.permissions())?;
+        }
+        file.write_all(data)?;
+        file.sync_all()?;
+        drop(file);
+        std::fs::rename(&tmp, &real)
+    })();
+    if written.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    written
 }
 
 #[tauri::command]
@@ -1589,5 +1613,29 @@ mod regex_sanity {
             }
         }
         assert!(checked > 20, "el test no encontró las regex ({checked})");
+    }
+}
+
+#[cfg(all(test, unix))]
+mod write_tests {
+    use super::write_atomic;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn replaces_content_keeping_links_and_permissions() {
+        let dir = std::env::temp_dir().join(format!("atelier-write-{}", std::process::id()));
+        let target = dir.join("sub/doc.json");
+        write_atomic(&target, b"uno").unwrap();
+        std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let link = dir.join("enlace.json");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+
+        write_atomic(&link, b"dos").unwrap();
+
+        assert_eq!(std::fs::read(&target).unwrap(), b"dos");
+        assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+        assert_eq!(std::fs::metadata(&target).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(std::fs::read_dir(dir.join("sub")).unwrap().count(), 1);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -324,6 +324,7 @@
         try {
             const dir = await U.getBaseDir("GuionesLiterarios");
             const bytes = await invoke("fs_read_file", { path: `${dir}/${filename}.litscript.json` });
+            if ((S.capitulos.length || S.personajes.length) && !(await U.puedeReemplazar(S, S.archivoActual && `${dir}/${S.archivoActual}.litscript.json`))) return;
             Object.assign(S, JSON.parse(U.bytesToStr(bytes)));
             normalizeAll();
             S.archivoActual = filename; S.activaIdx = 0;

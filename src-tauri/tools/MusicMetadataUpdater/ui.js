@@ -1267,10 +1267,10 @@ function renderDistView(body, songs, stats, field, fText, fMiss) {
         let labelExtra = "";
         if (field === "album" && name) {
             const song = songs.find(s => s.album===name && s.artist);
-            if (song?.artist) labelExtra = `<span class="md-dist-artist">${song.artist}</span>`;
+            if (song?.artist) labelExtra = `<span class="md-dist-artist">${escapeHtml(song.artist)}</span>`;
         }
         row.innerHTML = `
-          <div class="md-dist-label" title="${name||''}">${name ? name+labelExtra : '<span class="md-empty-lbl">Sin dato</span>'}</div>
+          <div class="md-dist-label" title="${escapeHtml(name)}">${name ? escapeHtml(name)+labelExtra : '<span class="md-empty-lbl">Sin dato</span>'}</div>
           <div class="md-dist-bar-wrap"><div class="md-dist-bar${!name?" empty":""}" style="width:${barW}%"></div></div>
           <div class="md-dist-count">${count}</div>
           <div class="md-dist-pct">${pct}%</div>`;
@@ -1318,7 +1318,7 @@ function renderArtistView(body, songs, stats, fText, fMiss) {
     entries.forEach(([artist, count]) => {
         const row = ce("div","md-artist-row");
         row.innerHTML = `
-          <div class="md-artist-name">${artist || '<span class="md-empty-lbl">Sin artista</span>'}</div>
+          <div class="md-artist-name">${artist ? escapeHtml(artist) : '<span class="md-empty-lbl">Sin artista</span>'}</div>
           <div class="md-artist-count">${count} canciones</div>`;
         row.onclick = () => showSongsForValue(body, songs, "artist", artist, row);
         body.appendChild(row);
@@ -2555,18 +2555,18 @@ function renderRedownloadSection(body) {
             statusCell = `<div class="md-redl-bar-wrap"><div class="md-redl-bar"></div></div>`;
         } else if (st.status === "done") {
             statusCell = `<span class="md-redl-done">${AtelierIcons.svg("check", "in")} Completado</span>` +
-                (st.warning ? `<div class="md-redl-warning"><span class="md-warn-mark">!</span> ${st.warning}</div>` : "");
+                (st.warning ? `<div class="md-redl-warning"><span class="md-warn-mark">!</span> ${escapeHtml(st.warning)}</div>` : "");
         } else {
-            statusCell = `<span class="md-redl-error"><span class="md-warn-mark">!</span> ${st.message || "Error"}</span>`;
+            statusCell = `<span class="md-redl-error"><span class="md-warn-mark">!</span> ${escapeHtml(st.message || "Error")}</span>`;
         }
 
         tr.innerHTML = `
-            <td class="md-cell-file" title="${song.file||''}">${song.file || "-"}</td>
+            <td class="md-cell-file" title="${escapeHtml(song.file)}">${escapeHtml(song.file || "-")}</td>
             <td>${statusCell}</td>
             <td>${song.size_kb!=null ? fmtSize(song.size_kb) : "-"}</td>
             <td>${song.bitrate_kbps ? song.bitrate_kbps+" kbps" : "-"}</td>
             <td>${spec ? spec.estimated_bitrate_kbps+" kbps" : "-"}</td>
-            <td>${(st.status==="done"||st.status==="error") ? `<button class="ui-btn sm md-btn-secondary md-redl-dismiss" data-path="${origPath}" title="Quitar de la lista" aria-label="Quitar de la lista">${AtelierIcons.svg("x")}</button>` : ""}</td>`;
+            <td>${(st.status==="done"||st.status==="error") ? `<button class="ui-btn sm md-btn-secondary md-redl-dismiss" data-path="${escapeHtml(origPath)}" title="Quitar de la lista" aria-label="Quitar de la lista">${AtelierIcons.svg("x")}</button>` : ""}</td>`;
         tbody.appendChild(tr);
     });
 

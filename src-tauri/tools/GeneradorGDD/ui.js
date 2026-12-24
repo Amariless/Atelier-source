@@ -26,6 +26,21 @@ window.GDD_DOCS = window.GDD_DOCS || {
             const stripped = (str || window.AtelierI18n.t("sin-titulo")).toLowerCase().normalize("NFD").replace(/[\u0300-\u036F]/g, "");
             return stripped.replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || window.AtelierI18n.t("sin-titulo");
         },
+        // Antes de abrir otro documento encima del que está en pantalla:
+        // preguntar si este no está igual en `ruta` (su archivo, si tiene).
+        // Las claves de vista no cuentan como cambios.
+        async puedeReemplazar(actual, ruta) {
+            const firma = ({ vista, activaIdx, activaPersonajeIdx, paletaActivaIdx, archivoActual, formato, ...contenido }) =>
+                JSON.stringify(contenido, (k, v) => v && typeof v === "object" && !Array.isArray(v)
+                    ? Object.fromEntries(Object.keys(v).sort().map(x => [x, v[x]])) : v);
+            if (ruta) {
+                try {
+                    const disco = JSON.parse(this.bytesToStr(await invoke("fs_read_file", { path: ruta })));
+                    if (firma(disco) === firma(actual)) return true;
+                } catch (e) { /* sin archivo legible no hay con qué comparar */ }
+            }
+            return confirm("¿Abrir otro documento? Los cambios sin guardar del actual se pierden.");
+        },
         // Carpeta base configurable; cada tipo de documento usa su propia
         // subcarpeta.
         async getBaseDir(subfolder) {
@@ -1454,6 +1469,9 @@ registerRenderer("gdd", (() => {
             const dir = await getGddDir();
             const bytes = await invoke("fs_read_file", { path: `${dir}/${filename}.gdd.json` });
             const payload = JSON.parse(bytesToStr(bytes));
+            const actual = buildPayload();
+            if ((actual.titulo || actual.seleccionadas.length)
+                && !(await window.GDD_DOCS.utils.puedeReemplazar(actual, S.archivoActual && `${dir}/${S.archivoActual}.gdd.json`))) return;
             aplicarPayload(payload);
             S.archivoActual = filename;
             $("gdd-modal-proyectos").style.display = "none";

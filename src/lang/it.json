@@ -4,6 +4,7 @@
   "locale": "it-IT"
  },
  "strings": {
+  "¿Abrir otro documento? Los cambios sin guardar del actual se pierden.": "Aprire un altro documento? Le modifiche non salvate di quello attuale andranno perse.",
   "páginas": "pagine",
   "Terminó con {s1} paso(s) con errores.": "Terminato con {s1} passaggio/i con errori.",
   "Todo terminó bien.": "È andato tutto bene.",

@@ -1505,7 +1505,7 @@ const RelojRenderer = {
       .then(data => { _climaData = data; _climaLoadedAt = Date.now(); r._renderClima(data); })
       .catch(err => {
         const el = q("#wth-loading");
-        if (el) { el.className = "wth-error"; el.innerHTML = `<div>${AtelierIcons.svg("alert", "in")} Sin conexión</div><div style="font-size:10px">${err}</div>`; }
+        if (el) { el.className = "wth-error"; el.innerHTML = `<div>${AtelierIcons.svg("alert", "in")} Sin conexión</div><div style="font-size:10px">${window.AtelierUI.esc(String(err))}</div>`; }
       });
   },
 
@@ -1616,7 +1616,7 @@ const RelojRenderer = {
         <div class="wth-hero-icon">${ico(cur.weather_code)}</div>
         <div class="wth-hero-info">
           <div class="wth-hero-temp">${Math.round(cur.temperature_2m)}°C</div>
-          <div class="wth-hero-desc">${desc(cur.weather_code)} · ${_weatherCityName}</div>
+          <div class="wth-hero-desc">${desc(cur.weather_code)} · ${window.AtelierUI.esc(_weatherCityName)}</div>
           <div class="wth-hero-feels">Sensación ${Math.round(cur.apparent_temperature)}°C</div>
         </div>
       </div>

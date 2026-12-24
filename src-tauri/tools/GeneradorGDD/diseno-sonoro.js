@@ -292,6 +292,7 @@
         try {
             const dir = await U.getBaseDir("DisenoSonoro");
             const bytes = await invoke("fs_read_file", { path: `${dir}/${filename}.sound.json` });
+            if ((S.categorias.length) && !(await U.puedeReemplazar(S, S.archivoActual && `${dir}/${S.archivoActual}.sound.json`))) return;
             Object.assign(S, JSON.parse(U.bytesToStr(bytes)));
             normalizeAll();
             S.archivoActual = filename; S.activaIdx = 0;

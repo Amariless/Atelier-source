@@ -265,6 +265,7 @@
         try {
             const dir = await U.getBaseDir("Guiones");
             const bytes = await invoke("fs_read_file", { path: `${dir}/${filename}.guion.json` });
+            if ((S.escenas.length || S.personajes.length) && !(await U.puedeReemplazar(S, S.archivoActual && `${dir}/${S.archivoActual}.guion.json`))) return;
             Object.assign(S, JSON.parse(U.bytesToStr(bytes)));
             normalizeAll();
             S.archivoActual = filename;

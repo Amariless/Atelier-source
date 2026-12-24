@@ -4,6 +4,7 @@
   "locale": "de-DE"
  },
  "strings": {
+  "¿Abrir otro documento? Los cambios sin guardar del actual se pierden.": "Ein anderes Dokument öffnen? Ungespeicherte Änderungen am aktuellen gehen verloren.",
   "páginas": "Seiten",
   "Terminó con {s1} paso(s) con errores.": "Beendet mit {s1} fehlgeschlagenen Schritt(en).",
   "Todo terminó bien.": "Alles erfolgreich abgeschlossen.",

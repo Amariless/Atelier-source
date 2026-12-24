@@ -1330,6 +1330,9 @@
         try {
             const dir = await U.getBaseDir("Storyboards");
             const bytes = await invoke("fs_read_file", { path: `${dir}/${filename}.storyboard.json` });
+            saveActiveLayerToPanel();
+            const dibujado = S.paneles.some(p => p.layers.some(l => l.imagen)) || S.paneles.length > 1;
+            if (dibujado && !(await U.puedeReemplazar(S, S.archivoActual && `${dir}/${S.archivoActual}.storyboard.json`))) return;
             Object.assign(S, JSON.parse(U.bytesToStr(bytes)));
             migrateAll();
             S.archivoActual = filename; S.activaIdx = 0;

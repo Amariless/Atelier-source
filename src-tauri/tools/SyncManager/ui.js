@@ -365,8 +365,8 @@ function renderPending() {
               <span class="sm-row-sub">Ofrecida por ${escHtml(deviceName)}</span>
             </div>
             <div class="sm-row-actions">
-              <button class="ui-btn pri sm sm-btn sm-btn-small sm-btn-primary" data-accept-pending="${e.id}" data-accept-device="${e.deviceId}" data-accept-label="${escHtml(e.label)}">Aceptar</button>
-              <button class="ui-btn sm dng sm-btn sm-btn-small sm-btn-danger" data-dismiss-pending="${e.id}" data-dismiss-device="${e.deviceId}" data-dismiss-label="${escHtml(e.label)}">Rechazar</button>
+              <button class="ui-btn pri sm sm-btn sm-btn-small sm-btn-primary" data-accept-pending="${escAttr(e.id)}" data-accept-device="${escAttr(e.deviceId)}" data-accept-label="${escHtml(e.label)}">Aceptar</button>
+              <button class="ui-btn sm dng sm-btn sm-btn-small sm-btn-danger" data-dismiss-pending="${escAttr(e.id)}" data-dismiss-device="${escAttr(e.deviceId)}" data-dismiss-label="${escHtml(e.label)}">Rechazar</button>
             </div>
           </div>
           ${isAccepting ? `
@@ -451,7 +451,7 @@ function renderFolders() {
             </div>
             ${folderStateBadge(f)}
             <div class="sm-row-actions">
-              <button class="ui-btn sm ui-ib sm-btn sm-btn-small sm-icon-btn" data-menu-folder="${f.id}" title="Configurar"><span class="sm-icon-inline">${iconSvg("more_vert")}</span></button>
+              <button class="ui-btn sm ui-ib sm-btn sm-btn-small sm-icon-btn" data-menu-folder="${escAttr(f.id)}" title="Configurar"><span class="sm-icon-inline">${iconSvg("more_vert")}</span></button>
             </div>
           </div>
           ${S.openFolderMenu === f.id ? renderFolderMenu(f) : ""}
@@ -476,7 +476,7 @@ function renderFolderMenu(f) {
     const otherDevices = S.devices.filter(d => d.deviceID !== S.myId);
     return `<div class="sm-share-panel">
         <span class="sm-share-hint">Tipo de carpeta</span>
-        <select class="ui-inp sm-inp" data-set-type="${f.id}">
+        <select class="ui-inp sm-inp" data-set-type="${escAttr(f.id)}">
             ${Object.entries(FOLDER_TYPE_LABELS).map(([val, lbl]) => `<option value="${val}" ${f.type === val ? "selected" : ""}>${lbl}</option>`).join("")}
         </select>
 
@@ -484,18 +484,18 @@ function renderFolderMenu(f) {
         ${renderIconPicker(f)}
 
         <label class="sm-share-check">
-            <input type="checkbox" data-set-watcher="${f.id}" ${f.fsWatcherEnabled ? "checked" : ""}>
+            <input type="checkbox" data-set-watcher="${escAttr(f.id)}" ${f.fsWatcherEnabled ? "checked" : ""}>
             Vigilar cambios automáticamente
         </label>
         <label class="sm-share-check">
-            <input type="checkbox" data-set-paused="${f.id}" ${f.paused ? "checked" : ""}>
+            <input type="checkbox" data-set-paused="${escAttr(f.id)}" ${f.paused ? "checked" : ""}>
             Pausada
         </label>
 
         <span class="sm-share-hint">Compartir con...</span>
         ${otherDevices.length ? otherDevices.map(d => `
             <label class="sm-share-toggle-row">
-                <span class="ui-sw sm-share-toggle" data-share="${f.id}" data-device="${d.deviceID}" data-checked="${shared.has(d.deviceID) ? "1" : "0"}">
+                <span class="ui-sw sm-share-toggle" data-share="${escAttr(f.id)}" data-device="${escAttr(d.deviceID)}" data-checked="${shared.has(d.deviceID) ? "1" : "0"}">
                     <span class="sm-share-toggle-knob"></span>
                     <span class="sm-share-toggle-spinner"></span>
                 </span>
@@ -503,7 +503,7 @@ function renderFolderMenu(f) {
             </label>`).join("") : `<span class="sm-hint">Agrega un dispositivo primero.</span>`}
 
         <div style="display:flex;justify-content:flex-end;padding-top:4px;">
-            <button class="ui-btn sm dng sm-btn sm-btn-small sm-btn-danger" data-remove-folder="${f.id}">Quitar carpeta</button>
+            <button class="ui-btn sm dng sm-btn sm-btn-small sm-btn-danger" data-remove-folder="${escAttr(f.id)}">Quitar carpeta</button>
         </div>
     </div>`;
 }
@@ -516,14 +516,14 @@ function renderIconPicker(f) {
     const current = S.folderIcons[f.id] || "folder";
     const open = S.openIconPicker === f.id;
     return `<div class="sm-icon-picker">
-        <button type="button" class="sm-icon-picker-btn" data-icon-toggle="${f.id}">
+        <button type="button" class="sm-icon-picker-btn" data-icon-toggle="${escAttr(f.id)}">
             <span class="sm-icon-inline">${iconSvg(current)}</span>
             <span>${ICON_LABELS[current] || current}</span>
             <span class="sm-icon-caret">${AtelierIcons.svg("dn")}</span>
         </button>
         ${open ? `<div class="sm-icon-picker-menu">
             ${ICON_FILES.map(([name, lbl]) => `
-                <button type="button" class="sm-icon-picker-opt ${name === current ? "active" : ""}" data-icon-pick="${f.id}" data-icon-name="${name}">
+                <button type="button" class="sm-icon-picker-opt ${name === current ? "active" : ""}" data-icon-pick="${escAttr(f.id)}" data-icon-name="${name}">
                     <span class="sm-icon-inline">${iconSvg(name)}</span> ${lbl}
                 </button>`).join("")}
         </div>` : ""}
@@ -634,7 +634,7 @@ function renderDevices() {
           </div>
           <span class="sm-badge ${connected ? "ok" : ""}">${connected ? "Conectado" : "Sin conexión"}</span>
           <div class="sm-row-actions">
-            <button class="ui-btn sm dng sm-btn sm-btn-small sm-btn-danger" data-remove-device="${d.deviceID}">Quitar</button>
+            <button class="ui-btn sm dng sm-btn sm-btn-small sm-btn-danger" data-remove-device="${escAttr(d.deviceID)}">Quitar</button>
           </div>
         </div>`;
     }).join("");

@@ -1109,7 +1109,7 @@
                 const items = data.results || [];
                 if (!items.length) { results.innerHTML = `<div class="stg-empty">Sin resultados</div>`; return; }
                 results.innerHTML = items.map((it, i) =>
-                    `<div class="stg-city-opt" data-i="${i}">${it.name}${it.admin1 ? ", " + it.admin1 : ""}, ${it.country}</div>`
+                    `<div class="stg-city-opt" data-i="${i}">${window.AtelierUI.esc([it.name, it.admin1, it.country].filter(Boolean).join(", "))}</div>`
                 ).join("");
                 results.querySelectorAll(".stg-city-opt").forEach(opt => {
                     opt.onclick = () => {
