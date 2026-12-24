@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Lista los textos en español de la interfaz y avisa de los que faltan en cada idioma.
 
-    python3 scripts/i18n-extract.py            textos sin traducir, por idioma
+    python3 scripts/i18n-extract.py            textos sin traducir y variables
+                                               que no coinciden, por idioma
     python3 scripts/i18n-extract.py --all      todos los textos encontrados (JSON)
 
 No es un analizador completo de JavaScript ni de Rust: reconoce las cadenas y las
@@ -259,24 +260,42 @@ def shape(s):
     return re.sub(r"\{[ns]\d*\}", "{}", s)
 
 
+HOLE = re.compile(r"\{[a-z]+\d*\}")
+
+
+def bad_holes(key, value):
+    """Huecos que la traducción pierde o se inventa. Puede omitir los pegados a
+    una palabra ("archivo{s2}"): son la "s" del plural en español."""
+    have, got = set(HOLE.findall(key)), set(HOLE.findall(value))
+    suffixes = set(re.findall(r"(?<=[^\W\d_])\{[a-z]+\d*\}", key))
+    return sorted(have - got - suffixes), sorted(got - have)
+
+
 def main():
     found = collect()
     if "--all" in sys.argv:
         print(json.dumps(found, ensure_ascii=False, indent=1))
         return 0
-    missing_total = 0
-    for path in sorted(LANG_DIR.glob("*.json")):
-        if path.name == "languages.json":
-            continue
-        data = json.loads(path.read_text(encoding="utf-8"))
-        have = {shape(k) for k in data.get("strings", {})} | {shape(k) for k in data.get("ignore", [])}
+    files = {p.name: json.loads(p.read_text(encoding="utf-8"))
+             for p in sorted(LANG_DIR.glob("*.json")) if p.name != "languages.json"}
+    # Hay textos que se arman en marcha y el análisis no los ve: un idioma
+    # tampoco puede tener menos claves que otro.
+    known = {k for d in files.values() for k in d.get("strings", {})}
+    problems = 0
+    for name, data in files.items():
+        strings = data.get("strings", {})
+        have = {shape(k) for k in strings} | {shape(k) for k in data.get("ignore", [])}
         missing = [s for s in found if shape(s) not in have]
-        missing_total += len(missing)
-        print(f"{path.name}: {len(missing)} sin traducir de {len(found)}")
+        missing += sorted(k for k in known if k not in strings and shape(k) not in have)
+        holes = [(k, *bad_holes(k, v)) for k, v in strings.items()]
+        holes = [h for h in holes if h[1] or h[2]]
+        problems += len(missing) + len(holes)
+        print(f"{name}: {len(missing)} sin traducir, {len(holes)} con variables distintas, de {len(found)}")
         for s in missing:
-            print(f"  [{found[s]}] {s}")
-    return 1 if missing_total else 0
-
+            print(f"  [{found.get(s, 'otro idioma')}] {s}")
+        for key, lost, extra in holes:
+            print(f"  [variables] {key!r}: faltan {lost}, sobran {extra}")
+    return 1 if problems else 0
 
 if __name__ == "__main__":
     sys.exit(main())
