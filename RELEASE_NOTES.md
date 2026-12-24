@@ -1,4 +1,4 @@
-Atelier 1.0.2
+Atelier 1.0.3
 
 - New CRT themes: twenty screens from cool-retro-term, drawn with WebGL, with curvature, glow, phosphor trail, frame and reflections. Each has its own font and a menu-style home screen that works with the keyboard and the mouse and is labelled for screen readers.
 - Inside the tools the interface stays as usual, in the theme's colors and font, under a transparent screen layer. It stays still with reduced motion, is off in light mode, draws nothing while the window is hidden, and can run at 15, 30 or 60 frames per second.
