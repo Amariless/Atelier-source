@@ -74,7 +74,7 @@ rustfft = "6"
 fast_image_resize = "5"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp", "gif", "tiff", "ico", "tga", "dds", "pnm", "qoi", "hdr", "exr", "ff"] }
 imagesize = "0.15.0"
-rqrr = "0.7"
+rqrr = "0.11"
 qrcode = { version = "0.14.1", default-features = false }
 # Descarga de Syncthing: zip en Windows y macOS, tar.gz en Linux.
 zip = { version = "9", default-features = false, features = ["deflate"] }
@@ -104,9 +104,9 @@ zbus = "5"
 
 [target.'cfg(windows)'.dependencies]
 # Desactivar el autocompletado de WebView2.
-webview2-com = "0.38"
+webview2-com = "0.39"
 winreg = "0.55"
-windows = { version = "0.61", features = [
+windows = { version = "0.62", features = [
     "Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi",
     # Bordes reales de las ventanas (captura por ventana).
     "Win32_Graphics_Dwm",
