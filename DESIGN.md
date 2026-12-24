@@ -94,14 +94,15 @@ components:
 
 Atelier es una mesa de trabajo: una hoja limpia apoyada sobre un tablero con trama, con las herramientas a la vista y cada una con su propio color. La interfaz no es el centro; lo es el archivo que se está trabajando. Los controles son sobrios y táctiles, y el color aparece donde hay una acción posible o una herramienta activa, no como decoración.
 
-El carácter es tranquilo y seguro: mucho aire, pocos adornos y mensajes breves y directos. Lo lúdico vive en los temas (CRT, Game Boy, Y2K, vaporwave, Nord y más de veinte), que cambian solo variables y nunca estructura. Por eso ningún componente puede fijar un color, un radio o una tipografía propios.
+El carácter es tranquilo y seguro: mucho aire, pocos adornos y mensajes breves y directos. Lo lúdico vive en los temas (CRT, Game Boy, Y2K, vaporwave, Nord y más de veinte), que dentro de las herramientas cambian solo variables. BIOS, CRT, Game Boy, Y2K y Vaporwave son además pieles: cambian el marco de la ventana, los controles del kit, el cursor y la transición entre herramientas (`src/themes-live.css`). Por eso ningún componente puede fijar un color, un radio o una tipografía propios.
 
 Se rechaza el aspecto de panel corporativo (tarjetas idénticas en rejilla, degradados genéricos, "dashboard SaaS") y el de una página web metida en una ventana (héroes, secciones de marketing, scroll infinito). Es una aplicación de escritorio: densa, con atajos de teclado y nada que reste espacio al documento.
 
 **Key Characteristics:**
 - Hoja sobre tablero: la ventana es transparente y sin marco; la hoja lleva el contenido y el tablero lleva la trama.
 - El acento sigue a la herramienta activa en el tema Atelier; en los demás temas es el acento del tema.
-- Todo se define con variables de tema; un tema es solo un bloque de variables.
+- Todo se define con variables de tema. Una piel añade reglas sobre el marco y el kit, siempre bajo `html[data-theme]`, nunca sobre las clases de una herramienta.
+- Las pieles no usan animaciones sin fin ni recursos externos (`scripts/check-themes.mjs`); sus efectos y sonidos se apagan en Ajustes > Temas, y los sonidos vienen apagados.
 - Relieve plano con capas tonales; el brillo superior de los botones es la única pista de volumen.
 - Lo que se hace arrastrando también se hace con botones o teclado.
 

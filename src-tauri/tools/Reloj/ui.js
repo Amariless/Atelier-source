@@ -1513,7 +1513,7 @@ const RelojRenderer = {
     const WMO = {0:"sun",1:"suncloud",2:"suncloud",3:"cloud",45:"fog",48:"fog",51:"rain",53:"rain",55:"rain",61:"rain",63:"rain",65:"rain",71:"snow",73:"snow",75:"snow",77:"snow",80:"rain",81:"rain",82:"storm",85:"snow",86:"snow",95:"storm",96:"storm",99:"storm"};
     const WMO_DESC = {0:"Despejado",1:"Mayormente despejado",2:"Parcialmente nublado",3:"Nublado",45:"Niebla",51:"Llovizna",61:"Lluvia ligera",63:"Lluvia moderada",65:"Lluvia fuerte",80:"Chubascos",81:"Chubascos moderados",82:"Chubascos fuertes",95:"Tormenta",99:"Tormenta severa"};
     const ico  = c => AtelierIcons.svg(WMO[c] || "thermo");
-    const desc = c => WMO_DESC[c] || "";
+    const desc = c => window.AtelierI18n.t(WMO_DESC[c] || "");
     const fmtT = iso => new Date(iso).toLocaleTimeString(window.AtelierI18n.locale, { hour:"2-digit", minute:"2-digit", hour12: false });
 
     // Tooltip explicativo por caja: el texto se arma según el valor

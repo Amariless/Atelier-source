@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 LANG_DIR = ROOT / "src" / "lang"
-ATTRS = ("title", "placeholder", "aria-label", "alt", "data-tip")
+ATTRS = ("title", "placeholder", "aria-label", "alt", "data-tip", "data-label", "data-placeholder")
 
 JS_FILES = [p for p in (ROOT / "src").glob("*.js") if p.name != "i18n.js"]
 JS_FILES += [p for p in (ROOT / "src-tauri" / "tools").rglob("*.js")]

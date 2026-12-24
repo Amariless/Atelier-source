@@ -649,6 +649,7 @@
         // Un solo cuadrado por familia, cortado en diagonal en tantas franjas
         // como variantes tenga; cada franja es el botón de esa variante.
         const SLANT = 6;
+        const esT = s => window.AtelierI18n.t(s);
         const slice = (family, t, i, n) => {
             const c = getThemeColors(t.id);
             const edge = k => [k === 0 ? 0 : (k / n) * 100 + SLANT, k === 0 ? 0 : (k / n) * 100 - SLANT];
@@ -657,7 +658,7 @@
             const clip = n === 1 ? "none" : `polygon(${lt}% 0, ${rt}% 0, ${rb}% 100%, ${lb}% 100%)`;
             const vars = `--t-base:${c.base};--t-surface:${c.surface};--t-accent:${c.accent};--t-accent-fg:${c.accentFg || c.base};--t-text:${c.text};--t-border:${c.border};--clip:${clip};--cx:${((i + 0.5) / n) * 100}%`;
             return `
-                <button type="button" class="theme-slice" data-theme-id="${t.id}" aria-pressed="${t.id === current}" aria-label="${family.name} ${t.label}" style="${vars}">
+                <button type="button" class="theme-slice" data-theme-id="${t.id}" aria-pressed="${t.id === current}" aria-label="${esT(family.name)} ${esT(t.label)}" style="${vars}">
                     <i class="tt-rail"></i><i class="tt-sheet"><b></b><b></b><b></b></i>
                     <span class="theme-slice-label">${AtelierIcons.svg("check", "in")}${t.label}</span>
                 </button>`;
@@ -672,16 +673,39 @@
             <div class="stg-subview">
                 ${backHeader("temas", "Temas")}
                 <div class="themes-groups-container">${cards}</div>
+                <div id="stg-th-fx"></div>
                 <div class="stg-footer" style="margin-top:14px;">
                     <button type="button" class="ui-btn sm stg-btn" id="stg-th-reset">Restablecer al tema predeterminado</button>
                 </div>
             </div>`;
         wireBack();
 
+        // Interruptores de los temas que además cambian la forma de la ventana.
+        const drawFx = () => {
+            const box = document.getElementById("stg-th-fx");
+            if (!window.AtelierThemes.skin(loadSavedTheme())) { box.innerHTML = ""; return; }
+            box.innerHTML = `
+                <label class="stg-check" style="margin-top:14px;">
+                    <input type="checkbox" id="stg-th-motion" ${window.AtelierFx.on() ? "checked" : ""}>
+                    <span>Efectos del tema (animaciones y capas)</span>
+                </label>
+                <label class="stg-check" style="margin-top:8px;">
+                    <input type="checkbox" id="stg-th-sound" ${window.AtelierFx.soundOn() ? "checked" : ""}>
+                    <span>Sonidos del tema</span>
+                </label>`;
+            box.querySelector("#stg-th-motion").onchange = e => window.AtelierPrefs.set("atelier-theme-fx", e.target.checked ? "on" : "off");
+            box.querySelector("#stg-th-sound").onchange = e => {
+                window.AtelierPrefs.set("atelier-theme-sound", e.target.checked ? "on" : "off");
+                if (e.target.checked) window.AtelierFx.preview();
+            };
+        };
+        drawFx();
+
         const container = _area.querySelector(".themes-groups-container");
         const select = id => {
             if (id === loadSavedTheme()) return;
             applyTheme(id);
+            drawFx();
             container.querySelectorAll(".theme-slice").forEach(t => t.setAttribute("aria-pressed", String(t.dataset.themeId === id)));
         };
         container.addEventListener("click", e => {

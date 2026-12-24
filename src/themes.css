@@ -1,9 +1,10 @@
 /* ═══════════════════════════════════════════════════════════════════════
    Temas de Atelier.
 
-   Un tema es SOLO un bloque de variables: no toca selectores ni estructura,
-   así que cualquier herramienta, presente o futura, se ve bien en todos.
-   La lista de temas (nombre, familia, variante) vive en themes.js.
+   Aquí un tema es SOLO un bloque de variables, así que cualquier herramienta,
+   presente o futura, se ve bien en todos. Los que además cambian la forma de la
+   ventana (BIOS, CRT, Game Boy, Y2K, Vaporwave) lo hacen en themes-live.css,
+   sobre el marco y el kit. La lista de temas vive en themes.js.
 
    Contrato -- lo que define cada tema (lo omitido cae al valor de styles.css):
      color-scheme                       claro u oscuro, para los controles nativos
@@ -20,6 +21,7 @@
      --dot  --board  --board-size       trama del tablero
      --ui-hl                            brillo superior de los botones
      --font  --font-display  --font-mono
+     --chrome-bg  --chrome-fg           barra de título y de estado de las pieles que las pintan
    Contraste mínimo: texto 7:1, secundario 4.5:1, atenuado 3:1 (scripts/check-themes.mjs).
    ═══════════════════════════════════════════════════════════════════════ */
 
@@ -80,6 +82,7 @@
   --dot: rgba(255,255,255,.18); --board-size: 6px 6px;
   --board: radial-gradient(var(--dot) 1px, transparent 1px);
   --sheet-sh: 0 0 0 1px var(--bg-base), 0 0 0 3px var(--border);
+  --chrome-bg: #a8a8a8; --chrome-fg: #000060;
 }
 [data-theme="bios-dark"] {
   color-scheme: dark;
@@ -92,6 +95,7 @@
   --dot: rgba(255,255,255,.14); --board-size: 6px 6px;
   --board: radial-gradient(var(--dot) 1px, transparent 1px);
   --sheet-sh: 0 0 0 1px var(--bg-base), 0 0 0 3px var(--border);
+  --chrome-bg: #c0c0c0; --chrome-fg: #000000;
 }
 [data-theme="bios-light"] {
   color-scheme: light;
@@ -104,6 +108,7 @@
   --dot: rgba(0,0,0,.2); --board-size: 6px 6px;
   --board: radial-gradient(var(--dot) 1px, transparent 1px);
   --sheet-sh: 0 0 0 1px var(--bg-base), 0 0 0 3px var(--border); --ui-hl: rgba(255,255,255,.8);
+  --chrome-bg: #0050b0; --chrome-fg: #ffffff;
 }
 
 /* ── CRT: fósforo sobre tubo, líneas de barrido en el tablero ────────── */
@@ -188,6 +193,7 @@
   --dot: rgba(0,232,255,.1); --board-size: 28px 28px;
   --board: linear-gradient(var(--dot) 1px, transparent 1px), linear-gradient(90deg, var(--dot) 1px, transparent 1px);
   --sheet-sh: 0 0 0 1px rgba(0,232,255,.28), 0 0 0 4px rgba(0,232,255,.045), 0 0 0 8px rgba(0,232,255,.028), 0 0 0 13px rgba(0,232,255,.014);
+  --chrome-bg: #a9b8d0; --chrome-fg: #08121e;
 }
 [data-theme="y2k-pink"] {
   color-scheme: dark;
@@ -200,6 +206,7 @@
   --dot: rgba(255,72,212,.1); --board-size: 28px 28px;
   --board: linear-gradient(var(--dot) 1px, transparent 1px), linear-gradient(90deg, var(--dot) 1px, transparent 1px);
   --sheet-sh: 0 0 0 1px rgba(255,72,212,.3), 0 0 0 4px rgba(255,72,212,.045), 0 0 0 8px rgba(255,72,212,.028), 0 0 0 13px rgba(255,72,212,.014);
+  --chrome-bg: #cdb0cb; --chrome-fg: #1e0818;
 }
 
 /* ── Vaporwave ───────────────────────────────────────────────────────── */
@@ -209,10 +216,11 @@
   --accent: #ff71ce; --accent-fg: #1a0030;
   --text-primary: #f3e9ff; --text-secondary: #bfa3e6; --text-muted: #a086cc;
   --border: #3a1a72; --success: #05ffa1; --error: #ff6b8b; --warning: #fffb96;
-  --radius-sm: 5px; --radius: 8px; --radius-lg: 14px; --sheet-r: 16px; --pad: 10px;
+  --radius-sm: 0px; --radius: 0px; --radius-lg: 0px; --pill: 0px; --sheet-r: 0px; --pad: 10px;
   --dot: rgba(1,205,254,.14); --board-size: 32px 32px;
   --board: linear-gradient(var(--dot) 1px, transparent 1px), linear-gradient(90deg, var(--dot) 1px, transparent 1px);
   --sheet-sh: 0 0 0 1px rgba(255,113,206,.3), 0 1px 0 rgba(255,113,206,.05), 0 2px 0 1px rgba(255,113,206,.035), 0 4px 0 2px rgba(255,113,206,.028), 0 6px 0 4px rgba(255,113,206,.02), 0 8px 0 6px rgba(255,113,206,.012);
+  --chrome-bg: #4a1579; --chrome-fg: #ffffff;
 }
 
 /* ── Paletas conocidas ───────────────────────────────────────────────── */

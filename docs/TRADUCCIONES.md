@@ -4,7 +4,7 @@ El código se escribe en español. Ese texto es la clave de cada traducción, as
 
 ## Cómo funciona
 
-- `src/i18n.js` elige el idioma (Ajustes > General > Idioma; por defecto, el del sistema, y si no está disponible, inglés), carga `src/lang/<código>.json` y traduce el DOM a medida que cambia: textos, `title`, `placeholder`, `aria-label`, `alt`, `data-tip` y los mensajes de `alert`/`confirm`/`prompt`.
+- `src/i18n.js` elige el idioma (Ajustes > General > Idioma; por defecto, el del sistema, y si no está disponible, inglés), carga `src/lang/<código>.json` y traduce el DOM a medida que cambia: textos, `title`, `placeholder`, `aria-label`, `alt`, `data-tip`, `data-label`, `data-placeholder` y los mensajes de `alert`/`confirm`/`prompt`.
 - Lo que no pasa por el DOM se pide a mano con `AtelierI18n.t("texto")` (notificaciones del sistema) o `AtelierI18n.deep(objeto)` (plantillas de documentos).
 - La bandeja y los diálogos de archivos los dibuja Rust: reciben el diccionario al arrancar (`set_ui_strings`) y usan `i18n::tr` / `i18n::tr_with`.
 - `translate="no"` en un elemento deja su contenido como está. Úsalo en contenido del usuario. Los campos editables, `<code>`, `<pre>` y las herramientas propias ya se respetan.

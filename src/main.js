@@ -484,6 +484,7 @@ async function selectTool(tool) {
     }
     updateTabsHideBtnVisibility();
     saveSession();
+    window.AtelierFx?.enter();
 }
 
 function isLight(hex) {

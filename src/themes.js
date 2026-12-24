@@ -1,5 +1,5 @@
-// Catálogo de temas. Los colores y formas de cada uno viven en themes.css;
-// aquí solo se declara qué temas existen, cómo se agrupan y cómo se llaman.
+// Catálogo de temas. Los colores y formas de cada uno viven en themes.css y las
+// pieles que cambian la ventana, en themes-live.css; aquí se declara qué temas existen, cómo se agrupan y cómo se llaman.
 // Lo usan main.js (aplicar y validar el tema guardado) y Configuración (selector).
 (() => {
     // toolColors: el acento y el riel siguen al color de cada herramienta.
@@ -8,12 +8,17 @@
         // Los colores salen del escritorio (system-theme.js), no de themes.css.
         { id: "sistema",    name: "Sistema",       themes: [["system", "Colores del escritorio", "auto"]] },
         { id: "industrial", name: "Industrial",    themes: [["industrial-light", "Claro", "light"], ["industrial-dark", "Oscuro", "dark"]] },
-        { id: "bios",       name: "BIOS",          themes: [["bios-light", "Claro", "light"], ["bios-blue", "Azul", "dark"], ["bios-dark", "Negro", "dark"]] },
-        { id: "crt",        name: "CRT",           themes: [["crt-green", "Verde", "dark"], ["crt-amber", "Ámbar", "dark"]] },
+        { id: "bios",       name: "BIOS",          themes: [["bios-light", "Claro", "light"], ["bios-blue", "Azul", "dark"], ["bios-dark", "Negro", "dark"]],
+          skin: { sound: { wave: "square", tap: [[1000, 0, .03]], open: [[1000, 0, .09]] } } },
+        { id: "crt",        name: "CRT",           themes: [["crt-green", "Verde", "dark"], ["crt-amber", "Ámbar", "dark"]],
+          skin: { sound: { wave: "sawtooth", tap: [[170, 0, .03]], open: [[90, 0, .06], [1400, .06, .02]] } } },
         { id: "mono",       name: "Monocromo",     themes: [["mono-light", "Claro", "light"], ["mono-dark", "Oscuro", "dark"]] },
-        { id: "y2k",        name: "Y2K",           themes: [["y2k-cyan", "Cian", "dark"], ["y2k-pink", "Rosa", "dark"]] },
-        { id: "vaporwave",  name: "Vaporwave",     themes: [["vaporwave", "Oscuro", "dark"]] },
-        { id: "gameboy",    name: "Game Boy",      themes: [["gameboy", "Verde", "dark"]] },
+        { id: "y2k",        name: "Y2K",           themes: [["y2k-cyan", "Cian", "dark"], ["y2k-pink", "Rosa", "dark"]],
+          skin: { sound: { wave: "sine", tap: [[1320, 0, .06]], open: [[880, 0, .1], [1318, .07, .18]] } } },
+        { id: "vaporwave",  name: "Vaporwave",     themes: [["vaporwave", "Oscuro", "dark"]],
+          skin: { sound: { wave: "triangle", tap: [[660, 0, .08]], open: [[523, 0, .15], [659, .09, .22]] } } },
+        { id: "gameboy",    name: "Game Boy",      themes: [["gameboy", "Verde", "dark"]],
+          skin: { sound: { wave: "square", tap: [[1046, 0, .04]], open: [[784, 0, .06], [1046, .06, .1]] } } },
         { id: "catppuccin", name: "Catppuccin",    themes: [["catppuccin-latte", "Latte", "light"], ["catppuccin-mocha", "Mocha", "dark"]] },
         { id: "gruvbox",    name: "Gruvbox",       themes: [["gruvbox-light", "Claro", "light"], ["gruvbox-dark", "Oscuro", "dark"]] },
         { id: "rosepine",   name: "Rosé Pine",     themes: [["rosepine-light", "Alba", "light"], ["rosepine-dark", "Oscuro", "dark"]] },
@@ -37,6 +42,8 @@
 
     window.AtelierThemes = {
         families: FAMILIES,
+        // Temas que además cambian la forma de la ventana (themes-live.css).
+        skin: id => FAMILIES.find(f => f.themes.some(t => t.id === id))?.skin || null,
         get: id => byId.get(id) || null,
         defaultId: () => (prefersDark() ? "atelier-dark" : "atelier-light"),
         // Un id guardado siempre termina en un tema que existe.

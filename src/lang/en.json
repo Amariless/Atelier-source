@@ -4,6 +4,10 @@
     "locale": "en-US"
   },
   "strings": {
+    "Escribe aquí…": "Write here…",
+    "Referencias, tono, inspiración…": "References, tone, inspiration…",
+    "Efectos del tema (animaciones y capas)": "Theme effects (animations and overlays)",
+    "Sonidos del tema": "Theme sounds",
     "Google (búsqueda)": "Google (search)",
     "todo completo": "all complete",
     "El nombre del archivo y las etiquetas dicen cosas distintas. \"Nombre\" corrige las etiquetas; \"Etiquetas\" renombra el archivo; \"Omitir\" no toca nada.": "The file name and the tags disagree. \"Name\" fixes the tags; \"Tags\" renames the file; \"Skip\" changes nothing.",

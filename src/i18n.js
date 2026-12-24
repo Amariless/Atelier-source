@@ -5,7 +5,7 @@
 // Cómo añadir un idioma: docs/TRADUCCIONES.md.
 (() => {
     const KEY = "atelier-lang";
-    const ATTRS = ["title", "placeholder", "aria-label", "alt", "data-tip"];
+    const ATTRS = ["title", "placeholder", "aria-label", "alt", "data-tip", "data-label", "data-placeholder"];
     // Contenido del usuario o código: no se traduce.
     const SKIP = 'script, style, textarea, code, pre, [translate="no"], [contenteditable]:not([contenteditable="false"])';
 
@@ -144,7 +144,8 @@
             return;
         }
         if (node.nodeType !== Node.ELEMENT_NODE) return;
-        if (node.matches("textarea")) { attributes(node); return; } // su contenido no
+        // De un campo que se escribe se traducen sus rótulos, nunca su contenido.
+        if (node.matches("textarea, [contenteditable=true]")) { if (!skipped(node.parentElement)) attributes(node); return; }
         if (skipped(node)) return;
         attributes(node);
         for (const child of node.childNodes) walk(child);
