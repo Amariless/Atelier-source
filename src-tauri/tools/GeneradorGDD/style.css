@@ -409,7 +409,7 @@
 /* Progreso visible del documento */
 .gdd-progress-bar-wrap {
     position: relative;
-    height: 6px;
+    height: 16px;
     flex-shrink: 0;
     background: color-mix(in srgb, var(--text-primary) 13%, transparent);
     border-bottom: 1px solid var(--border);
