@@ -1,14 +1,9 @@
-Atelier 0.2.0
+Atelier 1.0.0
 
-- New welcome guide inside the window: choose your language, your theme and the tools you want.
-- New "Desktop colors" theme that follows your system colors and updates while the app is open.
-- Audio and video previews work out of the box in the Linux AppImage.
-- The Linux AppImage no longer needs libfuse2.
-- New .deb and .rpm packages.
-- Converting many images at once is about three times faster.
-- Tools load when you open them, image resizing is faster and there is a light mode for modest computers.
-- Music import picks the right song more often and can continue after you close the app.
-- Downloaded helpers (yt-dlp, Syncthing) are verified before use, and yt-dlp stays up to date.
-- Programs installed on your system now start correctly from the AppImage.
-- Fixed: a dark flash at startup with light themes.
-- Fixed: the status bar showed Sync as active while it was turned off.
+- Now in six languages: Spanish, English, Portuguese, French, German and Italian, chosen in the welcome guide or in Settings, or set automatically from your system.
+- English now covers the whole app, including the metadata editor, scene ideas, document tools and the templates for your own tools. There is a public guide to building them.
+- The BIOS, CRT, Game Boy, Y2K and Vaporwave themes have their own window, controls and motion. Motion can be turned off and theme sounds are off unless you turn them on.
+- Saving is safer: a crash or a full disk no longer leaves a file cut off.
+- Pre-production asks before opening another document over unsaved work.
+- Fixed a security problem: text from song tags or from another device could run as code inside the app.
+- Settings sections, format and quality pickers, time zones and table headers now work from the keyboard.
