@@ -4,6 +4,8 @@
     "locale": "en-US"
   },
   "strings": {
+    "Icono de la app:": "App icon:",
+    "Diseño gráfico iconos creados por Magnific - Flaticon": "Graphic design icons created by Magnific - Flaticon",
     "La herramienta falló": "The tool failed",
     "La herramienta no tiene código en ui.js": "The tool has no code in ui.js",
     "Herramienta {s1}:": "Tool {s1}:",

@@ -13,6 +13,17 @@ License texts are in `src/fonts/`.
 - JetBrains Mono, The JetBrains Mono Project Authors
 - Orbitron, The Orbitron Project Authors
 
+## App icon (not covered by the MIT license)
+
+The application icon (`src-tauri/icons/`) comes from Flaticon and keeps its own
+terms under the Flaticon license. It is not part of
+the MIT grant in `LICENSE`; do not reuse it for another project without getting
+it from the source under those terms.
+
+[Graphic design icons created by Magnific - Flaticon](https://www.flaticon.es/iconos-gratis/diseno-grafico)
+
+Original: https://www.flaticon.es/icono-gratis/disenador-grafico_2779775
+
 ## Icons
 
 - Material Symbols by Google, Apache License 2.0 (`licenses/Apache-2.0.txt`).

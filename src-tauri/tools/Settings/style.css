@@ -334,6 +334,12 @@ html .stg-subview-icon-btn:hover { border-color: var(--accent); }
    el HTML) en vez de una sola línea. */
 .stg-hint { font-family: var(--font-body); font-size: 12px; color: var(--text-secondary); margin: -2px 0 0; line-height: 1.4; }
 .stg-vocab-hint { font-size: .72rem; color: var(--text-muted); margin: -4px 0 10px; }
+/* Enlace dentro de una nota: texto normal subrayado. */
+.stg-credit {
+    padding: 0; background: none; border: none; font: inherit; color: inherit;
+    text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
+}
+.stg-credit:hover:not(:disabled) { background: none; color: var(--text-primary); }
 .stg-vocab-grid {
     display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
     gap: 10px 14px;

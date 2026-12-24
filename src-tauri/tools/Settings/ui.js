@@ -458,6 +458,7 @@
                 <div class="stg-field-row">
                     <div class="stg-field">
                         <span class="stg-vocab-hint" id="stg-about-version">Atelier</span>
+                        <span class="stg-vocab-hint">Icono de la app: <button type="button" class="stg-credit" id="stg-about-icon">Diseño gráfico iconos creados por Magnific - Flaticon</button></span>
                         <div class="stg-row" style="margin-top:8px;">
                             <button type="button" class="ui-btn sm stg-btn" id="stg-about-update">Buscar actualizaciones</button>
                         </div>
@@ -472,6 +473,8 @@
             if (el) el.textContent = v ? `Atelier ${v}` : "Atelier";
         })();
         document.getElementById("stg-about-update").onclick = () => window.AtelierUpdate?.check();
+        document.getElementById("stg-about-icon").onclick = () =>
+            invoke("open_url", { url: "https://www.flaticon.es/iconos-gratis/diseno-grafico" }).catch(() => {});
 
         const gfx = document.getElementById("stg-gen-graphics");
         if (gfx) gfx.onchange = async function () {
