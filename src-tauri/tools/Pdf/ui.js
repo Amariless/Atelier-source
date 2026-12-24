@@ -380,7 +380,8 @@ function saved(what, r) {
 async function saveDoc() {
     if (!D.pages.length || S.busy) return;
     if (P.editor?.isOpen() && !(await P.editor.finish())) return;
-    const out = await pickSave(`${D.name || "documento"}-${D.protect ? "protegido" : "editado"}.pdf`);
+    const t = window.AtelierI18n.t;
+    const out = await pickSave(`${D.name || t("documento")}-${t(D.protect ? "protegido" : "editado")}.pdf`);
     if (!out) return;
     await run("Guardando PDF", async () => saved("PDF guardado", await P.save(out)));
     renderBar();

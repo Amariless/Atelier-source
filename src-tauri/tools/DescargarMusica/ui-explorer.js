@@ -555,7 +555,7 @@ function sourceLabel(s) {
 
 function rowHtml(s, i) {
     const countTag = s.seed_song_count
-        ? `<span class="ex-source-tag">${s.seed_song_count} ${s.seed_song_count === 1 ? "canción tuya" : "canciones tuyas"}</span>` : "";
+        ? `<span class="ex-source-tag">${s.seed_song_count === 1 ? "1 canción tuya" : `${s.seed_song_count} canciones tuyas`}</span>` : "";
     const genreTag = s.seed_genre ? `<span class="ex-source-tag">${escHtml(s.seed_genre)}</span>` : "";
     return `
         <div class="ex-row" data-idx="${i}">

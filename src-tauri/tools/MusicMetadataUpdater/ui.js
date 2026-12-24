@@ -110,7 +110,7 @@ function resolveNameMismatches(eng, items) {
             </div>`).join("");
         bg.innerHTML = `
             <div class="md-modal md-mm-modal">
-                <div class="md-modal-header"><span>${items.length} ${items.length === 1 ? "archivo no coincide" : "archivos no coinciden"} con sus etiquetas</span></div>
+                <div class="md-modal-header"><span>${items.length === 1 ? "1 archivo no coincide con sus etiquetas" : `${items.length} archivos no coinciden con sus etiquetas`}</span></div>
                 <div class="md-mm-hint">El nombre del archivo y las etiquetas dicen cosas distintas. "Nombre" corrige las etiquetas; "Etiquetas" renombra el archivo; "Omitir" no toca nada.</div>
                 <div class="md-mm-bulk"><span>Todos</span>${mmSegmented("mm-all", "")}</div>
                 <div class="md-modal-body md-mm-list">${rows}</div>
@@ -148,7 +148,7 @@ function swapFoundText(f) {
     if (f.year)  parts.push(`año: ${f.year}`);
     if (f.cover) parts.push("portada");
     if (f.lyrics) parts.push("letra");
-    return parts.join(" · ");
+    return parts.map(window.AtelierI18n.t).join(" · ");
 }
 
 // Guarda en Configuración si se vuelve a preguntar.
@@ -1206,7 +1206,9 @@ function renderDuplicatesView(body, songs) {
 
     const totalFiles = dupGroups.reduce((n, g) => n + g.length, 0);
     body.appendChild(ce("div", "md-dup-summary",
-        `${dupGroups.length} ${dupGroups.length===1?"grupo":"grupos"} de duplicados: ${totalFiles} archivos en total`));
+        dupGroups.length === 1
+            ? `1 grupo de duplicados: ${totalFiles} archivos en total`
+            : `${dupGroups.length} grupos de duplicados: ${totalFiles} archivos en total`));
 
     dupGroups.forEach(group => {
         const wrap = ce("div", "md-dup-group");

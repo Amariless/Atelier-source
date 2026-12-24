@@ -284,6 +284,16 @@ window.GDD_DOCS = window.GDD_DOCS || {
                         ${projects.length ? projects.map(p => renderProject(p)).join("") : `<div class="gdd-placeholder-sm">Todavía no hay proyectos combinados -- crea uno arriba desde un documento ya guardado.</div>`}
                     </div>`;
 
+                // Cada parte se traduce por separado: juntas no son una frase fija.
+                function comboCount(p) {
+                    const t = window.AtelierI18n.t;
+                    const docs = Object.keys(p.documentos || {}).length;
+                    const chars = p.personajes?.length || 0;
+                    const parts = [t(docs === 1 ? "1 documento" : `${docs} documentos`)];
+                    if (chars) parts.push(t(chars === 1 ? "1 personaje compartido" : `${chars} personajes compartidos`));
+                    return parts.join(" · ");
+                }
+
                 function renderProject(p) {
                     const slots = Object.entries(U.DOC_TYPE_META).map(([slotTipo, slotMeta]) => {
                         const linked = p.documentos && p.documentos[slotTipo];
@@ -307,7 +317,7 @@ window.GDD_DOCS = window.GDD_DOCS || {
                     return `<div class="gdd-combo-project" data-id="${p.id}">
                         <div class="gdd-combo-project-head">
                             <span class="gdd-combo-project-name">${U.esc(p.nombre)}</span>
-                            <span class="gdd-combo-project-count">${Object.keys(p.documentos || {}).length} documento${Object.keys(p.documentos || {}).length === 1 ? "" : "s"}${p.personajes && p.personajes.length ? ` · ${p.personajes.length} personaje${p.personajes.length === 1 ? "" : "s"} compartidos` : ""}</span>
+                            <span class="gdd-combo-project-count">${comboCount(p)}</span>
                             <button type="button" class="ui-btn sm gdd-mini-btn gdd-tpl-delete-btn gdd-combo-del" data-id="${p.id}" title="Eliminar proyecto combinado">${U.icon("delete")}</button>
                         </div>
                         <div class="gdd-combo-slots">${slots}</div>

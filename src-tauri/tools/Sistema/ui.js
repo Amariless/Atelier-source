@@ -1015,7 +1015,9 @@ function fmtBytes(b) {
     if (b >= 1024 ** 2) return `${(b / 1024 ** 2).toFixed(1)} MB`;
     return `${Math.round(b / 1024)} KB`;
 }
-const plural = (n, one, many) => `${n.toLocaleString(window.AtelierI18n.locale)} ${n === 1 ? one : many}`;
+// Cada forma es una frase entera, para que se pueda traducir.
+const plural = (n, one, many) => (n === 1 ? one : many);
+const num = n => n.toLocaleString(window.AtelierI18n.locale);
 
 // Estado de la limpieza: en marcha (con avance), terminada o fallida. El
 // resultado queda a la vista hasta la próxima.
@@ -1027,16 +1029,18 @@ function renderCleanStatus(state, stats, detail) {
         name = "refresh";
         title = "Limpiando archivos temporales…";
         const total = S.tempInfo?.file_count || 0;
-        if (stats) text = `${fmtBytes(stats.freed_bytes)} liberados · ${plural(stats.removed, "archivo borrado", "archivos borrados")}`;
+        const t = window.AtelierI18n.t;
+        if (stats) text = `${t(`${fmtBytes(stats.freed_bytes)} liberados`)} · ${t(plural(stats.removed, "1 archivo borrado", `${num(stats.removed)} archivos borrados`))}`;
         const pct = stats && total ? Math.min(99, ((stats.removed + stats.skipped) / total) * 100) : 0;
         bar = `<div class="sis-bar"><div class="sis-bar-fill" style="width:${pct}%"></div></div>`;
     } else if (state === "done") {
         title = stats.removed ? `Listo: se liberaron ${fmtBytes(stats.freed_bytes)}` : "Listo: no había nada que se pudiera borrar";
         const parts = [];
-        if (stats.removed) parts.push(`${plural(stats.removed, "archivo borrado", "archivos borrados")}.`);
-        if (stats.skipped) parts.push(`${plural(stats.skipped, "se conservó porque está en uso", "se conservaron porque están en uso")}.`);
+        if (stats.removed) parts.push(plural(stats.removed, "1 archivo borrado.", `${num(stats.removed)} archivos borrados.`));
+        if (stats.skipped) parts.push(plural(stats.skipped, "1 se conservó porque está en uso.", `${num(stats.skipped)} se conservaron porque están en uso.`));
         parts.push(`Terminado a las ${new Date().toLocaleTimeString(window.AtelierI18n.locale, { hour: "2-digit", minute: "2-digit" })}.`);
-        text = parts.join(" ");
+        // Se traduce frase por frase: juntas no son una frase fija.
+        text = parts.map(window.AtelierI18n.t).join(" ");
     } else {
         name = "warning";
         title = "No se pudo limpiar";
@@ -1174,7 +1178,7 @@ function renderHealth() {
         head = `<div class="sis-health-summary sis-health-summary--bad">${icon("warning")} No se pudo revisar: ${escHtml(S.healthError)}</div>`;
     } else if (!S.checkingHealth) {
         const when = S.healthAt.toLocaleTimeString(window.AtelierI18n.locale, { hour: "2-digit", minute: "2-digit" });
-        head = `<div class="sis-health-summary sis-health-summary--${pending ? "warn" : "ok"}">${icon(pending ? "warning" : "check_circle")} ${pending ? plural(pending, "punto para revisar", "puntos para revisar") : "Todo en orden"} · ${when}</div>`;
+        head = `<div class="sis-health-summary sis-health-summary--${pending ? "warn" : "ok"}">${icon(pending ? "warning" : "check_circle")} ${window.AtelierI18n.t(pending ? plural(pending, "1 punto para revisar", `${num(pending)} puntos para revisar`) : "Todo en orden")} · ${when}</div>`;
     }
     wrap.innerHTML = head + S.health.map((h, i) => `
         <div class="sis-health-row sis-health-row--${h.status}${h.category ? " sis-health-row--clickable" : ""}" data-health-i="${i}"${h.category ? ' role="button" tabindex="0"' : ""}>
@@ -1218,7 +1222,7 @@ function renderInstalledPrograms() {
     const rows = S.installedPrograms.map((p, i) => ({ p, i }))
         .filter(({ p }) => !filter || `${p.name} ${p.publisher || ""}`.toLowerCase().includes(filter));
     const total = S.installedPrograms.length;
-    q("sis-uninstall-count").textContent = !total ? "" : filter ? `${rows.length} de ${total}` : plural(total, "programa", "programas");
+    q("sis-uninstall-count").textContent = !total ? "" : filter ? `${rows.length} de ${total}` : plural(total, "1 programa", `${num(total)} programas`);
     if (!rows.length) {
         wrap.innerHTML = `<div class="sis-empty">${total ? "Ningún programa coincide." : escHtml(S.programsError || "No se encontró la lista de programas instalados.")}</div>`;
         return;

@@ -854,7 +854,8 @@ async function doToggle() {
             await withTimeout(invoke("st_start"), 25000, "Encender Syncthing");
         }
     } catch (e) {
-        alert(`No se pudo ${wasRunning ? "apagar" : "encender"} Syncthing: ${e.message || e}`);
+        const why = e.message || e;
+        alert(wasRunning ? `No se pudo apagar Syncthing: ${why}` : `No se pudo encender Syncthing: ${why}`);
     }
     S.busy = false;
     await refreshAll();

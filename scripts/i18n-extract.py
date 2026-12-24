@@ -180,6 +180,9 @@ def is_text(s, rust):
         return False
     if SPANISH.search(raw):
         return not (raw.startswith("//") or len(raw) > 600)
+    # "{s1} equipos", "1 archivo borrado": un número y palabras en minúscula.
+    if not rust and re.match(r"^(\{s\d+\}%?|1) [a-záéíóúñ]{4,}( [a-záéíóúñ]+)*[.…]?$", s):
+        return True
     if CODEISH.match(raw) or CSSISH.search(raw) or len(raw) > 400:
         return False
     if re.search(r"[{};=\\]|\$\(|&&|\|\||=>", raw):

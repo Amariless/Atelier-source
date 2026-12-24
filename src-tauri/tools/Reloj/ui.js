@@ -513,7 +513,7 @@ function pushTrayStatus(active) {
     }
     if (_mode !== "pomodoro" && _mode !== "timer") return;
     const label = _mode === "pomodoro"
-        ? `Pomodoro (${_phase === "work" ? "Trabajo" : _phase === "short" ? "Descanso corto" : "Descanso largo"})`
+        ? (_phase === "work" ? "Pomodoro (Trabajo)" : _phase === "short" ? "Pomodoro (Descanso corto)" : "Pomodoro (Descanso largo)")
         : "Temporizador";
     const endEpochMs = Date.now() + _seconds * 1000;
     window.AtelierStatus?.set("pomo", { end: endEpochMs, label });

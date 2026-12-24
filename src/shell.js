@@ -154,12 +154,12 @@ function widgetView(id) {
             const parts = [];
             if (d.active) parts.push(`${d.active} en curso`);
             if (d.queued) parts.push(`${d.queued} en cola`);
-            return { label: "Descargas", value: parts.join(" · "), mini: d.active ? d.pct : null };
+            return { label: "Descargas", value: parts.map(window.AtelierI18n.t).join(" · "), mini: d.active ? d.pct : null };
         }
         case "sync": {
             const d = data.sync;
             if (!d || !d.running) return null;
-            return { label: "Sync", value: d.devices ? `${d.devices} equipo${d.devices === 1 ? "" : "s"}` : "activa", dot: true };
+            return { label: "Sync", value: !d.devices ? "activa" : d.devices === 1 ? "1 equipo" : `${d.devices} equipos`, dot: true };
         }
         case "pomo": {
             const d = data.pomo;
