@@ -2702,7 +2702,7 @@ mod tests {
         let seven = ok(&src, "7z");
         let zip = ok(&seven, "zip");
         let mut z = zip::ZipArchive::new(std::fs::File::open(zip).unwrap()).unwrap();
-        let names: Vec<String> = (0..z.len()).map(|i| z.by_index(i).unwrap().name().to_string()).collect();
+        let names: Vec<String> = (0..z.len()).map(|i| z.by_index(i).unwrap().name().unwrap().into_owned()).collect();
         assert!(names.iter().any(|n| n.ends_with("ok.txt")), "{names:?}");
         assert!(!names.iter().any(|n| n.contains("enlace")), "{names:?}");
         for to in ["tar", "tar.xz", "tar.bz2"] {

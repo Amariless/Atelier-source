@@ -138,7 +138,8 @@ fn spotify_zip(path: &Path, lib: &mut Library) -> Result<(), String> {
     let mut any = false;
     for i in 0..zip.len() {
         let entry = zip.by_index(i).map_err(|e| e.to_string())?;
-        let name = entry.name().rsplit('/').next().unwrap_or("").to_string();
+        let Ok(path) = entry.name() else { continue };
+        let name = path.rsplit('/').next().unwrap_or("").to_string();
         let json = name.ends_with(".json") && (name.starts_with("Playlist") || name.starts_with("YourLibrary"));
         // Los álbumes guardados de exportify.app no traen canciones y parse_csv
         // los descarta solo; los de exportify.net sí las traen.

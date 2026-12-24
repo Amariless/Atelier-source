@@ -76,7 +76,7 @@ imagesize = "0.15.0"
 rqrr = "0.7"
 qrcode = { version = "0.14.1", default-features = false }
 # Descarga de Syncthing: zip en Windows y macOS, tar.gz en Linux.
-zip = { version = "8.6.0", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 flate2 = "1"
 tar = "0.4"
 # Monitor de recursos y procesos.

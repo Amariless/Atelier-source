@@ -279,7 +279,7 @@ fn extract(bytes: &[u8], dest: &Path) -> Result<(), String> {
     let mut program = None;
     for i in 0..archive.len() {
         let mut file = archive.by_index(i).map_err(|e| e.to_string())?;
-        let path = PathBuf::from(file.name());
+        let path = PathBuf::from(file.name().map_err(|e| e.to_string())?.as_ref());
         let Some(name) = path.file_name().and_then(|n| n.to_str()).map(str::to_string) else { continue };
         if !file.is_file() {
             continue;

@@ -1595,7 +1595,7 @@ fn extract_ffmpeg(bytes: &[u8], dest: &Path) -> Result<(), String> {
     let mut names: Vec<String> = Vec::new();
     for i in 0..archive.len() {
         let mut file = archive.by_index(i).map_err(|e| e.to_string())?;
-        let path = PathBuf::from(file.name());
+        let path = PathBuf::from(file.name().map_err(|e| e.to_string())?.as_ref());
         let in_bin = path.parent().and_then(Path::file_name).is_some_and(|d| d == "bin");
         let Some(name) = path.file_name().and_then(|n| n.to_str()) else { continue };
         if !file.is_file() || !in_bin || !(name == "ffmpeg.exe" || name == "ffprobe.exe" || name.ends_with(".dll")) {

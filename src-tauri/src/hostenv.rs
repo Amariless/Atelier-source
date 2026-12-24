@@ -5,6 +5,7 @@
 //! sistema (LibreOffice, yt-dlp, KDE Connect...) lo hacen fallar, así que se
 //! quitan antes de lanzarlo. Fuera de un AppImage no cambia nada.
 
+#[cfg(not(windows))]
 use std::path::PathBuf;
 
 pub trait HostEnv {

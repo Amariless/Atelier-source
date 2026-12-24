@@ -198,7 +198,8 @@ fn extract_binary(bytes: &[u8], dest: &Path) -> Result<(), String> {
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
     for i in 0..archive.len() {
         let mut file = archive.by_index(i).map_err(|e| e.to_string())?;
-        if file.is_file() && is_the_binary(Path::new(file.name())) {
+        let wanted = is_the_binary(Path::new(file.name().map_err(|e| e.to_string())?.as_ref()));
+        if file.is_file() && wanted {
             let mut out = std::fs::File::create(dest).map_err(|e| e.to_string())?;
             std::io::copy(&mut file, &mut out).map_err(|e| e.to_string())?;
             return Ok(());

@@ -50,7 +50,8 @@ fn tracked(dir: &Path) -> io::Result<Option<Vec<String>>> {
     if let Ok(o) = Command::new("git").args(["rev-parse", "--git-path", "index"]).output() {
         println!("cargo:rerun-if-changed={}", String::from_utf8_lossy(&o.stdout).trim());
     }
-    let o = Command::new("git").args(["ls-files", "-z", "--"]).arg(dir).output()?;
+    let o = Command::new("git").args(["ls-files", "-z", "--"]).arg(dir).output()
+        .map_err(|e| io::Error::other(format!("no se pudo ejecutar git, que hace falta para saber qué archivos empaquetar: {e}")))?;
     if !o.status.success() || o.stdout.is_empty() {
         // Con repositorio pero sin poder consultarlo no se adivina: falla la compilación.
         return Err(io::Error::other(format!("git ls-files falló: {}", String::from_utf8_lossy(&o.stderr).trim())));
