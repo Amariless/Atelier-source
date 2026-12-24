@@ -235,11 +235,13 @@ function draw(time) {
         const chosen = i === selected;
         ctx.globalAlpha = unfold;
         if (chosen) {
-            // Un poco por debajo del blanco: a tope se satura y la rejilla de la pantalla no se ve encima.
-            ctx.fillStyle = "#d4d4d4";
+            // Barra tenue con el canto encendido: una barra blanca derramaba su resplandor sobre las letras.
+            ctx.fillStyle = "#383838";
             ctx.fillRect(x - 18, y + 1, right - x + 18, rowH - 2);
+            ctx.fillStyle = "#fff";
+            ctx.fillRect(x - 18, y + 1, 4, rowH - 2);
         }
-        ctx.fillStyle = chosen ? "#000" : "#fff";
+        ctx.fillStyle = "#fff";
         ctx.font = font(0, chosen);
         ctx.textAlign = "left";
         ctx.globalAlpha = unfold * (chosen ? 1 : row.run || row.expandable ? 0.85 : 0.5);
