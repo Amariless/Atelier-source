@@ -5,7 +5,7 @@
 > **Looking for the app?** Download it from **[Amariless/Atelier](https://github.com/Amariless/Atelier/releases/latest)**. This repository holds the source code.
 
 <p>
-  <img src="https://img.shields.io/badge/license-MIT-d9822b" alt="MIT license">
+  <img src="https://img.shields.io/badge/license-GPL--3.0--or--later-d9822b" alt="GPL-3.0-or-later license">
   <img src="https://img.shields.io/badge/Tauri-2-3d444d" alt="Tauri 2">
   <img src="https://img.shields.io/badge/Rust-backend-3d444d" alt="Rust">
   <img src="https://img.shields.io/badge/JavaScript-no_framework-3d444d" alt="Plain JavaScript">
@@ -75,6 +75,6 @@ The source text is Spanish. English lives in `src/lang/en.json`. [`docs/TRADUCCI
 
 ## License
 
-MIT, see [LICENSE](LICENSE). You can use, change and share the code as long as the copyright notice stays.
+GNU General Public License, version 3 or later: see [LICENSE](LICENSE). You can use, change and share the code; if you distribute a modified version, you must publish its source under the same license. There is no warranty. Versions up to 1.0.0 were released under the MIT license.
 
 Third-party material keeps its own license, listed in [THIRD_PARTY.md](THIRD_PARTY.md): the fonts (SIL OFL 1.1), Material Symbols icons (Apache 2.0), line icons based on Feather (MIT) and Lucide (ISC), and the WebKitGTK, GTK and GStreamer libraries carried unmodified in the Linux AppImage (LGPL and others). Rust crates and their licenses are in `src-tauri/Cargo.lock`.

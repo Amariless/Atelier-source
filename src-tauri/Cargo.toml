@@ -3,7 +3,7 @@ name = "atelier"
 version = "1.0.0"
 description = "Herramientas de escritorio"
 authors = ["Amariless"]
-license = "MIT"
+license = "GPL-3.0-or-later"
 edition = "2021"
 
 [lib]
