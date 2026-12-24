@@ -316,7 +316,8 @@ function resize() {
     const scale = Math.max(1.5, height / 440);
     view.source.width = Math.round(width / scale);
     view.source.height = Math.round(height / scale);
-    view.renderer.resize(width, height, Math.min(1.5, window.devicePixelRatio || 1));
+    // El tubo emborrona de por sí: a tres cuartos de resolución no se nota y cuesta la mitad.
+    view.renderer.resize(width, height, 0.75 * Math.min(1, window.devicePixelRatio || 1));
     // El marco y la curvatura se comen los bordes: el contenido se mete hacia dentro.
     view.margin = Math.round(8 + p.margin * 20 + p.screenRadius * 12 + p.screenCurvature * 14 + p.frameSize * 10);
     changed();

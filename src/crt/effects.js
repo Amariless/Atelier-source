@@ -70,15 +70,31 @@ void main() {
 const FRAG = `#version 300 es
 precision highp float;
 uniform vec2 size;
-uniform float time, dot_, kind, intensity, spacing, noise, flicker, sweep, thickness, speed, up, ambient, frameWidth, radius, shine;
+uniform float part, scale, time, dot_, kind, intensity, spacing, noise, flicker, sweep, thickness, speed, up, ambient, frameWidth, radius, shine, grain;
 uniform vec3 tint, frameColor;
 out vec4 color;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void over(inout vec4 acc, vec3 c, float a) { acc = vec4(c * a, a) + acc * (1.0 - a); }
 void main() {
-  vec2 px = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
+  // Las medidas van en píxeles de pantalla aunque el lienzo que se mueve sea más pequeño.
+  vec2 px = vec2(gl_FragCoord.x * scale, size.y - gl_FragCoord.y * scale);
   vec2 uv = px / size;
   vec4 acc = vec4(0.0);
+  if (part > 0.5) {
+    // Lo que se mueve: ruido, franja y parpadeo.
+    if (noise > 0.0) {
+      float n = hash(floor(px / 2.0) + fract(time * 7.31) * vec2(113.0, 197.0));
+      over(acc, tint, n * n * n * noise * 0.24);
+    }
+    if (sweep > 0.0) {
+      float y = up > 0.5 ? size.y - px.y : px.y;
+      float band = fract(smoothstep(-thickness, 0.0, y - (size.y + thickness) * fract(time * speed)));
+      over(acc, tint, band * sweep * 0.12);
+    }
+    if (flicker > 0.0) over(acc, vec3(0.0), hash(vec2(floor(time * 24.0), 3.0)) * flicker * 0.12);
+    color = acc;
+    return;
+  }
   float period = max(2.0, floor(dot_ * spacing));
   vec2 cell = fract(px / period);
   if (kind == 1.0 || kind == 3.0) over(acc, vec3(0.0), (cell.y < 0.45 ? 0.20 : 0.0) * intensity);
@@ -87,16 +103,10 @@ void main() {
     int column = int(mod(floor(px.x / max(1.0, floor(dot_ / 3.0))), 3.0));
     over(acc, vec3(column == 0 ? 1.0 : 0.0, column == 1 ? 1.0 : 0.0, column == 2 ? 1.0 : 0.0), 0.07 * intensity);
   }
-  if (noise > 0.0) {
-    float n = hash(floor(px / 2.0) + fract(time * 7.31) * vec2(113.0, 197.0));
-    over(acc, tint, n * n * n * noise * 0.24);
+  if (grain > 0.0) {
+    float n = hash(floor(px / 2.0));
+    over(acc, tint, n * n * n * grain * 0.24);
   }
-  if (sweep > 0.0) {
-    float y = up > 0.5 ? size.y - px.y : px.y;
-    float band = fract(smoothstep(-thickness, 0.0, y - (size.y + thickness) * fract(time * speed)));
-    over(acc, tint, band * sweep * 0.12);
-  }
-  if (flicker > 0.0) over(acc, vec3(0.0), hash(vec2(floor(time * 24.0), 3.0)) * flicker * 0.12);
   vec2 c = uv - 0.5;
   over(acc, vec3(0.0), clamp(dot(c, c) * 0.55 - 0.05, 0.0, 0.3));
   // Reflejo del cristal, arriba a la izquierda.
@@ -118,10 +128,15 @@ void main() {
 
 let layer = null;
 
+// Lo fijo se dibuja una sola vez y se guarda en un lienzo 2D; lo que se mueve va en
+// el de WebGL, a media resolución (es grano y luz suave): así cuesta la cuarta parte.
+const MOVING_SCALE = 2;
+
 function createLayer() {
-    const canvas = document.createElement("canvas");
-    canvas.id = "crt-overlay";
-    canvas.setAttribute("aria-hidden", "true");
+    const still = document.createElement("canvas"), canvas = document.createElement("canvas");
+    still.id = "crt-overlay";
+    canvas.id = "crt-overlay-moving";
+    for (const c of [still, canvas]) c.setAttribute("aria-hidden", "true");
     const gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false });
     if (!gl) return null;
     const program = gl.createProgram();
@@ -139,17 +154,37 @@ function createLayer() {
         if (!at.has(name)) at.set(name, gl.getUniformLocation(program, name));
         gl[`uniform${v.length}f`](at.get(name), ...v);
     };
-    document.body.appendChild(canvas);
+    document.body.append(still, canvas);
     const started = performance.now();
     let animated = false, width = 0, height = 0;
-    const loop = Crt.createLoop(() => {
-        const box = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-        const w = Math.round(box.width * dpr), h = Math.round(box.height * dpr);
-        if (w !== width || h !== height) { canvas.width = width = w; canvas.height = height = h; }
-        gl.viewport(0, 0, width, height);
+
+    function paint(target, part, scale, time) {
+        const w = Math.ceil(width / scale), h = Math.ceil(height / scale);
+        if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+        gl.viewport(0, 0, w, h);
         set("size", width, height);
-        set("time", animated ? (performance.now() - started) / 1000 : 0.37);
+        set("part", part);
+        set("scale", scale);
+        set("time", time);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
+        // En la misma tarea: el dibujo de WebGL todavía está en el lienzo.
+        if (target) {
+            target.width = w;
+            target.height = h;
+            target.getContext("2d").drawImage(canvas, 0, 0);
+        }
+    }
+    let stale = true;
+    const loop = Crt.createLoop(() => {
+        const box = still.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+        const w = Math.round(box.width * dpr), h = Math.round(box.height * dpr);
+        if (!w || !h) return;
+        if (w !== width || h !== height) { width = w; height = h; stale = true; }
+        if (stale) {
+            stale = false;
+            paint(still, 0, 1, 0);
+        }
+        if (animated) paint(null, 1, MOVING_SCALE, (performance.now() - started) / 1000);
     });
     canvas.addEventListener("webglcontextlost", () => removeLayer());
     const resize = () => loop.redraw();
@@ -160,13 +195,15 @@ function createLayer() {
             const d = Crt.deriveProfile(profile), dpr = window.devicePixelRatio || 1;
             const frame = Crt.frameWidth(profile);
             animated = move && (profile.staticNoise > 0 || profile.flickering > 0 || (profile.glowingLine > 0 && profile.sweepSpeed > 0));
+            canvas.hidden = !animated;
             set("dot_", 3 * dpr);
             set("kind", profile.rasterization === 4 ? 0 : profile.rasterization);
             set("intensity", profile.scanlineIntensity);
             set("spacing", profile.scanlineSpacing);
             set("noise", profile.staticNoise);
-            set("flicker", animated ? profile.flickering : 0);
-            set("sweep", animated && profile.sweepSpeed > 0 ? profile.glowingLine : 0);
+            set("grain", animated ? 0 : profile.staticNoise);
+            set("flicker", profile.flickering);
+            set("sweep", profile.sweepSpeed > 0 ? profile.glowingLine : 0);
             set("thickness", profile.sweepThickness * dpr);
             set("speed", profile.sweepSpeed);
             set("up", profile.sweepUp ? 1 : 0);
@@ -177,11 +214,13 @@ function createLayer() {
             set("tint", ...d.fontColor);
             set("frameColor", ...d.frameColor);
             root.style.setProperty("--crt-frame", `${frame}px`);
+            stale = true;
             loop.start(animated);
         },
         dispose() {
             window.removeEventListener("resize", resize);
             loop.dispose();
+            still.remove();
             canvas.remove();
             gl.getExtension("WEBGL_lose_context")?.loseContext();
         },

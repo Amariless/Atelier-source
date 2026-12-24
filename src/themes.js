@@ -3,7 +3,9 @@
 // Lo usan main.js (aplicar y validar el tema guardado) y Configuración (selector).
 (() => {
     // Temas que consumen más: tienen la pantalla en movimiento (medido, ver docs/CONSUMO-TEMAS.md).
-    const HEAVY = new Set([]);
+    const HEAVY = new Set([
+        "crt-default-amber", "crt-amber-monitor", "crt-green-phosphor", "crt-colour-television", "crt-worn-television", "crt-long-persistence", "crt-monochrome-green", "crt-deep-blue", "crt-eight-bit", "crt-seventy-seven", "crt-home-green", "crt-den-blue", "crt-vga", "crt-neon-cyan", "crt-ghost-terminal", "crt-plasma", "crt-boring",
+    ]);
 
     // toolColors: el acento y el riel siguen al color de cada herramienta.
     const FAMILIES = [

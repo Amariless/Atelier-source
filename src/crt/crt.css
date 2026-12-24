@@ -1,6 +1,6 @@
 /* Temas CRT: lo que no son colores (esos están en themes.css). */
 
-#crt-overlay { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 20000; pointer-events: none; }
+#crt-overlay, #crt-overlay-moving { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 20000; pointer-events: none; }
 /* La capa dibuja un marco: la ventana se mete hacia dentro para que no tape nada. */
 html[data-crt] body { padding: var(--crt-frame, 0px); box-sizing: border-box; }
 
@@ -18,6 +18,7 @@ html[data-crt] .tool-item-name { white-space: normal; line-height: 1.15; }
 html[data-crt] #sidebar.rail-mini .tool-item-name { white-space: nowrap; }
 
 html[data-crt] #palette-pill { flex-basis: 420px; }
+html[data-crt] .cv-link { max-width: none; }
 html[data-crt] .stg-nav-item-label { white-space: normal; line-height: 1.2; }
 
 /* Encendido del tubo al cambiar de herramienta. */
