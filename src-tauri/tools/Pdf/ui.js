@@ -295,7 +295,7 @@ function moveTo(uids, index) {
 async function extract(indices) {
     const pages = indices.map(i => D.pages[i]).filter(Boolean);
     if (!pages.length) return;
-    const out = await pickSave(`${D.name}-paginas.pdf`);
+    const out = await pickSave(`${D.name}-${window.AtelierI18n.t("páginas")}.pdf`);
     if (!out) return;
     await run("Guardando PDF", async () => {
         const r = await P.save(out, pages, false);
@@ -365,7 +365,7 @@ function lock(on) {
 
 // ── Guardar y abrir ─────────────────────────────────────────────────────
 async function pickSave(name, ext = "pdf", label = "PDF") {
-    return await invoke("pick_save_path", { defaultName: name, filterName: label, exts: [ext], directory: D.dir || null });
+    return await invoke("pick_save_path", { defaultName: name, filterName: window.AtelierI18n.t(label), exts: [ext], directory: D.dir || null });
 }
 async function pickFolder() {
     const r = await invoke("pick_paths", { folder: true, multiple: false, mode: "any" });

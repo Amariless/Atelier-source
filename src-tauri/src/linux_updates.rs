@@ -373,6 +373,20 @@ mod imp {
 
     fn shq(s: &str) -> String { format!("'{}'", s.replace('\'', "'\\''")) }
 
+    /// Resumen y pausa al final del script, en el idioma de la interfaz. Todo
+    /// va entre comillas de shell: una traducción puede traer apóstrofos.
+    fn closing_lines() -> String {
+        let failed = crate::i18n::tr("Terminó con {s1} paso(s) con errores.");
+        let (before, after) = failed.split_once("{s1}").unwrap_or((failed.as_str(), ""));
+        format!(
+            "echo\nif [ \"$fails\" -gt 0 ]; then echo {}\"$fails\"{}; else echo {}; fi\nread -n1 -s -r -p {}\n",
+            shq(before),
+            shq(after),
+            shq(&crate::i18n::tr("Todo terminó bien.")),
+            shq(&crate::i18n::tr("Pulsa una tecla para cerrar esta ventana.")),
+        )
+    }
+
     // ── Revisión: salida de cada gestor → lista de paquetes ───────────
     fn clean_lines(out: &str) -> Vec<String> {
         out.lines().map(|l| l.trim()).filter(|l| !l.is_empty()).map(|l| l.to_string()).collect()
@@ -536,8 +550,7 @@ mod imp {
             script.push_str(&format!("printf '$ %s\\n' {}\n", shq(&d.run)));
             script.push_str(&format!("{}\n[ $? -ne 0 ] && fails=$((fails+1))\n", d.run));
         }
-        script.push_str("echo\nif [ \"$fails\" -gt 0 ]; then echo \"Terminó con $fails paso(s) con errores.\"; else echo 'Todo terminó bien.'; fi\n");
-        script.push_str("read -n1 -s -r -p 'Pulsa una tecla para cerrar esta ventana.'\n");
+        script.push_str(&closing_lines());
 
         let (bin, pre, kind) = pick_terminal().ok_or("No se encontró ninguna terminal. Instala una (konsole, gnome-terminal, kitty...) o define $TERMINAL.")?;
         let (rm, set) = crate::user_tools::appimage_env();

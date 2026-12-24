@@ -4,6 +4,10 @@
     "locale": "en-US"
   },
   "strings": {
+    "páginas": "pages",
+    "Terminó con {s1} paso(s) con errores.": "Finished with {s1} failed step(s).",
+    "Todo terminó bien.": "Everything finished fine.",
+    "Pulsa una tecla para cerrar esta ventana.": "Press a key to close this window.",
     "portada": "cover",
     "letra": "lyrics",
     "{s1}% usado": "{s1}% used",
@@ -2750,8 +2754,6 @@
     "Fuente desconocida": "Unknown source",
     "Esta fuente no se puede revisar antes de ejecutarla": "This source can't be checked before running it",
     "No hay nada seleccionado": "Nothing is selected",
-    "echo if [ \"$fails\" -gt 0 ]; then echo \"Terminó con $fails paso(s) con errores.\"; else echo 'Todo terminó bien.'; fi": "echo\nif [ \"$fails\" -gt 0 ]; then echo \"Finished with $fails failed step(s).\"; else echo 'Everything finished fine.'; fi",
-    "read -n1 -s -r -p 'Pulsa una tecla para cerrar esta ventana.'": "read -n1 -s -r -p 'Press a key to close this window.'",
     "No se encontró ninguna terminal. Instala una (konsole, gnome-terminal, kitty...) o define $TERMINAL.": "No terminal found. Install one (konsole, gnome-terminal, kitty...) or set $TERMINAL.",
     "No se pudo ejecutar {s1}: {s2}": "Couldn't run {s1}: {s2}",
     "Id de inicio inválido": "Invalid startup ID",

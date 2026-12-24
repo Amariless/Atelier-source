@@ -775,7 +775,7 @@ pub async fn sys_open_dead_pixel_fixer(app: AppHandle) -> Result<(), String> {
         return Ok(());
     }
     WebviewWindowBuilder::new(&app, DEAD_PIXEL_LABEL, WebviewUrl::App("deadpixel.html".into()))
-        .title("Reparador de píxeles")
+        .title(crate::i18n::tr("Reparador de píxeles"))
         .inner_size(420.0, 320.0)
         .center()
         .decorations(false)
