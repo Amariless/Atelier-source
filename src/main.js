@@ -380,7 +380,10 @@ async function init() {
     });
 
     await restoreSession();
-    window.AtelierWelcome?.maybeShow(tools)?.catch(() => {});
+    // Con un tema CRT se arranca en su inicio, salvo que toque la bienvenida.
+    Promise.resolve(window.AtelierWelcome?.maybeShow(tools)).catch(() => {}).then(() => {
+        if (!document.querySelector(".wl")) window.AtelierCrt?.home?.open();
+    });
     prefetchAssets();
 }
 

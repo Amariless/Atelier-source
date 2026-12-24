@@ -40,7 +40,7 @@ const PROFILES = [
 ];
 
 // Los que más se ven primero; el resto está detrás de "Ver todos".
-const FEATURED = ["atelier-dark", "atelier-light", "system", "industrial-dark", "catppuccin-mocha", "nord", "solarized-light", "rosepine-dark", "crt-green", "gameboy"];
+const FEATURED = ["atelier-dark", "atelier-light", "system", "industrial-dark", "catppuccin-mocha", "nord", "solarized-light", "rosepine-dark", "crt-default-amber", "crt-green-phosphor"];
 
 const STEP_NAME = { look: "Idioma y tema", tools: "Herramientas", music: "Música", connect: "Conexión", done: "Listo" };
 
@@ -128,7 +128,9 @@ function stepLook() {
     const cur = currentTheme();
     const ids = window.AtelierThemes.families.flatMap(f => f.themes.map(x => x.id));
     const card = id => `<button type="button" class="wl-theme" data-theme-pick="${id}" aria-pressed="${id === cur}">
-            <span class="wl-sw" data-theme="${id}" aria-hidden="true"><i class="a"></i><i class="b"></i><i class="c"></i><u></u></span>
+            ${id === "system"
+                ? `<span class="wl-sw" data-theme="system" aria-hidden="true"><i class="a"></i><i class="b"></i><i class="c"></i><u></u></span>`
+                : `<img class="wl-sw" src="thumbs/${id}.jpg" alt="" loading="lazy">`}
             <span class="wl-tn">${esc(themeName(id))}</span><span class="wl-tick" aria-hidden="true">${icon("check")}</span></button>`;
     const featured = FEATURED.filter(id => ids.includes(id));
     const rest = ids.filter(id => !featured.includes(id));

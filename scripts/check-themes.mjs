@@ -31,24 +31,12 @@ const checks = [
 // Cada tema del catálogo (themes.js) debe tener su bloque en themes.css y al revés.
 const registry = readFileSync(join(root, "src/themes.js"), "utf8");
 const declared = new Set([...registry.matchAll(/\["([a-z0-9-]+)", "[^"]+", "(?:light|dark)"\]/g)].map(m => m[1]));
+// Los CRT se declaran en crt/data.js.
+for (const m of readFileSync(join(root, "src/crt/data.js"), "utf8").matchAll(/"id":"(crt-[a-z0-9-]+)"/g)) declared.add(m[1]);
 const defined = new Set([...readFileSync(join(root, files[0]), "utf8").matchAll(/^\[data-theme="([\w-]+)"\]/gm)].map(m => m[1]));
 let bad = 0, total = 0, skipped = 0;
 for (const id of declared) if (!defined.has(id)) { bad++; console.log(`${id.padEnd(22)} está en themes.js pero no en themes.css`); }
 for (const id of defined) if (!declared.has(id)) { bad++; console.log(`${id.padEnd(22)} está en themes.css pero no en themes.js`); }
-
-// Las pieles (themes-live.css) solo pueden tocar la ventana bajo su propio tema,
-// sin traer nada de fuera: así no estropean otro tema ni la vista previa.
-const live = readFileSync(join(root, "src/themes-live.css"), "utf8")
-  .replace(/\/\*[\s\S]*?\*\//g, "").replace(/url\("data:[^"]*"\)/g, "url(x)")
-  .replace(/@keyframes[^{]+\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "");
-if (/\binfinite\b/.test(live)) { bad++; console.log("themes-live.css tiene una animación sin fin (ver su cabecera)"); }
-if (/@import|url\((?!x\))/.test(live)) { bad++; console.log("themes-live.css carga recursos externos"); }
-for (const [, selectors] of live.matchAll(/([^{}]+)\{[^{}]*\}/g)) {
-  // Divide la lista sin cortar dentro de :is(...).
-  for (const s of selectors.split(/,(?![^()]*\))/).map(x => x.trim()).filter(x => x && !x.startsWith("@"))) {
-    if (!/^html[^\s]*\[data-theme/.test(s)) { bad++; console.log(`themes-live.css: selector sin tema: ${s}`); }
-  }
-}
 
 for (const f of files) {
   const css = readFileSync(join(root, f), "utf8");

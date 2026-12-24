@@ -48,7 +48,7 @@
       "../licenses": "licenses",
       "../src/fonts/OFL-Bricolage-Hanken-DMMono.txt": "licenses/OFL-Bricolage-Hanken-DMMono.txt",
       "../src/fonts/OFL-JetBrainsMono.txt": "licenses/OFL-JetBrainsMono.txt",
-      "../src/fonts/OFL-Orbitron.txt": "licenses/OFL-Orbitron.txt"
+      "../src/crt/fonts/*.LICENSE.*": "licenses/crt-fonts/"
     },
     "icon": [
       "icons/icon.ico",

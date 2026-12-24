@@ -57,6 +57,7 @@ node scripts/check-themes.mjs
 src/                         main window, themes, welcome guide, shared components
   lang/                      translations (en.json; Spanish is the source text)
   fonts/                     bundled fonts and their OFL licenses
+  crt/                       CRT themes (screen code from cool-retro-term) and their fonts
 src-tauri/
   src/                       Rust backend, one module per area
   tools/<Tool>/              one folder per tool
@@ -77,4 +78,6 @@ The source text is Spanish. English lives in `src/lang/en.json`. [`docs/TRADUCCI
 
 GNU General Public License, version 3 or later: see [LICENSE](LICENSE). You can use, change and share the code; if you distribute a modified version, you must publish its source under the same license. There is no warranty. Versions up to 1.0.0 were released under the MIT license.
 
-Third-party material keeps its own license, listed in [THIRD_PARTY.md](THIRD_PARTY.md): the fonts (SIL OFL 1.1), Material Symbols icons (Apache 2.0), line icons based on Feather (MIT) and Lucide (ISC), and the WebKitGTK, GTK and GStreamer libraries carried unmodified in the Linux AppImage (LGPL and others). Rust crates and their licenses are in `src-tauri/Cargo.lock`.
+The CRT themes use the shaders and theme values of [cool-retro-term](https://github.com/Swordfish90/cool-retro-term) by Filippo Scognamiglio (GPL-3.0-or-later), which is why the whole project moved to the GPL.
+
+Third-party material keeps its own license, listed in [THIRD_PARTY.md](THIRD_PARTY.md): the CRT fonts (each with its own license; four of them are redistributable but not free), the interface fonts (SIL OFL 1.1), Material Symbols icons (Apache 2.0), line icons based on Feather (MIT) and Lucide (ISC), and the WebKitGTK, GTK and GStreamer libraries carried unmodified in the Linux AppImage (LGPL and others). Rust crates and their licenses are in `src-tauri/Cargo.lock`.

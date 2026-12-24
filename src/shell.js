@@ -551,6 +551,7 @@ function paletteEntries() {
         { group: "Acciones", name: "Buscar actualizaciones", icon: "sync", run: () => bridge.checkUpdate() },
         { group: "Acciones", name: "Ver la bienvenida", icon: "info", run: () => window.AtelierWelcome?.open(bridge.tools?.() || []) },
     ];
+    if (window.AtelierCrt?.home?.available()) actions.push({ group: "Acciones", name: "Inicio CRT", icon: "monitor", run: () => window.AtelierCrt.home.open() });
     return [...toolEntries, ...actions];
 }
 function renderPalette() {
@@ -635,6 +636,7 @@ window.AtelierShell = {
     // main.js entrega aquí lo que la barra y la paleta necesitan de él.
     connect(b) { bridge = { ...bridge, ...b }; syncPollers(); requestRender(); },
     open: id => bridge.select?.(id),
+    tools: () => bridge.tools(),
     toolChanged(tool) {
         activeToolId = tool ? tool.id : null;
         syncPollers();

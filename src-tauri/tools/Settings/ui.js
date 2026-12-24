@@ -6,20 +6,11 @@
     // ── Temas ──
     const applyTheme = id => window.AtelierPrefs.set("atelier-theme", id);
     const loadSavedTheme = () => window.AtelierThemes.resolve(window.AtelierPrefs.get("atelier-theme"));
-    // Colores con los que se dibuja la miniatura de un tema: se leen de un
-    // elemento temporal que lleva ese data-theme, así salen de themes.css.
-    function getThemeColors(themeId) {
-        const probe = document.createElement("div");
-        probe.hidden = true;
-        probe.setAttribute("data-theme", themeId);
-        probe.style.setProperty("--tool-color", "#ff6a4d"); // los temas Atelier toman el acento de la herramienta
-        document.body.appendChild(probe);
-        const css = getComputedStyle(probe);
-        const get = name => css.getPropertyValue(name).trim();
-        const colors = { base: get("--bg-base"), surface: get("--bg-surface"), accent: get("--accent"), accentFg: get("--accent-fg"), text: get("--text-primary"), border: get("--border") };
-        probe.remove();
-        return colors;
-    }
+    // El tema "Sistema" toma sus colores del escritorio: su miniatura se dibuja en
+    // vivo. Las demás son capturas de la propia app (thumbs/).
+    const themeThumb = id => id === "system"
+        ? `<span class="theme-thumb theme-thumb--live" data-theme="system" aria-hidden="true"><i></i><b></b><b></b><b></b></span>`
+        : `<img class="theme-thumb" src="thumbs/${id}.jpg" alt="" loading="lazy" width="320" height="200">`;
 
     // ═══════════════════════════════════════════════════════
     //  APARIENCIA: se guarda con AtelierPrefs (prefs.js) y appearance.js lo
@@ -646,33 +637,36 @@
     // ── Temas ──
     function renderTemasView() {
         const current = loadSavedTheme();
-        // Un solo cuadrado por familia, cortado en diagonal en tantas franjas
-        // como variantes tenga; cada franja es el botón de esa variante.
-        const SLANT = 6;
         const esT = s => window.AtelierI18n.t(s);
-        const slice = (family, t, i, n) => {
-            const c = getThemeColors(t.id);
-            const edge = k => [k === 0 ? 0 : (k / n) * 100 + SLANT, k === 0 ? 0 : (k / n) * 100 - SLANT];
-            const [lt, lb] = edge(i);
-            const [rt, rb] = i === n - 1 ? [100, 100] : edge(i + 1);
-            const clip = n === 1 ? "none" : `polygon(${lt}% 0, ${rt}% 0, ${rb}% 100%, ${lb}% 100%)`;
-            const vars = `--t-base:${c.base};--t-surface:${c.surface};--t-accent:${c.accent};--t-accent-fg:${c.accentFg || c.base};--t-text:${c.text};--t-border:${c.border};--clip:${clip};--cx:${((i + 0.5) / n) * 100}%`;
+        const tile = (family, t) => {
+            const cost = t.heavy ? "Consume más" : "Ligero";
             return `
-                <button type="button" class="theme-slice" data-theme-id="${t.id}" aria-pressed="${t.id === current}" aria-label="${esT(family.name)} ${esT(t.label)}" style="${vars}">
-                    <i class="tt-rail"></i><i class="tt-sheet"><b></b><b></b><b></b></i>
-                    <span class="theme-slice-label">${AtelierIcons.svg("check", "in")}${t.label}</span>
+                <button type="button" class="theme-tile" data-theme-id="${t.id}" aria-pressed="${t.id === current}" aria-label="${esT(family.name)} ${esT(t.label)}: ${esT(cost)}">
+                    ${themeThumb(t.id)}
+                    <span class="theme-tile-name">${AtelierIcons.svg("check", "in")}<span>${t.label}</span></span>
+                    <span class="theme-cost${t.heavy ? " heavy" : ""}">${cost}</span>
                 </button>`;
         };
-        const cards = window.AtelierThemes.families.map(fam => `
-            <section class="theme-card">
+        // Las familias pequeñas comparten rejilla; los CRT van aparte.
+        const families = window.AtelierThemes.families;
+        const group = list => list.map(fam => `
+            <section class="theme-family" style="--n:${Math.min(3, fam.themes.length)}">
                 <h3 class="theme-card-name">${fam.name}</h3>
-                <div class="theme-preview">${fam.themes.map((t, i) => slice(fam, t, i, fam.themes.length)).join("")}</div>
+                <div class="theme-tiles">${fam.themes.map(t => tile(fam, t)).join("")}</div>
             </section>`).join("");
+        const crt = families.find(f => f.id === "crt");
 
         _area.innerHTML = `
             <div class="stg-subview">
                 ${backHeader("temas", "Temas")}
-                <div class="themes-groups-container">${cards}</div>
+                <div class="themes-groups-container">
+                    <div class="theme-families">${group(families.filter(f => f !== crt))}</div>
+                    <section class="theme-family wide">
+                        <h3 class="theme-card-name">${crt.name}</h3>
+                        <p class="theme-note">Un tubo de verdad: inicio propio en forma de menú y una capa de pantalla sobre las herramientas. La etiqueta de consumo sale de medir cada uno.</p>
+                        <div class="theme-tiles">${crt.themes.map(t => tile(crt, t)).join("")}</div>
+                    </section>
+                </div>
                 <div id="stg-th-fx"></div>
                 <div class="stg-footer" style="margin-top:14px;">
                     <button type="button" class="ui-btn sm stg-btn" id="stg-th-reset">Restablecer al tema predeterminado</button>
@@ -680,24 +674,33 @@
             </div>`;
         wireBack();
 
-        // Interruptores de los temas que además cambian la forma de la ventana.
+        // Ajustes de los temas CRT.
         const drawFx = () => {
             const box = document.getElementById("stg-th-fx");
-            if (!window.AtelierThemes.skin(loadSavedTheme())) { box.innerHTML = ""; return; }
+            if (!loadSavedTheme().startsWith("crt-")) { box.innerHTML = ""; return; }
+            const fps = window.AtelierCrt.fps();
             box.innerHTML = `
                 <label class="stg-check" style="margin-top:14px;">
                     <input type="checkbox" id="stg-th-motion" ${window.AtelierFx.on() ? "checked" : ""}>
-                    <span>Efectos del tema (animaciones y capas)</span>
+                    <span>Efectos de la pantalla (capa y movimiento)</span>
                 </label>
                 <label class="stg-check" style="margin-top:8px;">
                     <input type="checkbox" id="stg-th-sound" ${window.AtelierFx.soundOn() ? "checked" : ""}>
                     <span>Sonidos del tema</span>
-                </label>`;
+                </label>
+                <label class="theme-fps">
+                    <span>Fotogramas por segundo</span>
+                    <select class="ui-inp" id="stg-th-fps">${[15, 30, 60].map(n => `<option value="${n}"${n === fps ? " selected" : ""}>${n}</option>`).join("")}</select>
+                </label>
+                <button type="button" class="ui-btn sm" id="stg-th-home"${window.AtelierCrt.supported() ? "" : " disabled"}>Abrir el inicio CRT</button>
+                ${window.AtelierCrt.supported() ? "" : `<p class="theme-note">Este equipo no tiene WebGL 2: quedan los colores y la letra del tema.</p>`}`;
             box.querySelector("#stg-th-motion").onchange = e => window.AtelierPrefs.set("atelier-theme-fx", e.target.checked ? "on" : "off");
             box.querySelector("#stg-th-sound").onchange = e => {
                 window.AtelierPrefs.set("atelier-theme-sound", e.target.checked ? "on" : "off");
                 if (e.target.checked) window.AtelierFx.preview();
             };
+            box.querySelector("#stg-th-fps").onchange = e => window.AtelierPrefs.set("atelier-crt-fps", e.target.value);
+            box.querySelector("#stg-th-home").onclick = () => window.AtelierCrt.home.open();
         };
         drawFx();
 
@@ -706,11 +709,11 @@
             if (id === loadSavedTheme()) return;
             applyTheme(id);
             drawFx();
-            container.querySelectorAll(".theme-slice").forEach(t => t.setAttribute("aria-pressed", String(t.dataset.themeId === id)));
+            container.querySelectorAll(".theme-tile").forEach(t => t.setAttribute("aria-pressed", String(t.dataset.themeId === id)));
         };
         container.addEventListener("click", e => {
-            const sliceEl = e.target.closest(".theme-slice");
-            if (sliceEl) select(sliceEl.dataset.themeId);
+            const tileEl = e.target.closest(".theme-tile");
+            if (tileEl) select(tileEl.dataset.themeId);
         });
         document.getElementById("stg-th-reset").onclick = () => select(window.AtelierThemes.defaultId());
     }

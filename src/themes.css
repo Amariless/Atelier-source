@@ -2,9 +2,8 @@
    Temas de Atelier.
 
    Aquí un tema es SOLO un bloque de variables, así que cualquier herramienta,
-   presente o futura, se ve bien en todos. Los que además cambian la forma de la
-   ventana (BIOS, CRT, Game Boy, Y2K, Vaporwave) lo hacen en themes-live.css,
-   sobre el marco y el kit. La lista de temas vive en themes.js.
+   presente o futura, se ve bien en todos. Los CRT añaden además una pantalla
+   dibujada con WebGL (crt/). La lista de temas vive en themes.js.
 
    Contrato -- lo que define cada tema (lo omitido cae al valor de styles.css):
      color-scheme                       claro u oscuro, para los controles nativos
@@ -21,7 +20,6 @@
      --dot  --board  --board-size       trama del tablero
      --ui-hl                            brillo superior de los botones
      --font  --font-display  --font-mono
-     --chrome-bg  --chrome-fg           barra de título y de estado de las pieles que las pintan
    Contraste mínimo: texto 7:1, secundario 4.5:1, atenuado 3:1 (scripts/check-themes.mjs).
    ═══════════════════════════════════════════════════════════════════════ */
 
@@ -70,73 +68,6 @@
   --sheet-sh: 0 0 0 1px rgba(138,83,0,.3); --ui-hl: rgba(255,255,255,.6);
 }
 
-/* ── BIOS: pantallas de configuración de los 90 ──────────────────────── */
-[data-theme="bios-blue"] {
-  color-scheme: dark;
-  --bg-base: #0000aa; --bg-surface: #0a0ab8; --bg-hover: #2020d0; --bg-active: #3535e0;
-  --accent: #ffff55; --accent-fg: #0000aa;
-  --text-primary: #ffffff; --text-secondary: #d2d2ff; --text-muted: #a6a6ee;
-  --border: #7c7cf0; --success: #55ff55; --error: #ff7070; --warning: #ffff55;
-  --radius-sm: 0px; --radius: 0px; --radius-lg: 0px; --pill: 0px; --sheet-r: 0px; --pad: 8px;
-  --font: var(--font-mono); --font-display: var(--font-mono);
-  --dot: rgba(255,255,255,.18); --board-size: 6px 6px;
-  --board: radial-gradient(var(--dot) 1px, transparent 1px);
-  --sheet-sh: 0 0 0 1px var(--bg-base), 0 0 0 3px var(--border);
-  --chrome-bg: #a8a8a8; --chrome-fg: #000060;
-}
-[data-theme="bios-dark"] {
-  color-scheme: dark;
-  --bg-base: #000000; --bg-surface: #0b0b0b; --bg-hover: #1c1c1c; --bg-active: #2a2a2a;
-  --accent: #ffffff; --accent-fg: #000000;
-  --text-primary: #d0d0d0; --text-secondary: #9a9a9a; --text-muted: #7c7c7c;
-  --border: #444444; --success: #55ff55; --error: #ff5555; --warning: #ffff55;
-  --radius-sm: 0px; --radius: 0px; --radius-lg: 0px; --pill: 0px; --sheet-r: 0px; --pad: 8px;
-  --font: var(--font-mono); --font-display: var(--font-mono);
-  --dot: rgba(255,255,255,.14); --board-size: 6px 6px;
-  --board: radial-gradient(var(--dot) 1px, transparent 1px);
-  --sheet-sh: 0 0 0 1px var(--bg-base), 0 0 0 3px var(--border);
-  --chrome-bg: #c0c0c0; --chrome-fg: #000000;
-}
-[data-theme="bios-light"] {
-  color-scheme: light;
-  --bg-base: #e4e4e4; --bg-surface: #ffffff; --bg-hover: #d4d4d4; --bg-active: #c4c4c4;
-  --accent: #0050b0; --accent-fg: #ffffff;
-  --text-primary: #101010; --text-secondary: #404040; --text-muted: #6a6a6a;
-  --border: #9c9c9c; --success: #006a00; --error: #b30000; --warning: #7a5200;
-  --radius-sm: 0px; --radius: 0px; --radius-lg: 0px; --pill: 0px; --sheet-r: 0px; --pad: 8px;
-  --font: var(--font-mono); --font-display: var(--font-mono);
-  --dot: rgba(0,0,0,.2); --board-size: 6px 6px;
-  --board: radial-gradient(var(--dot) 1px, transparent 1px);
-  --sheet-sh: 0 0 0 1px var(--bg-base), 0 0 0 3px var(--border); --ui-hl: rgba(255,255,255,.8);
-  --chrome-bg: #0050b0; --chrome-fg: #ffffff;
-}
-
-/* ── CRT: fósforo sobre tubo, líneas de barrido en el tablero ────────── */
-[data-theme="crt-green"] {
-  color-scheme: dark;
-  --bg-base: #020d02; --bg-surface: #051405; --bg-hover: #0b230b; --bg-active: #113511;
-  --accent: #33ff33; --accent-fg: #021002;
-  --text-primary: #33ff33; --text-secondary: #22b822; --text-muted: #1b9b1b;
-  --border: #114011; --success: #33ff33; --error: #ff5050; --warning: #ffcc00;
-  --radius-sm: 0px; --radius: 0px; --radius-lg: 0px; --pill: 0px; --sheet-r: 0px; --pad: 8px;
-  --font: var(--font-mono); --font-display: var(--font-mono);
-  --dot: rgba(51,255,51,.07); --board-size: 100% 3px;
-  --board: repeating-linear-gradient(0deg, var(--dot) 0 1px, transparent 1px 3px);
-  --sheet-sh: 0 0 0 1px var(--border), 0 0 0 4px rgba(51,255,51,.045), 0 0 0 8px rgba(51,255,51,.028), 0 0 0 13px rgba(51,255,51,.014);
-}
-[data-theme="crt-amber"] {
-  color-scheme: dark;
-  --bg-base: #100800; --bg-surface: #1a0f00; --bg-hover: #2a1a00; --bg-active: #3b2500;
-  --accent: #ffb000; --accent-fg: #100800;
-  --text-primary: #ffb000; --text-secondary: #cc8d00; --text-muted: #a87500;
-  --border: #4a3000; --success: #a8e040; --error: #ff6040; --warning: #ffd000;
-  --radius-sm: 0px; --radius: 0px; --radius-lg: 0px; --pill: 0px; --sheet-r: 0px; --pad: 8px;
-  --font: var(--font-mono); --font-display: var(--font-mono);
-  --dot: rgba(255,176,0,.07); --board-size: 100% 3px;
-  --board: repeating-linear-gradient(0deg, var(--dot) 0 1px, transparent 1px 3px);
-  --sheet-sh: 0 0 0 1px var(--border), 0 0 0 4px rgba(255,176,0,.045), 0 0 0 8px rgba(255,176,0,.028), 0 0 0 13px rgba(255,176,0,.014);
-}
-
 /* ── Monocromo: dos tintas, sin matices ──────────────────────────────── */
 [data-theme="mono-dark"] {
   color-scheme: dark;
@@ -162,65 +93,10 @@
 }
 
 /* ── Game Boy: cuatro verdes ─────────────────────────────────────────── */
-[data-theme="gameboy"] {
-  color-scheme: dark;
-  --bg-base: #0f380f; --bg-surface: #174517; --bg-hover: #245524; --bg-active: #306230;
-  --accent: #9bbc0f; --accent-fg: #0f380f;
-  --text-primary: #cfe36b; --text-secondary: #9bbc0f; --text-muted: #7f9f0d;
-  --border: #306230; --success: #9bbc0f; --error: #e4d37a; --warning: #cfe36b;
-  --radius-sm: 0px; --radius: 0px; --radius-lg: 0px; --pill: 0px; --sheet-r: 0px; --pad: 10px;
-  --font: var(--font-mono); --font-display: var(--font-mono);
-  --dot: #174517; --board-size: 8px 8px;
-  --board: conic-gradient(var(--dot) 25%, transparent 0 50%, var(--dot) 0 75%, transparent 0);
-  --sheet-sh: 0 0 0 3px #306230;
-}
-
 /* Los temas que escriben todo en letra fija usan JetBrains Mono: DM Mono solo
    trae los pesos 400 y 500, y sus negritas sintéticas se ven borrosas. */
-[data-theme^="industrial-"], [data-theme^="bios-"], [data-theme^="crt-"], [data-theme^="mono-"], [data-theme="gameboy"] {
+[data-theme^="industrial-"], [data-theme^="mono-"] {
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
-}
-
-/* ── Y2K: cromo y neón sobre azul de medianoche ──────────────────────── */
-[data-theme="y2k-cyan"] {
-  color-scheme: dark;
-  --bg-base: #080c14; --bg-surface: #0e1520; --bg-hover: #16213a; --bg-active: #1e2c4e;
-  --accent: #00e8ff; --accent-fg: #00131a;
-  --text-primary: #e4f6ff; --text-secondary: #8fb4d8; --text-muted: #7298be;
-  --border: #1f3050; --success: #36f0a0; --error: #ff5d73; --warning: #ffd23f;
-  --radius-sm: 6px; --radius: 10px; --radius-lg: 16px; --sheet-r: 18px; --pad: 10px;
-  --font-display: 'Orbitron', var(--font);
-  --dot: rgba(0,232,255,.1); --board-size: 28px 28px;
-  --board: linear-gradient(var(--dot) 1px, transparent 1px), linear-gradient(90deg, var(--dot) 1px, transparent 1px);
-  --sheet-sh: 0 0 0 1px rgba(0,232,255,.28), 0 0 0 4px rgba(0,232,255,.045), 0 0 0 8px rgba(0,232,255,.028), 0 0 0 13px rgba(0,232,255,.014);
-  --chrome-bg: #a9b8d0; --chrome-fg: #08121e;
-}
-[data-theme="y2k-pink"] {
-  color-scheme: dark;
-  --bg-base: #140818; --bg-surface: #1c0e22; --bg-hover: #2c1636; --bg-active: #3a1d48;
-  --accent: #ff48d4; --accent-fg: #16041a;
-  --text-primary: #ffe8fb; --text-secondary: #d49ac8; --text-muted: #b87aac;
-  --border: #4a2458; --success: #5cf0b0; --error: #ff6a7f; --warning: #ffd23f;
-  --radius-sm: 6px; --radius: 10px; --radius-lg: 16px; --sheet-r: 18px; --pad: 10px;
-  --font-display: 'Orbitron', var(--font);
-  --dot: rgba(255,72,212,.1); --board-size: 28px 28px;
-  --board: linear-gradient(var(--dot) 1px, transparent 1px), linear-gradient(90deg, var(--dot) 1px, transparent 1px);
-  --sheet-sh: 0 0 0 1px rgba(255,72,212,.3), 0 0 0 4px rgba(255,72,212,.045), 0 0 0 8px rgba(255,72,212,.028), 0 0 0 13px rgba(255,72,212,.014);
-  --chrome-bg: #cdb0cb; --chrome-fg: #1e0818;
-}
-
-/* ── Vaporwave ───────────────────────────────────────────────────────── */
-[data-theme="vaporwave"] {
-  color-scheme: dark;
-  --bg-base: #0c0118; --bg-surface: #14052e; --bg-hover: #220a4a; --bg-active: #2e1062;
-  --accent: #ff71ce; --accent-fg: #1a0030;
-  --text-primary: #f3e9ff; --text-secondary: #bfa3e6; --text-muted: #a086cc;
-  --border: #3a1a72; --success: #05ffa1; --error: #ff6b8b; --warning: #fffb96;
-  --radius-sm: 0px; --radius: 0px; --radius-lg: 0px; --pill: 0px; --sheet-r: 0px; --pad: 10px;
-  --dot: rgba(1,205,254,.14); --board-size: 32px 32px;
-  --board: linear-gradient(var(--dot) 1px, transparent 1px), linear-gradient(90deg, var(--dot) 1px, transparent 1px);
-  --sheet-sh: 0 0 0 1px rgba(255,113,206,.3), 0 1px 0 rgba(255,113,206,.05), 0 2px 0 1px rgba(255,113,206,.035), 0 4px 0 2px rgba(255,113,206,.028), 0 6px 0 4px rgba(255,113,206,.02), 0 8px 0 6px rgba(255,113,206,.012);
-  --chrome-bg: #4a1579; --chrome-fg: #ffffff;
 }
 
 /* ── Paletas conocidas ───────────────────────────────────────────────── */
@@ -304,4 +180,242 @@
   --accent: #7aa2f7; --accent-fg: #16161e;
   --text-primary: #c0caf5; --text-secondary: #a9b1d6; --text-muted: #7a85b0;
   --border: #292e42; --success: #9ece6a; --error: #f7768e; --warning: #e0af68;
+}
+
+/* ── CRT: los 20 perfiles de cool-retro-term ──────────────────────────
+   Colores sacados de cada perfil (crt/data.js), subidos de contraste donde el
+   original no se leería como interfaz. Las letras y sus licencias, en
+   crt/fonts. size-adjust reduce las de 8x8, que son el doble de anchas. */
+@font-face { font-family: 'crt-TERMINESS_SCALED'; src: url('crt/fonts/terminess.woff'); size-adjust: 112%; font-display: swap; }
+@font-face { font-family: 'crt-BIGBLUE_TERMINAL_SCALED'; src: url('crt/fonts/bigblue.woff'); size-adjust: 92%; font-display: swap; }
+@font-face { font-family: 'crt-DEPARTURE_MONO_SCALED'; src: url('crt/fonts/departure.woff'); size-adjust: 94%; font-display: swap; }
+@font-face { font-family: 'crt-IBM_VGA_8x16'; src: url('crt/fonts/ibm-vga.ttf'); size-adjust: 100%; font-display: swap; }
+@font-face { font-family: 'crt-IBM_3278'; src: url('crt/fonts/ibm-3278.woff'); size-adjust: 108%; font-display: swap; }
+@font-face { font-family: 'crt-COMMODORE_PET_SCALED'; src: url('crt/fonts/pet-me.ttf'); size-adjust: 72%; font-display: swap; }
+@font-face { font-family: 'crt-COMMODORE_64_SCALED'; src: url('crt/fonts/pet-me-64.ttf'); size-adjust: 72%; font-display: swap; }
+@font-face { font-family: 'crt-APPLE_II_SCALED'; src: url('crt/fonts/print-char-21.ttf'); size-adjust: 76%; font-display: swap; }
+@font-face { font-family: 'crt-ATARI_400_SCALED'; src: url('crt/fonts/atari-classic.ttf'); size-adjust: 72%; font-display: swap; }
+@font-face { font-family: 'crt-HACK'; src: url('crt/fonts/hack.woff'); size-adjust: 94%; font-display: swap; }
+@font-face { font-family: 'crt-FIRA_CODE'; src: url('crt/fonts/fira-code.woff'); size-adjust: 94%; font-display: swap; }
+@font-face { font-family: 'crt-IOSEVKA'; src: url('crt/fonts/iosevka.woff'); size-adjust: 104%; font-display: swap; }
+@font-face { font-family: 'crt-JETBRAINS_MONO'; src: url('crt/fonts/jetbrains-mono.woff'); size-adjust: 94%; font-display: swap; }
+[data-theme="crt-default-amber"] {
+  color-scheme: dark;
+  --bg-base: #000000; --bg-surface: #0d0600; --bg-hover: #1c0e00; --bg-active: #2b1600;
+  --accent: #ff8100; --accent-fg: #000000;
+  --text-primary: #ff8100; --text-secondary: #c86805; --text-muted: #a45a0f;
+  --border: #472400; --success: #4fe07a; --error: #ff5a50; --warning: #ffc63a;
+  --font: 'crt-TERMINESS_SCALED', 'JetBrains Mono', monospace;
+  --font-display: var(--font); --font-mono: var(--font);
+  --dot: rgba(255,129,0,.07);
+  --sheet-sh: 0 0 0 1px var(--border), 0 0 0 4px rgba(255,129,0,.045), 0 0 0 8px rgba(255,129,0,.025);
+}
+[data-theme="crt-amber-monitor"] {
+  color-scheme: dark;
+  --bg-base: #0a0500; --bg-surface: #160e00; --bg-hover: #251800; --bg-active: #342200;
+  --accent: #ffb000; --accent-fg: #0a0500;
+  --text-primary: #ffb000; --text-secondary: #c98a00; --text-muted: #a26f00;
+  --border: #4f3500; --success: #4fe07a; --error: #ff5a50; --warning: #ffc63a;
+  --font: 'crt-TERMINESS_SCALED', 'JetBrains Mono', monospace;
+  --font-display: var(--font); --font-mono: var(--font);
+  --dot: rgba(255,176,0,.07);
+  --sheet-sh: 0 0 0 1px var(--border), 0 0 0 4px rgba(255,176,0,.045), 0 0 0 8px rgba(255,176,0,.025);
+}
+[data-theme="crt-green-phosphor"] {
+  color-scheme: dark;
+  --bg-base: #021407; --bg-surface: #05200d; --bg-hover: #082e14; --bg-active: #0b3c1b;
+  --accent: #39ff7a; --accent-fg: #021407;
+  --text-primary: #39ff7a; --text-secondary: #2dcb61; --text-muted: #24a64e;
+  --border: #115627; --success: #4fe07a; --error: #ff5a50; --warning: #ffc63a;
+  --font: 'crt-TERMINESS_SCALED', 'JetBrains Mono', monospace;
+  --font-display: var(--font); --font-mono: var(--font);
+  --dot: rgba(57,255,122,.07);
+  --sheet-sh: 0 0 0 1px var(--border), 0 0 0 4px rgba(57,255,122,.045), 0 0 0 8px rgba(57,255,122,.025);
+}
+[data-theme="crt-colour-television"] {
+  color-scheme: dark;
+  --bg-base: #050505; --bg-surface: #111111; --bg-hover: #1f1f1f; --bg-active: #2d2d2d;
+  --accent: #f2f2f2; --accent-fg: #050505;
+  --text-primary: #f2f2f2; --text-secondary: #bebebe; --text-muted: #989898;
+  --border: #474747; --success: #4fe07a; --error: #ff5a50; --warning: #ffc63a;
+  --font: 'crt-TERMINESS_SCALED', 'JetBrains Mono', monospace;
+  --font-display: var(--font); --font-mono: var(--font);
+  --dot: rgba(242,242,242,.07);
+  --sheet-sh: 0 0 0 1px var(--border), 0 0 0 4px rgba(242,242,242,.045), 0 0 0 8px rgba(242,242,242,.025);
+}
+[data-theme="crt-worn-television"] {
+  color-scheme: dark;
+  --bg-base: #0d0a08; --bg-surface: #19140e; --bg-hover: #282015; --bg-active: #362c1b;
+  --accent: #ffd27a; --accent-fg: #0d0a08;
+  --text-primary: #ffd27a; --text-secondary: #caa661; --text-muted: #a3864f;
+  --border: #514228; --success: #4fe07a; --error: #ff5a50; --warning: #ffc63a;
+  --font: 'crt-TERMINESS_SCALED', 'JetBrains Mono', monospace;
+  --font-display: var(--font); --font-mono: var(--font);
+  --dot: rgba(255,210,122,.07);
+  --sheet-sh: 0 0 0 1px var(--border), 0 0 0 4px rgba(255,210,122,.045), 0 0 0 8px rgba(255,210,122,.025);
+}
+[data-theme="crt-long-persistence"] {
+  color-scheme: dark;
+  --bg-base: #05070a; --bg-surface: #0b1116; --bg-hover: #121d25; --bg-active: #192a33;
+  --accent: #7dd3fc; --accent-fg: #05070a;
+  --text-primary: #7dd3fc; --text-secondary: #63a6c7; --text-muted: #4f85a0;
+  --border: #27404e; --success: #4fe07a; --error: #ff5a50; --warning: #ffc63a;
+  --font: 'crt-TERMINESS_SCALED', 'JetBrains Mono', monospace;
+  --font-display: var(--font); --font-mono: var(--font);
+  --dot: rgba(125,211,252,.07);
+  --sheet-sh: 0 0 0 1px var(--border), 0 0 0 4px rgba(125,211,252,.045), 0 0 0 8px rgba(125,211,252,.025);
+}
+[data-theme="crt-clean-lcd"] {
+  color-scheme: dark;
+  --bg-base: #101418; --bg-surface: #1a1e22; --bg-hover: #262a2f; --bg-active: #32363c;
+  --accent: #d8dee9; --accent-fg: #101418;
+  --text-primary: #d8dee9; --text-secondary: #acb2bb; --text-muted: #8c919a;
+  --border: #484d53; --success: #4fe07a; --error: #ff5a50; --warning: #ffc63a;
+  --font: 'crt-TERMINESS_SCALED', 'JetBrains Mono', monospace;
+  --font-display: var(--font); --font-mono: var(--font);
+  --dot: rgba(216,222,233,.07);
+  --sheet-sh: 0 0 0 1px var(--border), 0 0 0 4px rgba(216,222,233,.045), 0 0 0 8px rgba(216,222,233,.025);
+}
+[data-theme="crt-monochrome-green"] {
+  color-scheme: dark;
+  --bg-base: #000000; --bg-surface: #010a05; --bg-hover: #01160b; --bg-active: #022312;
+  --accent: #0ccc68; --accent-fg: #000000;
+  --text-primary: #0ccc68; --text-secondary: #099f51; --text-muted: #077e40;
+  --border: #03391d; --success: #4fe07a; --error: #ff5a50; --warning: #ffc63a;
+  --font: 'crt-DEPARTURE_MONO_SCALED', 'JetBrains Mono', monospace;
+  --font-display: var(--font); --font-mono: var(--font);
+  --dot: rgba(12,204,104,.07);
+  --sheet-sh: 0 0 0 1px var(--border), 0 0 0 4px rgba(12,204,104,.045), 0 0 0 8px rgba(12,204,104,.025);
+}
+[data-theme="crt-deep-blue"] {
+  color-scheme: dark;
+  --bg-base: #000000; --bg-surface: #06090d; --bg-hover: #0e141c; --bg-active: #161f2b;
+  --accent: #7fb4ff; --accent-fg: #000000;
+  --text-primary: #7fb4ff; --text-secondary: #638cc7; --text-muted: #4f709e;
+  --border: #243247; --success: #4fe07a; --error: #ff5a50; --warning: #ffc63a;
+  --font: 'crt-BIGBLUE_TERMINAL_SCALED', 'JetBrains Mono', monospace;
+  --font-display: var(--font); --font-mono: var(--font);
+  --dot: rgba(127,180,255,.07);
+  --sheet-sh: 0 0 0 1px var(--border), 0 0 0 4px rgba(127,180,255,.045), 0 0 0 8px rgba(127,180,255,.025);
+}
+[data-theme="crt-eight-bit"] {
+  color-scheme: dark;
+  --bg-base: #3b3b8f; --bg-surface: #404095; --bg-hover: #47479b; --bg-active: #4e4da2;
+  --accent: #b5b3ff; --accent-fg: #3b3b8f;
+  --text-primary: #eaeaff; --text-secondary: #c5c5e7; --text-muted: #a8a7d4;
+  --border: #5a59ae; --success: #4fe07a; --error: #ffa39d; --warning: #ffc63a;
+  --font: 'crt-COMMODORE_64_SCALED', 'JetBrains Mono', monospace;
+  --font-display: var(--font); --font-mono: var(--font);
+  --dot: rgba(181,179,255,.07);
+  --sheet-sh: 0 0 0 1px var(--border), 0 0 0 4px rgba(181,179,255,.045), 0 0 0 8px rgba(181,179,255,.025);
+}
+[data-theme="crt-seventy-seven"] {
+  color-scheme: dark;
+  --bg-base: #000000; --bg-surface: #0d0d0d; --bg-hover: #1c1c1c; --bg-active: #2b2b2b;
+  --accent: #ffffff; --accent-fg: #000000;
+  --text-primary: #ffffff; --text-secondary: #c7c7c7; --text-muted: #9e9e9e;
+  --border: #474747; --success: #4fe07a; --error: #ff5a50; --warning: #ffc63a;
+  --font: 'crt-COMMODORE_PET_SCALED', 'JetBrains Mono', monospace;
+  --font-display: var(--font); --font-mono: var(--font);
+  --dot: rgba(255,255,255,.07);
+  --sheet-sh: 0 0 0 1px var(--border), 0 0 0 4px rgba(255,255,255,.045), 0 0 0 8px rgba(255,255,255,.025);
+}
+[data-theme="crt-home-green"] {
+  color-scheme: dark;
+  --bg-base: #001100; --bg-surface: #041d05; --bg-hover: #082b0c; --bg-active: #0d3912;
+  --accent: #4dff6b; --accent-fg: #001100;
+  --text-primary: #4dff6b; --text-secondary: #3ccb53; --text-muted: #30a542;
+  --border: #16541e; --success: #4fe07a; --error: #ff5a50; --warning: #ffc63a;
+  --font: 'crt-APPLE_II_SCALED', 'JetBrains Mono', monospace;
+  --font-display: var(--font); --font-mono: var(--font);
+  --dot: rgba(77,255,107,.07);
+  --sheet-sh: 0 0 0 1px var(--border), 0 0 0 4px rgba(77,255,107,.045), 0 0 0 8px rgba(77,255,107,.025);
+}
+[data-theme="crt-den-blue"] {
+  color-scheme: dark;
+  --bg-base: #0f1f5a; --bg-surface: #152862; --bg-hover: #1d336c; --bg-active: #253e76;
+  --accent: #8ed6ff; --accent-fg: #0f1f5a;
+  --text-primary: #8ed6ff; --text-secondary: #72aedb; --text-muted: #5e90c0;
+  --border: #335288; --success: #4fe07a; --error: #ff5a50; --warning: #ffc63a;
+  --font: 'crt-ATARI_400_SCALED', 'JetBrains Mono', monospace;
+  --font-display: var(--font); --font-mono: var(--font);
+  --dot: rgba(142,214,255,.07);
+  --sheet-sh: 0 0 0 1px var(--border), 0 0 0 4px rgba(142,214,255,.045), 0 0 0 8px rgba(142,214,255,.025);
+}
+[data-theme="crt-vga"] {
+  color-scheme: dark;
+  --bg-base: #000000; --bg-surface: #0a0a0a; --bg-hover: #151515; --bg-active: #212121;
+  --accent: #c0c0c0; --accent-fg: #000000;
+  --text-primary: #c0c0c0; --text-secondary: #969696; --text-muted: #777777;
+  --border: #363636; --success: #4fe07a; --error: #ff5a50; --warning: #ffc63a;
+  --font: 'crt-IBM_VGA_8x16', 'JetBrains Mono', monospace;
+  --font-display: var(--font); --font-mono: var(--font);
+  --dot: rgba(192,192,192,.07);
+  --sheet-sh: 0 0 0 1px var(--border), 0 0 0 4px rgba(192,192,192,.045), 0 0 0 8px rgba(192,192,192,.025);
+}
+[data-theme="crt-office"] {
+  color-scheme: dark;
+  --bg-base: #000000; --bg-surface: #030d06; --bg-hover: #071c0d; --bg-active: #0a2b15;
+  --accent: #3cff7a; --accent-fg: #000000;
+  --text-primary: #3cff7a; --text-secondary: #2fc75f; --text-muted: #259e4c;
+  --border: #114722; --success: #4fe07a; --error: #ff5a50; --warning: #ffc63a;
+  --font: 'crt-IBM_3278', 'JetBrains Mono', monospace;
+  --font-display: var(--font); --font-mono: var(--font);
+  --dot: rgba(60,255,122,.07);
+  --sheet-sh: 0 0 0 1px var(--border), 0 0 0 4px rgba(60,255,122,.045), 0 0 0 8px rgba(60,255,122,.025);
+}
+[data-theme="crt-neon-cyan"] {
+  color-scheme: dark;
+  --bg-base: #001018; --bg-surface: #041c24; --bg-hover: #092931; --bg-active: #0e373f;
+  --accent: #52f7ff; --accent-fg: #001018;
+  --text-primary: #52f7ff; --text-secondary: #40c4cc; --text-muted: #339fa7;
+  --border: #175159; --success: #4fe07a; --error: #ff5a50; --warning: #ffc63a;
+  --font: 'crt-IOSEVKA', 'JetBrains Mono', monospace;
+  --font-display: var(--font); --font-mono: var(--font);
+  --dot: rgba(82,247,255,.07);
+  --sheet-sh: 0 0 0 1px var(--border), 0 0 0 4px rgba(82,247,255,.045), 0 0 0 8px rgba(82,247,255,.025);
+}
+[data-theme="crt-ghost-terminal"] {
+  color-scheme: dark;
+  --bg-base: #0b1014; --bg-surface: #13181d; --bg-hover: #1c2227; --bg-active: #252c31;
+  --accent: #a6b3c0; --accent-fg: #0b1014;
+  --text-primary: #a6b3c0; --text-secondary: #848f9a; --text-muted: #6b757f;
+  --border: #363e44; --success: #4fe07a; --error: #ff5a50; --warning: #ffc63a;
+  --font: 'crt-JETBRAINS_MONO', 'JetBrains Mono', monospace;
+  --font-display: var(--font); --font-mono: var(--font);
+  --dot: rgba(166,179,192,.07);
+  --sheet-sh: 0 0 0 1px var(--border), 0 0 0 4px rgba(166,179,192,.045), 0 0 0 8px rgba(166,179,192,.025);
+}
+[data-theme="crt-plasma"] {
+  color-scheme: dark;
+  --bg-base: #070014; --bg-surface: #13081e; --bg-hover: #221129; --bg-active: #311a35;
+  --accent: #ff9bd6; --accent-fg: #070014;
+  --text-primary: #ff9bd6; --text-secondary: #c879ab; --text-muted: #a1608c;
+  --border: #4c2b4a; --success: #4fe07a; --error: #ff5a50; --warning: #ffc63a;
+  --font: 'crt-FIRA_CODE', 'JetBrains Mono', monospace;
+  --font-display: var(--font); --font-mono: var(--font);
+  --dot: rgba(255,155,214,.07);
+  --sheet-sh: 0 0 0 1px var(--border), 0 0 0 4px rgba(255,155,214,.045), 0 0 0 8px rgba(255,155,214,.025);
+}
+[data-theme="crt-boring"] {
+  color-scheme: dark;
+  --bg-base: #000000; --bg-surface: #0d0d0d; --bg-hover: #1c1c1c; --bg-active: #2b2b2b;
+  --accent: #ffffff; --accent-fg: #000000;
+  --text-primary: #ffffff; --text-secondary: #c7c7c7; --text-muted: #9e9e9e;
+  --border: #474747; --success: #4fe07a; --error: #ff5a50; --warning: #ffc63a;
+  --font: 'crt-JETBRAINS_MONO', 'JetBrains Mono', monospace;
+  --font-display: var(--font); --font-mono: var(--font);
+  --dot: rgba(255,255,255,.07);
+  --sheet-sh: 0 0 0 1px var(--border), 0 0 0 4px rgba(255,255,255,.045), 0 0 0 8px rgba(255,255,255,.025);
+}
+[data-theme="crt-e-ink"] {
+  color-scheme: light;
+  --bg-base: #f2f2ec; --bg-surface: #e7e7e1; --bg-hover: #d9d9d4; --bg-active: #ccccc7;
+  --accent: #101010; --accent-fg: #f2f2ec;
+  --text-primary: #101010; --text-secondary: #424240; --text-muted: #666664;
+  --border: #b3b3ae; --success: #1c6b30; --error: #a81c10; --warning: #7a5200;
+  --font: 'crt-HACK', 'JetBrains Mono', monospace;
+  --font-display: var(--font); --font-mono: var(--font);
+  --dot: rgba(16,16,16,.07);
+  --sheet-sh: 0 0 0 1px var(--border), 0 0 0 4px rgba(16,16,16,.045), 0 0 0 8px rgba(16,16,16,.025);
 }

@@ -19,12 +19,13 @@ LANG_DIR = ROOT / "src" / "lang"
 ATTRS = ("title", "placeholder", "aria-label", "alt", "data-tip", "data-label", "data-placeholder")
 
 JS_FILES = [p for p in (ROOT / "src").glob("*.js") if p.name != "i18n.js"]
+JS_FILES += list((ROOT / "src" / "crt").glob("*.js"))
 JS_FILES += [p for p in (ROOT / "src-tauri" / "tools").rglob("*.js")]
 HTML_FILES = list((ROOT / "src").glob("*.html"))
 RUST_FILES = list((ROOT / "src-tauri" / "src").glob("*.rs"))
 JSON_FILES = list((ROOT / "src-tauri" / "tools").glob("*/tool.json"))
 # El vocabulario creativo del generador de escenas es contenido, no interfaz.
-SKIP = {"GeneradorEscenas/engine.js", "GeneradorEscenas/vocab-en.js"}
+SKIP = {"GeneradorEscenas/engine.js", "GeneradorEscenas/vocab-en.js", "crt/shaders.js", "crt/renderer.js", "crt/data.js"}
 
 
 def js_literals(src):

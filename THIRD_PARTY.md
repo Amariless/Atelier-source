@@ -1,9 +1,46 @@
 # Third-party material
 
-Atelier's own code is MIT licensed (see `LICENSE`). The following material comes
-from other projects and keeps its own license.
+Atelier's own code is licensed under the GNU General Public License, version 3 or
+later (see `LICENSE`). The following material comes from other projects and keeps
+its own license.
 
-## Fonts (SIL Open Font License 1.1)
+## CRT screen (the themes in the CRT family)
+
+cool-retro-term, Copyright (c) 2013-2021 Filippo Scognamiglio, GPL-3.0-or-later,
+https://github.com/Swordfish90/cool-retro-term. Modified: the shaders, the render
+passes, the theme values and the noise texture in `src/crt/` were ported to
+WebGL 2 and JavaScript (through Sonora) in December 2026; themes named after
+trademarks were renamed with descriptions.
+
+## CRT fonts
+
+In `src/crt/fonts/`, each with its license next to it.
+
+- Terminess, SIL OFL 1.1
+- BigBlue Terminal, by VileR, CC BY-SA 4.0 (subset)
+- Departure Mono, SIL OFL 1.1
+- 3270 font, BSD 3-Clause
+- Iosevka, SIL OFL 1.1
+- JetBrains Mono, SIL OFL 1.1
+- Fira Code, SIL OFL 1.1
+- Hack, MIT and Bitstream Vera
+- Px IBM VGA 8x16, by VileR (int10h.org), CC BY-SA 4.0 (unmodified)
+
+Four fonts are **not free software**, although their authors allow free
+redistribution. They are included unmodified, as separate data files that the GPL
+does not cover, and must stay unmodified:
+
+- Pet Me, by Kreative Korporation, Kreative Software Relay Fonts Free Use License 1.2f
+- Pet Me 64, by Kreative Korporation, same license
+- Print Char 21, by Kreative Korporation, same license
+- Atari Classic, by Mark Simonson: freeware that may be redistributed with its
+  documentation (`atari-classic.LICENSE.pdf`), and may not be sold or included
+  with software that is sold
+
+To build a version with only free material, delete those four: the themes that
+use them fall back to JetBrains Mono.
+
+## Interface fonts (SIL Open Font License 1.1)
 
 License texts are in `src/fonts/`.
 
@@ -11,13 +48,12 @@ License texts are in `src/fonts/`.
 - Hanken Grotesk, The Hanken Grotesk Project Authors
 - DM Mono, The DM Mono Project Authors
 - JetBrains Mono, The JetBrains Mono Project Authors
-- Orbitron, The Orbitron Project Authors
 
-## App icon (not covered by the MIT license)
+## App icon (not covered by the GPL)
 
 The application icon (`src-tauri/icons/`) comes from Flaticon and keeps its own
 terms under the Flaticon license. It is not part of
-the MIT grant in `LICENSE`; do not reuse it for another project without getting
+the GPL grant in `LICENSE`; do not reuse it for another project without getting
 it from the source under those terms.
 
 [Graphic design icons created by Magnific - Flaticon](https://www.flaticon.es/iconos-gratis/diseno-grafico)

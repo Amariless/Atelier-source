@@ -94,7 +94,7 @@ components:
 
 Atelier es una mesa de trabajo: una hoja limpia apoyada sobre un tablero con trama, con las herramientas a la vista y cada una con su propio color. La interfaz no es el centro; lo es el archivo que se está trabajando. Los controles son sobrios y táctiles, y el color aparece donde hay una acción posible o una herramienta activa, no como decoración.
 
-El carácter es tranquilo y seguro: mucho aire, pocos adornos y mensajes breves y directos. Lo lúdico vive en los temas (CRT, Game Boy, Y2K, vaporwave, Nord y más de veinte), que dentro de las herramientas cambian solo variables. BIOS, CRT, Game Boy, Y2K y Vaporwave son además pieles: cambian el marco de la ventana, los controles del kit, el cursor y la transición entre herramientas (`src/themes-live.css`). Por eso ningún componente puede fijar un color, un radio o una tipografía propios.
+El carácter es tranquilo y seguro: mucho aire, pocos adornos y mensajes breves y directos. Lo lúdico vive en los temas. La mayoría (Industrial, Monocromo, Nord y las demás paletas) solo cambian variables. Los veinte CRT añaden una pantalla de tubo dibujada con WebGL (`src/crt/`): un inicio propio en forma de menú, una capa sobre las herramientas, sonidos y el encendido al cambiar de herramienta. Por eso ningún componente puede fijar un color, un radio o una tipografía propios.
 
 Se rechaza el aspecto de panel corporativo (tarjetas idénticas en rejilla, degradados genéricos, "dashboard SaaS") y el de una página web metida en una ventana (héroes, secciones de marketing, scroll infinito). Es una aplicación de escritorio: densa, con atajos de teclado y nada que reste espacio al documento.
 
@@ -132,7 +132,7 @@ Una paleta neutra y fría con un único acento cálido que cambia según la herr
 
 **Display Font:** Bricolage Grotesque (con Hanken Grotesk de respaldo): títulos de herramienta y de panel, con peso 800.
 **Body Font:** Hanken Grotesk: controles, listas y texto corrido.
-**Label/Mono Font:** DM Mono (con JetBrains Mono de respaldo): rutas, cifras, atajos y salida de programas externos. Orbitron solo en el tema que la pide.
+**Label/Mono Font:** DM Mono (con JetBrains Mono de respaldo): rutas, cifras, atajos y salida de programas externos. Los temas CRT traen su propia letra para toda la interfaz (`src/crt/fonts/`).
 
 La interfaz es compacta: la base escala con `clamp(14px, 1.05vw, 17px)` y los controles van en 12.5px. La jerarquía se construye con el peso (500, 700, 800) más que con el tamaño.
 
@@ -162,7 +162,7 @@ Plano con capas tonales. La profundidad la dan tres superficies (tablero, hoja, 
 
 ## Shapes
 
-Esquinas redondeadas de tres tamaños: 4px para detalles, 8px para controles, 12px para paneles y hoja; las píldoras (buscador, interruptores, barras) usan 99px. Los temas retro (Industrial, BIOS, CRT, Game Boy) reducen todo a 1 a 3px por medio de variables; los componentes no lo saben.
+Esquinas redondeadas de tres tamaños: 4px para detalles, 8px para controles, 12px para paneles y hoja; las píldoras (buscador, interruptores, barras) usan 99px. Los temas Industrial y Monocromo reducen todo a 1 a 3px por medio de variables; los componentes no lo saben.
 
 Los bordes son siempre de 1px en el color de línea; el realce lo da el acento mezclado (`color-mix`) y no un borde más grueso.
 

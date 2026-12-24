@@ -81,6 +81,7 @@ html .wl .wl-skip:hover { color: var(--text-primary); background: var(--bg-hover
 .wl-theme:active { transform: translateY(1px); }
 .wl-theme[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .wl-sw { position: relative; display: block; height: 46px; background: var(--bg-base); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+img.wl-sw { width: 100%; height: auto; aspect-ratio: 8 / 5; object-fit: cover; }
 .wl-sw .a { position: absolute; inset: 6px; background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .wl-sw .b { position: absolute; left: 11px; top: 11px; width: 38%; height: 6px; border-radius: var(--pill); background: var(--accent); }
 .wl-sw .c { position: absolute; left: 11px; top: 22px; width: 62%; height: 4px; border-radius: var(--pill); background: var(--text-secondary); }
