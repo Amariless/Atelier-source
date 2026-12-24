@@ -77,7 +77,13 @@ if command -v dpkg >/dev/null 2>&1; then
 fi
 
 OUT="$WORK/nuevo.AppImage"
-ARCH=x86_64 "$TOOL" --runtime-file "$RUNTIME" "$EXTRACTED" "$OUT" >/dev/null 2>&1
+# Al extraer, las carpetas quedan solo para su dueño: el appimagetool reciente se niega a empaquetarlas (y otra
+# cuenta del equipo no podría abrir el programa).
+chmod -R a+rX "$EXTRACTED"
+if ! ARCH=x86_64 "$TOOL" --runtime-file "$RUNTIME" "$EXTRACTED" "$OUT" >"$WORK/appimagetool.log" 2>&1; then
+  tail -30 "$WORK/appimagetool.log" >&2
+  echo "ERROR: appimagetool no pudo volver a armar el AppImage" >&2; exit 1
+fi
 chmod +x "$OUT"
 
 # Comprobación: el resultado NO debe llevar libwayland-client y debe seguir siendo un AppImage.
