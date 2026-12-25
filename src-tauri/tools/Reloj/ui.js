@@ -1007,8 +1007,11 @@ const RelojRenderer = {
             this._setPhaseLabel(phaseText, phaseCls);
         }
         this._updateFocusMode();
+        // Se cuenta contra la hora de fin: los tics no llegan con el equipo
+        // suspendido y se espacian con la ventana oculta.
+        const endAt = Date.now() + _seconds * 1000;
         _interval = setInterval(() => {
-            _seconds--;
+            _seconds = Math.max(0, Math.round((endAt - Date.now()) / 1000));
             const d = q("#pomo-display");
             if (d) d.textContent = fmt(_seconds);
             this._updateBar(_seconds, _totalSeconds);
@@ -1142,8 +1145,9 @@ const RelojRenderer = {
 
   _startNegCount(displayEl) {
     _negSeconds = 0;
+    const since = Date.now();
     _negInterval = setInterval(() => {
-        _negSeconds++;
+        _negSeconds = Math.round((Date.now() - since) / 1000);
         if (displayEl) {
             displayEl.textContent = "-" + fmt(_negSeconds);
             displayEl.className   = "pomo-display alert";
