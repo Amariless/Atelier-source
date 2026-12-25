@@ -658,6 +658,9 @@ fn write_mp3_tags(path: &Path, updates: &TagUpdates) -> Result<(), String> {
 // verdad -- si algo sale mal a mitad de camino (error o panic), lo único
 // que queda a medio escribir es el .tmp, nunca la canción de verdad.
 fn write_mp3_tag_atomic(path: &Path, tag: &id3::Tag) -> Result<(), String> {
+    // En un enlace se edita el destino; renombrar encima lo convertiría en copia.
+    let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let path = real.as_path();
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("mp3");
     let tmp_path = path.with_extension(format!("{ext}.atelier-tmp"));
     std::fs::copy(path, &tmp_path)
@@ -3987,3 +3990,26 @@ mod swap_tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+#[cfg(all(test, unix))]
+mod symlink_tests {
+    use super::*;
+
+    #[test]
+    fn tagging_a_linked_song_keeps_the_link() {
+        let dir = std::env::temp_dir().join(format!("atelier-link-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (real, link) = (dir.join("real.mp3"), dir.join("enlace.mp3"));
+        std::fs::write(&real, [0u8; 512]).unwrap();
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        write_song_tags(&link, &TagUpdates { title: Some("Nuevo".into()), ..Default::default() }).unwrap();
+        let linked = std::fs::symlink_metadata(&link).unwrap().is_symlink();
+        use id3::TagLike;
+        let title = id3::Tag::read_from_path(&real).ok().and_then(|t| t.title().map(str::to_string));
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(linked);
+        assert_eq!(title.as_deref(), Some("Nuevo"));
+    }
+}
+
