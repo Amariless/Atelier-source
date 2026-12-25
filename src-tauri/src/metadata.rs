@@ -4036,7 +4036,7 @@ mod undo_tests {
         tag.set_artist("Autora");
         tag.write_to_path(&song, id3::Version::Id3v24).unwrap();
 
-        snapshot_tags(&dir, &[song.clone()], |_, _| {});
+        snapshot_tags(&dir, std::slice::from_ref(&song), |_, _| {});
         write_song_tags(&song, &TagUpdates { title: Some("Cambiado".into()), ..Default::default() }).unwrap();
         tauri::async_runtime::block_on(md_undo_last_update(dir.to_string_lossy().to_string())).unwrap();
 

@@ -2705,6 +2705,7 @@
   "Nombre de archivo inválido (¿faltan artista/título?)": "Nome file non valido (mancano artista/titolo?)",
   "No se encontró ninguna fuente en línea para esta canción.": "Nessuna fonte online trovata per questo brano.",
   "La descarga no produjo un archivo .mp3": "Il download non ha prodotto un file .mp3",
+  "La descarga no produjo ningún archivo": "Il download non ha prodotto alcun file",
   "No se pudo renombrar el archivo descargado: {s1}": "Impossibile rinominare il file scaricato: {s1}",
   "No se pudo eliminar el archivo anterior: {s1}": "Impossibile eliminare il file precedente: {s1}",
   "No se encontró nada para \"{s1}\" -- puede ser un problema de red pasajero con YouTube, prueba de nuevo en un momento.": "Nessun risultato per \"{s1}\" -- può essere un problema di rete passeggero con YouTube, riprova tra un momento.",
