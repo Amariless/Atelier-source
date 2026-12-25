@@ -1045,12 +1045,12 @@ mod tests {
         };
         let dir = folder("enorme");
         let file = dir.join("video.mkv");
-        std::fs::File::create(&file).unwrap().set_len(1 << 30).unwrap();
+        std::fs::File::create(&file).unwrap().set_len(1 << 29).unwrap();
         let before = peak();
         assert!(hash_file(&file).is_some());
         let grew = peak() - before;
         std::fs::remove_dir_all(&dir).unwrap();
-        assert!(grew < 400_000, "{grew} kB");
+        assert!(grew < 300_000, "{grew} kB");
     }
 
     #[test]
