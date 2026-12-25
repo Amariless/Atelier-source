@@ -1742,7 +1742,6 @@ function doDownloadSingle(cardIdx, onSettled) {
         sourceAbr: entry.source_abr ?? null,
         sourceCodec: entry.source_codec ?? null,
         customFolder: downloadTarget() || null,
-        keepExisting: S.directDownload,
         artist: entry.channel || null,
         thumbnailUrl: entry.thumbnail_url || null,
         token,
@@ -1889,7 +1888,6 @@ function doDownloadPlaylist() {
         tracks: S.tracks,
         indices: [...S.selected],
         customFolder: downloadTarget() || null,
-        keepExisting: S.directDownload,
     }).then(() => {
         S.downloading = false;
         S._plIdxToSingle = null;

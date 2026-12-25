@@ -368,8 +368,16 @@ fn clean_url(url: &str) -> String {
     url.trim_end_matches(|c| c == '?' || c == '&').to_string()
 }
 
+/// Los sistemas de archivos admiten 255 bytes: se deja margen para la marca
+/// temporal, el sufijo « (2)» y la extensión.
+const MAX_STEM_BYTES: usize = 180;
+
 fn sanitize_filename(name: &str) -> String {
-    WIN_INVALID.replace_all(name.trim(), "").trim().to_string()
+    let mut clean = WIN_INVALID.replace_all(name.trim(), "").trim().to_string();
+    let mut end = clean.len().min(MAX_STEM_BYTES);
+    while !clean.is_char_boundary(end) { end -= 1; }
+    clean.truncate(end);
+    clean.trim_end().to_string()
 }
 
 fn tail_chars(s: &str, n: usize) -> String {
@@ -1319,21 +1327,16 @@ mod library_tests {
         let dir = std::env::temp_dir().join(format!("atelier-recover-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        // Un mp3 cortado por el cierre: se borra, con sus restos.
-        std::fs::write(dir.join("Queen - Bohemian Rhapsody.mp3"), vec![0u8; 3000]).unwrap();
-        std::fs::write(dir.join("Queen - Bohemian Rhapsody.webm"), b"x").unwrap();
-        // Solo restos, sin archivo final.
-        std::fs::write(dir.join("Eagles - Hotel California.webm.part"), b"x").unwrap();
+        // Los temporales de la descarga cortada se borran.
+        std::fs::write(dir.join("Queen - Bohemian Rhapsody.atelier-1.mp3"), b"x").unwrap();
+        std::fs::write(dir.join("Queen - Bohemian Rhapsody.atelier-1.webm"), b"x").unwrap();
         // Otra canción que no estaba en curso: no se toca.
-        std::fs::write(dir.join("Coldplay - Yellow.webm"), b"x").unwrap();
+        std::fs::write(dir.join("Coldplay - Yellow.atelier-2.webm"), b"x").unwrap();
         let a = recover_one(&dir, &RecoverItem { title: "Queen - Bohemian Rhapsody".into(), duration: 355 });
-        assert_eq!(a.state, "damaged");
-        assert!(!dir.join("Queen - Bohemian Rhapsody.mp3").exists() && !dir.join("Queen - Bohemian Rhapsody.webm").exists());
-        let b = recover_one(&dir, &RecoverItem { title: "Eagles - Hotel California".into(), duration: 391 });
-        assert_eq!(b.state, "missing");
-        assert!(!dir.join("Eagles - Hotel California.webm.part").exists());
-        assert!(dir.join("Coldplay - Yellow.webm").exists());
-        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(a.state, "missing");
+        let left: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name()).collect();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(left, ["Coldplay - Yellow.atelier-2.webm"]);
     }
 
     #[test]
@@ -2197,6 +2200,59 @@ async fn fetch_thumbnail_as_cover(url: &str) -> Option<crate::metadata::CoverInp
     })
 }
 
+/// Marca de los archivos que todavía se están bajando: el nombre definitivo
+/// solo aparece cuando el archivo está entero.
+const TEMP_TAG: &str = ".atelier-";
+
+/// Borra lo que quede de descargas sin terminar de `safe`. Dice si había algo.
+fn remove_temp_files(dir: &Path, safe: &str) -> bool {
+    let prefix = format!("{safe}{TEMP_TAG}");
+    let Ok(rd) = std::fs::read_dir(dir) else { return false };
+    let mut found = false;
+    for e in rd.flatten() {
+        if e.file_name().to_string_lossy().starts_with(&prefix) {
+            found = true;
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+    found
+}
+
+/// Se limpia al soltarse: descarga fallida, cancelada o ya renombrada.
+struct TempFiles(PathBuf, String);
+impl Drop for TempFiles {
+    fn drop(&mut self) {
+        remove_files_with_stem(&self.0, &self.1);
+    }
+}
+
+/// Da al archivo terminado su nombre, sin pisar nunca otro que ya exista.
+fn publish(temp: &Path, dir: &Path, safe: &str, ext: &str) -> Result<PathBuf, String> {
+    static NAMING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = NAMING.lock().map_err(|e| e.to_string())?;
+    let mut dest = dir.join(format!("{safe}.{ext}"));
+    let mut n = 2;
+    while dest.exists() {
+        dest = dir.join(format!("{safe} ({n}).{ext}"));
+        n += 1;
+    }
+    std::fs::rename(temp, &dest).map_err(|e| format!("No se pudo guardar {}: {e}", dest.display()))?;
+    Ok(dest)
+}
+
+/// El archivo que dejó yt-dlp: con vídeo, una fuente de un solo flujo puede no
+/// venir en mp4.
+fn produced_file(dir: &Path, stem: &str, ext: &str) -> Option<PathBuf> {
+    let wanted = dir.join(format!("{stem}.{ext}"));
+    if wanted.is_file() {
+        return Some(wanted);
+    }
+    std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path()).find(|p| {
+        p.file_stem().is_some_and(|s| s.to_str() == Some(stem))
+            && !p.extension().is_some_and(|e| e == "part" || e == "ytdl")
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn download_one(
     progress: Option<&ProgressCtx<'_>>,
@@ -2208,37 +2264,27 @@ async fn download_one(
     artist: &str,
     thumbnail_url: Option<&str>,
     format: &str,
-    keep_existing: bool,
 ) -> Result<Option<String>, String> {
-    let mut safe = sanitize_filename(title);
-    // Descarga directa a la carpeta de música: si ya hay un archivo con ese
-    // nombre se conserva y el nuevo recibe un sufijo.
-    if keep_existing && !safe.is_empty() {
-        let ext = if format == "mp4" { "mp4" } else { audio_format_flag(format) };
-        if downloads.join(format!("{safe}.{ext}")).exists() {
-            let base = safe.clone();
-            let mut n = 2;
-            while downloads.join(format!("{base} ({n}).{ext}")).exists() { n += 1; }
-            safe = format!("{base} ({n})");
-        }
+    let safe = sanitize_filename(title);
+    if safe.is_empty() {
+        let tpl = downloads.join("%(title)s.%(ext)s");
+        run_download(progress, url, quality, source, &tpl, format).await?;
+        return Ok(None);
     }
-    let tpl = if !safe.is_empty() {
-        downloads.join(format!("{safe}.%(ext)s"))
-    } else {
-        downloads.join("%(title)s.%(ext)s")
-    };
+    let ext = if format == "mp4" { "mp4" } else { audio_format_flag(format) };
+    let stem = format!("{safe}{TEMP_TAG}{}", temp_suffix());
+    let _leftovers = TempFiles(downloads.to_path_buf(), stem.clone());
+    // «%» es especial en las plantillas de yt-dlp.
+    let tpl = downloads.join(format!("{}.%(ext)s", stem.replace('%', "%%")));
     run_download(progress, url, quality, source, &tpl, format).await?;
-    if !safe.is_empty() {
-        let ext = if format == "mp4" { "mp4" } else { audio_format_flag(format) };
-        let final_path = downloads.join(format!("{safe}.{ext}"));
-        // Las etiquetas solo aplican al audio.
-        if format != "mp4" {
-            embed_basic_tags(&final_path, artist, title, thumbnail_url).await;
-        }
-        Ok(Some(final_path.to_string_lossy().to_string()))
-    } else {
-        Ok(None)
+    let temp = produced_file(downloads, &stem, ext).ok_or("La descarga no produjo ningún archivo")?;
+    // Las etiquetas solo aplican al audio.
+    if format != "mp4" {
+        embed_basic_tags(&temp, artist, title, thumbnail_url).await;
     }
+    let ext = temp.extension().and_then(|e| e.to_str()).unwrap_or(ext).to_string();
+    let saved = publish(&temp, downloads, &safe, &ext)?;
+    Ok(Some(saved.to_string_lossy().to_string()))
 }
 
 /// Lo que ya se sondeó de la fuente al analizar el enlace, si llegó.
@@ -2269,26 +2315,16 @@ pub async fn dl_download(
     thumbnail_url: Option<String>,
     token: Option<String>,
     format: Option<String>,
-    keep_existing: Option<bool>,
     source_codec: Option<String>,
 ) -> Result<String, String> {
     // Las playlists comparten una sola clave; cada descarga suelta usa su token.
+    // Lo que quede a medias al cancelar lo borra cada descarga al soltarse.
     let key = if tracks.is_empty() { token.clone().unwrap_or_default() } else { "playlist".to_string() };
-    let dir = resolve_downloads_dir(&custom_folder)?;
-    let titles: Vec<String> = if tracks.is_empty() {
-        vec![title_clean.clone()]
-    } else {
-        tracks.iter().map(|t| if t.title.is_empty() { t.title_raw.clone() } else { t.title.clone() }).collect()
-    };
-    let res = run_job(
+    run_job(
         format!("dl:{key}"),
-        download_inner(app, url, quality, title_clean, tracks, indices, known_source(source_abr, source_codec), custom_folder, artist, thumbnail_url, token, format, keep_existing),
+        download_inner(app, url, quality, title_clean, tracks, indices, known_source(source_abr, source_codec), custom_folder, artist, thumbnail_url, token, format),
     )
-    .await;
-    if matches!(&res, Err(e) if e == "Cancelado") {
-        titles.iter().for_each(|t| remove_partial_files(&dir, t));
-    }
-    res
+    .await
 }
 
 /// Artista para las etiquetas de una pista de lista: el del título si lo trae.
@@ -2296,8 +2332,6 @@ fn artist_of<'a>(title: &'a str, channel: &'a str) -> &'a str {
     title.split_once(" - ").map_or(channel, |(a, _)| a.trim())
 }
 
-/// Borra lo que yt-dlp deja a medias al cancelar (`.part`, `.ytdl`, fragmentos)
-/// de un título concreto; nunca toca archivos terminados.
 #[derive(Deserialize)]
 pub struct RecoverItem {
     pub title: String,
@@ -2307,14 +2341,14 @@ pub struct RecoverItem {
 
 #[derive(Serialize)]
 pub struct Recovered {
-    /// "ok" (archivo entero), "damaged" (había uno incompleto: ya se quitó) o "missing".
+    /// "ok" (archivo entero) o "missing" (hay que volver a bajarlo).
     pub state: &'static str,
     pub path: Option<String>,
 }
 
-/// Revisa las canciones que estaban bajándose cuando se cerró la app: si el
-/// archivo final está entero lo da por bueno; si quedó a medias lo borra, junto
-/// con los restos de la descarga, para que se vuelva a bajar.
+/// Revisa las canciones que estaban bajándose cuando se cerró la app: borra los
+/// temporales y da por buena la que ya tenga su archivo entero. Nunca borra un
+/// archivo con nombre definitivo, que puede ser uno que ya estaba.
 #[tauri::command]
 pub async fn lib_recover(folder: String, items: Vec<RecoverItem>) -> Result<Vec<Recovered>, String> {
     let dir = PathBuf::from(folder.trim());
@@ -2328,49 +2362,18 @@ pub async fn lib_recover(folder: String, items: Vec<RecoverItem>) -> Result<Vec<
 fn recover_one(dir: &Path, it: &RecoverItem) -> Recovered {
     let safe = sanitize_filename(&it.title);
     let none = Recovered { state: "missing", path: None };
-    if safe.is_empty() { return none; }
-    let mut found = None;
-    for ext in ["mp3", "m4a", "opus"] {
-        let p = dir.join(format!("{safe}.{ext}"));
-        if p.is_file() { found = Some(p); break; }
-    }
-    // Restos de la descarga y de la conversión de esta canción.
-    let leftovers = |keep: Option<&Path>| {
-        let Ok(rd) = std::fs::read_dir(dir) else { return };
-        for e in rd.flatten() {
-            let name = e.file_name().to_string_lossy().to_string();
-            let Some(rest) = name.strip_prefix(&format!("{safe}.")) else { continue };
-            let temp = ["webm", "part", "ytdl", "temp", "opus.part"].iter().any(|x| rest == *x || rest.starts_with(&format!("{x}.")) || rest.contains(".part-Frag") || rest.contains(".temp."));
-            if temp && keep.map_or(true, |k| e.path() != k) { let _ = std::fs::remove_file(e.path()); }
-        }
-    };
-    let Some(path) = found else { leftovers(None); return none; };
+    if safe.is_empty() || remove_temp_files(dir, &safe) { return none; }
+    let Some(path) = ["mp3", "m4a", "opus"].iter()
+        .map(|ext| dir.join(format!("{safe}.{ext}")))
+        .find(|p| p.is_file())
+    else { return none };
     let (_, _, secs) = crate::metadata::read_song_full(&path);
     let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
     let secs = secs.unwrap_or(0);
     // Entera: se lee, dura algo y no mucho menos de lo esperado.
     let whole = size > 50_000 && secs >= 10 && (it.duration == 0 || secs as f64 >= it.duration as f64 * 0.6);
-    if whole {
-        leftovers(None);
-        Recovered { state: "ok", path: Some(path.to_string_lossy().into_owned()) }
-    } else {
-        let _ = std::fs::remove_file(&path);
-        leftovers(None);
-        Recovered { state: "damaged", path: None }
-    }
-}
-
-fn remove_partial_files(dir: &Path, title: &str) {
-    let safe = sanitize_filename(title);
-    if safe.is_empty() { return; }
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
-    for e in rd.flatten() {
-        let name = e.file_name().to_string_lossy().to_string();
-        let partial = name.ends_with(".part") || name.ends_with(".ytdl") || name.contains(".part-Frag") || name.contains(".temp.");
-        if partial && name.starts_with(&format!("{safe}.")) {
-            let _ = std::fs::remove_file(e.path());
-        }
-    }
+    if !whole { return none; }
+    Recovered { state: "ok", path: Some(path.to_string_lossy().into_owned()) }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2387,8 +2390,6 @@ async fn download_inner(
     thumbnail_url: Option<String>,
     token: Option<String>,
     format: Option<String>,
-    // Modo "directo a la carpeta de música": nunca pisa un archivo existente.
-    keep_existing: Option<bool>,
 ) -> Result<String, String> {
     let downloads = resolve_downloads_dir(&custom_folder)?;
     std::fs::create_dir_all(&downloads).map_err(|e| e.to_string())?;
@@ -2401,7 +2402,7 @@ async fn download_inner(
         let ctx = ProgressCtx { app: &app, idx: 0, token: &tok, title: &title_clean, current: 0, total: 1 };
         match download_one(
             Some(&ctx), &downloads, &clean_url(&url), &quality, &title_clean, source,
-            &artist, thumbnail_url.as_deref(), &format, keep_existing.unwrap_or(false),
+            &artist, thumbnail_url.as_deref(), &format,
         ).await {
             Ok(final_path) => {
                 emit_progress_tok(&app, 0, &tok, &title_clean, "done", 1, 1, final_path.clone(), None, None, None, Some(url.clone()));
@@ -2433,7 +2434,6 @@ async fn download_inner(
             let url2 = url.clone();
             let done2 = done_counter.clone();
             let format2 = format.clone();
-            let keep2 = keep_existing.unwrap_or(false);
 
             set.spawn(async move {
                 let _permit = permit;
@@ -2453,7 +2453,7 @@ async fn download_inner(
                 let ctx = ProgressCtx { app: &app2, idx: track.idx, token: "", title: &t_title, current: current_now, total };
                 match download_one(
                     Some(&ctx), &downloads2, &t_url, &quality2, &t_title, t_source,
-                    artist_of(&t_title, &track.channel), None, &format2, keep2,
+                    artist_of(&t_title, &track.channel), None, &format2,
                 ).await {
                     Ok(final_path) => {
                         let n = done2.fetch_add(1, Ordering::SeqCst) + 1;
@@ -2577,14 +2577,8 @@ pub fn dl_move_file(file_path: String) -> Result<String, String> {
         counter += 1;
     }
 
-    match std::fs::rename(&src, &dest) {
-        Ok(()) => Ok(dest.to_string_lossy().to_string()),
-        Err(_) => {
-            std::fs::copy(&src, &dest).map_err(|e| format!("No se pudo copiar: {e}"))?;
-            std::fs::remove_file(&src).map_err(|e| format!("No se pudo borrar el original: {e}"))?;
-            Ok(dest.to_string_lossy().to_string())
-        }
-    }
+    move_file_any(&src, &dest)?;
+    Ok(dest.to_string_lossy().to_string())
 }
 
 /// Papelera propia de Atelier: el archivo no se borra, se aparta en una carpeta
@@ -2595,19 +2589,29 @@ fn app_trash_dir() -> PathBuf {
     ytdlp_data_dir().join("papelera")
 }
 
+/// La antigüedad se cuenta desde que se borró (va al principio del nombre): la
+/// fecha del archivo es la de cuando se creó y sigue igual al moverlo.
 fn purge_old_trash(dir: &Path) {
     let limit = std::time::Duration::from_secs(7 * 24 * 3600);
     let Ok(rd) = std::fs::read_dir(dir) else { return };
     for e in rd.flatten() {
-        let old = e.metadata().and_then(|m| m.modified()).ok()
-            .and_then(|t| t.elapsed().ok()).map(|d| d > limit).unwrap_or(false);
-        if old { let _ = std::fs::remove_file(e.path()); }
+        let name = e.file_name().to_string_lossy().to_string();
+        let deleted = name.split_once('-')
+            .and_then(|(hex, _)| u128::from_str_radix(hex, 16).ok())
+            .and_then(|nanos| u64::try_from(nanos).ok())
+            .map(|nanos| std::time::UNIX_EPOCH + std::time::Duration::from_nanos(nanos));
+        let Some(deleted) = deleted else { continue };
+        if deleted.elapsed().is_ok_and(|age| age > limit) { let _ = std::fs::remove_file(e.path()); }
     }
 }
 
 fn move_file_any(src: &Path, dest: &Path) -> Result<(), String> {
     if std::fs::rename(src, dest).is_ok() { return Ok(()); }
-    std::fs::copy(src, dest).map_err(|e| format!("No se pudo mover: {e}"))?;
+    if let Err(e) = std::fs::copy(src, dest) {
+        // Con el disco lleno quedaría una copia a medias con el nombre bueno.
+        let _ = std::fs::remove_file(dest);
+        return Err(format!("No se pudo mover: {e}"));
+    }
     std::fs::remove_file(src).map_err(|e| format!("No se pudo quitar el original: {e}"))
 }
 
@@ -3094,3 +3098,110 @@ mod ffmpeg_tests {
         assert!(result.is_err() && !installed);
     }
 }
+
+#[cfg(test)]
+mod safety_tests {
+    use super::*;
+
+    fn folder(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("atelier-safe-{tag}-{}", temp_suffix()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn recovery_never_deletes_a_song_that_was_already_there() {
+        let dir = folder("recover");
+        std::fs::write(dir.join("A - B.mp3"), b"mi version corta").unwrap();
+        std::fs::write(dir.join("A - B.webm"), b"mi video").unwrap();
+        recover_one(&dir, &RecoverItem { title: "A - B".into(), duration: 200 });
+        let kept = (dir.join("A - B.mp3").exists(), dir.join("A - B.webm").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(kept, (true, true));
+    }
+
+    #[test]
+    fn the_trash_keeps_old_files_for_a_week_from_when_they_were_deleted() {
+        let dir = folder("trash");
+        let file = dir.join(format!("{}-vieja.mp3", temp_suffix()));
+        std::fs::write(&file, b"x").unwrap();
+        let long_ago = std::time::SystemTime::now() - Duration::from_secs(90 * 24 * 3600);
+        std::fs::File::options().write(true).open(&file).unwrap().set_modified(long_ago).unwrap();
+        purge_old_trash(&dir);
+        let kept = file.exists();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(kept);
+    }
+
+    // /proc/self/mem se deja abrir pero no leer: la copia falla a medio camino.
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_failed_move_leaves_no_half_file() {
+        let dir = folder("move");
+        let dest = dir.join("cancion.mp3");
+        let failed = move_file_any(Path::new("/proc/self/mem"), &dest).is_err();
+        let left = dest.exists();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(failed && !left);
+    }
+
+    // Recorrido completo con un yt-dlp de mentira. Cambia PATH, así que se corre
+    // solo: `cargo test fake_ytdlp -- --ignored`.
+    #[test]
+    #[ignore]
+    #[cfg(unix)]
+    fn fake_ytdlp_never_leaves_or_overwrites_a_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let bin = folder("bin");
+        let script = bin.join("yt-dlp");
+        // La dirección decide lo que pasa: «ok», «slow» (se cancela) o «full».
+        std::fs::write(&script, r#"#!/bin/sh
+for a; do [ "$a" = --version ] && { echo 2099.01.01; exit 0; }; [ "$prev" = --output ] && out=$a; prev=$a; url=$a; done
+base=$(printf '%s' "$out" | sed 's/\.%(ext)s$//; s/%%/%/g')
+printf partial > "$base.webm"
+case $url in
+  ok) printf nueva > "$base.mp3"; rm "$base.webm" ;;
+  slow) printf half > "$base.mp3"; sleep 30 ;;
+  full) printf half > "$base.mp3"; echo 'ERROR: No space left on device' >&2; exit 1 ;;
+esac
+"#).unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::env::set_var("PATH", format!("{}:{}", bin.display(), std::env::var("PATH").unwrap()));
+        let dir = folder("dl");
+        let list = |dir: &Path| {
+            let mut n: Vec<String> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+            n.sort();
+            n
+        };
+        let get = |url: &'static str, dir: PathBuf| async move {
+            download_one(None, &dir, url, "0", "A - 100% B", None, "", None, "mp3").await
+        };
+        tauri::async_runtime::block_on(async {
+            let job = tokio::spawn(get("slow", dir.clone()));
+            tokio::time::sleep(Duration::from_millis(1500)).await;
+            job.abort();
+            let _ = job.await;
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            assert!(list(&dir).is_empty(), "al cancelar quedó {:?}", list(&dir));
+
+            assert!(get("full", dir.clone()).await.is_err());
+            assert!(list(&dir).is_empty(), "al fallar quedó {:?}", list(&dir));
+
+            std::fs::write(dir.join("A - 100% B.mp3"), b"mia").unwrap();
+            for _ in 0..2 {
+                get("ok", dir.clone()).await.unwrap().unwrap();
+            }
+            assert_eq!(std::fs::read(dir.join("A - 100% B.mp3")).unwrap(), b"mia");
+            assert_eq!(list(&dir), ["A - 100% B (2).mp3", "A - 100% B (3).mp3", "A - 100% B.mp3"]);
+        });
+        std::fs::remove_dir_all(&dir).unwrap();
+        std::fs::remove_dir_all(&bin).unwrap();
+    }
+
+    #[test]
+    fn very_long_titles_still_fit_in_a_file_name() {
+        let name = sanitize_filename(&"曲".repeat(200));
+        assert!(name.len() <= 180 && !name.is_empty(), "{}", name.len());
+    }
+}
+

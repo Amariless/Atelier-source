@@ -311,7 +311,7 @@ async function download(k) {
         path = await invoke("dl_download", {
             url: s.url, quality: job.quality, titleClean: nameOf(s), tracks: [], indices: null, sourceAbr: null,
             customFolder: job.folder, artist: s.artist, thumbnailUrl: null, token,
-            format: job.format, keepExisting: true,
+            format: job.format,
         });
     } finally { tokens.delete(token); delete s.pct; }
     s.path = path;
