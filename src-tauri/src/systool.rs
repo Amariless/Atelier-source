@@ -3342,7 +3342,7 @@ fn scheduled_poweroff(kind: &str, usec: u64) -> Option<u64> {
 /// Windows y macOS no dicen qué apagado hay pendiente: se recuerda la hora en un
 /// archivo, que deja de valer si el equipo arrancó después de escribirlo.
 #[cfg(not(target_os = "linux"))]
-fn shutdown_note(app: &AppHandle) -> PathBuf {
+fn shutdown_note(app: &AppHandle) -> std::path::PathBuf {
     crate::user_data_dir(app).join("shutdown.json")
 }
 
