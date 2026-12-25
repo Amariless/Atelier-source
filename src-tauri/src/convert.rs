@@ -2205,14 +2205,29 @@ fn convert_one(ctx: &Ctx, index: usize, count: usize, input: &str, target: &str,
     let total_steps = route.len();
     let mut current = path.clone();
     let mut outcome: R<Vec<String>> = Ok(Vec::new());
+    // Se escribe con un nombre provisional: el definitivo solo aparece entero.
+    let partial = |ext: &str| {
+        final_dir.join(format!("atelier-incompleto-{}-{}.{ext}", std::process::id(), SEQ.fetch_add(1, Ordering::Relaxed)))
+    };
+    let publish = |part: &Path, claimed: PathBuf, ext: &str| -> R<Vec<String>> {
+        // Otro lote pudo crear ese nombre mientras tanto: no se pisa.
+        let dest = if claimed.exists() { ctx.claim(&final_dir, &stem, ext) } else { claimed };
+        std::fs::rename(part, &dest).map_err(|e| {
+            let _ = std::fs::remove_file(part);
+            format!("No se pudo guardar {}: {e}", dest.display())
+        })?;
+        Ok(vec![dest.to_string_lossy().to_string()])
+    };
+
     if enlarge_image {
         ctx.emit(index, count, &name, None, "running");
-        let out = ctx.claim(&final_dir, &stem, target);
-        outcome = enlarge(ctx, index, &path, &out, &from, target, edges, &tmp)
-            .map(|()| vec![out.to_string_lossy().to_string()])
+        let claimed = ctx.claim(&final_dir, &stem, target);
+        let part = partial(target);
+        outcome = enlarge(ctx, index, &path, &part, &from, target, edges, &tmp)
             .inspect_err(|_| {
-                let _ = std::fs::remove_file(&out);
-            });
+                let _ = std::fs::remove_file(&part);
+            })
+            .and_then(|()| publish(&part, claimed, target));
     }
 
     for (h, e) in route.iter().enumerate() {
@@ -2248,6 +2263,7 @@ fn convert_one(ctx: &Ctx, index: usize, count: usize, input: &str, target: &str,
             break;
         }
         // Los modelos 3D pueden venir en varios archivos: su carpeta propia.
+        let mut claimed = None;
         let out = if last && e.engine == Engine::Assimp && matches!(e.to, "obj" | "gltf") {
             let folder = unique_path(&final_dir, &format!("{stem}-{}", e.to), "d").with_extension("");
             if let Err(err) = std::fs::create_dir_all(&folder) {
@@ -2256,7 +2272,8 @@ fn convert_one(ctx: &Ctx, index: usize, count: usize, input: &str, target: &str,
             }
             folder.join(format!("{stem}.{}", e.to))
         } else if last {
-            ctx.claim(&final_dir, &stem, e.to)
+            claimed = Some(ctx.claim(&final_dir, &stem, e.to));
+            partial(e.to)
         } else {
             if let Err(err) = private_dir(&tmp) {
                 outcome = Err(err);
@@ -2267,7 +2284,10 @@ fn convert_one(ctx: &Ctx, index: usize, count: usize, input: &str, target: &str,
         match run_edge(ctx, e, &current, &out, &tmp, &frac) {
             Ok(()) => {
                 if last {
-                    outcome = Ok(vec![out.to_string_lossy().to_string()]);
+                    outcome = match claimed {
+                        Some(dest) => publish(&out, dest, e.to),
+                        None => Ok(vec![out.to_string_lossy().to_string()]),
+                    };
                 } else {
                     current = out;
                 }
@@ -2800,4 +2820,30 @@ mod tests {
         assert!(started.elapsed() < Duration::from_secs(5));
         drop_job("cancel-test");
     }
+
+    // Si la app se cierra a mitad, no puede quedar un archivo cortado con el nombre bueno.
+    #[test]
+    fn the_final_name_appears_only_when_the_file_is_complete() {
+        let Some(ff) = crate::engines::find("ffmpeg") else { return };
+        let d = tmpdir("atomico");
+        let wav = d.join("t.wav");
+        assert!(Command::new(&ff)
+            .args(["-y", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=900"])
+            .arg(&wav).status().unwrap().success());
+        let files = [wav.to_string_lossy().to_string()];
+        let run = std::thread::spawn(move || run_batch(None, "atomico", &files, "mp3", &ConvertOptions::default()));
+        let started = Instant::now();
+        while std::fs::read_dir(&d).unwrap().count() < 2 {
+            assert!(started.elapsed() < Duration::from_secs(20), "FFmpeg no llegó a escribir");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let early = d.join("t.mp3").exists();
+        convert_cancel("atomico".into());
+        let result = run.join().unwrap();
+        let left = std::fs::read_dir(&d).unwrap().count();
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(!early, "el nombre definitivo apareció a media conversión");
+        assert!(result[0].cancelled && left == 1, "{left}");
+    }
 }
+
