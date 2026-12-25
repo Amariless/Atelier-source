@@ -1161,18 +1161,63 @@ fn save_window_state(app: &AppHandle, win: &tauri::WebviewWindow) {
     if std::fs::write(&tmp, json.to_string()).is_ok() { let _ = std::fs::rename(&tmp, &path); }
 }
 
+/// Mínimo y tamaño inicial en píxeles físicos, sin pasar nunca del área de
+/// trabajo: en una pantalla pequeña o muy escalada, el mínimo de diseño no cabe.
+fn window_fit(saved: Option<(u32, u32)>, design: (f64, f64), min: (f64, f64), scale: f64, room: (u32, u32)) -> ((u32, u32), (u32, u32)) {
+    let px = |v: f64, max: u32| ((v * scale).round() as u32).min(max);
+    let min = (px(min.0, room.0), px(min.1, room.1));
+    let (w, h) = saved.unwrap_or((px(design.0, room.0), px(design.1, room.1)));
+    (min, (w.min(room.0).max(min.0), h.min(room.1).max(min.1)))
+}
+
 fn restore_window_state(app: &AppHandle, win: &tauri::WebviewWindow) {
-    let Some(v) = std::fs::read_to_string(window_state_path(app)).ok()
-        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()) else { return };
+    let v = std::fs::read_to_string(window_state_path(app)).ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .unwrap_or_default();
     let (w, h) = (v["width"].as_u64().unwrap_or(0) as u32, v["height"].as_u64().unwrap_or(0) as u32);
-    // Que quepa en el monitor actual (puede haber cambiado desde la última vez).
-    let (maxw, maxh) = win.current_monitor().ok().flatten()
-        .map(|m| (m.size().width, m.size().height)).unwrap_or((u32::MAX, u32::MAX));
-    if w >= 200 && h >= 200 {
-        let _ = win.set_size(tauri::PhysicalSize::new(w.min(maxw), h.min(maxh)));
+    let saved = (w >= 200 && h >= 200).then_some((w, h));
+    // La pantalla puede haber cambiado desde la última vez.
+    let monitor = win.current_monitor().ok().flatten()
+        .or_else(|| win.primary_monitor().ok().flatten())
+        .or_else(|| win.available_monitors().ok().and_then(|m| m.into_iter().next()));
+    let conf = app.config().app.windows.iter().find(|w| w.label == "main");
+    if let (Some(m), Some(c)) = (monitor, conf) {
+        let room = m.work_area().size;
+        if room.width >= 200 && room.height >= 200 {
+            let (min, size) = window_fit(
+                saved,
+                (c.width, c.height),
+                (c.min_width.unwrap_or(0.0), c.min_height.unwrap_or(0.0)),
+                m.scale_factor(),
+                (room.width, room.height),
+            );
+            let _ = win.set_min_size(Some(tauri::PhysicalSize::new(min.0, min.1)));
+            let _ = win.set_size(tauri::PhysicalSize::new(size.0, size.1));
+        }
+    } else if let Some((w, h)) = saved {
+        let _ = win.set_size(tauri::PhysicalSize::new(w, h));
     }
     if v["maximized"].as_bool().unwrap_or(false) {
         let _ = win.maximize();
+    }
+}
+
+#[cfg(test)]
+mod window_fit_tests {
+    use super::window_fit;
+
+    #[test]
+    fn cabe_en_la_pantalla() {
+        let (design, min) = ((900.0, 620.0), (700.0, 500.0));
+        for (scale, room) in [(1.0, (1366, 728)), (1.0, (1024, 728)), (1.25, (1366, 728)), (1.5, (1280, 680)), (2.0, (1366, 728))] {
+            for saved in [None, Some((3000, 1400)), Some((300, 250))] {
+                let (m, s) = window_fit(saved, design, min, scale, room);
+                assert!(m.0 <= room.0 && m.1 <= room.1 && s.0 <= room.0 && s.1 <= room.1, "{scale} {room:?} {saved:?}");
+                assert!(s.0 >= m.0 && s.1 >= m.1);
+            }
+        }
+        assert_eq!(window_fit(None, design, min, 1.0, (1920, 1040)), ((700, 500), (900, 620)));
+        assert_eq!(window_fit(Some((1200, 800)), design, min, 1.0, (1920, 1040)).1, (1200, 800));
     }
 }
 
@@ -1501,6 +1546,7 @@ pub fn run() {
             systool::sys_delete_leftover,
             systool::sys_schedule_shutdown,
             systool::sys_cancel_shutdown,
+            systool::sys_scheduled_shutdown,
             systool::sys_open_dead_pixel_fixer,
             systool::sys_revert_all,
             systool::sys_gpu_per_process,

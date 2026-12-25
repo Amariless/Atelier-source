@@ -2177,6 +2177,7 @@
     "Minutos": "Minutes",
     "{s1} Programar apagado": "{s1} Schedule shutdown",
     "{s1} Cancelar apagado": "{s1} Cancel shutdown",
+    "El equipo se apagará a las {s1}": "The computer will shut down at {s1}",
     "{s1} Impulsar": "{s1} Boost",
     "Archivos temporales": "Temporary files",
     "Apps al iniciar el sistema": "Apps at system startup",

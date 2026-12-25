@@ -3261,13 +3261,14 @@ pub fn sys_delete_leftover(path: String) -> Result<(), String> {
 // Apagado programado del sistema.
 #[cfg(windows)]
 #[tauri::command]
-pub fn sys_schedule_shutdown(minutes: u32) -> Result<(), String> {
+pub fn sys_schedule_shutdown(app: AppHandle, minutes: u32) -> Result<(), String> {
     let secs = minutes.saturating_mul(60);
     let status = crate::hostenv::std_command("shutdown")
         .args(["/s", "/t", &secs.to_string()])
         .status()
         .map_err(|e| format!("No se pudo programar el apagado: {e}"))?;
     if status.success() {
+        note_shutdown(&app, minutes);
         Ok(())
     } else {
         Err("Windows no aceptó programar el apagado".to_string())
@@ -3276,20 +3277,24 @@ pub fn sys_schedule_shutdown(minutes: u32) -> Result<(), String> {
 
 #[cfg(windows)]
 #[tauri::command]
-pub fn sys_cancel_shutdown() -> Result<(), String> {
+pub fn sys_cancel_shutdown(app: AppHandle) -> Result<(), String> {
+    let _ = std::fs::remove_file(shutdown_note(&app));
     let _ = crate::hostenv::std_command("shutdown").arg("/a").status();
     Ok(())
 }
 
 #[cfg(target_os = "macos")]
 #[tauri::command]
-pub fn sys_schedule_shutdown(minutes: u32) -> Result<(), String> {
-    crate::macos::schedule_shutdown(minutes)
+pub fn sys_schedule_shutdown(app: AppHandle, minutes: u32) -> Result<(), String> {
+    crate::macos::schedule_shutdown(minutes)?;
+    note_shutdown(&app, minutes);
+    Ok(())
 }
 
 #[cfg(target_os = "macos")]
 #[tauri::command]
-pub fn sys_cancel_shutdown() -> Result<(), String> {
+pub fn sys_cancel_shutdown(app: AppHandle) -> Result<(), String> {
+    let _ = std::fs::remove_file(shutdown_note(&app));
     crate::macos::cancel_shutdown();
     Ok(())
 }
@@ -3315,6 +3320,63 @@ pub fn sys_schedule_shutdown(minutes: u32) -> Result<(), String> {
 pub fn sys_cancel_shutdown() -> Result<(), String> {
     let _ = crate::hostenv::std_command("shutdown").arg("-c").status();
     Ok(())
+}
+
+/// Hora (epoch en ms) del apagado que el sistema tiene programado, o nada.
+/// Se lo pregunta a logind, así que vale tras reiniciar Atelier y también si lo
+/// programó o lo canceló otro programa.
+#[cfg(target_os = "linux")]
+#[tauri::command(async)]
+pub fn sys_scheduled_shutdown() -> Option<u64> {
+    let conn = zbus::blocking::Connection::system().ok()?;
+    let proxy = zbus::blocking::Proxy::new(&conn, "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager").ok()?;
+    let (kind, usec): (String, u64) = proxy.get_property("ScheduledShutdown").ok()?;
+    scheduled_poweroff(&kind, usec)
+}
+
+#[cfg(target_os = "linux")]
+fn scheduled_poweroff(kind: &str, usec: u64) -> Option<u64> {
+    (kind == "poweroff" && usec != 0 && usec != u64::MAX).then_some(usec / 1000)
+}
+
+/// Windows y macOS no dicen qué apagado hay pendiente: se recuerda la hora en un
+/// archivo, que deja de valer si el equipo arrancó después de escribirlo.
+#[cfg(not(target_os = "linux"))]
+fn shutdown_note(app: &AppHandle) -> PathBuf {
+    crate::user_data_dir(app).join("shutdown.json")
+}
+
+#[cfg(not(target_os = "linux"))]
+fn epoch_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn note_shutdown(app: &AppHandle, minutes: u32) {
+    let now = epoch_ms();
+    let json = serde_json::json!({ "set": now, "at": now + minutes as u64 * 60_000 });
+    let _ = std::fs::write(shutdown_note(app), json.to_string());
+}
+
+#[cfg(not(target_os = "linux"))]
+#[tauri::command(async)]
+pub fn sys_scheduled_shutdown(app: AppHandle) -> Option<u64> {
+    let text = std::fs::read_to_string(shutdown_note(&app)).ok()?;
+    let v: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let (set, at) = (v["set"].as_u64()?, v["at"].as_u64()?);
+    (at > epoch_ms() && sysinfo::System::boot_time() * 1000 <= set).then_some(at)
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod shutdown_tests {
+    use super::scheduled_poweroff;
+
+    #[test]
+    fn solo_cuenta_un_apagado_de_verdad() {
+        assert_eq!(scheduled_poweroff("poweroff", 1_798_159_051_000_000), Some(1_798_159_051_000));
+        assert_eq!(scheduled_poweroff("", u64::MAX), None);
+        assert_eq!(scheduled_poweroff("reboot", 1_798_159_051_000_000), None);
+    }
 }
 
 pub fn cleanup_on_exit(app: &AppHandle) {

@@ -550,7 +550,7 @@ async function loadKeepAwake() {
 // setInterval (los timers del navegador se atrasan solos con la pestaña
 // oculta), y sigue corriendo aunque S.busy/onHide pausen otros sondeos de
 // esta misma herramienta (ver onHide más abajo, a propósito NO lo toca).
-const SHUTDOWN_PRESETS = [5, 15, 30, 60, 120];
+const SHUTDOWN_PRESETS = [15, 30, 60, 120, 240, 360];
 let shutdownInterval = null;
 let shutdownTargetTs = null;
 
@@ -577,12 +577,32 @@ async function startShutdownTimer(minutes) {
         alert("No se pudo programar el apagado: " + (e.message || e));
         return;
     }
-    shutdownTargetTs = Date.now() + minutes * 60000;
-    q("sis-shutdown-idle").classList.add("hidden");
-    q("sis-shutdown-active").classList.remove("hidden");
-    if (shutdownInterval) clearInterval(shutdownInterval);
+    showShutdown(Date.now() + minutes * 60000);
+    syncShutdown();
+}
+
+// targetTs null = no hay ningún apagado pendiente.
+function showShutdown(targetTs) {
+    shutdownTargetTs = targetTs;
+    const active = targetTs != null;
+    q("sis-shutdown-idle").classList.toggle("hidden", active);
+    q("sis-shutdown-active").classList.toggle("hidden", !active);
+    if (shutdownInterval) { clearInterval(shutdownInterval); shutdownInterval = null; }
+    if (!active) return;
+    const at = new Date(targetTs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    q("sis-shutdown-at").textContent = `El equipo se apagará a las ${at}`;
     tickShutdownCountdown();
     shutdownInterval = setInterval(tickShutdownCountdown, 1000);
+}
+
+// El sistema manda: así el contador sigue bien al reabrir Atelier, y también si
+// el apagado lo programó o lo canceló otro programa.
+async function syncShutdown() {
+    let at;
+    try { at = await invoke("sys_scheduled_shutdown"); } catch (e) { return; }
+    if (!q("sis-shutdown-idle")) return;
+    if (at == null) { if (shutdownTargetTs != null) showShutdown(null); }
+    else if (shutdownTargetTs == null || Math.abs(at - shutdownTargetTs) > 1500) showShutdown(at);
 }
 
 function tickShutdownCountdown() {
@@ -593,9 +613,12 @@ function tickShutdownCountdown() {
         el.textContent = "Apagando…";
         clearInterval(shutdownInterval);
         shutdownInterval = null;
+        // Si a los 90 s sigue encendido, algo lo canceló.
+        setTimeout(syncShutdown, 90000);
         return;
     }
     const totalSec = Math.round(remainMs / 1000);
+    if (totalSec % 15 === 0) syncShutdown();
     const h = Math.floor(totalSec / 3600);
     const m = Math.floor((totalSec % 3600) / 60);
     const s = totalSec % 60;
@@ -611,10 +634,7 @@ async function cancelShutdownTimer() {
         alert("No se pudo cancelar el apagado: " + (e.message || e));
         return;
     }
-    if (shutdownInterval) { clearInterval(shutdownInterval); shutdownInterval = null; }
-    shutdownTargetTs = null;
-    q("sis-shutdown-active").classList.add("hidden");
-    q("sis-shutdown-idle").classList.remove("hidden");
+    showShutdown(null);
 }
 
 // ── Buscar drivers desactualizados ──────────────────────────────────────
@@ -1660,6 +1680,7 @@ registerRenderer("sistema", {
 
           <div id="sis-shutdown-active" class="hidden">
             <div class="sis-shutdown-countdown" id="sis-shutdown-countdown">--:--</div>
+            <div class="sis-hint" id="sis-shutdown-at"></div>
             <div class="sis-row">
               <button type="button" class="ui-btn sm dng sis-btn sis-btn-danger" id="sis-shutdown-cancel-btn">${icon("stop_circle")} Cancelar apagado</button>
             </div>
@@ -1788,6 +1809,7 @@ registerRenderer("sistema", {
             invoke("sys_set_keep_awake", { enabled: S.keepAwake }).catch(() => {});
         };
         renderShutdownPresets();
+        syncShutdown();
         q("sis-shutdown-start-btn").onclick = () => {
             const v = parseInt(q("sis-shutdown-custom").value, 10);
             if (!v || v <= 0) { alert("Ingresa una cantidad de minutos válida."); return; }
@@ -1833,6 +1855,7 @@ registerRenderer("sistema", {
     onHide() { syncPolling(); },
     onShow() {
         syncPolling();
+        syncShutdown();
         applyPendingTabJump();
     },
 });
