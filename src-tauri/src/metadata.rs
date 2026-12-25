@@ -200,13 +200,32 @@ fn sniff_image_mime(bytes: &[u8]) -> Option<&'static str> {
     None
 }
 
+/// Para un mp3 que lofty no entiende: lo mismo que verá quien lo reescriba.
+fn read_mp3_with_id3(path: &Path) -> SongTag {
+    use id3::TagLike;
+    let Ok(t) = id3::partial_tag_ok(id3::Tag::read_from_path(path)) else { return SongTag::default() };
+    let text = |v: Option<&str>| v.map(str::to_string).filter(|s| !s.is_empty());
+    SongTag {
+        artist: text(t.artist()),
+        album: text(t.album()),
+        title: text(t.title()),
+        genre: t.genre_parsed().map(|g| g.into_owned()),
+        year: t.date_recorded().map(|d| d.year).or_else(|| t.year()).map(|y| y.to_string()),
+        track: t.track().map(|n| n.to_string()),
+        ..Default::default()
+    }
+}
+
 fn read_song_tag(path: &Path) -> SongTag {
     let tagged_file = match Probe::open(path).and_then(|p| p.read()) {
         Ok(f) => f,
+        // Sin esto, «deshacer» no veía las etiquetas de esos archivos.
+        Err(_) if ext_of(path) == "mp3" => return read_mp3_with_id3(path),
         Err(_) => return SongTag::default(),
     };
     let tag = match tagged_file.primary_tag().or_else(|| tagged_file.first_tag()) {
         Some(t) => t,
+        None if ext_of(path) == "mp3" => return read_mp3_with_id3(path),
         None => return SongTag::default(),
     };
     let mut song_tag = tag_to_song_tag(tag);
@@ -557,89 +576,74 @@ fn write_mp3_tags(path: &Path, updates: &TagUpdates) -> Result<(), String> {
         Err(e) => return Err(format!("No se pudo leer ID3v2 de {}: {e}", path.display())),
     };
 
-    fn resolve_text(update: &Option<String>, current: Option<&str>) -> Option<String> {
-        match update {
-            Some(v) if v.trim().is_empty() => None,
-            Some(v) => Some(v.clone()),
-            None => current.map(|s| s.to_string()),
+    // Se parte de lo que ya hay: lo que Atelier no edita (artista del álbum,
+    // disco, compositor, ReplayGain, otras imágenes...) se conserva.
+    let mut tag = existing;
+    let blank = |v: &str| v.trim().is_empty();
+    if let Some(v) = &updates.artist {
+        if blank(v) { tag.remove_artist(); } else { tag.set_artist(v.clone()); }
+    }
+    if let Some(v) = &updates.title {
+        if blank(v) { tag.remove_title(); } else { tag.set_title(v.clone()); }
+    }
+    if let Some(v) = &updates.album {
+        if blank(v) { tag.remove_album(); } else { tag.set_album(v.clone()); }
+    }
+    if let Some(v) = &updates.genre {
+        if blank(v) { tag.remove_genre(); } else { tag.set_genre(v.clone()); }
+    }
+    let date = |year: i32| id3::Timestamp { year, month: None, day: None, hour: None, minute: None, second: None };
+    // Los mp3 antiguos guardan el año en TYER: pasa a la fecha de ID3v2.4.
+    if tag.date_recorded().is_none() {
+        if let Some(y) = tag.year() { tag.set_date_recorded(date(y)); }
+    }
+    tag.remove("TYER");
+    if let Some(v) = &updates.year {
+        if blank(v) {
+            tag.remove_date_recorded();
+        } else if let Some(y) = parse_leading_number(v).map(|y| y as i32) {
+            // Con el mismo año se respetan el mes y el día que hubiera.
+            if tag.date_recorded().map(|d| d.year) != Some(y) { tag.set_date_recorded(date(y)); }
         }
     }
-
-    let artist = resolve_text(&updates.artist, existing.artist());
-    let title = resolve_text(&updates.title, existing.title());
-    let album = resolve_text(&updates.album, existing.album());
-    let genre = resolve_text(&updates.genre, existing.genre());
-    let year: Option<i32> = match &updates.year {
-        Some(v) if v.trim().is_empty() => None,
-        Some(v) => parse_leading_number(v)
-            .map(|y| y as i32)
-            .or_else(|| existing.date_recorded().map(|t| t.year)),
-        None => existing.date_recorded().map(|t| t.year),
-    };
-    let track: Option<u32> = match &updates.tracknumber {
-        Some(v) if v.trim().is_empty() => None,
-        Some(v) => parse_leading_number(v).or_else(|| existing.track()),
-        None => existing.track(),
-    };
-    let lyrics_plain: Option<String> = match &updates.lyrics {
-        Some(v) if v.trim().is_empty() => None,
-        Some(v) => Some(v.clone()),
-        None => existing.lyrics().map(|l| l.text.clone()).find(|s| !s.trim().is_empty()),
-    };
-    // Mismo criterio de siempre: solo se persiste si hay contenido real.
-    let sync_lines: Vec<(u64, String)> = match &updates.lyrics_sync {
-        Some(lines) => lines.clone(),
-        None => existing
-            .synchronised_lyrics()
-            .next()
-            .map(|sl| sl.content.iter().map(|(ms, t)| (*ms as u64, t.clone())).collect())
-            .unwrap_or_default(),
-    };
-    let cover: Option<(String, Vec<u8>)> = match &updates.cover {
-        Some(cover) => {
-            use base64::Engine as _;
-            let bytes = base64::engine::general_purpose::STANDARD
-                .decode(&cover.data)
-                .map_err(|e| format!("Portada inválida (base64): {e}"))?;
-            Some((cover.mime.clone(), bytes))
+    if let Some(v) = &updates.tracknumber {
+        if blank(v) { tag.remove_track(); } else if let Some(t) = parse_leading_number(v) { tag.set_track(t); }
+    }
+    if let Some(v) = &updates.lyrics {
+        tag.remove_all_lyrics();
+        if !blank(v) {
+            tag.add_frame(id3::frame::Lyrics { lang: "und".to_string(), description: String::new(), text: v.clone() });
         }
-        None => existing
-            .pictures()
-            .find(|p| p.picture_type == id3::frame::PictureType::CoverFront)
-            .map(|p| (p.mime_type.clone(), p.data.clone())),
-    };
-
-    let mut tag = id3::Tag::new();
-    if let Some(v) = &artist { tag.set_artist(v.clone()); }
-    if let Some(v) = &title { tag.set_title(v.clone()); }
-    if let Some(v) = &album { tag.set_album(v.clone()); }
-    if let Some(v) = &genre { tag.set_genre(v.clone()); }
-    if let Some(y) = year {
-        tag.set_date_recorded(id3::Timestamp { year: y, month: None, day: None, hour: None, minute: None, second: None });
     }
-    if let Some(t) = track { tag.set_track(t); }
-    if let Some(v) = &lyrics_plain {
-        tag.add_frame(id3::frame::Lyrics { lang: "und".to_string(), description: String::new(), text: v.clone() });
+    if let Some(lines) = &updates.lyrics_sync {
+        tag.remove_all_synchronised_lyrics();
+        if !lines.is_empty() {
+            let content: Vec<(u32, String)> = lines
+                .iter()
+                .map(|(ms, text)| (u32::try_from(*ms).unwrap_or(u32::MAX), text.clone()))
+                .collect();
+            tag.add_frame(id3::frame::SynchronisedLyrics {
+                lang: "und".to_string(),
+                timestamp_format: id3::frame::TimestampFormat::Ms,
+                content_type: id3::frame::SynchronisedLyricsType::Lyrics,
+                description: String::new(),
+                content,
+            });
+        }
     }
-    if !sync_lines.is_empty() {
-        let content: Vec<(u32, String)> = sync_lines
-            .iter()
-            .map(|(ms, text)| (u32::try_from(*ms).unwrap_or(u32::MAX), text.clone()))
-            .collect();
-        tag.add_frame(id3::frame::SynchronisedLyrics {
-            lang: "und".to_string(),
-            timestamp_format: id3::frame::TimestampFormat::Ms,
-            content_type: id3::frame::SynchronisedLyricsType::Lyrics,
-            description: String::new(),
-            content,
-        });
-    }
-    if let Some((mime, bytes)) = &cover {
+    if let Some(cover) = &updates.cover {
+        use base64::Engine as _;
+        let data = base64::engine::general_purpose::STANDARD
+            .decode(&cover.data)
+            .map_err(|e| format!("Portada inválida (base64): {e}"))?;
+        // Se cambia la delantera (a veces guardada como «otra»); las demás siguen.
+        tag.remove_picture_by_type(id3::frame::PictureType::CoverFront);
+        tag.remove_picture_by_type(id3::frame::PictureType::Other);
         tag.add_frame(id3::frame::Picture {
-            mime_type: mime.clone(),
+            mime_type: cover.mime.clone(),
             picture_type: id3::frame::PictureType::CoverFront,
             description: String::new(),
-            data: bytes.clone(),
+            data,
         });
     }
 
@@ -4010,6 +4014,110 @@ mod symlink_tests {
         std::fs::remove_dir_all(&dir).unwrap();
         assert!(linked);
         assert_eq!(title.as_deref(), Some("Nuevo"));
+    }
+}
+
+#[cfg(test)]
+mod undo_tests {
+    use super::*;
+    use id3::TagLike;
+
+    // Hay mp3 que id3 lee y lofty no (audio dañado o raro): la copia para
+    // deshacer tiene que verlos igual que quien los va a reescribir.
+    #[test]
+    fn undo_restores_tags_of_an_odd_mp3() {
+        let dir = std::env::temp_dir().join(format!("atelier-undo-raro-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let song = dir.join("raro.mp3");
+        std::fs::write(&song, [0x55u8; 8192]).unwrap();
+        let mut tag = id3::Tag::new();
+        tag.set_title("Original");
+        tag.set_artist("Autora");
+        tag.write_to_path(&song, id3::Version::Id3v24).unwrap();
+
+        snapshot_tags(&dir, &[song.clone()], |_, _| {});
+        write_song_tags(&song, &TagUpdates { title: Some("Cambiado".into()), ..Default::default() }).unwrap();
+        tauri::async_runtime::block_on(md_undo_last_update(dir.to_string_lossy().to_string())).unwrap();
+
+        let after = id3::Tag::read_from_path(&song).unwrap();
+        let _ = std::fs::remove_file(backup_path_for(&dir));
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!((after.title(), after.artist()), (Some("Original"), Some("Autora")));
+    }
+}
+
+#[cfg(test)]
+mod keep_tests {
+    use super::*;
+    use id3::TagLike;
+
+    fn folder(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("atelier-keep-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    // Cambiar un dato no puede llevarse los que Atelier no edita.
+    #[test]
+    fn editing_an_mp3_keeps_the_rest_of_its_tags() {
+        let dir = folder("mp3");
+        let song = dir.join("a.mp3");
+        std::fs::write(&song, [0x55u8; 8192]).unwrap();
+        let mut tag = id3::Tag::new();
+        tag.set_title("Antes");
+        tag.set_album_artist("Varios");
+        tag.set_disc(2);
+        tag.set_text("TCOM", "Compositora");
+        tag.set_text("TYER", "1984");
+        tag.add_frame(id3::frame::ExtendedText { description: "replaygain_track_gain".into(), value: "-6 dB".into() });
+        tag.add_frame(id3::frame::Comment { lang: "spa".into(), description: String::new(), text: "nota".into() });
+        tag.add_frame(id3::frame::Picture {
+            mime_type: "image/png".into(),
+            picture_type: id3::frame::PictureType::CoverBack,
+            description: String::new(),
+            data: vec![1, 2, 3],
+        });
+        tag.write_to_path(&song, id3::Version::Id3v23).unwrap();
+
+        write_song_tags(&song, &TagUpdates { title: Some("Después".into()), ..Default::default() }).unwrap();
+        let t = id3::Tag::read_from_path(&song).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(t.title(), Some("Después"));
+        assert_eq!((t.album_artist(), t.disc()), (Some("Varios"), Some(2)));
+        assert_eq!(t.get("TCOM").and_then(|f| f.content().text()), Some("Compositora"));
+        assert_eq!(t.date_recorded().map(|d| d.year).or_else(|| t.year()), Some(1984));
+        assert_eq!((t.extended_texts().count(), t.comments().count(), t.pictures().count()), (1, 1, 1));
+    }
+
+    // Lo mismo con audio de verdad, también por el camino de FLAC, M4A y OGG.
+    #[test]
+    fn editing_real_audio_files_keeps_the_rest_of_their_tags() {
+        let Some(ff) = crate::engines::find("ffmpeg") else { return };
+        let dir = folder("otros");
+        for ext in ["flac", "m4a", "ogg", "opus", "mp3"] {
+            let song = dir.join(format!("a.{ext}"));
+            assert!(std::process::Command::new(&ff)
+                .args(["-y", "-loglevel", "error", "-f", "lavfi", "-i", "sine=duration=1"])
+                .args(["-metadata", "title=Antes", "-metadata", "album_artist=Varios", "-metadata", "composer=Compositora", "-metadata", "disc=2", "-metadata", "comment=nota"])
+                .arg(&song).status().unwrap().success());
+            let read = || {
+                let out = std::process::Command::new(ff.with_file_name("ffprobe"))
+                    .args(["-v", "error", "-show_entries", "format_tags:stream_tags", "-of", "default=nw=1"])
+                    .arg(&song).output().unwrap();
+                let mut lines: Vec<String> = String::from_utf8_lossy(&out.stdout).lines().map(str::to_lowercase)
+                    .filter(|l| ["album_artist", "composer", "disc", "comment"].iter().any(|k| l.contains(k))).collect();
+                lines.sort();
+                lines
+            };
+            let before = read();
+            write_song_tags(&song, &TagUpdates { title: Some("Después".into()), ..Default::default() }).unwrap();
+            assert_eq!(read(), before, "{ext}");
+            clear_one_field(&song, "cover").unwrap();
+            assert_eq!(read(), before, "{ext} al quitar la portada");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
 
