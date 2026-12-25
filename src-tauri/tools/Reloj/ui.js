@@ -1353,7 +1353,14 @@ const RelojRenderer = {
     try {
         const toolsDir = await invoke("get_user_data_dir");
         const path     = `${toolsDir}/${_toolId}/pomodoro_config.json`;
+        // Este archivo también lo escribe Configuración > Reloj (ciudad del
+        // clima, avisos): se parte de lo guardado y solo se cambia lo de aquí.
+        let saved = {};
+        try {
+            saved = JSON.parse(new TextDecoder().decode(new Uint8Array(await invoke("fs_read_file", { path }))));
+        } catch (e) { /* todavía no hay archivo */ }
         const cfg = {
+            ...saved,
             pomodoro_duration:   _cfg.pomodoro,
             short_break:         _cfg.short,
             long_break:          _cfg.long,
@@ -1361,18 +1368,9 @@ const RelojRenderer = {
             timer_minutes:       _cfg.timerMin,
             auto_start:          true,
             sound_enabled:       true,
-            notifications:       _notificationsEnabled,
             alarm_work:          _alarmWork,
             alarm_break:         _alarmBreak,
             alarm_timer:         _alarmTimer,
-            // Se reescriben también estos tres campos para no
-            // perderlos: este mismo archivo es el que edita Settings >
-            // Reloj, así que si _saveConfig() (llamado desde los inputs de
-            // duración de esta misma herramienta) no los incluyera, los
-            // borraría cada vez que el usuario cambia un valor aquí.
-            weather_city_name:   _weatherCityName,
-            weather_lat:         _weatherLat,
-            weather_lon:         _weatherLon,
         };
         const text  = JSON.stringify(cfg, null, 2);
         const bytes = Array.from(new TextEncoder().encode(text));
@@ -1380,6 +1378,17 @@ const RelojRenderer = {
     } catch (e) {
         console.warn("No se pudo guardar la configuración:", e);
     }
+  },
+
+  // Al volver a la herramienta se leen los cambios hechos en Configuración.
+  async onShow() {
+    const city = `${_weatherLat},${_weatherLon}`;
+    await this._loadConfig();
+    const values = { pomo: "pomodoro", short: "short", long: "long", interval: "interval", timer: "timerMin" };
+    Object.entries(values).forEach(([id, prop]) => { const e = q(`#cfg-${id}`); if (e) e.value = _cfg[prop]; });
+    // Una cuenta en marcha, en pausa o esperando la fase siguiente no se toca.
+    if (_state === "idle" && !_waitingClick && !_negSeconds && (_mode === "pomodoro" || _mode === "timer")) this._resetDisplay();
+    if (_mode === "clima") this._loadClima(city !== `${_weatherLat},${_weatherLon}`);
   },
 
   // ════════════════════════════════════════════════════════

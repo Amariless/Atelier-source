@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Comprueba que el temporizador y el Pomodoro cuentan por la hora real y no por
-// tics: con el equipo suspendido o la ventana en segundo plano los tics no llegan.
+// tics (con el equipo suspendido o la ventana oculta los tics no llegan) y que
+// guardar no pisa lo que se haya cambiado desde Configuración.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,6 +22,7 @@ const element = () => ({
 const q = sel => elements.get(sel) ?? elements.set(sel, element()).get(sel);
 
 let renderer;
+let saved = { weather_city_name: "Bogotá", notifications: true, pomodoro_duration: 25 };
 const context = {
     window: {
         __TAURI__: { event: { listen: async () => {} } },
@@ -29,7 +31,12 @@ const context = {
     },
     document: { querySelector: q, querySelectorAll: () => [], getElementById: () => null, createElement: element, hidden: false },
     registerRenderer: (_, r) => { renderer = r; },
-    invoke: async () => null,
+    invoke: async (cmd, args) => {
+        if (cmd === "fs_read_file") return Array.from(new TextEncoder().encode(JSON.stringify(saved)));
+        if (cmd === "fs_write_file") saved = JSON.parse(new TextDecoder().decode(new Uint8Array(args.data)));
+        return "/datos";
+    },
+    TextEncoder, TextDecoder, Uint8Array,
     requestAnimationFrame: () => {},
     setInterval: fn => { intervals.set(++seq, fn); return seq; },
     clearInterval: id => intervals.delete(id),
@@ -58,4 +65,10 @@ assert.equal(display(), "19:58", "la pausa no descuenta");
 
 wake(60 * 60);
 assert.equal(q("#pomo-start").textContent, "Descanso corto (5 min)", "la fase termina al volver");
-console.log("Reloj: cuenta bien.");
+// Configuración cambia el archivo mientras el Reloj sigue abierto.
+await renderer._loadConfig();
+saved = { ...saved, weather_city_name: "Quito", notifications: false };
+await renderer._saveConfig();
+assert.equal(saved.weather_city_name, "Quito", "no pisa la ciudad elegida en Configuración");
+assert.equal(saved.notifications, false, "ni los avisos");
+console.log("Reloj: cuenta bien y no pisa los ajustes.");
