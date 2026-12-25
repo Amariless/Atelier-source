@@ -30,8 +30,22 @@ fn syncthing_home_dir() -> PathBuf {
 
 #[cfg(target_os = "linux")]
 fn syncthing_home_dir() -> PathBuf {
-    let home = std::env::var("HOME").unwrap_or_default();
-    PathBuf::from(home).join(".local").join("state").join("syncthing")
+    let dir = |name: &str| std::env::var_os(name).map(PathBuf::from).filter(|p| p.is_absolute());
+    linux_home(&dir("HOME").unwrap_or_default(), dir("XDG_STATE_HOME"), dir("XDG_CONFIG_HOME"))
+}
+
+/// Donde ya haya una configuración, incluida la de antes en `~/.config`: con
+/// otra carpeta, Syncthing crearía un equipo nuevo sin las carpetas de siempre.
+#[cfg(target_os = "linux")]
+fn linux_home(home: &Path, xdg_state: Option<PathBuf>, xdg_config: Option<PathBuf>) -> PathBuf {
+    let ours = home.join(".local/state/syncthing");
+    let state = xdg_state.as_ref().map(|d| d.join("syncthing"));
+    let config = xdg_config.map(|d| d.join("syncthing"));
+    [Some(ours.clone()), state.clone(), config, Some(home.join(".config/syncthing"))]
+        .into_iter()
+        .flatten()
+        .find(|d| d.join("config.xml").is_file())
+        .unwrap_or_else(|| state.unwrap_or(ours))
 }
 
 fn our_syncthing_dir(app: &AppHandle) -> PathBuf {
@@ -648,7 +662,8 @@ fn scan_dir_for_conflicts(dir: &Path, out: &mut Vec<PathBuf>) {
         let path = entry.path();
         let name = entry.file_name();
         let name_str = name.to_string_lossy();
-        if path.is_dir() {
+        // Sin seguir enlaces: pueden salir de la carpeta o dar vueltas sin fin.
+        if entry.file_type().is_ok_and(|t| t.is_dir()) {
             if !should_skip_dir(&name_str) {
                 scan_dir_for_conflicts(&path, out);
             }
@@ -808,6 +823,21 @@ pub async fn st_list_conflicts() -> Result<Vec<ConflictGroup>, String> {
     Ok(out)
 }
 
+fn apply_version(base: &Path, keep: &Path) -> Result<(), String> {
+    if keep == base {
+        return Ok(());
+    }
+    // Copia aparte y renombrado: con el disco lleno, el original sigue entero.
+    // Syncthing no replica los archivos con este nombre.
+    let tmp = base.with_file_name(format!(".syncthing.atelier-{}.tmp", std::process::id()));
+    std::fs::copy(keep, &tmp)
+        .and_then(|_| std::fs::rename(&tmp, base))
+        .map_err(|e| {
+            let _ = std::fs::remove_file(&tmp);
+            format!("No se pudo aplicar la versión elegida: {e}")
+        })
+}
+
 // Aplica la versión elegida (si no es ya la original, copia su contenido
 // encima del archivo original) y borra TODAS las copias ".sync-conflict-"
 // del grupo -- la elegida ya quedó copiada, y las demás simplemente ya no
@@ -823,10 +853,7 @@ pub async fn st_resolve_conflict(
 ) -> Result<(), String> {
     let base = PathBuf::from(&base_path);
     let keep = PathBuf::from(&keep_path);
-    if keep != base {
-        std::fs::copy(&keep, &base)
-            .map_err(|e| format!("No se pudo aplicar la versión elegida: {e}"))?;
-    }
+    apply_version(&base, &keep)?;
     for p in &all_paths {
         let pb = PathBuf::from(p);
         if pb != base {
@@ -852,7 +879,13 @@ fn scan_dir_for_files(dir: &Path, out: &mut Vec<PathBuf>) {
         let path = entry.path();
         let name = entry.file_name();
         let name_str = name.to_string_lossy();
-        if path.is_dir() {
+        let Ok(kind) = entry.file_type() else { continue };
+        // Un enlace no es una copia: borrarlo como «duplicado» podría llevarse
+        // el único archivo que hay detrás.
+        if kind.is_symlink() {
+            continue;
+        }
+        if kind.is_dir() {
             if !should_skip_dir(&name_str) {
                 scan_dir_for_files(&path, out);
             }
@@ -867,9 +900,9 @@ fn scan_dir_for_files(dir: &Path, out: &mut Vec<PathBuf>) {
 
 fn hash_file(path: &Path) -> Option<String> {
     use sha2::{Digest, Sha256};
-    let bytes = std::fs::read(path).ok()?;
+    let mut file = std::fs::File::open(path).ok()?;
     let mut hasher = Sha256::new();
-    hasher.update(&bytes);
+    std::io::copy(&mut file, &mut hasher).ok()?;
     Some(format!("{:x}", hasher.finalize()))
 }
 
@@ -966,4 +999,73 @@ pub async fn st_find_duplicate_files() -> Result<Vec<DuplicateGroup>, String> {
     // pena que el usuario revise.
     out.sort_by(|a, b| (b.size_bytes * b.paths.len() as u64).cmp(&(a.size_bytes * a.paths.len() as u64)));
     Ok(out)
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    fn folder(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("atelier-sync-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    // /proc/self/mem se deja abrir pero no leer: la copia falla a medio camino.
+    #[test]
+    fn a_failed_conflict_resolution_leaves_the_file_as_it_was() {
+        let dir = folder("conflicto");
+        let base = dir.join("notas.txt");
+        std::fs::write(&base, "lo que tenía").unwrap();
+        assert!(apply_version(&base, Path::new("/proc/self/mem")).is_err());
+        let kept = std::fs::read_to_string(&base).unwrap();
+        let files = std::fs::read_dir(&dir).unwrap().count();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!((kept.as_str(), files), ("lo que tenía", 1));
+    }
+
+    #[test]
+    fn links_are_not_duplicates_of_what_they_point_to() {
+        let dir = folder("enlaces");
+        std::fs::create_dir_all(dir.join("Fotos")).unwrap();
+        std::fs::write(dir.join("Fotos/playa.jpg"), b"una sola foto").unwrap();
+        std::os::unix::fs::symlink(dir.join("Fotos"), dir.join("Atajo")).unwrap();
+        std::os::unix::fs::symlink(dir.join("Fotos/playa.jpg"), dir.join("otra.jpg")).unwrap();
+        let found = find_duplicates_in_folder(&dir, "id", "Carpeta");
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(found.is_empty(), "{:?}", found[0].paths);
+    }
+
+    #[test]
+    fn hashing_a_huge_file_does_not_load_it_in_memory() {
+        let peak = || -> u64 {
+            let status = std::fs::read_to_string("/proc/self/status").unwrap();
+            status.lines().find_map(|l| l.strip_prefix("VmHWM:")).unwrap().trim().trim_end_matches(" kB").parse().unwrap()
+        };
+        let dir = folder("enorme");
+        let file = dir.join("video.mkv");
+        std::fs::File::create(&file).unwrap().set_len(1 << 30).unwrap();
+        let before = peak();
+        assert!(hash_file(&file).is_some());
+        let grew = peak() - before;
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(grew < 400_000, "{grew} kB");
+    }
+
+    #[test]
+    fn an_old_setup_in_config_is_still_used() {
+        let dir = folder("home");
+        let fresh = linux_home(&dir, None, None);
+        std::fs::create_dir_all(dir.join(".config/syncthing")).unwrap();
+        std::fs::write(dir.join(".config/syncthing/config.xml"), "<configuration/>").unwrap();
+        let old = linux_home(&dir, None, None);
+        std::fs::create_dir_all(dir.join(".local/state/syncthing")).unwrap();
+        std::fs::write(dir.join(".local/state/syncthing/config.xml"), "<configuration/>").unwrap();
+        let both = linux_home(&dir, None, None);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(fresh, dir.join(".local/state/syncthing"));
+        assert_eq!(old, dir.join(".config/syncthing"));
+        assert_eq!(both, dir.join(".local/state/syncthing"));
+    }
 }
