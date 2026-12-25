@@ -2901,6 +2901,7 @@
   "Ruta fuera de las carpetas esperadas -- no se borra por seguridad": "Percorso fuori dalle cartelle previste -- non viene eliminato per sicurezza",
   "Windows no aceptó programar el apagado": "Windows non ha accettato di programmare lo spegnimento",
   "El sistema no aceptó programar el apagado": "Il sistema non ha accettato di programmare lo spegnimento",
+  "El sistema no permitió cancelar el apagado: sigue programado": "Il sistema non ha permesso di annullare lo spegnimento: è ancora programmato",
   "{s1} es un hilo": "{s1} è un thread",
   "Herramienta desconocida": "Strumento sconosciuto",
   "Elige una imagen: SVG, PNG, JPG, WebP, ICO o BMP": "Scegli un'immagine: SVG, PNG, JPG, WebP, ICO o BMP",

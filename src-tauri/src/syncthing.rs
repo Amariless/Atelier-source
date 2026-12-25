@@ -1017,19 +1017,19 @@ mod tests {
     fn a_failed_conflict_resolution_leaves_the_file_as_it_was() {
         let dir = folder("conflicto");
         let base = dir.join("notas.txt");
-        std::fs::write(&base, "lo que tenía").unwrap();
+        std::fs::write(&base, "abc").unwrap();
         assert!(apply_version(&base, Path::new("/proc/self/mem")).is_err());
         let kept = std::fs::read_to_string(&base).unwrap();
         let files = std::fs::read_dir(&dir).unwrap().count();
         std::fs::remove_dir_all(&dir).unwrap();
-        assert_eq!((kept.as_str(), files), ("lo que tenía", 1));
+        assert_eq!((kept.as_str(), files), ("abc", 1));
     }
 
     #[test]
     fn links_are_not_duplicates_of_what_they_point_to() {
         let dir = folder("enlaces");
         std::fs::create_dir_all(dir.join("Fotos")).unwrap();
-        std::fs::write(dir.join("Fotos/playa.jpg"), b"una sola foto").unwrap();
+        std::fs::write(dir.join("Fotos/playa.jpg"), b"123").unwrap();
         std::os::unix::fs::symlink(dir.join("Fotos"), dir.join("Atajo")).unwrap();
         std::os::unix::fs::symlink(dir.join("Fotos/playa.jpg"), dir.join("otra.jpg")).unwrap();
         let found = find_duplicates_in_folder(&dir, "id", "Carpeta");

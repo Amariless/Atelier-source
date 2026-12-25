@@ -2901,6 +2901,7 @@
   "Ruta fuera de las carpetas esperadas -- no se borra por seguridad": "Pfad außerhalb der erwarteten Ordner -- wird sicherheitshalber nicht gelöscht",
   "Windows no aceptó programar el apagado": "Windows hat das geplante Herunterfahren nicht angenommen",
   "El sistema no aceptó programar el apagado": "Das System hat das geplante Herunterfahren nicht angenommen",
+  "El sistema no permitió cancelar el apagado: sigue programado": "Das System hat das Abbrechen des Herunterfahrens nicht zugelassen: Es ist weiterhin geplant",
   "{s1} es un hilo": "{s1} ist ein Thread",
   "Herramienta desconocida": "Unbekanntes Werkzeug",
   "Elige una imagen: SVG, PNG, JPG, WebP, ICO o BMP": "Wähle ein Bild: SVG, PNG, JPG, WebP, ICO oder BMP",

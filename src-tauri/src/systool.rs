@@ -3278,8 +3278,15 @@ pub fn sys_schedule_shutdown(app: AppHandle, minutes: u32) -> Result<(), String>
 #[cfg(windows)]
 #[tauri::command]
 pub fn sys_cancel_shutdown(app: AppHandle) -> Result<(), String> {
+    // 1116: no había ningún apagado pendiente.
+    let done = crate::hostenv::std_command("shutdown")
+        .arg("/a")
+        .status()
+        .is_ok_and(|s| s.success() || s.code() == Some(1116));
+    if !done {
+        return Err("El sistema no permitió cancelar el apagado: sigue programado".to_string());
+    }
     let _ = std::fs::remove_file(shutdown_note(&app));
-    let _ = crate::hostenv::std_command("shutdown").arg("/a").status();
     Ok(())
 }
 
@@ -3318,8 +3325,17 @@ pub fn sys_schedule_shutdown(minutes: u32) -> Result<(), String> {
 #[cfg(target_os = "linux")]
 #[tauri::command]
 pub fn sys_cancel_shutdown() -> Result<(), String> {
-    let _ = crate::hostenv::std_command("shutdown").arg("-c").status();
-    Ok(())
+    cancel_with("shutdown", || sys_scheduled_shutdown().is_some())
+}
+
+#[cfg(target_os = "linux")]
+fn cancel_with(program: &str, still_scheduled: impl Fn() -> bool) -> Result<(), String> {
+    let done = crate::hostenv::std_command(program).arg("-c").status().is_ok_and(|s| s.success());
+    if done || !still_scheduled() {
+        Ok(())
+    } else {
+        Err("El sistema no permitió cancelar el apagado: sigue programado".to_string())
+    }
 }
 
 /// Hora (epoch en ms) del apagado que el sistema tiene programado, o nada.
@@ -3369,7 +3385,15 @@ pub fn sys_scheduled_shutdown(app: AppHandle) -> Option<u64> {
 
 #[cfg(all(test, target_os = "linux"))]
 mod shutdown_tests {
-    use super::scheduled_poweroff;
+    use super::{cancel_with, scheduled_poweroff};
+
+    // «false» hace de `shutdown` que no puede cancelar: nunca se toca el real.
+    #[test]
+    fn a_shutdown_that_could_not_be_cancelled_is_reported() {
+        assert!(cancel_with("false", || true).is_err());
+        assert!(cancel_with("false", || false).is_ok());
+        assert!(cancel_with("true", || false).is_ok());
+    }
 
     #[test]
     fn solo_cuenta_un_apagado_de_verdad() {

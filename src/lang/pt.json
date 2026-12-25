@@ -2901,6 +2901,7 @@
   "Ruta fuera de las carpetas esperadas -- no se borra por seguridad": "Caminho fora das pastas esperadas -- não é apagado por segurança",
   "Windows no aceptó programar el apagado": "O Windows não aceitou programar o desligamento",
   "El sistema no aceptó programar el apagado": "O sistema não aceitou programar o desligamento",
+  "El sistema no permitió cancelar el apagado: sigue programado": "O sistema não permitiu cancelar o desligamento: ele continua agendado",
   "{s1} es un hilo": "{s1} é uma thread",
   "Herramienta desconocida": "Ferramenta desconhecida",
   "Elige una imagen: SVG, PNG, JPG, WebP, ICO o BMP": "Escolha uma imagem: SVG, PNG, JPG, WebP, ICO ou BMP",

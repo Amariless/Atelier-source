@@ -2901,6 +2901,7 @@
     "Ruta fuera de las carpetas esperadas -- no se borra por seguridad": "Path outside the expected folders -- it isn't deleted for safety",
     "Windows no aceptó programar el apagado": "Windows didn't accept the scheduled shutdown",
     "El sistema no aceptó programar el apagado": "The system didn't accept the scheduled shutdown",
+    "El sistema no permitió cancelar el apagado: sigue programado": "The system didn't allow cancelling the shutdown: it is still scheduled",
     "{s1} es un hilo": "{s1} is a thread",
     "Herramienta desconocida": "Unknown tool",
     "Elige una imagen: SVG, PNG, JPG, WebP, ICO o BMP": "Choose an image: SVG, PNG, JPG, WebP, ICO or BMP",
