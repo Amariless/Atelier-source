@@ -47,10 +47,10 @@ html[data-theme^="bit-"] #palette-list .r { --c: var(--text-primary) !important;
 html[data-theme="turbo"] #palette-list .r { --c: #00aa00 !important; }
 html[data-theme="turbo"] #palette-list .r.on { color: #ffffff; }
 
-/* La letra de 1-bit y la de Traza son anchas: el riel crece y un nombre largo pasa a dos líneas, como en los CRT. */
-html:is([data-theme^="bit-"], [data-theme="traza"]) #sidebar:not(.rail-mini) { width: 196px; min-width: 196px; }
-html:is([data-theme^="bit-"], [data-theme="traza"]) .tool-item { height: auto; min-height: 36px; padding-block: 4px; }
-html:is([data-theme^="bit-"], [data-theme="traza"]) #sidebar:not(.rail-mini) .tool-item-name { white-space: normal; line-height: 1.15; }
+/* Sus letras son más anchas que la de Atelier: el riel crece y, si aun así no cabe, el nombre pasa a dos líneas. */
+html:is([data-theme^="sonora-"], [data-theme="traza"], [data-theme^="coral-"], [data-theme="musgo"], [data-theme^="bit-"]) #sidebar:not(.rail-mini) { width: 196px; min-width: 196px; }
+html:is([data-theme^="sonora-"], [data-theme="traza"], [data-theme^="coral-"], [data-theme="musgo"], [data-theme^="bit-"]) .tool-item { height: auto; min-height: 36px; padding-block: 4px; }
+html:is([data-theme^="sonora-"], [data-theme="traza"], [data-theme^="coral-"], [data-theme="musgo"], [data-theme^="bit-"]) #sidebar:not(.rail-mini) .tool-item-name { white-space: normal; line-height: 1.15; }
 
 /* ── 1-bit: tinta, papel, marcos de dos puntos y sin suavizado ────────── */
 html:is([data-theme^="bit-"], [data-theme="turbo"]) { --win-r: 0px; }
