@@ -1,9 +1,9 @@
-Atelier 1.0.6
+Atelier 1.1.0
 
-- **Music tags are safe now.** Editing one tag of an mp3 used to erase the ones you did not touch: album artist, disc, composer, comments, volume data, extra pictures and often the year. Everything Atelier does not edit now stays as it was. Undo also works on unusual mp3 files.
-- Downloads no longer leave half files behind when they fail or are cancelled, never replace a file with the same name, and work with very long titles.
-- Closing Atelier in the middle of a conversion no longer leaves a cut file that looks finished.
-- Sync: solving a conflict can no longer empty the original file if the disk is full, and links are not listed as duplicates.
-- The trash keeps deleted songs for a full week, counted from the day you deleted them.
-- The timer and Pomodoro stay on time after the computer sleeps.
-- If the system does not let Atelier cancel a scheduled shutdown, it now says so.
+- **New themes**: Sonora, Traza, Coral, Musgo, 1-bit and Turbo, shared with the Sonora music player.
+- **Import themes**: add a theme made for Sonora (a folder or a .zip) in Settings, Themes. Colors, fonts, corners, background and cursors apply; player-only settings and sounds do not.
+- **Large music libraries are much faster.** With 3,000 songs on Linux, scanning went from 2.2 s to 0.7 s, the longest freeze from 1.7 s to under 0.1 s, returning to the song list from 1.5 s to 0.2 s, and memory after scanning from 909 MB to 444 MB.
+- **Less memory after converting**: on Linux the main process went from 560 MB to about 200 MB.
+- The system monitor's process list uses less than half the processor it did.
+- Quitting Atelier now stops running conversions, downloads and scripts, with no half files left behind.
+- Browser shortcuts that made no sense in an app (reload, inspector, print, find) are gone.
