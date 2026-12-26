@@ -138,22 +138,24 @@
     };
     const attributes = el => { for (const name of ATTRS) if (el.hasAttribute(name)) attribute(el, name); };
 
-    const walk = node => {
+    // "inside": al recorrer hacia abajo los padres ya se miraron, basta con cada
+    // nodo. Subir hasta la raíz desde cada uno pesaba en las listas grandes.
+    const walk = (node, inside) => {
         if (node.nodeType === Node.TEXT_NODE) {
-            if (!skipped(node.parentElement)) text(node);
+            if (inside || !skipped(node.parentElement)) text(node);
             return;
         }
         if (node.nodeType !== Node.ELEMENT_NODE) return;
         // De un campo que se escribe se traducen sus rótulos, nunca su contenido.
-        if (node.matches("textarea, [contenteditable=true]")) { if (!skipped(node.parentElement)) attributes(node); return; }
-        if (skipped(node)) return;
+        if (node.matches("textarea, [contenteditable=true]")) { if (inside || !skipped(node.parentElement)) attributes(node); return; }
+        if (inside ? node.matches(SKIP) : skipped(node)) return;
         attributes(node);
-        for (const child of node.childNodes) walk(child);
+        for (const child of node.childNodes) walk(child, true);
     };
 
     new MutationObserver(records => {
         for (const r of records) {
-            if (r.type === "childList") r.addedNodes.forEach(walk);
+            if (r.type === "childList") r.addedNodes.forEach(node => walk(node));
             else if (r.type === "characterData") {
                 if (!skipped(r.target.parentElement)) text(r.target);
             } else if (!skipped(r.target.parentElement)) attribute(r.target, r.attributeName);
