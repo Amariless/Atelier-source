@@ -139,6 +139,7 @@
     font: 500 10px var(--font-mono);
 }
 .gdd-plantilla-row { display: flex; gap: 6px; align-items: stretch; }
+.gdd-plantilla-row .gdd-select { flex: 1; min-width: 0; }
 .gdd-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
 .gdd-chip {
     font-size: .68rem; padding: 3px 9px; border-radius: var(--radius-lg); background: var(--bg-hover);
@@ -1126,6 +1127,7 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 .sb-dock-mini-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
 /* Paleta guardada estilo Aseprite. */
 .sb-res-row { margin-bottom: 6px; }
+.sb-res-row .gdd-select { width: 100%; }
 .sb-res-custom-row { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
 .sb-res-custom-row input { width: 0; flex: 1; min-width: 0; }
 .sb-res-custom-row span { color: var(--text-muted); font-size: .78rem; }
@@ -1137,7 +1139,7 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 .sb-palette-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 12px; }
 .sb-palette-actions .gdd-mini-btn { flex: 1 1 auto; font-size: .68rem; padding: 4px 6px; }
 /* Variaciones de luz/sombra a partir del color actual. */
-.sb-shades-btn { width: 100%; }
+.sb-dock-section .sb-shades-btn { width: 100%; height: auto; min-height: 28px; white-space: normal; }
 .sb-shades-pop {
     position: absolute; top: 100%; right: 0; z-index: 20; margin-top: 6px; display: flex; gap: 4px;
     background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-lg, var(--radius-lg));
@@ -1177,7 +1179,7 @@ body.gdd-resizing, body.gdd-resizing * { cursor: col-resize !important; user-sel
 .sb-layer-actions button .gdd-icon { width: 14px; height: 14px; }
 .sb-layer-actions button:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-primary); }
 .sb-layer-actions button:disabled { opacity: .3; cursor: default; }
-.sb-layer-detail { flex-basis: 100%; display: flex; align-items: center; gap: 8px; margin-top: 4px; padding-top: 6px; border-top: 1px dashed var(--border); }
+.sb-layer-detail { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; padding-top: 6px; border-top: 1px dashed var(--border); }
 .sb-layer-detail .sb-size-label { flex: 1; }
 .sb-layer-detail select { flex-shrink: 0; font-size: .7rem; padding: 3px 4px; }
 /* Previsualización del tamaño del pincel al mantener F apretado. */
