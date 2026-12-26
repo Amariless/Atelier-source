@@ -1158,18 +1158,55 @@ function renderDetail(view) {
     qa(".md-dtab").forEach(t => t.classList.toggle("active", t.dataset.view===view));
     const body = q("#md-detail-body");
     if (!body || !S.scanData) return;
+    // Repintar la misma vista ya desplazada (tras editar una fila) no pierde el
+    // sitio: se crean de entrada las filas que llegaban hasta donde se miraba.
+    const rows = body.querySelectorAll("tbody > tr");
+    const shown = body._view === view && body.scrollTop > 0 && rows.length
+        ? Math.ceil((body.scrollTop + body.clientHeight) / (rows[0].parentNode.offsetHeight / rows.length)) + ROWS_STEP
+        : 0;
+    const otherView = body._view !== view;
+    body._view = view;
+    body._rows?.disconnect();
     body.innerHTML = "";
+    if (otherView) body.scrollTop = 0;
 
     const { songs, stats } = S.scanData;
     const fText  = S.scanFilter.text;
     const fField = S.scanFilter.field;
     const fMiss  = S.scanFilter.missingOnly;
 
-    if (view === "songs") renderSongs(body, songs, fText, fField, fMiss);
+    if (view === "songs") renderSongs(body, songs, fText, fField, fMiss, shown);
     else if (view === "artist") renderArtistView(body, songs, stats, fText, fMiss);
-    else if (view === "size") renderSizeView(body, songs, fText);
+    else if (view === "size") renderSizeView(body, songs, fText, shown);
     else if (view === "duplicates") renderDuplicatesView(body, songs);
     else renderDistView(body, songs, stats, view, fText, fMiss);
+}
+
+// Tablas de miles de canciones: se crean las filas que se ven y un margen, y el
+// resto al acercarse al final. Crearlas todas congelaba la ventana más de un
+// segundo en cada pintado y triplicaba la memoria.
+const ROWS_STEP = 150;
+function lazyRows(scroller, table, items, makeRow, atLeast = 0) {
+    const tbody = table.tBodies[0];
+    let next = 0;
+    const add = (upTo) => {
+        const rows = document.createDocumentFragment();
+        while (next < Math.min(upTo, items.length)) rows.appendChild(makeRow(items[next++]));
+        tbody.appendChild(rows);
+    };
+    add(Math.max(ROWS_STEP, atLeast));
+    if (next >= items.length) return;
+    const end = ce("div", "md-rows-end");
+    scroller.appendChild(end);
+    const io = new IntersectionObserver(([entry]) => {
+        if (!entry.isIntersecting) return;
+        add(next + ROWS_STEP);
+        io.unobserve(end);
+        if (next < items.length) io.observe(end);
+        else end.remove();
+    }, { root: scroller, rootMargin: "1500px" });
+    io.observe(end);
+    scroller._rows = io;
 }
 
 // Quita acentos para que «boa» encuentre «bôa».
@@ -1325,7 +1362,7 @@ function renderArtistView(body, songs, stats, fText, fMiss) {
     });
 }
 
-function renderSongs(body, songs, fText, fField, fMiss) {
+function renderSongs(body, songs, fText, fField, fMiss, shown) {
     let filtered = songs;
     if (fMiss) filtered = filtered.filter(s => isFieldMissing(s, fField));
     if (fText && fField !== "lyrics" && fField !== "cover") {
@@ -1352,9 +1389,10 @@ function renderSongs(body, songs, fText, fField, fMiss) {
       <th>Álbum</th><th>Género</th><th>Año</th>
       <th title="Letra" aria-label="Letra">${AtelierIcons.svg("text")}</th><th title="Portada" aria-label="Portada">${AtelierIcons.svg("image")}</th>
     </tr></thead>`;
-    const tbody = ce("tbody");
+    table.appendChild(ce("tbody"));
+    body.appendChild(table);
 
-    filtered.forEach(song => {
+    const makeRow = song => {
         const tr = ce("tr");
         const path = escAttr(song.path);
         const val = (v, field) => {
@@ -1387,13 +1425,15 @@ function renderSongs(body, songs, fText, fField, fMiss) {
           <td>${val(song.year,"year")}</td>
           <td class="md-cell-bool">${lyricsBtn}</td>
           <td class="md-cell-bool">${coverBtn}</td>`;
-        tbody.appendChild(tr);
-    });
+        bindSongRow(tr);
+        return tr;
+    };
+    const reveal = filtered.findIndex(s => s.path === S.revealPath);
+    lazyRows(body, table, filtered, makeRow, Math.max(shown, reveal + 1));
+}
 
-    table.appendChild(tbody);
-    body.appendChild(table);
-
-    body.querySelectorAll(".md-editable").forEach(el => {
+function bindSongRow(tr) {
+    tr.querySelectorAll(".md-editable").forEach(el => {
         // El clic normal se retrasa un toque -- si en ese
         // lapso llega un SEGUNDO clic (osea, es en realidad un doble clic),
         // se cancela la edición inline y se fuerza la búsqueda en Google en
@@ -1406,7 +1446,7 @@ function renderSongs(body, songs, fText, fField, fMiss) {
             }, 220);
         };
     });
-    body.querySelectorAll('.md-editable[data-field="artist"], .md-editable[data-field="title"], .md-editable[data-field="album"], .md-editable[data-field="year"]').forEach(el => {
+    tr.querySelectorAll('.md-editable[data-field="artist"], .md-editable[data-field="title"], .md-editable[data-field="album"], .md-editable[data-field="year"]').forEach(el => {
         el.oncontextmenu = e => {
             e.preventDefault();
             e.stopPropagation();
@@ -1421,7 +1461,7 @@ function renderSongs(body, songs, fText, fField, fMiss) {
             openAlternateSource(song, el.dataset.field);
         };
     });
-    body.querySelectorAll(".md-genre-pick").forEach(el => {
+    tr.querySelectorAll(".md-genre-pick").forEach(el => {
         el.onclick = e => { e.stopPropagation(); openGenreModal(el.dataset.path); };
         el.oncontextmenu = e => {
             e.preventDefault();
@@ -1436,7 +1476,7 @@ function renderSongs(body, songs, fText, fField, fMiss) {
             openAlternateSource(song, "genre");
         };
     });
-    body.querySelectorAll(".md-lyrics-btn").forEach(el => {
+    tr.querySelectorAll(".md-lyrics-btn").forEach(el => {
         el.onclick = e => { e.stopPropagation(); openLyricsModal(el.dataset.path); };
         // Clic derecho en el check/cruz de letra -- tenga o no tenga
         // letra ya guardada -- abre la mejor página de letra encontrada,
@@ -1454,7 +1494,7 @@ function renderSongs(body, songs, fText, fField, fMiss) {
             openAlternateSource(song, "letra");
         };
     });
-    body.querySelectorAll(".md-cover-btn").forEach(el => {
+    tr.querySelectorAll(".md-cover-btn").forEach(el => {
         el.onclick = e => { e.stopPropagation(); openCoverModal(el.dataset.path); };
         // Clic derecho en la portada busca en varias
         // fuentes A LA VEZ y muestra las que encontró para elegir, en vez
@@ -1472,13 +1512,13 @@ function renderSongs(body, songs, fText, fField, fMiss) {
             openGoogleForced(song, "cover");
         };
     });
-    body.querySelectorAll(".md-research-star").forEach(el => {
+    tr.querySelectorAll(".md-research-star").forEach(el => {
         el.onclick = e => { e.stopPropagation(); doResearchSingle(el.dataset.path, el); };
     });
-    body.querySelectorAll(".md-undo-btn").forEach(el => {
+    tr.querySelectorAll(".md-undo-btn").forEach(el => {
         el.onclick = e => { e.stopPropagation(); undoSong(el.dataset.path); };
     });
-    body.querySelectorAll(".md-filename-editable").forEach(el => {
+    tr.querySelectorAll(".md-filename-editable").forEach(el => {
         el.onclick = e => { e.stopPropagation(); startFilenameEdit(el, el.dataset.path); };
     });
 }
@@ -2143,7 +2183,9 @@ function openGoogleImagesSearch(song) {
 function openSongEditor(song) {
     qa(".md-dtab").forEach(t => t.classList.toggle("active", t.dataset.view==="songs"));
     S.detailView = "songs";
+    S.revealPath = song.path;
     renderDetail("songs");
+    S.revealPath = null;
     setTimeout(() => {
         const cells = q("#md-detail-body")?.querySelectorAll(".md-filename-editable");
         cells?.forEach(c => {
@@ -2587,7 +2629,7 @@ function updateRedownloadSelectedBtn() {
     btn.disabled = n === 0;
 }
 
-function renderSizeView(body, songs, fText) {
+function renderSizeView(body, songs, fText, shown) {
     let filtered = songs;
     if (fText) filtered = filtered.filter(s => [s.file, s.artist, s.title].some(v => v && foldAccents(v).includes(fText)));
 
@@ -2667,8 +2709,9 @@ function renderSizeView(body, songs, fText) {
         thead.appendChild(headerRow);
         table.appendChild(thead);
 
-        const tbody = ce("tbody");
-        sorted.forEach(song => {
+        table.appendChild(ce("tbody"));
+        body.appendChild(table);
+        const makeRow = song => {
             const spec = S.spectrumResults[song.path];
             const suspicious = song.quality_flag || (spec && spec.mismatch);
             const tr = ce("tr");
@@ -2711,11 +2754,9 @@ function renderSizeView(body, songs, fText) {
                 tdAction.appendChild(btn);
             }
             tr.appendChild(tdAction);
-
-            tbody.appendChild(tr);
-        });
-        table.appendChild(tbody);
-        body.appendChild(table);
+            return tr;
+        };
+        lazyRows(body, table, sorted, makeRow, shown);
     }
 
     q("#md-analyze-spectrum").onclick = () => runSpectrumAnalysis(mainListFiltered.map(s => s.path));

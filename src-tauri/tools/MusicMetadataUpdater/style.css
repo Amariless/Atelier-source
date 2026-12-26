@@ -314,6 +314,8 @@
 /* ── Tabla canciones ── */
 /* @media mide la ventana entera, no el ancho disponible: la tabla tiene un
    ancho mínimo y desplazamiento horizontal. */
+/* Marca el final de una tabla larga: al acercarse se crean más filas. */
+.md-rows-end { flex: none; height: 1px; }
 .md-song-table { width: 100%; min-width: 600px; border-collapse: collapse; font-size: 12.5px; font-family: var(--font-mono,'JetBrains Mono',monospace); }
 /* Los encabezados llevan fondo sólido: al hacer scroll las filas pasan por debajo y no deben verse a través. */
 .md-song-table thead th {
