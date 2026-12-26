@@ -596,14 +596,16 @@ new MutationObserver(mutations => {
 // Sin menú contextual del webview (Actualizar, Inspeccionar...).
 document.addEventListener("contextmenu", e => e.preventDefault());
 
-// ── F5 recarga, F12 inspector ──
+// ── Teclas de navegador ──
+// F5 recarga y F12 abre el inspector solo en compilaciones de desarrollo (dev_key). Lo demás que
+// WebView2 trae de fábrica (recargar, imprimir, buscar en la página, cursor de texto) no hace nada.
 document.addEventListener("keydown", e => {
-    if (e.key === "F5") {
+    const ctrl = e.ctrlKey && ["r", "p", "f", "g"].includes(e.key.toLowerCase());
+    if (ctrl || e.key === "F3" || e.key === "F7") {
         e.preventDefault();
-        location.reload();
-    } else if (e.key === "F12") {
+    } else if (e.key === "F5" || e.key === "F12") {
         e.preventDefault();
-        invoke("toggle_devtools").catch(() => {});
+        invoke("dev_key", { key: e.key }).catch(() => {});
     } else if (e.key === "F11") {
         // Pantalla completa propia (ver toggle_fullscreen en lib.rs).
         e.preventDefault();

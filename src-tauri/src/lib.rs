@@ -969,15 +969,20 @@ async fn open_mini_browser_many(app: AppHandle, tabs: Vec<MiniBrowserTabInput>) 
     open_mini_browsers_impl(&app, tabs)
 }
 
-// El inspector solo se puede abrir desde Rust (feature "devtools").
+// F5 recarga y F12 abre el inspector: solo en compilaciones de desarrollo. La publicada no hace nada.
 #[tauri::command]
-fn toggle_devtools(webview_window: tauri::WebviewWindow) -> Result<(), String> {
-    if webview_window.is_devtools_open() {
-        webview_window.close_devtools();
-    } else {
-        webview_window.open_devtools();
+fn dev_key(webview_window: tauri::WebviewWindow, key: String) {
+    #[cfg(debug_assertions)]
+    match key.as_str() {
+        "F5" => {
+            let _ = webview_window.eval("location.reload()");
+        }
+        "F12" if webview_window.is_devtools_open() => webview_window.close_devtools(),
+        "F12" => webview_window.open_devtools(),
+        _ => {}
     }
-    Ok(())
+    #[cfg(not(debug_assertions))]
+    let _ = (webview_window, key);
 }
 
 // Ver fullscreen.rs.
@@ -1571,7 +1576,7 @@ pub fn run() {
             open_url,
             open_mini_browser,
             open_mini_browser_many,
-            toggle_devtools,
+            dev_key,
             toggle_fullscreen,
             tray::reloj_set_active,
             tray::set_close_mode,

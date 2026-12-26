@@ -42,7 +42,8 @@
       } catch (e) {}
     }
     document.addEventListener('click', dismiss);
-    document.addEventListener('keydown', dismiss);
+    document.addEventListener('keydown', function (e) { e.preventDefault(); dismiss(); });
+    document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   })();
 </script>
 </body>

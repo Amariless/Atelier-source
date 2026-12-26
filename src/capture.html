@@ -169,7 +169,7 @@
   });
 
   document.addEventListener("contextmenu", function (e) { e.preventDefault(); cancel(); });
-  document.addEventListener("keydown", function (e) { if (e.key === "Escape") cancel(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "F5") e.preventDefault(); if (e.key === "Escape") cancel(); });
 
   setPick(pick);
 })();

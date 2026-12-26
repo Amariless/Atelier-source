@@ -183,6 +183,7 @@
       invoke('close_window').catch(function () {});
       return;
     }
+    if (e.key === 'F5') e.preventDefault();
     // F11 -- mismo atajo que ya usa el resto de la app para pantalla
     // completa (ver toggle_fullscreen, lib.rs) -- funciona entrando y
     // saliendo, no solo para salir como espacio/Enter.

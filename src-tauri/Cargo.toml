@@ -19,8 +19,8 @@ tauri-build = { version = "2", features = [] }
 [features]
 # Solo para las pruebas automáticas de la interfaz: los diálogos de archivos
 # toman sus respuestas de un archivo (ATELIER_TEST_DIALOGS). Las versiones
-# publicadas no lo activan.
-ui-test = []
+# publicadas no lo activan. Lleva el inspector, con el que se miden y manejan.
+ui-test = ["tauri/devtools"]
 
 [profile.dev]
 debug = "line-tables-only"
@@ -36,9 +36,8 @@ lto = true
 codegen-units = 1
 
 [dependencies]
-# devtools: inspector con F12 también en builds publicadas.
 # macos-private-api: ventana transparente en macOS (en otros sistemas no hace nada).
-tauri = { version = "2", features = ["protocol-asset", "devtools", "tray-icon", "macos-private-api"] }
+tauri = { version = "2", features = ["protocol-asset", "tray-icon", "macos-private-api"] }
 # Solo por el tipo ResizeDirection, que tauri no reexporta.
 tauri-runtime = "2"
 tauri-plugin-notification = "2"
