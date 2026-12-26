@@ -1573,7 +1573,11 @@ fn list_processes() -> Vec<ProcInfo> {
         Err(_) => return Vec::new(),
     };
     let sys = guard.get_or_insert_with(sysinfo::System::new_all);
-    sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+    // Los bytes de disco solo salen de aquí en macOS; en los demás se leen aparte
+    // (disk_kbps) y pedirlos de más es una lectura por cada hilo del equipo.
+    let kind = sysinfo::ProcessRefreshKind::new().with_memory().with_cpu().with_exe(sysinfo::UpdateKind::OnlyIfNotSet);
+    let kind = if cfg!(target_os = "macos") { kind.with_disk_usage() } else { kind };
+    sys.refresh_processes_specifics(sysinfo::ProcessesToUpdate::All, true, kind);
     let cpu_count = *PROC_CPU_COUNT;
 
     let mut out: Vec<ProcInfo> = sys
@@ -1619,28 +1623,49 @@ fn forget_dead_pids(alive: &std::collections::HashSet<u32>) {
 /// armar la lista completa. Los procesos protegidos no cuentan: es un mínimo.
 #[tauri::command]
 pub async fn sys_disk_activity() -> f64 {
-    tauri::async_runtime::spawn_blocking(|| {
-        let Ok(mut guard) = SYS.lock() else { return 0.0 };
-        let sys = guard.get_or_insert_with(sysinfo::System::new_all);
-        // Solo macOS saca los bytes de sysinfo; en los demás se leen aparte.
-        let kind = sysinfo::ProcessRefreshKind::new();
-        let kind = if cfg!(target_os = "macos") { kind.with_disk_usage() } else { kind };
-        sys.refresh_processes_specifics(sysinfo::ProcessesToUpdate::All, true, kind);
-        let mut alive = std::collections::HashSet::new();
-        let total = sys
-            .processes()
-            .iter()
-            .filter(|(_, p)| !is_thread(p))
-            .filter_map(|(pid, p)| {
-                alive.insert(pid.as_u32());
-                disk_kbps(pid.as_u32(), p)
-            })
-            .sum();
-        forget_dead_pids(&alive);
-        total
-    })
-    .await
-    .unwrap_or(0.0)
+    tauri::async_runtime::spawn_blocking(disk_activity).await.unwrap_or(0.0)
+}
+
+// En Linux basta con /proc: recorrerlo con sysinfo leía además cada hilo.
+#[cfg(target_os = "linux")]
+fn disk_activity() -> f64 {
+    let mut alive = std::collections::HashSet::new();
+    let total = linux_pids()
+        .filter_map(|pid| {
+            alive.insert(pid);
+            process_io_bytes_linux(pid).and_then(|bytes| disk_rate(pid, bytes))
+        })
+        .sum();
+    forget_dead_pids(&alive);
+    total
+}
+
+/// Procesos (no hilos): las carpetas numéricas de /proc.
+#[cfg(target_os = "linux")]
+fn linux_pids() -> impl Iterator<Item = u32> {
+    std::fs::read_dir("/proc").into_iter().flatten().filter_map(|e| e.ok()?.file_name().to_str()?.parse().ok())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn disk_activity() -> f64 {
+    let Ok(mut guard) = SYS.lock() else { return 0.0 };
+    let sys = guard.get_or_insert_with(sysinfo::System::new_all);
+    // Solo macOS saca los bytes de sysinfo; Windows los lee aparte.
+    let kind = sysinfo::ProcessRefreshKind::new();
+    let kind = if cfg!(target_os = "macos") { kind.with_disk_usage() } else { kind };
+    sys.refresh_processes_specifics(sysinfo::ProcessesToUpdate::All, true, kind);
+    let mut alive = std::collections::HashSet::new();
+    let total = sys
+        .processes()
+        .iter()
+        .filter(|(_, p)| !is_thread(p))
+        .filter_map(|(pid, p)| {
+            alive.insert(pid.as_u32());
+            disk_kbps(pid.as_u32(), p)
+        })
+        .sum();
+    forget_dead_pids(&alive);
+    total
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -1704,6 +1729,10 @@ fn process_io_bytes(_pid: u32, process: &sysinfo::Process) -> Option<u64> {
 }
 #[cfg(target_os = "linux")]
 fn process_io_bytes(pid: u32, _process: &sysinfo::Process) -> Option<u64> {
+    process_io_bytes_linux(pid)
+}
+#[cfg(target_os = "linux")]
+fn process_io_bytes_linux(pid: u32) -> Option<u64> {
     let text = std::fs::read_to_string(format!("/proc/{pid}/io")).ok()?;
     let mut read_bytes = 0u64;
     let mut write_bytes = 0u64;
@@ -1718,7 +1747,11 @@ fn process_io_bytes(pid: u32, _process: &sysinfo::Process) -> Option<u64> {
 }
 
 fn disk_kbps(pid: u32, process: &sysinfo::Process) -> Option<f64> {
-    let now_bytes = process_io_bytes(pid, process)?;
+    disk_rate(pid, process_io_bytes(pid, process)?)
+}
+
+/// KB/s desde la lectura anterior de ese proceso; None en la primera.
+fn disk_rate(pid: u32, now_bytes: u64) -> Option<f64> {
     let now = std::time::Instant::now();
     let mut prev_map = IO_PREV.lock().ok()?;
     let result = match prev_map.get(&pid) {
@@ -3420,6 +3453,24 @@ pub fn cleanup_on_exit(app: &AppHandle) {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn disk_activity_walks_processes_and_not_threads() {
+        let (tid_tx, tid_rx) = std::sync::mpsc::channel();
+        let (end_tx, end_rx) = std::sync::mpsc::channel::<()>();
+        let thread = std::thread::spawn(move || {
+            let link = std::fs::read_link("/proc/thread-self").unwrap();
+            tid_tx.send(link.file_name().unwrap().to_str().unwrap().parse::<u32>().unwrap()).unwrap();
+            let _ = end_rx.recv();
+        });
+        let tid = tid_rx.recv().unwrap();
+        let pids: std::collections::HashSet<u32> = linux_pids().collect();
+        assert!(pids.contains(&std::process::id()));
+        assert!(!pids.contains(&tid));
+        drop(end_tx);
+        thread.join().unwrap();
+    }
 
     #[test]
     fn cleaning_does_not_follow_links() {
