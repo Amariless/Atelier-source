@@ -699,7 +699,7 @@ pub async fn sys_suspend_screens(app: AppHandle) -> Result<(), String> {
         let sf = m.scale_factor();
         let pos = m.position();
         let size = m.size();
-        let builder = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("suspend.html".into()))
+        let builder = crate::test_window(WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("suspend.html".into())))
             .position(pos.x as f64 / sf, pos.y as f64 / sf)
             .inner_size(size.width as f64 / sf, size.height as f64 / sf)
             .decorations(false)
@@ -774,7 +774,7 @@ pub async fn sys_open_dead_pixel_fixer(app: AppHandle) -> Result<(), String> {
         let _ = w.set_focus();
         return Ok(());
     }
-    WebviewWindowBuilder::new(&app, DEAD_PIXEL_LABEL, WebviewUrl::App("deadpixel.html".into()))
+    crate::test_window(WebviewWindowBuilder::new(&app, DEAD_PIXEL_LABEL, WebviewUrl::App("deadpixel.html".into())))
         .title(crate::i18n::tr("Reparador de píxeles"))
         .inner_size(420.0, 320.0)
         .center()

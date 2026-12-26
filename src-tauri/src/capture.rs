@@ -356,7 +356,7 @@ fn open_overlays(app: &AppHandle, mode: String) -> Result<(), String> {
     for (i, (m, background)) in monitors.iter().zip(backgrounds).enumerate() {
         let (pos, size) = (*m.position(), *m.size());
         let label = format!("sys-capture-{round}-{i}");
-        let win = WebviewWindowBuilder::new(app, &label, WebviewUrl::App("capture.html".into()))
+        let win = crate::test_window(WebviewWindowBuilder::new(app, &label, WebviewUrl::App("capture.html".into())))
             .title("Atelier: captura")
             .decorations(false)
             .shadow(false)

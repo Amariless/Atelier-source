@@ -4,7 +4,28 @@ fn main() {
     if let Err(e) = stage_tools(Path::new("tools"), Path::new("bundle-tools")) {
         panic!("No se pudieron preparar las herramientas para el paquete: {e}");
     }
+    test_manifest();
     tauri_build::build()
+}
+
+// tauri-build mete su manifiesto solo en la app. El ejecutable de pruebas importa igual los diálogos de
+// Common Controls 6 y sin él Windows no lo carga (0xc0000139). Solo con ATELIER_TEST_MANIFEST y para
+// `cargo test --lib`: en la app habría dos manifiestos.
+fn test_manifest() {
+    println!("cargo:rerun-if-env-changed=ATELIER_TEST_MANIFEST");
+    let msvc = std::env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|e| e == "msvc");
+    if std::env::var_os("ATELIER_TEST_MANIFEST").is_none() || !msvc {
+        return;
+    }
+    let path = Path::new(&std::env::var("OUT_DIR").unwrap()).join("pruebas.manifest");
+    fs::write(&path, r#"<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <dependency><dependentAssembly>
+    <assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0"
+      processorArchitecture="*" publicKeyToken="6595b64144ccf1df" language="*"/>
+  </dependentAssembly></dependency>
+</assembly>"#).unwrap();
+    println!("cargo:rustc-link-arg=/MANIFEST:EMBED");
+    println!("cargo:rustc-link-arg=/MANIFESTINPUT:{}", path.display());
 }
 
 // El paquete no toma tools/ sino bundle-tools/, que lleva solo lo que git conoce: lo que haya quedado

@@ -900,7 +900,7 @@ fn open_mini_browsers_impl(app: &AppHandle, tabs: Vec<MiniBrowserTab>) -> Result
         // quedar perfectamente apiladas unas sobre otras.
         let offset = (i as i32) * 30;
 
-        let win = match WebviewWindowBuilder::new(app, label, WebviewUrl::External(parsed))
+        let win = match test_window(WebviewWindowBuilder::new(app, label, WebviewUrl::External(parsed)))
             .title(&tab.title)
             .inner_size(w as f64, h as f64)
             .position((base_x + offset) as f64, (base_y + offset) as f64)
@@ -983,6 +983,24 @@ fn dev_key(webview_window: tauri::WebviewWindow, key: String) {
     }
     #[cfg(not(debug_assertions))]
     let _ = (webview_window, key);
+}
+
+/// Solo compilaciones de prueba en Windows: abre el puerto de depuración por el que
+/// scripts/windows/medir.mjs maneja la app (WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS no llega en CI).
+/// Todas las ventanas comparten carpeta de datos, así que todas deben pasar por aquí: con argumentos
+/// distintos WebView2 no las crea. Los primeros son los que pone wry y que esto sustituye.
+pub(crate) fn test_window<'a, R: tauri::Runtime, M: Manager<R>>(
+    builder: WebviewWindowBuilder<'a, R, M>,
+) -> WebviewWindowBuilder<'a, R, M> {
+    #[cfg(all(windows, feature = "ui-test"))]
+    if let Ok(port) = std::env::var("ATELIER_TEST_DEBUG_PORT") {
+        return builder.additional_browser_args(&format!(
+            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
+             --autoplay-policy=no-user-gesture-required \
+             --remote-debugging-port={port} --remote-allow-origins=*"
+        ));
+    }
+    builder
 }
 
 // Ver fullscreen.rs.
@@ -1289,7 +1307,7 @@ pub fn run() {
             let opaque = false;
             let conf = app.config().app.windows.iter().find(|w| w.label == "main").cloned()
                 .ok_or("falta la ventana main en tauri.conf.json")?;
-            let mut builder = WebviewWindowBuilder::from_config(app.handle(), &conf)?;
+            let mut builder = test_window(WebviewWindowBuilder::from_config(app.handle(), &conf)?);
             if opaque {
                 // La interfaz lo lee para dejar las esquinas rectas.
                 // Sin transparencia el webview se ve blanco hasta que pinta la página:

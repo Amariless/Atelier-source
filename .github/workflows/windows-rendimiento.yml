@@ -23,9 +23,12 @@ jobs:
         with:
           workspaces: src-tauri
       - run: npm ci
-      # ui-test solo sirve para contestar los diálogos de archivo desde el script.
+      # ui-test deja que el script conteste los diálogos de archivo y maneje la app por un puerto de depuración.
       - run: npx tauri build --no-bundle --features ui-test
       - run: node scripts/windows/medir.mjs src-tauri/target/release/atelier.exe
       - name: Pruebas de Rust
         if: ${{ !cancelled() }}
-        run: cargo test --manifest-path src-tauri/Cargo.toml
+        env:
+          # El ejecutable de pruebas necesita el manifiesto que la app ya lleva (ver build.rs).
+          ATELIER_TEST_MANIFEST: "1"
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib

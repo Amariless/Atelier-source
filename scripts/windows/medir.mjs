@@ -147,7 +147,7 @@ function diagnose(why, app, output, seen) {
         tried("Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'atelier|msedgewebview2' } | Select-Object ProcessId,ParentProcessId,Name,CommandLine | Format-List | Out-String -Width 250"),
         "```", "### Quién escucha en el puerto", "```", tried(`netstat -ano | Select-String ':${DEBUG}'`), "```",
         "### Errores recientes de Windows sobre la app o WebView2", "```",
-        tried("Get-WinEvent -FilterHashtable @{LogName='Application'; Level=1,2; StartTime=(Get-Date).AddMinutes(-10)} -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'atelier|webview' } | Select-Object -First 5 TimeCreated,ProviderName,Message | Format-List | Out-String -Width 250"),
+        tried("Get-WinEvent -FilterHashtable @{LogName='Application'; Level=1,2; StartTime=(Get-Date).AddMinutes(-10)} -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'atelier|webview' } | Select-Object -First 5 TimeCreated,ProviderName,Message | Format-List | Out-String -Width 250; exit 0"),
         "```"].join("\n");
     console.log(report);
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, report + "\n");
@@ -224,7 +224,7 @@ async function measure(exe, data, work, cores) {
     const all = availableParallelism();
     const affinity = n => powershell(`(Get-Process -Id ${process.pid}).ProcessorAffinity = [IntPtr]${2 ** n - 1}`);
     if (cores) affinity(cores);
-    const env = { ...process.env, ATELIER_TEST_DIALOGS: dialogs, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${DEBUG} --remote-allow-origins=*` };
+    const env = { ...process.env, ATELIER_TEST_DIALOGS: dialogs, ATELIER_TEST_DEBUG_PORT: String(DEBUG) };
     let app, page;
     const launch = async () => {
         const t0 = Date.now(), output = [];
