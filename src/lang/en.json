@@ -3855,7 +3855,21 @@
     "Terminal fantasma": "Ghost terminal",
     "Plasma": "Plasma",
     "Sobrio": "Plain",
-    "Tinta electrónica": "E-ink"
+    "Tinta electrónica": "E-ink",
+    "Importados": "Imported",
+    "Temas en el formato de Sonora: una carpeta o un .zip con theme.json. Se usan sus colores, letra, esquinas, fondo y cursores; lo que es del reproductor y los sonidos no se aplican.": "Themes in Sonora's format: a folder or a .zip with theme.json. Their colors, fonts, corners, backdrop and cursors are used; player-only settings and sounds do not apply.",
+    "Importar .zip": "Import .zip",
+    "Importar carpeta": "Import folder",
+    "Quitar el tema importado": "Remove imported theme",
+    "Ya tienes el tema \"{s1}\". ¿Quieres reemplazarlo?": "You already have the theme \"{s1}\". Replace it?",
+    "¿Quitar el tema \"{s1}\"? La carpeta o el .zip de donde salió no se tocan.": "Remove the theme \"{s1}\"? The folder or .zip it came from is left untouched.",
+    "No hay un theme.json: esto no es un tema.": "There is no theme.json: this is not a theme.",
+    "El tema es demasiado grande (máximo 5 MB por archivo y 20 MB en total).": "The theme is too large (5 MB per file and 20 MB in total at most).",
+    "No se pudo leer el zip: {s1}": "Could not read the zip: {s1}",
+    "La ficha del tema (theme.json) es demasiado grande.": "The theme file (theme.json) is too large.",
+    "theme.json no es válido: {s1}": "theme.json is not valid: {s1}",
+    "La ficha del tema necesita «id» (minúsculas, números y guiones) y «name».": "The theme file needs \"id\" (lowercase letters, numbers and hyphens) and \"name\".",
+    "Ese tema no está instalado.": "That theme is not installed."
   },
   "ignore": [
     "Color {s1}",
@@ -4071,6 +4085,19 @@
     "Linux",
     "Pdf",
     "Capa CRT:",
-    "Letra CRT"
+    "Letra CRT",
+    "Sonora",
+    "Traza",
+    "Coral",
+    "Musgo",
+    "Turbo",
+    "Inter",
+    "Space Grotesk",
+    "Bricolage Grotesque",
+    "Comfortaa",
+    "Fraunces",
+    "JetBrains Mono",
+    "Outfit",
+    "linear-gradient({s1}, {s2}), url(\"{s3}\") center / cover no-repeat"
   ]
 }

@@ -667,6 +667,18 @@
                         <div class="theme-tiles">${crt.themes.map(t => tile(crt, t)).join("")}</div>
                     </section>
                 </div>
+                <section class="theme-family wide theme-imported">
+                    <h3 class="theme-card-name">Importados</h3>
+                    <p class="theme-note">Temas en el formato de Sonora: una carpeta o un .zip con theme.json. Se usan sus colores, letra, esquinas, fondo y cursores; lo que es del reproductor y los sonidos no se aplican.</p>
+                    <div class="theme-tiles" id="stg-th-imported"></div>
+                    <div class="theme-import-actions">
+                        <button type="button" class="ui-btn sm" id="stg-th-zip">Importar .zip</button>
+                        <button type="button" class="ui-btn sm" id="stg-th-folder">Importar carpeta</button>
+                        <button type="button" class="ui-btn sm" id="stg-th-remove" hidden>Quitar el tema importado</button>
+                    </div>
+                    <div id="stg-th-options"></div>
+                    <p class="theme-error" id="stg-th-error" role="alert"></p>
+                </section>
                 <div id="stg-th-fx"></div>
                 <div class="stg-footer" style="margin-top:14px;">
                     <button type="button" class="ui-btn sm stg-btn" id="stg-th-reset">Restablecer al tema predeterminado</button>
@@ -705,12 +717,78 @@
         drawFx();
 
         const container = _area.querySelector(".themes-groups-container");
+        const imported = _area.querySelector(".theme-imported");
+        const user = window.AtelierUserThemes;
+        const mark = id => _area.querySelectorAll(".theme-tile").forEach(t => t.setAttribute("aria-pressed", String(t.dataset.themeId === id)));
+        const fail = e => { document.getElementById("stg-th-error").textContent = String(e?.message || e || ""); };
+
+        // Los importados, sus opciones y el botón de quitar el que está puesto.
+        const drawImported = () => {
+            const now = loadSavedTheme();
+            const list = window.AtelierThemes.importedList();
+            document.getElementById("stg-th-imported").innerHTML = list.map(t => `
+                <button type="button" class="theme-tile" data-theme-id="${t.id}" aria-pressed="${t.id === now}">
+                    <span class="theme-thumb theme-thumb--live" data-theme="${t.base}" data-import="${t.id.slice(5)}" aria-hidden="true"><i></i><b></b><b></b><b></b></span>
+                    <span class="theme-tile-name">${AtelierIcons.svg("check", "in")}<span translate="no">${escAttr(t.label)}</span></span>
+                </button>`).join("");
+            const mine = window.AtelierThemes.imported(now);
+            document.getElementById("stg-th-remove").hidden = !mine;
+            const box = document.getElementById("stg-th-options");
+            box.innerHTML = mine ? user.options(now).map(o => `
+                <label class="stg-check" style="margin-top:8px;">
+                    <input type="checkbox" data-option="${o.id}" ${o.value ? "checked" : ""}>
+                    <span translate="no">${escAttr(o.label)}</span>
+                </label>`).join("") : "";
+            box.querySelectorAll("[data-option]").forEach(c => c.onchange = () => {
+                user.setOption(now, c.dataset.option, c.checked);
+                applyTheme(now);
+            });
+        };
+
         const select = id => {
             if (id === loadSavedTheme()) return;
             applyTheme(id);
             drawFx();
-            container.querySelectorAll(".theme-tile").forEach(t => t.setAttribute("aria-pressed", String(t.dataset.themeId === id)));
+            drawImported();
+            mark(id);
         };
+
+        const install = async folder => {
+            fail("");
+            try {
+                const [source] = await invoke("pick_paths", { folder, multiple: false, mode: "theme" });
+                if (!source) return;
+                let done = await invoke("theme_install", { source, replace: false });
+                if (done.exists) {
+                    if (!confirm(window.AtelierI18n.t(`Ya tienes el tema "${done.exists}". ¿Quieres reemplazarlo?`))) return;
+                    done = await invoke("theme_install", { source, replace: true });
+                }
+                await user.refresh();
+                applyTheme(`tema-${done.id}`);
+                drawFx();
+                drawImported();
+                mark(loadSavedTheme());
+            } catch (e) { fail(e); }
+        };
+        document.getElementById("stg-th-zip").onclick = () => install(false);
+        document.getElementById("stg-th-folder").onclick = () => install(true);
+        document.getElementById("stg-th-remove").onclick = async () => {
+            const mine = window.AtelierThemes.imported(loadSavedTheme());
+            if (!mine || !confirm(window.AtelierI18n.t(`¿Quitar el tema "${mine.label}"? La carpeta o el .zip de donde salió no se tocan.`))) return;
+            fail("");
+            try {
+                await invoke("theme_remove", { id: mine.id.slice(5) });
+                applyTheme(window.AtelierThemes.defaultId());
+                await user.refresh();
+                drawImported();
+                mark(loadSavedTheme());
+            } catch (e) { fail(e); }
+        };
+        drawImported();
+        imported.addEventListener("click", e => {
+            const tileEl = e.target.closest(".theme-tile");
+            if (tileEl) select(tileEl.dataset.themeId);
+        });
         container.addEventListener("click", e => {
             const tileEl = e.target.closest(".theme-tile");
             if (tileEl) select(tileEl.dataset.themeId);

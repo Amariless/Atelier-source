@@ -12,6 +12,13 @@
         { id: "atelier",    name: "Atelier",       toolColors: true, themes: [["atelier-light", "Claro", "light"], ["atelier-dark", "Oscuro", "dark"]] },
         // Los colores salen del escritorio (system-theme.js), no de themes.css.
         { id: "sistema",    name: "Sistema",       themes: [["system", "Colores del escritorio", "auto"]] },
+        // Los temas de Sonora (colores, letra y radio); su forma propia está en theme-shapes.css.
+        { id: "sonora",     name: "Sonora",        themes: [["sonora-light", "Claro", "light"], ["sonora-dark", "Oscuro", "dark"]] },
+        { id: "traza",      name: "Traza",         themes: [["traza", "Oscuro", "dark"]] },
+        { id: "coral",      name: "Coral",         themes: [["coral-light", "Claro", "light"], ["coral-dark", "Oscuro", "dark"]] },
+        { id: "musgo",      name: "Musgo",         themes: [["musgo", "Oscuro", "dark"]] },
+        { id: "onebit",     name: "1-bit",         themes: [["bit-light", "Claro", "light"], ["bit-dark", "Oscuro", "dark"]] },
+        { id: "turbo",      name: "Turbo",         themes: [["turbo", "Oscuro", "dark"]] },
         { id: "industrial", name: "Industrial",    themes: [["industrial-light", "Claro", "light"], ["industrial-dark", "Oscuro", "dark"]] },
         { id: "mono",       name: "Monocromo",     themes: [["mono-light", "Claro", "light"], ["mono-dark", "Oscuro", "dark"]] },
         // Los 20 temas CRT (crt/data.js): tubo dibujado con WebGL, inicio propio y sonidos.
@@ -39,24 +46,33 @@
 
     const all = FAMILIES.flatMap(f => f.themes);
     const byId = new Map(all.map(t => [t.id, t]));
+    // Temas importados (user-themes.js): cada uno se apoya en un tema de la lista.
+    let imported = new Map();
     const prefersDark = () => !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
 
     window.AtelierThemes = {
         families: FAMILIES,
         get: id => byId.get(id) || null,
+        imported: id => imported.get(id) || null,
+        importedList: () => [...imported.values()],
+        register(list) { imported = new Map(list.map(t => [t.id, t])); },
         defaultId: () => (prefersDark() ? "atelier-dark" : "atelier-light"),
         // Un id guardado siempre termina en un tema que existe.
         resolve(id) {
             const next = LEGACY[id] || id;
-            return byId.has(next) ? next : this.defaultId();
+            return byId.has(next) || imported.has(next) ? next : this.defaultId();
         },
         usesToolColors: id => !!FAMILIES.find(f => f.themes.some(t => t.id === id))?.toolColors,
-        // Pone el tema en <html> (un id desconocido cae al predeterminado).
+        // Pone el tema en <html> (un id desconocido cae al predeterminado). Un importado pone el tema
+        // en el que se apoya y, aparte, su propio nombre.
         apply(id) {
             const theme = this.resolve(id);
+            const own = imported.get(theme);
             const root = document.documentElement;
-            root.setAttribute("data-theme", theme);
-            root.toggleAttribute("data-tool-colors", this.usesToolColors(theme));
+            if (own) root.setAttribute("data-import", own.id.slice(5));
+            else root.removeAttribute("data-import");
+            root.setAttribute("data-theme", own?.base ?? theme);
+            root.toggleAttribute("data-tool-colors", this.usesToolColors(own?.base ?? theme));
             return theme;
         },
     };

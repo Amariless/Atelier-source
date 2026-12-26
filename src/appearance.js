@@ -12,12 +12,17 @@
     let started = false;
     prefs.watch("atelier-theme", id => {
         const theme = window.AtelierThemes.apply(id);
+        window.AtelierUserThemes.repaint();
         rememberBackground();
         if (started && theme === "system") window.AtelierSystemTheme.refresh();
     });
     started = true;
     // Una lectura al arrancar para que la miniatura del tema Sistema sea la real.
     window.AtelierSystemTheme.refresh();
+    if (window.AtelierThemes.imported(prefs.get("atelier-theme")) || prefs.get("atelier-imported-themes")) {
+        // Vuelve a leer las fichas del disco: pueden haber cambiado desde la última vez.
+        window.AtelierUserThemes.refresh().then(() => window.AtelierThemes.apply(prefs.get("atelier-theme"))).catch(() => {});
+    }
     // "zoom" escala toda la interfaz (íconos, márgenes, texto), no solo la letra.
     prefs.watch("atelier-ui-scale", pct => { root.style.zoom = `${parseInt(pct, 10) > 0 ? parseInt(pct, 10) : 100}%`; });
     // Un acento propio pisa el del tema sin tocar el resto de sus colores.

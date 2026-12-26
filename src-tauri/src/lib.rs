@@ -37,6 +37,7 @@ mod resize;
 mod fetch;
 mod hostenv;
 mod system_theme;
+mod user_themes;
 
 /// Contador para darle un label único a cada mini-ventana de búsqueda que
 /// se abre (ver open_mini_browser): Tauri exige labels únicos por ventana.
@@ -335,6 +336,9 @@ fn pick_paths(folder: bool, multiple: bool, mode: Option<String>) -> Vec<String>
             );
         }
         "any" => {}
+        "theme" => {
+            dialog = dialog.add_filter(i18n::tr("Temas (.zip)"), &["zip"]);
+        }
         "lists" => {
             dialog = dialog.add_filter(
                 i18n::tr("Listas y exportaciones"),
@@ -1377,6 +1381,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             pick_save_path,
+            user_themes::theme_install, user_themes::theme_list, user_themes::theme_file, user_themes::theme_remove,
             convert::convert_targets, convert::convert_formats, convert::convert_run, convert::convert_cancel,
             engines::engine_list, engines::engine_install,
             rename::rename_files, upscale::upscale_preview,

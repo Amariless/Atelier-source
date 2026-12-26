@@ -1,0 +1,6 @@
+ChicagoFLF, by Robin Casady.
+
+The author released it into the public domain: "I created ChicagoFLF and CheckboxFLF. You are free to
+use them as you wish. I consider those two in the public domain."
+
+Used by the "1-bit" theme. File taken from the @sakun/system.css package, version 0.1.11.

@@ -3870,7 +3870,21 @@
   "Terminal fantasma": "Terminal fantasma",
   "Plasma": "Plasma",
   "Sobrio": "Sóbrio",
-  "Tinta electrónica": "Tinta eletrônica"
+  "Tinta electrónica": "Tinta eletrônica",
+  "Importados": "Importados",
+  "Temas en el formato de Sonora: una carpeta o un .zip con theme.json. Se usan sus colores, letra, esquinas, fondo y cursores; lo que es del reproductor y los sonidos no se aplican.": "Temas no formato do Sonora: uma pasta ou um .zip com theme.json. São usados cores, fontes, cantos, fundo e cursores; o que é do reprodutor e os sons não se aplicam.",
+  "Importar .zip": "Importar .zip",
+  "Importar carpeta": "Importar pasta",
+  "Quitar el tema importado": "Remover o tema importado",
+  "Ya tienes el tema \"{s1}\". ¿Quieres reemplazarlo?": "Você já tem o tema \"{s1}\". Quer substituí-lo?",
+  "¿Quitar el tema \"{s1}\"? La carpeta o el .zip de donde salió no se tocan.": "Remover o tema \"{s1}\"? A pasta ou o .zip de onde veio não são alterados.",
+  "No hay un theme.json: esto no es un tema.": "Não há theme.json: isto não é um tema.",
+  "El tema es demasiado grande (máximo 5 MB por archivo y 20 MB en total).": "O tema é grande demais (máximo de 5 MB por arquivo e 20 MB no total).",
+  "No se pudo leer el zip: {s1}": "Não foi possível ler o zip: {s1}",
+  "La ficha del tema (theme.json) es demasiado grande.": "O arquivo do tema (theme.json) é grande demais.",
+  "theme.json no es válido: {s1}": "theme.json não é válido: {s1}",
+  "La ficha del tema necesita «id» (minúsculas, números y guiones) y «name».": "O arquivo do tema precisa de \"id\" (minúsculas, números e hifens) e \"name\".",
+  "Ese tema no está instalado.": "Esse tema não está instalado."
  },
  "ignore": [
   "Error cargando el CSS de {s1}:",
@@ -4069,6 +4083,19 @@
   "Linux",
   "Pdf",
   "Capa CRT:",
-  "Letra CRT"
+  "Letra CRT",
+  "Sonora",
+  "Traza",
+  "Coral",
+  "Musgo",
+  "Turbo",
+  "Inter",
+  "Space Grotesk",
+  "Bricolage Grotesque",
+  "Comfortaa",
+  "Fraunces",
+  "JetBrains Mono",
+  "Outfit",
+  "linear-gradient({s1}, {s2}), url(\"{s3}\") center / cover no-repeat"
  ]
 }

@@ -49,6 +49,21 @@ License texts are in `src/fonts/`.
 - DM Mono, The DM Mono Project Authors
 - JetBrains Mono, The JetBrains Mono Project Authors
 
+## Themes shared with Sonora
+
+The Sonora, Traza, Coral, Musgo, 1-bit and Turbo themes, and the `theme.json`
+format Atelier can import, come from Sonora, by the same author. Their fonts are
+in `src/fonts/temas/`, each with its license (Turbo reuses the IBM VGA font
+listed above):
+
+- Inter, The Inter Project Authors, SIL OFL 1.1
+- Space Grotesk, The Space Grotesk Project Authors, SIL OFL 1.1
+- Fraunces, The Fraunces Project Authors, SIL OFL 1.1
+- Comfortaa, The Comfortaa Project Authors, SIL OFL 1.1
+- Outfit, The Outfit Project Authors, SIL OFL 1.1
+- IBM Plex Mono, IBM Corp., SIL OFL 1.1
+- ChicagoFLF, by Robin Casady, public domain (from @sakun/system.css 0.1.11)
+
 ## App icon (not covered by the GPL)
 
 The application icon (`src-tauri/icons/`) comes from Flaticon and keeps its own

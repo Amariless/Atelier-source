@@ -1,0 +1,93 @@
+/* La forma propia de los temas de Sonora. Los colores están en themes.css; aquí va lo que no cabe en
+   una variable: el dibujo de Traza, las píldoras de Coral y Musgo y los marcos de 1-bit y Turbo. */
+
+/* ── Sus letras (solo se cargan si un tema las usa) ───────────────────── */
+@font-face { font-family: 'Inter'; src: url('fonts/temas/inter-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Inter'; src: url('fonts/temas/inter-500.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'Inter'; src: url('fonts/temas/inter-600.woff2') format('woff2'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'Inter'; src: url('fonts/temas/inter-700.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'Space Grotesk'; src: url('fonts/temas/space-grotesk-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Space Grotesk'; src: url('fonts/temas/space-grotesk-500.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'Space Grotesk'; src: url('fonts/temas/space-grotesk-600.woff2') format('woff2'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'Space Grotesk'; src: url('fonts/temas/space-grotesk-700.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'Fraunces'; src: url('fonts/temas/fraunces-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Fraunces'; src: url('fonts/temas/fraunces-500.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'Fraunces'; src: url('fonts/temas/fraunces-600.woff2') format('woff2'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'Fraunces'; src: url('fonts/temas/fraunces-700.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'Comfortaa'; src: url('fonts/temas/comfortaa-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Comfortaa'; src: url('fonts/temas/comfortaa-500.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'Comfortaa'; src: url('fonts/temas/comfortaa-600.woff2') format('woff2'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'Comfortaa'; src: url('fonts/temas/comfortaa-700.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'Outfit'; src: url('fonts/temas/outfit-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Outfit'; src: url('fonts/temas/outfit-500.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'Outfit'; src: url('fonts/temas/outfit-600.woff2') format('woff2'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'Outfit'; src: url('fonts/temas/outfit-700.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'IBM Plex Mono'; src: url('fonts/temas/ibm-plex-mono-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'IBM Plex Mono'; src: url('fonts/temas/ibm-plex-mono-500.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'ChicagoFLF'; src: url('fonts/temas/ChicagoFLF.woff2') format('woff2'); font-display: block; }
+
+/* ── Traza: rectas y un solo trazo cian ───────────────────────────────── */
+html[data-theme="traza"] #content { border-top: 2px solid var(--accent); }
+html[data-theme="traza"] #statusbar { border-top: 2px solid var(--accent); }
+html[data-theme="traza"] .tool-item.active { background: var(--bg-active); color: var(--text-primary); box-shadow: inset 3px 0 0 var(--accent); }
+html[data-theme="traza"] .tool-item.active .tool-item-icon { color: var(--accent); }
+
+/* ── Coral y Musgo: píldoras y barra inferior suelta ──────────────────── */
+html:is([data-theme^="coral-"], [data-theme="musgo"]) .tool-item { border-radius: 99px; }
+html:is([data-theme^="coral-"], [data-theme="musgo"]) .tool-item.active { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--text-primary); }
+html:is([data-theme^="coral-"], [data-theme="musgo"]) .tool-item.active .tool-item-icon { color: var(--accent); }
+html:is([data-theme^="coral-"], [data-theme="musgo"]) :is(.ui-btn, .ui-seg, .ui-seg > button, input[type="search"]) { border-radius: 99px; }
+html:is([data-theme^="coral-"], [data-theme="musgo"]) #statusbar {
+  margin: 0 var(--pad) var(--pad); padding: 0 12px; background: var(--bg-surface); border: 1px solid var(--border); border-radius: 99px;
+}
+
+/* ── 1-bit y Turbo no tienen colores por herramienta (salvo el que elijas para una) ── */
+html:is([data-theme^="bit-"], [data-theme="turbo"]):not(.own-tool-color) { --tool-color: var(--accent) !important; --tool-color-fg: var(--accent-fg) !important; }
+html[data-theme^="bit-"] #palette-list .r { --c: var(--text-primary) !important; }
+html[data-theme="turbo"] #palette-list .r { --c: #00aa00 !important; }
+html[data-theme="turbo"] #palette-list .r.on { color: #ffffff; }
+
+/* ── 1-bit: tinta, papel, marcos de dos puntos y sin suavizado ────────── */
+html:is([data-theme^="bit-"], [data-theme="turbo"]) { --win-r: 0px; }
+html[data-theme^="bit-"] body { -webkit-font-smoothing: none; }
+/* Su letra es ancha: el riel crece y los nombres largos pasan a dos líneas, como en los temas CRT. */
+html[data-theme^="bit-"] #sidebar:not(.rail-mini) { width: 196px; min-width: 196px; }
+html[data-theme^="bit-"] .tool-item { height: auto; min-height: 36px; padding-block: 4px; }
+html[data-theme^="bit-"] #sidebar:not(.rail-mini) .tool-item-name { white-space: normal; line-height: 1.15; }
+html:is([data-theme^="bit-"], [data-theme="turbo"]) body *, html:is([data-theme^="bit-"], [data-theme="turbo"]) body *::before, html:is([data-theme^="bit-"], [data-theme="turbo"]) body *::after { border-radius: 0 !important; text-shadow: none !important; }
+html[data-theme^="bit-"] #titlebar { height: auto; min-height: 36px; margin: var(--pad) var(--pad) var(--pad); }
+html[data-theme^="bit-"] :is(#titlebar, #sidebar, #statusbar) { background: var(--bg-surface); border: 2px solid var(--text-primary); box-shadow: 2px 2px 0 var(--text-primary); }
+html[data-theme^="bit-"] #sidebar { margin-inline: var(--pad); }
+html[data-theme^="bit-"][data-sidebar-pos="left"] #app { padding-left: 0; }
+html[data-theme^="bit-"] #statusbar { margin: 0 var(--pad) var(--pad); }
+html[data-theme^="bit-"] #content { border: 2px solid var(--text-primary); }
+/* Solo grosor y color: lo que no lleva borde (la caja de dentro de un buscador) sigue sin él. */
+html[data-theme^="bit-"] :is(.ui-btn, .ui-inp, .ui-seg, input[type="text"], input[type="search"], input[type="url"], input[type="number"], input[type="password"], textarea, select, #palette-pill) { border-width: 2px; border-color: var(--text-primary); }
+html[data-theme^="bit-"] :is(.ui-btn, .ui-seg > button):active:not(:disabled) { background: var(--text-primary); color: var(--bg-surface); }
+html[data-theme^="bit-"] :is(.pop, .cust, #palette-box, #global-notif-panel, .app-dialog, .look-dlg) { border: 2px solid var(--text-primary); box-shadow: 3px 3px 0 var(--text-primary); }
+html[data-theme^="bit-"] ::-webkit-scrollbar { width: 14px; height: 14px; }
+html[data-theme^="bit-"] ::-webkit-scrollbar-thumb { background: var(--bg-surface); border: 2px solid var(--text-primary); }
+
+/* ── Turbo: modo texto en azul, menús grises y ventanas de doble línea ── */
+html[data-theme="turbo"] :is(#titlebar, #sidebar, #statusbar, .pop, .cust, #palette-box, #global-notif-panel, .app-dialog, .look-dlg) {
+  --text-primary: #000000; --text-secondary: #1c1c1c; --text-muted: #383838; --accent: #0000aa; --accent-fg: #ffffff; --tool: #0000aa;
+  --bg-surface: #aaaaaa; --bg-base: #aaaaaa; --border: #000000; --bg-hover: rgba(0,0,0,.14); --bg-active: rgba(0,0,0,.24);
+  --success: #005500; --error: #880000; --warning: #553300;
+  background: #aaaaaa; color: #000000;
+}
+html[data-theme="turbo"] #titlebar { height: auto; min-height: 38px; }
+html[data-theme="turbo"] #titlebar-title, html[data-theme="turbo"] #palette-pill { color: #000000; }
+html[data-theme="turbo"] #sidebar { margin: var(--pad) var(--pad) var(--pad); border: 2px solid #000000; box-shadow: var(--sheet-sh); }
+html[data-theme="turbo"] #app { padding-top: var(--pad); }
+html[data-theme="turbo"][data-sidebar-pos="left"] #app { padding-left: 0; }
+html[data-theme="turbo"] #content { padding: 7px; border: 2px solid #ffffff; outline: 2px solid #ffffff; outline-offset: -7px; }
+html[data-theme="turbo"] .tool-item.active { background: #00aa00; color: #ffffff; }
+html[data-theme="turbo"] .tool-item.active .tool-item-icon { color: #ffffff; }
+html[data-theme="turbo"] :is(.ui-btn, button.btn):not(.ui-ib) { background: #00aa00; color: #ffffff; border-color: transparent; box-shadow: 3px 3px 0 #000000; }
+html[data-theme="turbo"] :is(.ui-btn, button.btn):not(.ui-ib):hover:not(:disabled) { color: #ffff55; }
+html[data-theme="turbo"] :is(.ui-btn, button.btn):not(.ui-ib):active:not(:disabled) { translate: 2px 2px; box-shadow: 1px 1px 0 #000000; }
+html[data-theme="turbo"] :is(.ui-inp, input[type="text"], input[type="search"], input[type="url"], input[type="number"], input[type="password"], textarea, select) { background-color: #00aaaa; color: #000000; border-color: transparent; }
+html[data-theme="turbo"] :is(input, textarea)::placeholder { color: #000000; }
+html[data-theme="turbo"] ::-webkit-scrollbar { width: 14px; height: 14px; }
+html[data-theme="turbo"] ::-webkit-scrollbar-track { background: repeating-conic-gradient(#00aaaa 0 25%, #0000aa 0 50%) 0 0 / 4px 4px; }
+html[data-theme="turbo"] ::-webkit-scrollbar-thumb { background: #00aaaa; border: 0; }

@@ -28,7 +28,7 @@ flowchart LR
   R -. "downloaded or found on the system" .-> E
 ```
 
-- **Shell** (`src/`): the main window, themes (`themes.css`, `themes.js`), the welcome guide and shared components (`ui-kit.css`, `ui-controls.js`).
+- **Shell** (`src/`): the main window, themes (`themes.css`, `themes.js`, `theme-shapes.css`; `user-themes.js` imports themes in Sonora's `theme.json` format, as a folder or `.zip`), the welcome guide and shared components (`ui-kit.css`, `ui-controls.js`).
 - **Tools** (`src-tauri/tools/<Tool>/`): each tool is a folder with `tool.json`, `ui.js` and `style.css`, loaded when you open it. `tools-order.json` sets the order.
 - **Rust backend** (`src-tauri/src/`): one module per area, for example `convert.rs`, `pdfops.rs`, `downloader.rs`, `metadata.rs`, `syncthing.rs`, `kdeconnect.rs`, `systool.rs`.
 - **External programs** such as yt-dlp, FFmpeg and Syncthing are downloaded from their own releases when a feature needs them, and checked before use. Others are used only if installed.
@@ -49,6 +49,7 @@ Checks:
 ```bash
 cargo test --lib --manifest-path src-tauri/Cargo.toml
 node scripts/check-themes.mjs
+node scripts/check-user-themes.mjs
 ```
 
 ## Project layout

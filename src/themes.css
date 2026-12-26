@@ -419,3 +419,93 @@
   --dot: rgba(16,16,16,.07);
   --sheet-sh: 0 0 0 1px var(--border), 0 0 0 4px rgba(16,16,16,.045), 0 0 0 8px rgba(16,16,16,.025);
 }
+
+/* ── Los temas de Sonora ─────────────────────────────────────────────────
+   Sus colores, letra y radio. La forma propia de Traza, Coral, Musgo, 1-bit
+   y Turbo está en theme-shapes.css. */
+[data-theme="sonora-dark"] {
+  color-scheme: dark;
+  --bg-base: #16171a; --bg-surface: #1e1f23; --bg-hover: rgba(237,234,227,.07); --bg-active: rgba(237,234,227,.12);
+  --accent: #e8a33d; --accent-fg: #16171a;
+  --text-primary: #edeae3; --text-secondary: #9a9a9f; --text-muted: #7c7c83;
+  --border: #33343a; --success: #43c07b; --error: #e8716d; --warning: #e8a33d;
+  --radius-sm: 6px; --radius: 10px; --radius-lg: 16px;
+}
+[data-theme="sonora-light"] {
+  color-scheme: light;
+  --bg-base: #f5f3ef; --bg-surface: #ffffff; --bg-hover: rgba(26,26,26,.06); --bg-active: rgba(26,26,26,.1);
+  --accent: #b86d22; --accent-fg: #14100a;
+  --text-primary: #1a1a1a; --text-secondary: #5c5c5c; --text-muted: #7a7a7a;
+  --border: #e2dfd8; --success: #17874a; --error: #c23b37; --warning: #8f5e06;
+  --radius-sm: 6px; --radius: 10px; --radius-lg: 16px; --ui-hl: rgba(255,255,255,.7);
+  --sheet-sh: 0 1px 0 rgba(26,26,26,.07), 0 3px 0 1px rgba(26,26,26,.025), 0 6px 0 3px rgba(26,26,26,.015);
+}
+[data-theme="traza"] {
+  color-scheme: dark;
+  --bg-base: #050708; --bg-surface: #0c0f11; --bg-hover: rgba(31,215,215,.08); --bg-active: rgba(31,215,215,.14);
+  --accent: #1fd7d7; --accent-fg: #050708;
+  --text-primary: #e8f6f8; --text-secondary: #7b8e93; --text-muted: #62757a;
+  --border: #232b30; --success: #43c07b; --error: #f0706a; --warning: #f5c04a;
+  --radius-sm: 0px; --radius: 0px; --radius-lg: 0px; --pill: 0px; --sheet-r: 0px; --sheet-sh: none;
+}
+[data-theme="coral-dark"] {
+  color-scheme: dark;
+  --bg-base: #1e2023; --bg-surface: #262930; --bg-hover: rgba(237,238,240,.07); --bg-active: rgba(237,238,240,.12);
+  --accent: #ef6f5b; --accent-fg: #1e2023;
+  --text-primary: #edeef0; --text-secondary: #9ba3ac; --text-muted: #828a95;
+  --border: #383c42; --success: #5cc98d; --error: #ff8a7d; --warning: #f0b35a;
+  --radius-sm: 10px; --radius: 14px; --radius-lg: 20px; --sheet-r: 20px;
+}
+[data-theme="coral-light"] {
+  color-scheme: light;
+  --bg-base: #f3f1ec; --bg-surface: #ffffff; --bg-hover: rgba(43,43,40,.06); --bg-active: rgba(43,43,40,.1);
+  --accent: #cf4b37; --accent-fg: #ffffff;
+  --text-primary: #2b2b28; --text-secondary: #6a665e; --text-muted: #857f75;
+  --border: #e3ded3; --success: #17874a; --error: #b8322e; --warning: #8f5e06;
+  --radius-sm: 10px; --radius: 14px; --radius-lg: 20px; --sheet-r: 20px; --ui-hl: rgba(255,255,255,.7);
+  --sheet-sh: 0 1px 0 rgba(43,43,40,.07), 0 3px 0 1px rgba(43,43,40,.025), 0 6px 0 3px rgba(43,43,40,.015);
+}
+[data-theme="musgo"] {
+  color-scheme: dark;
+  --bg-base: #1b2419; --bg-surface: #223026; --bg-hover: rgba(234,242,230,.07); --bg-active: rgba(234,242,230,.12);
+  --accent: #d98e4a; --accent-fg: #1b2419;
+  --text-primary: #eaf2e6; --text-secondary: #9bae93; --text-muted: #82957b;
+  --border: #3a4a3c; --success: #7fc98a; --error: #f08a7a; --warning: #e8b657;
+  --radius-sm: 12px; --radius: 18px; --radius-lg: 26px; --sheet-r: 26px;
+}
+[data-theme="bit-light"] {
+  color-scheme: light;
+  --bg-base: #ffffff; --bg-surface: #ffffff; --bg-hover: #e4e4e4; --bg-active: #cccccc;
+  --accent: #000000; --accent-fg: #ffffff;
+  --text-primary: #000000; --text-secondary: #000000; --text-muted: #444444;
+  --border: #000000; --success: #000000; --error: #b00000; --warning: #7a5200;
+  --radius-sm: 0px; --radius: 0px; --radius-lg: 0px; --pill: 0px; --sheet-r: 0px; --pad: 8px;
+  --sheet-sh: 3px 3px 0 #000000; --ui-hl: transparent;
+  --board: repeating-conic-gradient(#000000 0 25%, #ffffff 0 50%); --board-size: 4px 4px;
+}
+[data-theme="bit-dark"] {
+  color-scheme: dark;
+  --bg-base: #000000; --bg-surface: #000000; --bg-hover: #222222; --bg-active: #3a3a3a;
+  --accent: #ffffff; --accent-fg: #000000;
+  --text-primary: #ffffff; --text-secondary: #ffffff; --text-muted: #bbbbbb;
+  --border: #ffffff; --success: #ffffff; --error: #ff8080; --warning: #ffe066;
+  --radius-sm: 0px; --radius: 0px; --radius-lg: 0px; --pill: 0px; --sheet-r: 0px; --pad: 8px;
+  --sheet-sh: 3px 3px 0 #ffffff; --ui-hl: transparent;
+  --board: conic-gradient(#888888 0 25%, #000000 0); --board-size: 4px 4px;
+}
+[data-theme="turbo"] {
+  color-scheme: dark;
+  --bg-base: #0000aa; --bg-surface: #0000aa; --bg-hover: rgba(255,255,255,.12); --bg-active: rgba(255,255,255,.2);
+  --accent: #ffff55; --accent-fg: #000000;
+  --text-primary: #ffffff; --text-secondary: #c6c6d6; --text-muted: #a2a2cc;
+  --border: #aaaaaa; --success: #55ff55; --error: #ff7777; --warning: #ffff55;
+  --radius-sm: 0px; --radius: 0px; --radius-lg: 0px; --pill: 0px; --sheet-r: 0px; --pad: 10px;
+  --sheet-sh: 8px 8px 0 rgba(0,0,0,.55); --ui-hl: transparent;
+  --board: repeating-conic-gradient(#0000aa 0 25%, #000084 0 50%); --board-size: 4px 4px;
+}
+/* Letras de los temas de Sonora (los archivos se declaran en theme-shapes.css). */
+[data-theme^="sonora-"] { --font: 'Inter', system-ui, sans-serif; --font-display: 'Space Grotesk', var(--font); --font-body: var(--font); }
+[data-theme^="coral-"], [data-theme="musgo"] { --font: 'Inter', system-ui, sans-serif; --font-display: 'Fraunces', var(--font); --font-body: var(--font); }
+[data-theme="traza"] { --font: 'JetBrains Mono', ui-monospace, monospace; --font-mono: 'JetBrains Mono', ui-monospace, monospace; --font-display: var(--font); --font-body: var(--font); }
+[data-theme^="bit-"] { --font: 'ChicagoFLF', system-ui, sans-serif; --font-mono: var(--font); --font-display: var(--font); --font-body: var(--font); }
+[data-theme="turbo"] { --font: 'crt-IBM_VGA_8x16', monospace; --font-mono: var(--font); --font-display: var(--font); --font-body: var(--font); }

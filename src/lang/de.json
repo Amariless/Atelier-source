@@ -3870,7 +3870,21 @@
   "Terminal fantasma": "Geisterterminal",
   "Plasma": "Plasma",
   "Sobrio": "Schlicht",
-  "Tinta electrónica": "E-Ink"
+  "Tinta electrónica": "E-Ink",
+  "Importados": "Importiert",
+  "Temas en el formato de Sonora: una carpeta o un .zip con theme.json. Se usan sus colores, letra, esquinas, fondo y cursores; lo que es del reproductor y los sonidos no se aplican.": "Themes im Sonora-Format: ein Ordner oder eine .zip-Datei mit theme.json. Farben, Schrift, Ecken, Hintergrund und Mauszeiger werden übernommen; was nur den Player betrifft, und Klänge gelten nicht.",
+  "Importar .zip": ".zip importieren",
+  "Importar carpeta": "Ordner importieren",
+  "Quitar el tema importado": "Importiertes Theme entfernen",
+  "Ya tienes el tema \"{s1}\". ¿Quieres reemplazarlo?": "Das Theme \"{s1}\" ist schon vorhanden. Ersetzen?",
+  "¿Quitar el tema \"{s1}\"? La carpeta o el .zip de donde salió no se tocan.": "Das Theme \"{s1}\" entfernen? Der Ordner oder die .zip-Datei, aus der es stammt, bleibt unberührt.",
+  "No hay un theme.json: esto no es un tema.": "Keine theme.json: Das ist kein Theme.",
+  "El tema es demasiado grande (máximo 5 MB por archivo y 20 MB en total).": "Das Theme ist zu groß (höchstens 5 MB pro Datei und 20 MB insgesamt).",
+  "No se pudo leer el zip: {s1}": "Die Zip-Datei konnte nicht gelesen werden: {s1}",
+  "La ficha del tema (theme.json) es demasiado grande.": "Die Theme-Datei (theme.json) ist zu groß.",
+  "theme.json no es válido: {s1}": "theme.json ist ungültig: {s1}",
+  "La ficha del tema necesita «id» (minúsculas, números y guiones) y «name».": "Die Theme-Datei braucht \"id\" (Kleinbuchstaben, Zahlen und Bindestriche) und \"name\".",
+  "Ese tema no está instalado.": "Dieses Theme ist nicht installiert."
  },
  "ignore": [
   "Error cargando el CSS de {s1}:",
@@ -4069,6 +4083,19 @@
   "Linux",
   "Pdf",
   "Capa CRT:",
-  "Letra CRT"
+  "Letra CRT",
+  "Sonora",
+  "Traza",
+  "Coral",
+  "Musgo",
+  "Turbo",
+  "Inter",
+  "Space Grotesk",
+  "Bricolage Grotesque",
+  "Comfortaa",
+  "Fraunces",
+  "JetBrains Mono",
+  "Outfit",
+  "linear-gradient({s1}, {s2}), url(\"{s3}\") center / cover no-repeat"
  ]
 }
