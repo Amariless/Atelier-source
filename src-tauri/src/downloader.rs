@@ -668,15 +668,42 @@ fn kill_process_tree(pid: u32) {
     }
 }
 
+/// Procesos y archivos a medias en curso. Al salir de la app las tareas no llegan
+/// a soltar sus guardas, así que se limpian desde aquí.
+static LIVE_TREES: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new());
+static LIVE_TEMPS: std::sync::Mutex<Vec<(PathBuf, String)>> = std::sync::Mutex::new(Vec::new());
+
+fn live<T>(list: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    list.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+pub(crate) fn stop_all_on_exit() {
+    for pid in std::mem::take(&mut *live(&LIVE_TREES)) {
+        kill_process_tree(pid);
+    }
+    for (dir, stem) in std::mem::take(&mut *live(&LIVE_TEMPS)) {
+        remove_files_with_stem(&dir, &stem);
+    }
+}
+
 /// Al soltarse (cancelación, tiempo agotado, error) mata el árbol de procesos.
 /// `disarm` cuando el proceso terminó solo, para no tocar un pid reutilizado.
-pub(crate) struct TreeGuard(pub(crate) Option<u32>);
+pub(crate) struct TreeGuard(Option<u32>);
 impl TreeGuard {
-    pub(crate) fn disarm(&mut self) { self.0 = None; }
+    pub(crate) fn new(pid: Option<u32>) -> Self {
+        live(&LIVE_TREES).extend(pid);
+        TreeGuard(pid)
+    }
+    pub(crate) fn disarm(&mut self) { self.release(); }
+    fn release(&mut self) -> Option<u32> {
+        let pid = self.0.take()?;
+        live(&LIVE_TREES).retain(|p| *p != pid);
+        Some(pid)
+    }
 }
 impl Drop for TreeGuard {
     fn drop(&mut self) {
-        if let Some(pid) = self.0.take() { kill_process_tree(pid); }
+        if let Some(pid) = self.release() { kill_process_tree(pid); }
     }
 }
 
@@ -686,7 +713,7 @@ pub(crate) async fn run_ytdlp(args: &[&str], timeout_secs: u64) -> Result<(i32, 
     let child = cmd
         .spawn()
         .map_err(|e| format!("No se pudo iniciar yt-dlp: {e}. ¿Está instalado y en PATH?"))?;
-    let mut guard = TreeGuard(child.id());
+    let mut guard = TreeGuard::new(child.id());
 
     let output = tokio::time::timeout(Duration::from_secs(timeout_secs), child.wait_with_output())
         .await
@@ -749,7 +776,7 @@ async fn run_ytdlp_download_streaming(
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("No se pudo iniciar yt-dlp: {e}. ¿Está instalado y en PATH?"))?;
-    let mut guard = TreeGuard(child.id());
+    let mut guard = TreeGuard::new(child.id());
 
     let stdout = child.stdout.take().ok_or("no se pudo leer la salida de yt-dlp")?;
     let stderr = child.stderr.take().ok_or("no se pudo leer la salida de yt-dlp")?;
@@ -2011,7 +2038,7 @@ pub async fn dl_search_suggestions(query: String) -> Result<Vec<serde_json::Valu
         *guard = Some(pid);
     }
 
-    let mut tree = TreeGuard(my_pid);
+    let mut tree = TreeGuard::new(my_pid);
     let awaited = tokio::time::timeout(Duration::from_secs(15), child.wait_with_output()).await;
     if matches!(awaited, Ok(Ok(_))) { tree.disarm(); }
 
@@ -2220,8 +2247,15 @@ fn remove_temp_files(dir: &Path, safe: &str) -> bool {
 
 /// Se limpia al soltarse: descarga fallida, cancelada o ya renombrada.
 struct TempFiles(PathBuf, String);
+impl TempFiles {
+    fn new(dir: PathBuf, stem: String) -> Self {
+        live(&LIVE_TEMPS).push((dir.clone(), stem.clone()));
+        TempFiles(dir, stem)
+    }
+}
 impl Drop for TempFiles {
     fn drop(&mut self) {
+        live(&LIVE_TEMPS).retain(|(d, s)| !(d == &self.0 && s == &self.1));
         remove_files_with_stem(&self.0, &self.1);
     }
 }
@@ -2273,7 +2307,7 @@ async fn download_one(
     }
     let ext = if format == "mp4" { "mp4" } else { audio_format_flag(format) };
     let stem = format!("{safe}{TEMP_TAG}{}", temp_suffix());
-    let _leftovers = TempFiles(downloads.to_path_buf(), stem.clone());
+    let _leftovers = TempFiles::new(downloads.to_path_buf(), stem.clone());
     // «%» es especial en las plantillas de yt-dlp.
     let tpl = downloads.join(format!("{}.%(ext)s", stem.replace('%', "%%")));
     run_download(progress, url, quality, source, &tpl, format).await?;
@@ -3107,6 +3141,30 @@ mod safety_tests {
         let dir = std::env::temp_dir().join(format!("atelier-safe-{tag}-{}", temp_suffix()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    // Aparte de las demás: cierra todo lo que haya en curso, también lo de otras pruebas.
+    #[cfg(unix)]
+    #[test]
+    #[ignore]
+    fn quitting_leaves_no_process_or_partial_file() {
+        use std::os::unix::process::CommandExt;
+        let dir = folder("exit");
+        std::fs::write(dir.join("cancion.atelier-1.part"), b"a medias").unwrap();
+        std::fs::write(dir.join("otra.mp3"), b"no se toca").unwrap();
+        let mut child = std::process::Command::new("sleep").arg("30").process_group(0).spawn().unwrap();
+        // Como al salir: las guardas siguen vivas, nadie las suelta.
+        std::mem::forget(TreeGuard::new(Some(child.id())));
+        std::mem::forget(TempFiles::new(dir.clone(), "cancion.atelier-1".into()));
+
+        let started = std::time::Instant::now();
+        stop_all_on_exit();
+
+        assert!(!child.wait().unwrap().success());
+        assert!(started.elapsed() < Duration::from_secs(10));
+        assert!(!dir.join("cancion.atelier-1.part").exists());
+        assert!(dir.join("otra.mp3").exists());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

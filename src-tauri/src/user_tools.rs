@@ -621,7 +621,7 @@ async fn run_process(
             _ => format!("No se pudo ejecutar «{name}»: {e}"),
         }
     })?;
-    let mut guard = crate::downloader::TreeGuard(child.id());
+    let mut guard = crate::downloader::TreeGuard::new(child.id());
     if let (Some(mut pipe), Some(text)) = (child.stdin.take(), input) {
         tokio::spawn(async move {
             let _ = pipe.write_all(text.as_bytes()).await;

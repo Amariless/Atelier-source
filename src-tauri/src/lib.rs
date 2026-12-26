@@ -1607,8 +1607,11 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
         .run(|_app, _event| {
-            // Las copias temporales de PDF (sin cifrar) no se quedan en el disco.
+            // Nada sigue corriendo ni queda a medias al salir, y las copias
+            // temporales de PDF (sin cifrar) no se quedan en el disco.
             if let tauri::RunEvent::Exit = _event {
+                convert::cancel_all(std::time::Duration::from_secs(3));
+                downloader::stop_all_on_exit();
                 pdfops::clear_on_exit(_app);
             }
             // Con la ventana oculta, el icono del Dock la vuelve a mostrar.

@@ -619,6 +619,23 @@ fn register_job(id: &str) -> Arc<Job> {
     job
 }
 
+/// Al salir de la app: cancela lo que esté convirtiendo y espera a que cierre sus
+/// programas y borre lo que dejó a medias.
+pub(crate) fn cancel_all(limit: Duration) {
+    let started = std::time::Instant::now();
+    loop {
+        {
+            let g = JOBS.lock().unwrap_or_else(|e| e.into_inner());
+            let Some(jobs) = g.as_ref().filter(|m| !m.is_empty()) else { return };
+            jobs.values().for_each(|j| j.cancel.store(true, Ordering::SeqCst));
+        }
+        if started.elapsed() >= limit {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 fn drop_job(id: &str) {
     let mut g = JOBS.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(m) = g.as_mut() {
