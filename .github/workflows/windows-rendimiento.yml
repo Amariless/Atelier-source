@@ -1,0 +1,31 @@
+# Prueba a pedido en Windows: rendimiento con datos inventados y las pruebas de Rust. No corre sola: se lanza a
+# mano. El resultado queda en el resumen de la corrida; no sube archivos.
+name: Rendimiento en Windows
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  medir:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      # ui-test solo sirve para contestar los diálogos de archivo desde el script.
+      - run: npx tauri build --no-bundle --features ui-test
+      - run: node scripts/windows/medir.mjs src-tauri/target/release/atelier.exe
+      - name: Pruebas de Rust
+        if: ${{ !cancelled() }}
+        run: cargo test --manifest-path src-tauri/Cargo.toml
