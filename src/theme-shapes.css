@@ -47,13 +47,14 @@ html[data-theme^="bit-"] #palette-list .r { --c: var(--text-primary) !important;
 html[data-theme="turbo"] #palette-list .r { --c: #00aa00 !important; }
 html[data-theme="turbo"] #palette-list .r.on { color: #ffffff; }
 
+/* La letra de 1-bit y la de Traza son anchas: el riel crece y un nombre largo pasa a dos líneas, como en los CRT. */
+html:is([data-theme^="bit-"], [data-theme="traza"]) #sidebar:not(.rail-mini) { width: 196px; min-width: 196px; }
+html:is([data-theme^="bit-"], [data-theme="traza"]) .tool-item { height: auto; min-height: 36px; padding-block: 4px; }
+html:is([data-theme^="bit-"], [data-theme="traza"]) #sidebar:not(.rail-mini) .tool-item-name { white-space: normal; line-height: 1.15; }
+
 /* ── 1-bit: tinta, papel, marcos de dos puntos y sin suavizado ────────── */
 html:is([data-theme^="bit-"], [data-theme="turbo"]) { --win-r: 0px; }
 html[data-theme^="bit-"] body { -webkit-font-smoothing: none; }
-/* Su letra es ancha: el riel crece y los nombres largos pasan a dos líneas, como en los temas CRT. */
-html[data-theme^="bit-"] #sidebar:not(.rail-mini) { width: 196px; min-width: 196px; }
-html[data-theme^="bit-"] .tool-item { height: auto; min-height: 36px; padding-block: 4px; }
-html[data-theme^="bit-"] #sidebar:not(.rail-mini) .tool-item-name { white-space: normal; line-height: 1.15; }
 html:is([data-theme^="bit-"], [data-theme="turbo"]) body *, html:is([data-theme^="bit-"], [data-theme="turbo"]) body *::before, html:is([data-theme^="bit-"], [data-theme="turbo"]) body *::after { border-radius: 0 !important; text-shadow: none !important; }
 html[data-theme^="bit-"] #titlebar { height: auto; min-height: 36px; margin: var(--pad) var(--pad) var(--pad); }
 html[data-theme^="bit-"] :is(#titlebar, #sidebar, #statusbar) { background: var(--bg-surface); border: 2px solid var(--text-primary); box-shadow: 2px 2px 0 var(--text-primary); }
