@@ -2395,9 +2395,26 @@ pub async fn convert_run(
     target: String,
     options: ConvertOptions,
 ) -> R<Vec<FileResult>> {
-    tauri::async_runtime::spawn_blocking(move || run_batch(Some(&app), &job, &files, &target, &options))
-        .await
-        .map_err(|e| format!("La conversión falló: {e}"))
+    tauri::async_runtime::spawn_blocking(move || {
+        let results = run_batch(Some(&app), &job, &files, &target, &options);
+        release_free_memory();
+        results
+    })
+    .await
+    .map_err(|e| format!("La conversión falló: {e}"))
+}
+
+/// glibc se guarda lo liberado: tras pasar un CSV grande a Excel la app seguía
+/// ocupando cientos de MB hasta cerrarla.
+fn release_free_memory() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        extern "C" {
+            fn malloc_trim(pad: usize) -> std::os::raw::c_int;
+        }
+        // Seguro desde cualquier hilo: solo devuelve páginas libres al sistema.
+        unsafe { malloc_trim(0) };
+    }
 }
 
 #[cfg(test)]
