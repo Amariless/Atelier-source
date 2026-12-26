@@ -251,6 +251,9 @@
     padding: 5px 8px;
     border-radius: var(--radius, var(--radius-sm));
     border-bottom: 1px solid var(--border);
+    /* De las 200 filas se ven unas pocas: el resto no se dibuja. */
+    content-visibility: auto;
+    contain-intrinsic-size: auto 39px;
 }
 .sis-proc-row:hover { background: var(--bg-hover); }
 .sis-proc-row--sus { background: color-mix(in srgb, var(--warning) 8%, transparent); }

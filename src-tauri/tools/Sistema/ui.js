@@ -965,7 +965,7 @@ function renderProcesses() {
         wrap.innerHTML = `<div class="sis-empty">${S.suspiciousOnly && !filter ? "Ningún proceso sospechoso ahora mismo." : "Sin procesos que coincidan."}</div>`;
         return;
     }
-    wrap.innerHTML = rows.slice(0, 200).map(p => `
+    paintProcRows(wrap, rows.slice(0, 200), p => `
         <div class="sis-proc-row${p.suspicious ? " sis-proc-row--sus" : ""}" data-pid="${p.pid}">
             ${S.procColumns.map(col => procCellHtml(p, col)).join("")}
             <div class="sis-proc-actions">
@@ -973,11 +973,32 @@ function renderProcesses() {
                 <button type="button" class="ui-btn sm sis-btn sis-btn-small" data-locatepid="${p.pid}" title="Abrir la carpeta que lo contiene" aria-label="Abrir la carpeta que lo contiene">${icon("folder")}</button>
                 <button type="button" class="ui-btn sm dng sis-btn sis-btn-danger sis-btn-small" data-killpid="${p.pid}">Terminar</button>
             </div>
-        </div>`).join("");
+        </div>`);
+}
 
-    paintProcessIcons(wrap);
+// La lista se refresca cada 1,3 s y casi todas las filas siguen igual: solo se
+// sustituyen las que cambiaron. Rehacer las 200 con sus íconos gastaba un 40 %
+// de un núcleo.
+function paintProcRows(wrap, rows, html) {
+    const old = new Map([...wrap.children].map(el => [el.dataset.pid, el]));
+    const holder = document.createElement("template");
+    rows.forEach((p, i) => {
+        const markup = html(p);
+        let el = old.get(String(p.pid));
+        if (!el || el._markup !== markup) {
+            holder.innerHTML = markup.trim();
+            el = holder.content.firstElementChild;
+            el._markup = markup;
+            paintProcessIcons(el);
+            bindProcRow(el);
+        }
+        if (wrap.children[i] !== el) wrap.insertBefore(el, wrap.children[i] || null);
+    });
+    while (wrap.children.length > rows.length) wrap.lastElementChild.remove();
+}
 
-    wrap.querySelectorAll("[data-killpid]").forEach(btn => {
+function bindProcRow(row) {
+    row.querySelectorAll("[data-killpid]").forEach(btn => {
         btn.onclick = async () => {
             const pid = parseInt(btn.dataset.killpid, 10);
             if (!confirm("¿Terminar este proceso? Puedes perder trabajo sin guardar en ese programa.")) return;
@@ -988,7 +1009,7 @@ function renderProcesses() {
     });
 
     // Abre la ficha del archivo en VirusTotal por su hash; no se sube nada.
-    wrap.querySelectorAll("[data-verifypid]").forEach(btn => {
+    row.querySelectorAll("[data-verifypid]").forEach(btn => {
         btn.onclick = async () => {
             const pid = parseInt(btn.dataset.verifypid, 10);
             const p = S.processes.find(x => x.pid === pid);
@@ -1007,7 +1028,7 @@ function renderProcesses() {
         };
     });
 
-    wrap.querySelectorAll("[data-locatepid]").forEach(btn => {
+    row.querySelectorAll("[data-locatepid]").forEach(btn => {
         btn.onclick = async () => {
             const pid = parseInt(btn.dataset.locatepid, 10);
             const p = S.processes.find(x => x.pid === pid);
