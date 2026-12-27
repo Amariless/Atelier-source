@@ -85,9 +85,15 @@ pub async fn latest_release_file(repo: &str, pick: impl Fn(&str) -> bool, sums: 
         })
     };
     let (name, url) = url_of(&pick).ok_or("la última versión no trae un archivo para este sistema")?;
-    let (_, sums_url) = url_of(&|n| n == sums).ok_or("la versión no publica sumas de verificación")?;
-    let list = String::from_utf8_lossy(&get(&client, &sums_url).await?).into_owned();
-    let expected = checksum_for(&list, &name).ok_or("la lista de sumas no incluye el archivo")?;
+    // Sin lista de sumas (`sums` vacío), vale la que GitHub publica de cada archivo.
+    let expected = if sums.is_empty() {
+        let digest = assets.iter().find(|a| a["name"].as_str() == Some(&name)).and_then(|a| a["digest"].as_str());
+        digest.and_then(|d| d.strip_prefix("sha256:")).ok_or("la versión no publica sumas de verificación")?.to_string()
+    } else {
+        let (_, sums_url) = url_of(&|n| n == sums).ok_or("la versión no publica sumas de verificación")?;
+        let list = String::from_utf8_lossy(&get(&client, &sums_url).await?).into_owned();
+        checksum_for(&list, &name).ok_or("la lista de sumas no incluye el archivo")?
+    };
 
     // Una descarga cortada o dañada se vuelve a pedir una vez.
     let bytes = get(&client, &url).await?;

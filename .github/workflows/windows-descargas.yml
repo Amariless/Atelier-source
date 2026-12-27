@@ -1,0 +1,19 @@
+# Descarga una canción real de YouTube en Windows, con yt-dlp y Deno bajados por la app.
+name: Windows descargas
+on:
+  workflow_dispatch:
+
+jobs:
+  descargar:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Descarga real de YouTube
+        env:
+          ATELIER_TEST_MANIFEST: "1"
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib real_youtube -- --ignored --nocapture

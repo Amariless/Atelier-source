@@ -556,6 +556,48 @@ fn refresh_own_if_old(path: &Path) {
 /// El yt-dlp a usar: el del sistema si está al día y, si no, la copia propia,
 /// que se descarga la primera vez que hace falta.
 pub(crate) async fn ensure_ytdlp() -> Result<PathBuf, String> {
+    // YouTube exige un motor de JavaScript: sin él faltan formatos o responde 403.
+    let (bin, ()) = tokio::join!(find_ytdlp(), ensure_deno());
+    bin
+}
+
+const DENO_BIN_NAME: &str = if cfg!(windows) { "deno.exe" } else { "deno" };
+static DENO_DOWNLOAD_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// Si no hay un Deno instalado, se baja una copia junto a yt-dlp. Sin red se sigue sin él.
+async fn ensure_deno() {
+    if crate::hostenv::on_path("deno").is_some() {
+        return;
+    }
+    let dest = ytdlp_data_dir().join(DENO_BIN_NAME);
+    let _guard = DENO_DOWNLOAD_LOCK.lock().await;
+    if !dest.exists() {
+        if let Err(e) = download_deno(&dest).await {
+            eprintln!("No se pudo descargar Deno: {e}");
+        }
+    }
+}
+
+async fn download_deno(dest: &Path) -> Result<(), String> {
+    let os = if cfg!(windows) { "pc-windows-msvc" } else if cfg!(target_os = "macos") { "apple-darwin" } else { "unknown-linux-gnu" };
+    let asset = format!("deno-{}-{os}.zip", std::env::consts::ARCH);
+    let bytes = crate::fetch::latest_release_file("denoland/deno", |n| n == asset, "").await?;
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
+    let mut entry = zip.by_name(DENO_BIN_NAME).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(dest.parent().ok_or("ruta sin carpeta")?).map_err(|e| e.to_string())?;
+    let partial = dest.with_extension("part");
+    let mut out = std::fs::File::create(&partial).map_err(|e| e.to_string())?;
+    std::io::copy(&mut entry, &mut out).map_err(|e| e.to_string())?;
+    drop(out);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&partial, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
+    }
+    std::fs::rename(&partial, dest).map_err(|e| e.to_string())
+}
+
+async fn find_ytdlp() -> Result<PathBuf, String> {
     let system = system_ytdlp_path();
     if let Some(bin) = &system {
         if !system_is_stale(bin).await {
@@ -634,6 +676,11 @@ pub fn dl_cancel(job: String) -> bool {
 fn ytdlp_command(bin: PathBuf) -> Command {
     let mut cmd = crate::hostenv::tokio_command(bin);
     cmd.arg("--no-warnings").arg("--encoding").arg("utf-8");
+    let deno = ytdlp_data_dir().join(DENO_BIN_NAME);
+    if deno.exists() {
+        cmd.arg("--js-runtimes").arg(format!("deno:{}", deno.display()));
+    }
+    cmd.arg("--js-runtimes").arg("node");
     if let Some(browser) = COOKIES_BROWSER.lock().ok().and_then(|g| g.clone()) {
         cmd.arg("--cookies-from-browser").arg(browser);
     }
@@ -1364,6 +1411,28 @@ mod library_tests {
         let left: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name()).collect();
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(left, ["Coldplay - Yellow.atelier-2.webm"]);
+    }
+
+    /// Red real: `cargo test --lib -- --ignored real_youtube`.
+    #[tokio::test]
+    #[ignore]
+    async fn real_youtube_download() {
+        let dir = std::env::temp_dir().join("atelier-real-youtube");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let bin = ensure_ytdlp().await.unwrap();
+        assert!(crate::hostenv::on_path("deno").is_some() || ytdlp_data_dir().join(DENO_BIN_NAME).exists(), "sin Deno");
+        let out = ytdlp_command(bin)
+            .args(["--no-playlist", "-f", "bestaudio/best", "--verbose", "-o"])
+            .arg(dir.join("a.%(ext)s"))
+            .arg("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+            .output().await.unwrap();
+        let log = String::from_utf8_lossy(&out.stderr);
+        for line in log.lines().filter(|l| l.contains("JS runtimes") || l.contains("ERROR")) {
+            println!("{line}");
+        }
+        assert!(log.contains("JS runtimes: deno"), "yt-dlp no vio Deno");
+        assert!(out.status.success(), "{}", tail_chars(&log, 600));
     }
 
     #[test]

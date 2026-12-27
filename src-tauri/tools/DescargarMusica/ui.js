@@ -1478,7 +1478,7 @@ function handleProgressMsg(msg) {
         }
     } else {
         // Un token que no corresponde a ninguna tarjeta se ignora.
-        let cardIdx = msg.token ? S.singles.findIndex(s => s._dlToken === msg.token) : -1;
+        let cardIdx = msg.token ? S.singles.findIndex(s => s && s._dlToken === msg.token) : -1;
         if (cardIdx === -1) {
             if (msg.token) return; // token real que no matchea nada aquí -- no es para esta UI
             cardIdx = S.singles.length - 1; // sin token (compatibilidad) -- mejor esfuerzo de siempre
@@ -1760,7 +1760,7 @@ function doDownloadSingle(cardIdx, onSettled) {
             // mientras tanto) y solo actúa si esa card TODAVÍA no está en
             // "done" -- si el evento sí llegó primero, esto no hace nada
             // de más.
-            const idx = S.singles.findIndex(s => s._dlToken === token);
+            const idx = S.singles.findIndex(s => s && s._dlToken === token);
             if (idx !== -1 && S.singles[idx].status !== "done") {
                 finalizeCardDone(idx, typeof finalPath === "string" ? finalPath : null, null);
             }
@@ -1818,7 +1818,7 @@ function reDownloadSingle(cardIdx) {
             S.downloading = false;
             // Misma red de seguridad que
             // doDownloadSingle -- ver el comentario grande ahí.
-            const idx = S.singles.findIndex(s => s._dlToken === token);
+            const idx = S.singles.findIndex(s => s && s._dlToken === token);
             if (idx !== -1 && S.singles[idx].status !== "done") {
                 finalizeCardDone(idx, result && result.new_path ? result.new_path : null, result && result.source_url ? result.source_url : null);
             }
