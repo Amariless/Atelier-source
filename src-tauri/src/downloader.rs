@@ -564,9 +564,19 @@ pub(crate) async fn ensure_ytdlp() -> Result<PathBuf, String> {
 const DENO_BIN_NAME: &str = if cfg!(windows) { "deno.exe" } else { "deno" };
 static DENO_DOWNLOAD_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
+// En Windows se usa siempre la copia propia, como con yt-dlp.
+#[cfg(windows)]
+fn has_system_deno() -> bool {
+    false
+}
+#[cfg(not(windows))]
+fn has_system_deno() -> bool {
+    crate::hostenv::on_path("deno").is_some()
+}
+
 /// Si no hay un Deno instalado, se baja una copia junto a yt-dlp. Sin red se sigue sin él.
 async fn ensure_deno() {
-    if crate::hostenv::on_path("deno").is_some() {
+    if has_system_deno() {
         return;
     }
     let dest = ytdlp_data_dir().join(DENO_BIN_NAME);
@@ -1421,7 +1431,7 @@ mod library_tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let bin = ensure_ytdlp().await.unwrap();
-        assert!(crate::hostenv::on_path("deno").is_some() || ytdlp_data_dir().join(DENO_BIN_NAME).exists(), "sin Deno");
+        assert!(has_system_deno() || ytdlp_data_dir().join(DENO_BIN_NAME).exists(), "sin Deno");
         let out = ytdlp_command(bin)
             .args(["--no-playlist", "-f", "bestaudio/best", "--verbose", "-o"])
             .arg(dir.join("a.%(ext)s"))
