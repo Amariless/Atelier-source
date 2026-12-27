@@ -1,4 +1,4 @@
-Atelier 1.1.2
+Atelier 1.1.3
 
-- **YouTube downloads on Windows work again.** Atelier now fetches Deno, the JavaScript runtime that yt-dlp needs for YouTube, which avoids the "HTTP Error 403: Forbidden" failure. The first download after updating takes a little longer while it is fetched.
-- Fixed a false "Cannot read properties of null" error when downloading after removing a song from the list.
+- **Searching by song name is fast again**, and finds results. Since 1.1.2 each search started the JavaScript runtime without needing it; now only downloads use it.
+- Windows no longer shows the "application was unable to start correctly (0xc0000142)" popup while searching.
