@@ -1258,7 +1258,23 @@ fn schedule_window_state_save(app: &AppHandle, win: &tauri::WebviewWindow) {
     });
 }
 
+/// Los programas que lanza la app heredan este modo: si alguno no llega a arrancar (por
+/// ejemplo al cancelarlo a medias), Windows no abre un aviso; la app ya recibe el error.
+#[cfg(windows)]
+fn quiet_child_errors() {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn SetErrorMode(mode: u32) -> u32;
+    }
+    const SEM_FAILCRITICALERRORS: u32 = 0x0001;
+    const SEM_NOGPFAULTERRORBOX: u32 = 0x0002;
+    // SAFETY: solo cambia una marca del propio proceso.
+    unsafe { SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX) };
+}
+
 pub fn run() {
+    #[cfg(windows)]
+    quiet_child_errors();
     #[cfg(windows)]
     systool::wait_for_previous_instance();
     #[cfg(target_os = "macos")]

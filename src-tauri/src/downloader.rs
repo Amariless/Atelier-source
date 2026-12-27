@@ -556,9 +556,21 @@ fn refresh_own_if_old(path: &Path) {
 /// El yt-dlp a usar: el del sistema si está al día y, si no, la copia propia,
 /// que se descarga la primera vez que hace falta.
 pub(crate) async fn ensure_ytdlp() -> Result<PathBuf, String> {
-    // YouTube exige un motor de JavaScript: sin él faltan formatos o responde 403.
-    let (bin, ()) = tokio::join!(find_ytdlp(), ensure_deno());
-    bin
+    find_ytdlp().await
+}
+
+/// Para descargar de YouTube hace falta un motor de JavaScript: sin él faltan formatos o
+/// responde 403. Buscar y sondear no lo usan: arrancarlo en cada búsqueda la volvía lenta y,
+/// al cortarla, Windows avisaba de que el programa no se pudo iniciar (0xc0000142).
+async fn js_runtime_args() -> Vec<String> {
+    ensure_deno().await;
+    let mut args = Vec::new();
+    let deno = ytdlp_data_dir().join(DENO_BIN_NAME);
+    if deno.exists() {
+        args.extend(["--js-runtimes".to_string(), format!("deno:{}", deno.display())]);
+    }
+    args.extend(["--js-runtimes".to_string(), "node".to_string()]);
+    args
 }
 
 const DENO_BIN_NAME: &str = if cfg!(windows) { "deno.exe" } else { "deno" };
@@ -686,11 +698,8 @@ pub fn dl_cancel(job: String) -> bool {
 fn ytdlp_command(bin: PathBuf) -> Command {
     let mut cmd = crate::hostenv::tokio_command(bin);
     cmd.arg("--no-warnings").arg("--encoding").arg("utf-8");
-    let deno = ytdlp_data_dir().join(DENO_BIN_NAME);
-    if deno.exists() {
-        cmd.arg("--js-runtimes").arg(format!("deno:{}", deno.display()));
-    }
-    cmd.arg("--js-runtimes").arg("node");
+    // Sin motor de JavaScript, salvo que quien descarga lo pida (js_runtime_args).
+    cmd.arg("--no-js-runtimes");
     if let Some(browser) = COOKIES_BROWSER.lock().ok().and_then(|g| g.clone()) {
         cmd.arg("--cookies-from-browser").arg(browser);
     }
@@ -951,7 +960,9 @@ async fn search_candidates(extractor_prefix: &str, count: u32, artist: &str, tit
         .collect()
 }
 
-const SEARCH_SECS: u64 = 12;
+// En Windows cada arranque de yt-dlp tarda varios segundos más (antivirus incluido).
+const SEARCH_SECS: u64 = if cfg!(windows) { 25 } else { 12 };
+const SUGGEST_SECS: u64 = if cfg!(windows) { 25 } else { 15 };
 
 /// Candidato con el título y canal del sitio, para puntuar el parecido antes de
 /// sondear la calidad.
@@ -1431,8 +1442,10 @@ mod library_tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let bin = ensure_ytdlp().await.unwrap();
+        let runtime = js_runtime_args().await;
         assert!(has_system_deno() || ytdlp_data_dir().join(DENO_BIN_NAME).exists(), "sin Deno");
         let out = ytdlp_command(bin)
+            .args(runtime)
             .args(["--no-playlist", "-f", "bestaudio/best", "--verbose", "-o"])
             .arg(dir.join("a.%(ext)s"))
             .arg("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
@@ -1443,6 +1456,18 @@ mod library_tests {
         }
         assert!(log.contains("JS runtimes: deno"), "yt-dlp no vio Deno");
         assert!(out.status.success(), "{}", tail_chars(&log, 600));
+
+        // La búsqueda por nombre, como la hace la app.
+        for query in ["daft punk one more time", "queen bohemian rhapsody"] {
+            let t = std::time::Instant::now();
+            let n = dl_search_suggestions(query.into()).await.unwrap().len();
+            println!("sugerencias '{query}': {n} en {:?}", t.elapsed());
+            assert!(n > 0, "búsqueda sin resultados");
+        }
+        let t = std::time::Instant::now();
+        let n = gather_candidates("queen", "bohemian rhapsody").await.len();
+        println!("candidatos: {n} en {:?}", t.elapsed());
+        assert!(n > 0, "sin candidatos");
     }
 
     #[test]
@@ -1832,7 +1857,8 @@ fn is_final_failure(err: &str) -> bool {
         .any(|k| e.contains(k))
 }
 
-async fn run_ytdlp_with_retry(progress: Option<&ProgressCtx<'_>>, args: Vec<String>) -> Result<(), String> {
+async fn run_ytdlp_with_retry(progress: Option<&ProgressCtx<'_>>, mut args: Vec<String>) -> Result<(), String> {
+    args.splice(0..0, js_runtime_args().await);
     let mut last_err = String::new();
     for attempt in 0..3 {
         if attempt > 0 {
@@ -2118,7 +2144,7 @@ pub async fn dl_search_suggestions(query: String) -> Result<Vec<serde_json::Valu
     }
 
     let mut tree = TreeGuard::new(my_pid);
-    let awaited = tokio::time::timeout(Duration::from_secs(15), child.wait_with_output()).await;
+    let awaited = tokio::time::timeout(Duration::from_secs(SUGGEST_SECS), child.wait_with_output()).await;
     if matches!(awaited, Ok(Ok(_))) { tree.disarm(); }
 
     // Limpia el PID solo si ninguna búsqueda más nueva lo reemplazó.
