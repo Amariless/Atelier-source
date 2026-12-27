@@ -126,14 +126,16 @@ function setTint(color) {
 function stepLook() {
     const I18n = window.AtelierI18n;
     const cur = currentTheme();
-    const ids = window.AtelierThemes.families.flatMap(f => f.themes.map(x => x.id));
-    const card = id => `<button type="button" class="wl-theme" data-theme-pick="${id}" aria-pressed="${id === cur}">
-            ${id === "system"
-                ? `<span class="wl-sw" data-theme="system" aria-hidden="true"><i class="a"></i><i class="b"></i><i class="c"></i><u></u></span>`
-                : `<img class="wl-sw" src="thumbs/${id}.jpg" alt="" loading="lazy">`}
-            <span class="wl-tn">${esc(themeName(id))}</span><span class="wl-tick" aria-hidden="true">${icon("check")}</span></button>`;
-    const featured = FEATURED.filter(id => ids.includes(id));
-    const rest = ids.filter(id => !featured.includes(id));
+    // Una tarjeta por colección, como en Configuración; delante, las que llevan un tema destacado.
+    const card = ({ family, themes, solo }) => window.AtelierThemes.card({
+        name: t(solo ? themes[0].label : family.name), current: cur,
+        // Aquí no hay título de sección: una pantalla CRT lo dice en su etiqueta. "Sistema" ya se explica con su nombre.
+        slices: themes.map(x => ({ theme: x, text: solo ? "CRT" : family.id === "sistema" ? "" : t(x.label), aria: themeName(x.id) })),
+    });
+    const rank = c => Math.min(...c.themes.map(x => (FEATURED.indexOf(x.id) + 1) || Infinity));
+    const cards = window.AtelierThemes.cards();
+    const featured = cards.filter(c => rank(c) < Infinity).sort((a, b) => rank(a) - rank(b));
+    const rest = cards.filter(c => rank(c) === Infinity);
     return {
         title: "Bienvenido a Atelier",
         tint: "#ff6a4d",
@@ -145,8 +147,8 @@ function stepLook() {
                 </select>
                 <small>Cambia al instante.</small></div>
             <div class="wl-field"><span class="wl-label" id="wl-theme-label">Tema</span>
-                <div class="wl-themes" role="group" aria-labelledby="wl-theme-label">${featured.map(card).join("")}</div>
-                <div class="wl-themes wl-more" data-more${S.showAllThemes ? "" : " hidden"}>${rest.map(card).join("")}</div>
+                <div class="tcards" role="group" aria-labelledby="wl-theme-label">${featured.map(card).join("")}</div>
+                <div class="tcards wl-more" data-more${S.showAllThemes ? "" : " hidden"}>${rest.map(card).join("")}</div>
                 <button type="button" class="ui-btn sm wl-toggle" data-more-toggle aria-expanded="${!!S.showAllThemes}">${esc(t(S.showAllThemes ? "Ver menos temas" : "Ver todos los temas"))}</button>
                 <small>Se ve al elegirlo. Puedes cambiarlo cuando quieras en Configuración.</small></div>`,
         wire(box) {
@@ -156,9 +158,10 @@ function stepLook() {
                 I18n.set(e.target.value);
                 location.reload();
             };
-            box.querySelectorAll("[data-theme-pick]").forEach(b => b.onclick = () => {
-                window.AtelierPrefs.set("atelier-theme", b.dataset.themePick);
-                box.querySelectorAll("[data-theme-pick]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+            const slices = box.querySelectorAll(".tslice");
+            slices.forEach(b => b.onclick = () => {
+                window.AtelierPrefs.set("atelier-theme", b.dataset.themeId);
+                slices.forEach(x => x.setAttribute("aria-pressed", String(x === b)));
             });
             const more = box.querySelector("[data-more]");
             const toggle = box.querySelector("[data-more-toggle]");

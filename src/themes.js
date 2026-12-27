@@ -50,8 +50,38 @@
     let imported = new Map();
     const prefersDark = () => !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
 
+    // ── Tarjetas del selector (Configuración y bienvenida) ──
+    // Una por colección, partida en un corte diagonal con un botón por variante.
+    const SLANT = 5;
+    const esc = s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    // "Sistema" y los importados no tienen captura: se pintan con sus propias variables.
+    const art = t => t.base || t.id === "system"
+        ? `<span class="tslice-art tslice-art--live" data-theme="${esc(t.base || t.id)}"${t.base ? ` data-import="${esc(t.id.slice(5))}"` : ""} aria-hidden="true"><i></i><b></b><b></b><b></b></span>`
+        : `<img class="tslice-art" src="thumbs/${t.id}.jpg" alt="" loading="lazy">`;
+
+    // Textos ya traducidos. slices: [{ theme, text, aria }]; foot: null = sin pie;
+    // own: nombre puesto por quien hizo el tema, que no se traduce.
+    function card({ name, slices, current, foot = null, heavy = false, own = false }) {
+        const n = slices.length;
+        const check = window.AtelierIcons.svg("check", "in");
+        const edge = k => (k === 0 ? [0, 0] : k === n ? [100, 100] : [(k / n) * 100 + SLANT, (k / n) * 100 - SLANT]);
+        const buttons = slices.map(({ theme, text = "", aria }, i) => {
+            const [lt, lb] = edge(i), [rt, rb] = edge(i + 1);
+            const clip = n === 1 ? "none" : `polygon(${lt}% 0, ${rt}% 0, ${rb}% 100%, ${lb}% 100%)`;
+            return `<button type="button" class="tslice" data-theme-id="${esc(theme.id)}" aria-pressed="${theme.id === current}" aria-label="${esc(aria)}" title="${esc(aria)}" style="clip-path:${clip};--cx:${((i + 0.5) / n) * 100}%;--n:${n}">${art(theme)}<span class="tslice-tick" aria-hidden="true">${check}</span>${text ? `<span class="tslice-label">${esc(text)}</span>` : ""}</button>`;
+        }).join("");
+        return `<div class="tcard" role="group" aria-label="${esc(name)}"${own ? ' translate="no"' : ""}>
+            <div class="tcard-name" title="${esc(name)}">${esc(name)}</div>
+            <div class="tcard-preview">${buttons}</div>
+            ${foot === null ? "" : `<div class="tcard-foot${heavy ? " heavy" : ""}">${esc(foot)}</div>`}
+        </div>`;
+    }
+
     window.AtelierThemes = {
         families: FAMILIES,
+        card,
+        // Qué lleva cada tarjeta. Las pantallas CRT no son variantes de una misma cosa: una cada una.
+        cards: () => FAMILIES.flatMap(f => (f.id === "crt" ? f.themes.map(t => ({ family: f, themes: [t], solo: true })) : [{ family: f, themes: f.themes, solo: false }])),
         get: id => byId.get(id) || null,
         imported: id => imported.get(id) || null,
         importedList: () => [...imported.values()],

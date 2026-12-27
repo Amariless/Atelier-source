@@ -6,11 +6,6 @@
     // ── Temas ──
     const applyTheme = id => window.AtelierPrefs.set("atelier-theme", id);
     const loadSavedTheme = () => window.AtelierThemes.resolve(window.AtelierPrefs.get("atelier-theme"));
-    // El tema "Sistema" toma sus colores del escritorio: su miniatura se dibuja en
-    // vivo. Las demás son capturas de la propia app (thumbs/).
-    const themeThumb = id => id === "system"
-        ? `<span class="theme-thumb theme-thumb--live" data-theme="system" aria-hidden="true"><i></i><b></b><b></b><b></b></span>`
-        : `<img class="theme-thumb" src="thumbs/${id}.jpg" alt="" loading="lazy" width="320" height="200">`;
 
     // ═══════════════════════════════════════════════════════
     //  APARIENCIA: se guarda con AtelierPrefs (prefs.js) y appearance.js lo
@@ -638,39 +633,34 @@
     function renderTemasView() {
         const current = loadSavedTheme();
         const esT = s => window.AtelierI18n.t(s);
-        const tile = (family, t) => {
-            const cost = t.heavy ? "Consume más" : "Ligero";
-            return `
-                <button type="button" class="theme-tile" data-theme-id="${t.id}" aria-pressed="${t.id === current}" aria-label="${esT(family.name)} ${esT(t.label)}: ${esT(cost)}">
-                    ${themeThumb(t.id)}
-                    <span class="theme-tile-name">${AtelierIcons.svg("check", "in")}<span>${t.label}</span></span>
-                    <span class="theme-cost${t.heavy ? " heavy" : ""}">${cost}</span>
-                </button>`;
+        // Una tarjeta por colección, con un corte por variante (themes.js).
+        const card = ({ family, themes, solo }) => {
+            const heavy = themes.some(t => t.heavy);
+            const cost = heavy ? esT("Consume más") : esT("Ligero");
+            return window.AtelierThemes.card({
+                name: esT(solo ? themes[0].label : family.name), current, foot: cost, heavy,
+                slices: themes.map(t => ({ theme: t, text: solo ? "" : esT(t.label), aria: `${esT(family.name)} ${esT(t.label)}: ${cost}` })),
+            });
         };
-        // Las familias pequeñas comparten rejilla; los CRT van aparte.
-        const families = window.AtelierThemes.families;
-        const group = list => list.map(fam => `
-            <section class="theme-family" style="--n:${Math.min(3, fam.themes.length)}">
-                <h3 class="theme-card-name">${fam.name}</h3>
-                <div class="theme-tiles">${fam.themes.map(t => tile(fam, t)).join("")}</div>
-            </section>`).join("");
-        const crt = families.find(f => f.id === "crt");
+        const cards = window.AtelierThemes.cards();
+        const grid = list => `<div class="tcards">${list.map(card).join("")}</div>`;
+        const crt = cards.filter(c => c.family.id === "crt");
 
         _area.innerHTML = `
             <div class="stg-subview">
                 ${backHeader("temas", "Temas")}
                 <div class="themes-groups-container">
-                    <div class="theme-families">${group(families.filter(f => f !== crt))}</div>
-                    <section class="theme-family wide">
-                        <h3 class="theme-card-name">${crt.name}</h3>
+                    ${grid(cards.filter(c => c.family.id !== "crt"))}
+                    <section class="theme-section">
+                        <h3 class="theme-card-name">${crt[0].family.name}</h3>
                         <p class="theme-note">Un tubo de verdad: inicio propio en forma de menú y una capa de pantalla sobre las herramientas. La etiqueta de consumo sale de medir cada uno.</p>
-                        <div class="theme-tiles">${crt.themes.map(t => tile(crt, t)).join("")}</div>
+                        ${grid(crt)}
                     </section>
                 </div>
-                <section class="theme-family wide theme-imported">
+                <section class="theme-section theme-imported">
                     <h3 class="theme-card-name">Importados</h3>
                     <p class="theme-note">Temas en el formato de Sonora: una carpeta o un .zip con theme.json. Se usan sus colores, letra, esquinas, fondo y cursores; lo que es del reproductor y los sonidos no se aplican.</p>
-                    <div class="theme-tiles" id="stg-th-imported"></div>
+                    <div class="tcards" id="stg-th-imported"></div>
                     <div class="theme-import-actions">
                         <button type="button" class="ui-btn sm" id="stg-th-zip">Importar .zip</button>
                         <button type="button" class="ui-btn sm" id="stg-th-folder">Importar carpeta</button>
@@ -719,18 +709,21 @@
         const container = _area.querySelector(".themes-groups-container");
         const imported = _area.querySelector(".theme-imported");
         const user = window.AtelierUserThemes;
-        const mark = id => _area.querySelectorAll(".theme-tile").forEach(t => t.setAttribute("aria-pressed", String(t.dataset.themeId === id)));
+        const mark = id => _area.querySelectorAll(".tslice").forEach(t => t.setAttribute("aria-pressed", String(t.dataset.themeId === id)));
         const fail = e => { document.getElementById("stg-th-error").textContent = String(e?.message || e || ""); };
 
         // Los importados, sus opciones y el botón de quitar el que está puesto.
         const drawImported = () => {
             const now = loadSavedTheme();
             const list = window.AtelierThemes.importedList();
-            document.getElementById("stg-th-imported").innerHTML = list.map(t => `
-                <button type="button" class="theme-tile" data-theme-id="${t.id}" aria-pressed="${t.id === now}">
-                    <span class="theme-thumb theme-thumb--live" data-theme="${t.base}" data-import="${t.id.slice(5)}" aria-hidden="true"><i></i><b></b><b></b><b></b></span>
-                    <span class="theme-tile-name">${AtelierIcons.svg("check", "in")}<span translate="no">${escAttr(t.label)}</span></span>
-                </button>`).join("");
+            const grid = document.getElementById("stg-th-imported");
+            // Se repinta al elegir: el foco del teclado vuelve a la tarjeta que lo tenía.
+            const focused = grid.contains(document.activeElement) && document.activeElement.dataset.themeId;
+            grid.innerHTML = list.map(t => window.AtelierThemes.card({
+                name: t.label, own: true, current: now, foot: "",
+                slices: [{ theme: t, aria: t.label }],
+            })).join("");
+            if (focused) grid.querySelector(`[data-theme-id="${focused}"]`)?.focus();
             const mine = window.AtelierThemes.imported(now);
             document.getElementById("stg-th-remove").hidden = !mine;
             const box = document.getElementById("stg-th-options");
@@ -785,14 +778,12 @@
             } catch (e) { fail(e); }
         };
         drawImported();
-        imported.addEventListener("click", e => {
-            const tileEl = e.target.closest(".theme-tile");
-            if (tileEl) select(tileEl.dataset.themeId);
-        });
-        container.addEventListener("click", e => {
-            const tileEl = e.target.closest(".theme-tile");
-            if (tileEl) select(tileEl.dataset.themeId);
-        });
+        const pick = e => {
+            const slice = e.target.closest(".tslice");
+            if (slice) select(slice.dataset.themeId);
+        };
+        imported.addEventListener("click", pick);
+        container.addEventListener("click", pick);
         document.getElementById("stg-th-reset").onclick = () => select(window.AtelierThemes.defaultId());
     }
 

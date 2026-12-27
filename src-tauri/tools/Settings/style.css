@@ -1,36 +1,19 @@
 /* ── Selector de temas ──────────────────────────────────────────────────
-   Cada miniatura toma sus colores de variables --t-* que pone ui.js. */
+   Las tarjetas son las de ui-kit.css (themes.js: card); aquí, su rejilla.
+   --tc-reserve: lo que como mucho ocupan el riel, el menú de ajustes y los márgenes
+   con cualquier tema. --tc-max: cuatro tarjetas, que caben en el panel. */
 .themes-groups-container { display: flex; flex-direction: column; gap: 22px; }
-.theme-families { display: flex; flex-wrap: wrap; gap: 18px 22px; align-items: flex-start; }
-.theme-family { flex: calc(var(--n, 1)) 1 calc(var(--n, 1) * 150px); min-width: 0; max-width: calc(var(--n, 1) * 210px); }
-.theme-family.wide { flex: none; max-width: none; }
+.themes-groups-container, .theme-imported { --tc-w: 166px; --tc-h: 92px; --tc-max: 694px; --tc-reserve: 586px; }
+@media (max-width: 1000px) { .themes-groups-container, .theme-imported { --tc-reserve: 540px; } }
+html:has(#sidebar.rail-mini) :is(.themes-groups-container, .theme-imported) { --tc-reserve: 460px; }
 .theme-card-name { margin-bottom: 8px; font: 700 14px var(--font-display); letter-spacing: -.01em; color: var(--text-primary); }
 .theme-note { margin: 0 0 10px; font-size: .75rem; color: var(--text-secondary); max-width: 62ch; }
-.theme-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
-.theme-tile {
-    display: flex; flex-direction: column; align-items: flex-start; gap: 5px; padding: 6px 6px 8px; min-width: 0; cursor: pointer;
-    font: inherit; text-align: left; color: var(--text-primary); background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
-}
-.theme-tile:hover { background: var(--bg-hover); }
-.theme-tile[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.theme-thumb { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; object-fit: cover; border-radius: var(--radius); border: 1px solid var(--border); }
-.theme-thumb--live { position: relative; background: var(--bg-base); }
-.theme-thumb--live i { position: absolute; inset: 8% 6% 8% 22%; background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-sm); }
-.theme-thumb--live b { position: absolute; left: 28%; height: 6%; border-radius: var(--radius-sm); background: var(--text-primary); opacity: .45; }
-.theme-thumb--live b:nth-of-type(1) { top: 24%; width: 30%; background: var(--accent); opacity: 1; }
-.theme-thumb--live b:nth-of-type(2) { top: 44%; width: 58%; }
-.theme-thumb--live b:nth-of-type(3) { top: 60%; width: 44%; }
 .theme-imported { margin-top: 18px; }
-.theme-imported .theme-tiles:empty { display: none; }
+.theme-imported .tcards:empty { display: none; }
 .theme-import-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .theme-import-actions [hidden] { display: none; }
 .theme-error { margin-top: 8px; font-size: .75rem; color: var(--error); }
 .theme-error:empty { display: none; }
-.theme-tile-name { display: flex; align-items: center; gap: 4px; max-width: 100%; font-size: 12px; font-weight: 600; line-height: 1.2; }
-.theme-tile-name svg.ic.in { display: none; flex: none; width: 12px; height: 12px; color: var(--accent); }
-.theme-tile[aria-pressed="true"] .theme-tile-name svg.ic.in { display: inline-block; }
-.theme-cost { font-size: 10.5px; line-height: 1.2; color: var(--text-muted); }
-.theme-cost.heavy { color: var(--warning); }
 .theme-fps { display: flex; align-items: center; gap: 10px; margin: 10px 0; font-size: .8rem; color: var(--text-primary); }
 .theme-fps select { width: auto; }
 /* Título de sección pequeño */

@@ -259,3 +259,33 @@ html .ui-progress.indet i { width: 35% !important; animation: ui-indet 1.2s cubi
 .look-none { grid-column: 1 / -1; align-self: center; font-size: 12px; color: var(--text-secondary); text-align: center; }
 .look-foot { display: flex; align-items: center; gap: 8px; }
 .look-error { flex: 1; min-width: 0; font-size: 12px; color: var(--error); }
+
+/* ── Tarjetas de tema (themes.js: card) ──
+   Medidas en px y textos de una línea: la tarjeta mide lo mismo con la letra, el
+   espaciado, los bordes y los radios de cualquier tema. El ancho de la rejilla sale de
+   la ventana (--tc-reserve: lo que como mucho ocupa lo que la rodea), no del hueco que
+   deje cada tema, para que tampoco cambien las columnas. */
+.tcards { display: grid; grid-template-columns: repeat(auto-fill, var(--tc-w)); grid-auto-rows: max-content; gap: 10px; width: min(var(--tc-max, 100vw), calc(100vw - var(--tc-reserve))); min-width: var(--tc-w); }
+.tcard { box-sizing: border-box; width: var(--tc-w); min-width: 0; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-surface); color: var(--text-primary); text-align: left; }
+.tcard:has(.tslice[aria-pressed="true"]) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.tcard:has(.tslice:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tcard-name { height: 18px; margin: 0 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 12px/18px var(--font); letter-spacing: 0; }
+.tcard-preview { position: relative; height: var(--tc-h); overflow: hidden; border-radius: var(--radius); background: var(--border); }
+.tcard-foot { height: 14px; margin: 4px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 10.5px/14px var(--font); letter-spacing: 0; color: var(--text-muted); }
+.tcard-foot.heavy { color: var(--warning); }
+html .tslice { position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: var(--bg-base); cursor: pointer; transition: filter .15s; }
+html .tcard-preview:has(.tslice:hover) .tslice:not(:hover) { filter: saturate(.55) brightness(.8); }
+html .tslice:focus-visible { outline: none; }
+.tslice:focus-visible .tslice-label { box-shadow: 0 0 0 2px var(--bg-base), 0 0 0 4px var(--accent); }
+.tslice-art { display: block; width: 100%; height: 100%; object-fit: cover; }
+.tslice-art--live { position: relative; background: var(--bg-base); }
+.tslice-art--live i { position: absolute; inset: 8% 6% 8% 22%; background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.tslice-art--live b { position: absolute; left: 28%; height: 6%; border-radius: var(--radius-sm); background: var(--text-primary); opacity: .45; }
+.tslice-art--live b:nth-of-type(1) { top: 24%; width: 30%; background: var(--accent); opacity: 1; }
+.tslice-art--live b:nth-of-type(2) { top: 44%; width: 58%; }
+.tslice-art--live b:nth-of-type(3) { top: 60%; width: 44%; }
+.tslice-label { position: absolute; left: var(--cx); bottom: 4px; transform: translateX(-50%); box-sizing: border-box; height: 18px; max-width: calc(90% / var(--n)); padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 10.5px/16px var(--font); letter-spacing: 0; color: var(--text-primary); background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--pill); }
+.tslice[aria-pressed="true"] .tslice-label { color: var(--accent-fg); background: var(--accent); border-color: var(--accent); }
+.tslice-tick { position: absolute; left: var(--cx); top: 4px; transform: translateX(-50%); display: none; width: 18px; height: 18px; place-items: center; border-radius: var(--pill); background: var(--accent); color: var(--accent-fg); }
+.tslice .tslice-tick svg.ic { width: 11px; height: 11px; margin: 0; }
+.tslice[aria-pressed="true"] .tslice-tick { display: grid; }

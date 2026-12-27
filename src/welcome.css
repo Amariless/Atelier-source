@@ -71,25 +71,12 @@ html .wl .wl-skip:hover { color: var(--text-primary); background: var(--bg-hover
 .wl ul { list-style: none; margin: 0; padding: 0; }
 .wl button:focus-visible, .wl select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-/* Temas: cada tarjeta se pinta con las variables de su propio tema. */
-.wl-themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
-.wl-more { margin-top: 8px; }
+/* Temas: las tarjetas son las de ui-kit.css (themes.js: card). --tc-reserve: lo que
+   como mucho ocupan el lateral y los márgenes de la hoja con cualquier tema. */
+.wl .tcards { --tc-w: 136px; --tc-h: 76px; --tc-reserve: calc(clamp(230px, 24vw, 300px) + 100px); }
+.wl-more { margin-top: 10px; }
 .wl-more[hidden] { display: none; }
 .wl-toggle { margin-top: 10px; }
-.wl-theme { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 6px 6px 8px; background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-lg); color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; transition: transform .12s; }
-.wl-theme:hover { transform: translateY(-1px); }
-.wl-theme:active { transform: translateY(1px); }
-.wl-theme[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.wl-sw { position: relative; display: block; height: 46px; background: var(--bg-base); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
-img.wl-sw { width: 100%; height: auto; aspect-ratio: 8 / 5; object-fit: cover; }
-.wl-sw .a { position: absolute; inset: 6px; background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-sm); }
-.wl-sw .b { position: absolute; left: 11px; top: 11px; width: 38%; height: 6px; border-radius: var(--pill); background: var(--accent); }
-.wl-sw .c { position: absolute; left: 11px; top: 22px; width: 62%; height: 4px; border-radius: var(--pill); background: var(--text-secondary); }
-.wl-sw u { position: absolute; right: 11px; bottom: 11px; width: 10px; height: 10px; border-radius: var(--pill); background: var(--accent); }
-.wl-tn { font-size: 11.5px; font-weight: 600; }
-.wl-theme .wl-tick { position: absolute; top: 11px; right: 11px; width: 18px; height: 18px; display: none; place-items: center; border-radius: var(--pill); background: var(--accent); color: var(--accent-fg); }
-.wl-theme[aria-pressed="true"] .wl-tick { display: grid; }
-.wl-tick svg { width: 11px; height: 11px; }
 
 /* Herramientas: una tarjeta que se enciende con el color que tiene en el riel. */
 .wl-profiles { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -149,6 +136,7 @@ html[data-light="1"] .wl, html[data-light="1"] .wl * { animation: none !importan
 
 /* Ventana estrecha: el lateral pasa a ser una franja con los pasos. */
 @media (max-width: 860px) {
+  .wl .tcards { --tc-reserve: 100px; }
   .wl-sheet { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .wl-aside { flex-direction: row; align-items: center; gap: 14px; padding: 14px 18px 10px; border-right: none; border-bottom: 1px solid var(--border); }
   .wl-brand small, .wl-mock { display: none; }
@@ -160,14 +148,7 @@ html[data-light="1"] .wl, html[data-light="1"] .wl * { animation: none !importan
 }
 /* Altura de ventana por defecto o menos: tarjetas más bajas. */
 @media (max-height: 700px) {
-  .wl-themes { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
-  .wl-sw { height: 34px; }
-  .wl-sw .a { inset: 4px; }
-  .wl-sw .b { top: 8px; left: 9px; height: 5px; }
-  .wl-sw .c { top: 17px; left: 9px; }
-  .wl-sw u { right: 9px; bottom: 8px; width: 8px; height: 8px; }
-  .wl-theme { padding: 5px 5px 6px; gap: 4px; }
-  .wl-theme .wl-tick { top: 9px; right: 9px; }
+  .wl .tcards { --tc-h: 62px; }
   .wl-card { min-height: 70px; padding-top: 9px; padding-bottom: 9px; }
   .wl-ct small { -webkit-line-clamp: 2; }
   .wl-body { gap: 12px; }
