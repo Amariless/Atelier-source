@@ -1,4 +1,4 @@
-Atelier 1.1.1
+Atelier 1.1.2
 
-- **Theme picker**: the variants of a collection (light and dark) share one card again, split in two. Click or use Tab and Enter to pick either side; the one in use is marked. This applies to Settings, Themes and to the welcome screen.
-- **Cards no longer change size** when you switch themes, whatever the theme's fonts, borders or frame.
+- **YouTube downloads on Windows work again.** Atelier now fetches Deno, the JavaScript runtime that yt-dlp needs for YouTube, which avoids the "HTTP Error 403: Forbidden" failure. The first download after updating takes a little longer while it is fetched.
+- Fixed a false "Cannot read properties of null" error when downloading after removing a song from the list.
